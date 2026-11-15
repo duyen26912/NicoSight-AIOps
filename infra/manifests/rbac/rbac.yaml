@@ -1,0 +1,90 @@
+# Read-only vs state-mutating separation enforced by the K8s API itself,
+# not only by application code.
+#
+#   rca-reader            diagnosis agent       get/list/watch, cluster-wide, no secrets
+#   remediation-executor  runs APPROVED actions restart / scale / delete pod in `boutique` only
+#   chaos-injector        "inject fault" button create/delete Chaos Mesh CRs in `boutique` only
+#
+# A single process never holds two of these identities.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: rca-reader, namespace: aiops }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: remediation-executor, namespace: aiops }
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: chaos-injector, namespace: aiops }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: aiops-rca-reader }
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, services, endpoints, events, nodes, namespaces, replicationcontrollers, persistentvolumeclaims]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list, watch]
+  - apiGroups: [events.k8s.io]
+    resources: [events]
+    verbs: [get, list, watch]
+  - apiGroups: [metrics.k8s.io]
+    resources: [pods, nodes]
+    verbs: [get, list]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  # Lets the agent see which faults are active (ground truth is NOT exposed to the
+  # agent in benchmark mode; this is for live-demo explanations only).
+  - apiGroups: [chaos-mesh.org]
+    resources: ["*"]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: aiops-rca-reader }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: aiops-rca-reader }
+subjects:
+  - { kind: ServiceAccount, name: rca-reader, namespace: aiops }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: aiops-remediation, namespace: boutique }
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, patch]          # rollout restart / rollback = patch
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch, update]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]                  # needed to compute rollback target
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: aiops-remediation, namespace: boutique }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: aiops-remediation }
+subjects:
+  - { kind: ServiceAccount, name: remediation-executor, namespace: aiops }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: aiops-chaos-injector, namespace: boutique }
+rules:
+  - apiGroups: [chaos-mesh.org]
+    resources: [podchaos, networkchaos, stresschaos, iochaos, httpchaos, timechaos, schedules]
+    verbs: [get, list, watch, create, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: aiops-chaos-injector, namespace: boutique }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: aiops-chaos-injector }
+subjects:
+  - { kind: ServiceAccount, name: chaos-injector, namespace: aiops }

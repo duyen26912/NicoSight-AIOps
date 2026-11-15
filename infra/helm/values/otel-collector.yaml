@@ -1,0 +1,107 @@
+# OTel Collector gateway:
+#   Online Boutique --OTLP--> collector --> Jaeger (traces)
+#                                      \--> spanmetrics  (RED / golden signals per service)
+#                                      \--> servicegraph (who-calls-whom = topology)
+#   Prometheus scrapes the derived metrics on :8889.
+mode: deployment
+fullnameOverride: otel-collector
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+resources:
+  requests: { cpu: 100m, memory: 128Mi }
+  limits: { memory: 384Mi }
+
+ports:
+  jaeger-compact: { enabled: false }
+  jaeger-thrift: { enabled: false }
+  jaeger-grpc: { enabled: false }
+  zipkin: { enabled: false }
+  metrics: { enabled: true }
+  promexporter:
+    enabled: true
+    containerPort: 8889
+    servicePort: 8889
+    protocol: TCP
+
+serviceMonitor:
+  enabled: true
+  metricsEndpoints:
+    - port: metrics
+      interval: 15s
+    - port: promexporter
+      interval: 15s
+
+config:
+  receivers:
+    jaeger: null
+    zipkin: null
+    prometheus: null
+    otlp:
+      protocols:
+        grpc: { endpoint: "${env:MY_POD_IP}:4317" }
+        http: { endpoint: "${env:MY_POD_IP}:4318" }
+  connectors:
+    span_metrics:
+      histogram:
+        explicit:
+          buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s, 30s]
+      dimensions:
+        - name: rpc.method
+        - name: http.response.status_code
+      exemplars: { enabled: false }
+      metrics_flush_interval: 15s
+    service_graph:
+      latency_histogram_buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s, 30s]
+      # SDKs export in ~5s batches: client/server halves of a call arrive seconds
+      # apart, so a short TTL drops the pair and the edge is lost.
+      store:
+        ttl: 30s
+        max_items: 20000
+      # cartservice / adservice are not instrumented: draw them as virtual nodes
+      # named by peer.service (set by transform/peer below). server.address is a
+      # ClusterIP here, so it is deliberately NOT used.
+      virtual_node_peer_attributes: [peer.service]
+      metrics_flush_interval: 15s
+  exporters:
+    debug: null
+    otlp/jaeger:
+      endpoint: jaeger.monitoring.svc.cluster.local:4317
+      tls: { insecure: true }
+    prometheus:
+      endpoint: "${env:MY_POD_IP}:8889"
+      resource_to_telemetry_conversion: { enabled: false }
+      enable_open_metrics: false
+  processors:
+    batch: {}
+    # Health checks and the SDK's own OTLP export calls are not user traffic:
+    # they would dilute error rates and add a fake "collector" node to the topology.
+    filter/noise:
+      error_mode: ignore
+      traces:
+        span:
+          - 'IsMatch(name, ".*grpc\\.health\\.v1\\.Health/Check$")'
+          - 'IsMatch(name, ".*TraceService/Export$")'
+    # "hipstershop.CartService/GetCart" -> peer.service = "cartservice"
+    # (matches the K8s Service / Deployment name).
+    transform/peer:
+      error_mode: ignore
+      trace_statements:
+        - context: span
+          conditions:
+            - kind == SPAN_KIND_CLIENT and attributes["rpc.method"] != nil
+          statements:
+            - merge_maps(cache, ExtractPatterns(attributes["rpc.method"], "^hipstershop\\.(?P<svc>[A-Za-z]+)/"), "upsert")
+            - set(attributes["peer.service"], ConvertCase(cache["svc"], "lower")) where cache["svc"] != nil
+  service:
+    pipelines:
+      logs: null
+      metrics: null
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, filter/noise, transform/peer, batch]
+        exporters: [otlp/jaeger, span_metrics, service_graph]
+      metrics/derived:
+        receivers: [span_metrics, service_graph]
+        processors: [batch]
+        exporters: [prometheus]

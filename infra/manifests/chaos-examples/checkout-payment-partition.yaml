@@ -1,0 +1,21 @@
+# Demo scenario 6: network partition checkoutservice -> paymentservice
+# (e.g. a bad NetworkPolicy / firewall change). Both pods stay healthy, but
+# every PlaceOrder fails: orders/min drops to 0, frontend checkout returns 5xx.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: checkout-payment-partition
+  namespace: boutique
+spec:
+  action: partition
+  mode: all
+  selector:
+    namespaces: [boutique]
+    labelSelectors: { app: checkoutservice }
+  direction: to
+  target:
+    mode: all
+    selector:
+      namespaces: [boutique]
+      labelSelectors: { app: paymentservice }
+  duration: "4m"

@@ -1,0 +1,65 @@
+# Saturation / lifecycle alerts for the monitored workload.
+# Every alert carries `service` so the backend can map it onto the topology.
+# OB containers are all named "server", so `service` is derived from the pod name.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aiops-saturation
+  namespace: monitoring
+spec:
+  groups:
+    - name: aiops.saturation
+      interval: 15s
+      rules:
+        - alert: ContainerMemoryNearLimit
+          expr: |
+            label_replace(
+              max by (namespace, pod) (container_memory_working_set_bytes{namespace="boutique", container!="", container!="POD"})
+              / on (namespace, pod)
+              max by (namespace, pod) (kube_pod_container_resource_limits{namespace="boutique", resource="memory"})
+            , "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}") > 0.85
+          for: 30s
+          labels: { severity: warning, signal: saturation }
+          annotations:
+            summary: "{{ $labels.service }} memory {{ $value | humanizePercentage }} of limit"
+
+        - alert: ContainerCPUThrottled
+          expr: |
+            label_replace(
+              sum by (namespace, pod) (rate(container_cpu_cfs_throttled_periods_total{namespace="boutique", container!=""}[2m]))
+              / sum by (namespace, pod) (rate(container_cpu_cfs_periods_total{namespace="boutique", container!=""}[2m]))
+            , "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}") > 0.25
+          for: 1m
+          labels: { severity: warning, signal: saturation }
+          annotations:
+            summary: "{{ $labels.service }} CPU throttled {{ $value | humanizePercentage }}"
+
+        - alert: ContainerOOMKilled
+          expr: |
+            label_replace(
+              (max by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace="boutique"}[5m])) > 0)
+              and on (namespace, pod)
+              (max by (namespace, pod) (kube_pod_container_status_last_terminated_reason{namespace="boutique", reason="OOMKilled"}) == 1)
+            , "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}")
+          labels: { severity: critical, signal: saturation }
+          annotations:
+            summary: "{{ $labels.service }} OOMKilled ({{ $value }} restarts in 5m)"
+
+        - alert: PodRestarting
+          expr: |
+            label_replace(
+              max by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace="boutique"}[5m])) > 0
+            , "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}")
+          labels: { severity: warning, signal: availability }
+          annotations:
+            summary: "{{ $labels.service }} restarted {{ $value }} times in 5m"
+
+        - alert: PodNotReady
+          expr: |
+            label_replace(
+              max by (namespace, pod) (kube_pod_status_ready{namespace="boutique", condition="false"}) == 1
+            , "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}")
+          for: 30s
+          labels: { severity: warning, signal: availability }
+          annotations:
+            summary: "{{ $labels.service }} pod {{ $labels.pod }} not ready"

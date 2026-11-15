@@ -1,0 +1,15 @@
+# Demo scenario 7: recommendationservice unavailable for 3 minutes.
+# pod-failure swaps the container image for a pause image: the pod exists but
+# never becomes Ready (like a crash-looping / hung release) -> no endpoints.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: recommendation-pod-failure
+  namespace: boutique
+spec:
+  action: pod-failure
+  mode: all
+  selector:
+    namespaces: [boutique]
+    labelSelectors: { app: recommendationservice }
+  duration: "3m"

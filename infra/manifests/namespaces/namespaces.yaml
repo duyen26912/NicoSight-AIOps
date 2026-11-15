@@ -1,0 +1,23 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: boutique
+  labels:
+    aiops.io/env: prod          # policy engine: prod actions need team-lead approval
+  annotations:
+    chaos-mesh.org/inject: enabled   # the ONLY namespace Chaos Mesh may target
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: chaos-mesh
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: aiops

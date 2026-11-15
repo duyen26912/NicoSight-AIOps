@@ -1,0 +1,27 @@
+# Demo scenario 2: network delay on productcatalogservice -> frontend p99 rises.
+# Chỉ delay gói tin productcatalog -> các service gọi nó (target). Không có target
+# thì netem delay cả probe của kubelet (gRPC probe timeout 1s) -> pod bị kill,
+# CrashLoopBackOff, PodNotReady: thành kịch bản pod failure chứ không còn là delay.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: productcatalog-delay
+  namespace: boutique
+spec:
+  action: delay
+  mode: all
+  selector:
+    namespaces: [boutique]
+    labelSelectors: { app: productcatalogservice }
+  delay:
+    latency: "400ms"
+    jitter: "50ms"
+    correlation: "25"
+  direction: to
+  target:
+    mode: all
+    selector:
+      namespaces: [boutique]
+      expressionSelectors:
+        - { key: app, operator: In, values: [frontend, recommendationservice, checkoutservice] }
+  duration: "5m"

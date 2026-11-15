@@ -1,0 +1,46 @@
+# Jaeger v2 all-in-one, in-memory storage (traces are lost on restart: fine for demo;
+# incidents worth keeping are exported to RCAEval format by our own scripts).
+jaeger:
+  # Memory store grows ~3MiB/min until max_traces; 30000 traces (~550Mi) exceeded the old
+  # 512Mi limit -> OOMKilled every ~2.5h. 15000 traces ~= 80 min of history at current load.
+  resources:
+    requests: { cpu: 50m, memory: 256Mi }
+    limits: { memory: 768Mi }
+  extraEnv:
+    - name: GOMEMLIMIT
+      value: "600MiB"
+
+userconfig:
+  service:
+    extensions: [jaeger_storage, jaeger_query, healthcheckv2]
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [batch]
+        exporters: [jaeger_storage_exporter]
+    telemetry:
+      resource:
+        service.name: jaeger
+  extensions:
+    healthcheckv2:
+      use_v2: true
+      http:
+        endpoint: 0.0.0.0:13133
+    jaeger_query:
+      storage:
+        traces: memstore
+    jaeger_storage:
+      backends:
+        memstore:
+          memory:
+            max_traces: 15000
+  receivers:
+    otlp:
+      protocols:
+        grpc: { endpoint: 0.0.0.0:4317 }
+        http: { endpoint: 0.0.0.0:4318 }
+  processors:
+    batch: {}
+  exporters:
+    jaeger_storage_exporter:
+      trace_storage: memstore

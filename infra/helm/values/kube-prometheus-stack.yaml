@@ -1,0 +1,113 @@
+# kube-prometheus-stack tuned for a single-node k3s with ~10 GiB RAM.
+fullnameOverride: kps
+
+# k3s embeds etcd/scheduler/controller-manager/kube-proxy in one process;
+# their default endpoints are not scrapable -> disable to avoid false "TargetDown".
+kubeEtcd: { enabled: false }
+kubeControllerManager: { enabled: false }
+kubeScheduler: { enabled: false }
+kubeProxy: { enabled: false }
+defaultRules:
+  rules:
+    etcd: false
+    kubeControllerManager: false
+    kubeSchedulerAlerting: false
+    kubeSchedulerRecording: false
+    kubeProxy: false
+
+prometheusOperator:
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+kube-state-metrics:
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 192Mi }
+
+prometheus-node-exporter:
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 96Mi }
+
+prometheus:
+  service:
+    type: NodePort
+    nodePort: 30090
+  prometheusSpec:
+    scrapeInterval: 15s
+    evaluationInterval: 15s
+    retention: 3d
+    retentionSize: 4GB
+    # Lets a replay engine push RCAEval samples later (P1).
+    enableRemoteWriteReceiver: true
+    # Pick up ServiceMonitors / rules from every namespace, not only this release.
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    ruleSelectorNilUsesHelmValues: false
+    probeSelectorNilUsesHelmValues: false
+    resources:
+      requests: { cpu: 200m, memory: 512Mi }
+      limits: { memory: 1536Mi }
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: local-path
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests: { storage: 8Gi }
+
+alertmanager:
+  service:
+    type: NodePort
+    nodePort: 30093
+  alertmanagerSpec:
+    resources:
+      requests: { cpu: 10m, memory: 48Mi }
+      limits: { memory: 128Mi }
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      # '...' = do NOT aggregate: every alert reaches the backend individually,
+      # so alert-storm correlation is done (and measured) by our system.
+      group_by: ['...']
+      group_wait: 10s
+      group_interval: 30s
+      repeat_interval: 1h
+      receiver: aiops-webhook
+      routes:
+        - receiver: "null"
+          matchers: ['alertname =~ "Watchdog|InfoInhibitor"']
+    receivers:
+      - name: "null"
+      - name: aiops-webhook
+        webhook_configs:
+          # "Mock PagerDuty": the FastAPI backend (deployed in P4).
+          - url: http://aiops-backend.aiops.svc.cluster.local:8000/api/v1/alerts/alertmanager
+            send_resolved: true
+            max_alerts: 0
+    templates: []
+
+grafana:
+  enabled: true
+  admin:
+    existingSecret: grafana-admin
+    userKey: admin-user
+    passwordKey: admin-password
+  service:
+    type: NodePort
+    nodePort: 30300
+  persistence: { enabled: false }
+  # Idle ~420Mi (Grafana 13); rendering the aiops dashboards during an incident
+  # spiked past 640Mi -> OOMKilled. GOMEMLIMIT makes the Go GC work harder before the cgroup limit.
+  resources:
+    requests: { cpu: 20m, memory: 448Mi }
+    limits: { memory: 1Gi }
+  env:
+    GOMEMLIMIT: "850MiB"
+  sidecar:
+    resources:
+      limits: { memory: 192Mi }
+  # No Jaeger datasource: Grafana 13.2's Jaeger plugin calls the legacy /api/*
+  # endpoints removed in Jaeger 2.22 (404). Use the Jaeger UI on :30686 instead.

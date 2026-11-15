@@ -58,3 +58,9 @@ out/
 # AI logs — tracked structure, ignored content
 .ai-log/*.jsonl
 .ai-log/archive/
+
+# ITOPS-03
+data/
+infra/out/
+web/node_modules/
+web/.next/

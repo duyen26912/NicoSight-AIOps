@@ -1,0 +1,19 @@
+# Demo scenario 4: CPU saturation on currencyservice (Node.js, limit 200m).
+# currencyservice sits on the hot path (every page converts prices), so a
+# noisy-neighbour style CPU burn inside its container shows up as throttling
+# -> slower Convert calls -> slower frontend pages.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: StressChaos
+metadata:
+  name: currency-cpu-stress
+  namespace: boutique
+spec:
+  mode: all
+  selector:
+    namespaces: [boutique]
+    labelSelectors: { app: currencyservice }
+  stressors:
+    cpu:
+      workers: 2
+      load: 100
+  duration: "5m"

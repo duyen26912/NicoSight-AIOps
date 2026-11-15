@@ -1,0 +1,23 @@
+chaosDaemon:
+  # k3s ships its own containerd at a non-default socket path.
+  runtime: containerd
+  socketPath: /run/k3s/containerd/containerd.sock
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+controllerManager:
+  replicaCount: 1
+  # Chaos may only target namespaces annotated chaos-mesh.org/inject=enabled
+  # (only `boutique`): monitoring, aiops and kube-system are untouchable.
+  enableFilterNamespace: true
+  resources:
+    requests: { cpu: 25m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+# The backend creates chaos CRs through the K8s API; the dashboard has no auth by default.
+dashboard:
+  create: false
+
+dnsServer:
+  create: false

@@ -1,0 +1,26 @@
+# Demo scenario 1: memory LEAK in paymentservice (limit 128Mi, baseline ~85Mi).
+# A one-shot StressChaos allocates everything at once (instant OOM, no ramp).
+# Instead, a Schedule adds a 10MB stressor every 20s (each lives 5m):
+#   memory climbs ~30MB/min -> MemoryNearLimit -> OOMKilled -> restart (cgroup
+#   cleared) -> climbs again ...  = sawtooth with repeated OOMKilled, like a real leak.
+# Stop with: make chaos-clear
+apiVersion: chaos-mesh.org/v1alpha1
+kind: Schedule
+metadata:
+  name: payment-memory-leak
+  namespace: boutique
+spec:
+  schedule: "@every 20s"
+  concurrencyPolicy: Allow
+  historyLimit: 30
+  type: StressChaos
+  stressChaos:
+    mode: all
+    selector:
+      namespaces: [boutique]
+      labelSelectors: { app: paymentservice }
+    stressors:
+      memory:
+        workers: 1
+        size: "10MB"
+    duration: "5m"

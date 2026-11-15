@@ -1,0 +1,26 @@
+# Demo scenario 5: packet loss on redis-cart (the cart's datastore).
+# redis-cart has no tracing: the symptom shows up on cartservice (latency /
+# errors as seen by frontend and checkout), the cause is one hop further down.
+# Chỉ làm mất gói redis-cart -> cartservice (target); không có target thì TCP probe
+# của kubelet (timeout 1s, mỗi 5s) cũng mất gói -> redis-cart bị restart.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: NetworkChaos
+metadata:
+  name: redis-network-loss
+  namespace: boutique
+spec:
+  action: loss
+  mode: all
+  selector:
+    namespaces: [boutique]
+    labelSelectors: { app: redis-cart }
+  loss:
+    loss: "40"
+    correlation: "25"
+  direction: to
+  target:
+    mode: all
+    selector:
+      namespaces: [boutique]
+      labelSelectors: { app: cartservice }
+  duration: "5m"

@@ -1,0 +1,12 @@
+# Demo scenario 3: kill cartservice pod once.
+apiVersion: chaos-mesh.org/v1alpha1
+kind: PodChaos
+metadata:
+  name: cart-pod-kill
+  namespace: boutique
+spec:
+  action: pod-kill
+  mode: one
+  selector:
+    namespaces: [boutique]
+    labelSelectors: { app: cartservice }

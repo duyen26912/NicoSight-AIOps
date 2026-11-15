@@ -1,0 +1,18 @@
+# Jaeger UI on a NodePort (loopback/Tailscale only). Needed because Grafana's Jaeger
+# datasource still calls the legacy /api/* endpoints that Jaeger >=2.22 removed (404).
+# The agent should query Jaeger's /api/v3 (OTLP JSON) directly.
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger-ui
+  namespace: monitoring
+spec:
+  type: NodePort
+  selector:
+    app.kubernetes.io/instance: jaeger
+    app.kubernetes.io/name: jaeger
+  ports:
+    - name: http-query
+      port: 16686
+      targetPort: 16686
+      nodePort: 30686

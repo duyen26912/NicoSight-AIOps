@@ -1,0 +1,91 @@
+# Golden-signal alerts derived from traces (OTel span_metrics + service_graph).
+#
+# Latency/errors are measured from the CALLER's side (service_graph client spans):
+#  - covers uninstrumented services (cartservice, adservice) as virtual nodes
+#  - sees network faults (NetworkChaos delays the callee's egress, which the
+#    callee's own server span cannot observe)
+# frontend has no instrumented caller, so it uses its own server spans.
+#
+# Baselines measured 2026-11-11 (p99): checkout ~200ms, frontend ~75ms, others <60ms.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: aiops-golden-signals
+  namespace: monitoring
+spec:
+  groups:
+    - name: aiops.golden-signals
+      interval: 15s
+      rules:
+        # ---------- recording rules: one clean series per service ----------
+        - record: aiops:service_request_rate:1m
+          expr: label_replace(sum by (server) (rate(traces_service_graph_request_total{server!~"user|unknown|[0-9.]+"}[1m])), "service", "$1", "server", "(.*)")
+        - record: aiops:service_error_ratio:1m
+          expr: |
+            label_replace(
+              # failed_total only exists after the first failure: fall back to 0, not "no data"
+              ( sum by (server) (rate(traces_service_graph_request_failed_total{server!~"user|unknown|[0-9.]+"}[1m]))
+                or 0 * sum by (server) (rate(traces_service_graph_request_total{server!~"user|unknown|[0-9.]+"}[1m])) )
+              / sum by (server) (rate(traces_service_graph_request_total{server!~"user|unknown|[0-9.]+"}[1m]))
+            , "service", "$1", "server", "(.*)")
+        - record: aiops:service_latency_p99_seconds:2m
+          expr: |
+            label_replace(
+              histogram_quantile(0.99, sum by (server, le) (rate(traces_service_graph_request_client_seconds_bucket{server!~"user|unknown|frontend|[0-9.]+"}[2m])))
+            , "service", "$1", "server", "(.*)")
+        - record: aiops:service_latency_p99_seconds:2m
+          expr: |
+            label_replace(
+              histogram_quantile(0.99, sum by (service_name, le) (rate(traces_span_metrics_duration_milliseconds_bucket{service_name="frontend", span_kind="SPAN_KIND_SERVER"}[2m]))) / 1000
+            , "service", "$1", "service_name", "(.*)")
+        - record: aiops:frontend_http_5xx_ratio:5m
+          expr: |
+            sum (rate(traces_span_metrics_calls_total{service_name="frontend", span_kind="SPAN_KIND_SERVER", http_response_status_code=~"5.."}[5m]))
+            / sum (rate(traces_span_metrics_calls_total{service_name="frontend", span_kind="SPAN_KIND_SERVER"}[5m]))
+
+        # ---------- alerts ----------
+        - alert: ServiceErrorRateHigh
+          expr: aiops:service_error_ratio:1m > 0.01 and on (service) aiops:service_request_rate:1m > 0.02
+          for: 1m
+          labels: { severity: critical, signal: errors }
+          annotations:
+            summary: "{{ $labels.service }} error rate {{ $value | humanizePercentage }} > 1%"
+
+        - alert: ServiceLatencyP99High
+          expr: aiops:service_latency_p99_seconds:2m{service=~"frontend|checkoutservice"} > 0.8
+          for: 1m
+          labels: { severity: critical, signal: latency }
+          annotations:
+            summary: "{{ $labels.service }} p99 {{ $value | humanizeDuration }} > 800ms"
+
+        - alert: ServiceLatencyP99High
+          expr: aiops:service_latency_p99_seconds:2m{service!~"frontend|checkoutservice"} > 0.25
+          for: 1m
+          labels: { severity: warning, signal: latency }
+          annotations:
+            summary: "{{ $labels.service }} p99 {{ $value | humanizeDuration }} > 250ms"
+
+        - alert: FrontendHTTP5xxRateHigh
+          expr: label_replace(aiops:frontend_http_5xx_ratio:5m, "service", "frontend", "", "") > 0.01
+          for: 1m
+          labels: { severity: critical, signal: errors }
+          annotations:
+            summary: "frontend 5xx rate {{ $value | humanizePercentage }} > 1%"
+
+        # SLO 99.9% availability; fast-burn on a short window (demo-scale).
+        - alert: FrontendErrorBudgetBurn
+          expr: label_replace(aiops:frontend_http_5xx_ratio:5m / 0.001, "service", "frontend", "", "") > 14
+          for: 2m
+          labels: { severity: critical, signal: errors }
+          annotations:
+            summary: "frontend error budget burning x{{ $value | printf \"%.0f\" }}"
+
+        - alert: ServiceTrafficDrop
+          expr: |
+            aiops:service_request_rate:1m
+            < 0.5 * (aiops:service_request_rate:1m offset 15m)
+            and on (service) (aiops:service_request_rate:1m offset 15m) > 0.1
+          for: 2m
+          labels: { severity: warning, signal: traffic }
+          annotations:
+            summary: "{{ $labels.service }} traffic dropped to {{ $value | printf \"%.2f\" }} req/s"

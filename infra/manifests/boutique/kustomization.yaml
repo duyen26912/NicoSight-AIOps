@@ -1,0 +1,39 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: boutique
+
+resources:
+  # Vendored, unmodified: release/kubernetes-manifests.yaml @ v0.10.7
+  - online-boutique-v0.10.7.yaml
+
+patches:
+  # Turn on OTel tracing. Only 7 of these actually emit spans: shippingservice
+  # v0.10.7 ignores ENABLE_TRACING (upstream issue #422) and is kept here only
+  # in case a later image supports it. cartservice/C#, adservice/Java and
+  # redis-cart have no tracing at all.
+  - target:
+      kind: Deployment
+      name: "^(checkoutservice|currencyservice|emailservice|frontend|paymentservice|productcatalogservice|recommendationservice|shippingservice)$"
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: ENABLE_TRACING, value: "1" }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value: { name: COLLECTOR_SERVICE_ADDR, value: "otel-collector.monitoring.svc.cluster.local:4317" }
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: OTEL_SERVICE_NAME
+          valueFrom: { fieldRef: { fieldPath: "metadata.labels['app']" } }
+
+  # No cloud LB on this box: expose the shop on a NodePort
+  # (reachable only via loopback/Tailscale, see k3s nodeport-addresses).
+  - target: { kind: Service, name: frontend-external }
+    patch: |-
+      - op: replace
+        path: /spec/type
+        value: NodePort
+      - op: add
+        path: /spec/ports/0/nodePort
+        value: 30080
