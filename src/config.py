@@ -40,6 +40,34 @@ class Settings(BaseSettings):
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"
 
+    # ---- Nguồn dữ liệu ----
+    # none: không topology (gom alert chỉ theo thời gian); live: k3s; replay: RCAEval.
+    datasource_mode: Literal["none", "live", "replay"] = "none"
+
+    # ---- Live datasource (k3s) ----
+    # Mặc định là DNS trong cluster; chạy trên laptop thì trỏ NodePort qua Tailscale.
+    prometheus_url: str = "http://kps-prometheus.monitoring.svc.cluster.local:9090"
+    jaeger_url: str = "http://jaeger.monitoring.svc.cluster.local:16686"
+    boutique_namespace: str = "boutique"
+    live_window_minutes: int = Field(default=15, ge=1, le=360)
+    http_timeout_seconds: float = Field(default=10.0, gt=0)
+
+    # Kubeconfig theo từng ServiceAccount (infra/: make kubeconfigs). Rỗng = trong cluster
+    # dùng token của chính pod (pod backend chạy bằng SA rca-reader).
+    # Luật import 3 (tests/test_sa_isolation.py): chỉ hitl/executor.py đọc kubeconfig
+    # remediation, chỉ services/chaos.py đọc kubeconfig chaos.
+    kubeconfig_rca_reader: str = ""
+    kubeconfig_remediation_executor: str = ""
+    kubeconfig_chaos_injector: str = ""
+
+    # Mock PagerDuty: routing key (32 ký tự) được chấp nhận, phân cách bằng dấu phẩy.
+    # Rỗng = chấp nhận mọi routing key đúng định dạng.
+    pagerduty_routing_keys: str = ""
+
+    # ---- Gom alert → incident (evidence/grouping.py) ----
+    incident_window_minutes: int = Field(default=10, ge=1, le=120)
+    topology_cache_seconds: int = Field(default=60, ge=0)
+
 
 @lru_cache
 def get_settings() -> Settings:

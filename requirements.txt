@@ -4,6 +4,10 @@ uvicorn[standard]>=0.34.0
 pydantic>=2.13.0
 pydantic-settings>=2.7.0
 python-dotenv>=1.0.0
+httpx>=0.28.0                  # Prometheus / Jaeger API (datasources/live.py)
+
+# Kubernetes API theo từng ServiceAccount (services/k8s.py)
+kubernetes>=31.0.0
 
 # AI / LangChain (pin floor theo phiên bản đã verify 2026-09 — xem cost-management.md về chọn model)
 langchain>=1.4.0
@@ -25,7 +29,6 @@ langchain-anthropic>=1.7.0     # Claude series
 ruff>=0.8.0
 pytest>=8.0.0
 pytest-asyncio>=0.24.0
-httpx>=0.28.0
 
 # Eval
 pyyaml>=6.0
