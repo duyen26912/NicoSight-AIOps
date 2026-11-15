@@ -13,18 +13,6 @@
 | Quy trình review | Có `.github/CODEOWNERS` và `.github/PULL_REQUEST_TEMPLATE.md` |
 | CI | GitHub Actions: `.github/workflows/ci.yml` |
 
-## 2. Cấu trúc tài liệu G1
-
-```text
-docs/
-└── g1/
-    ├── assets/                           # Hình ảnh, sơ đồ và tài nguyên
-    ├── 01-brief.md                       # Brief 1 trang
-    ├── 03_wireframe_ui_flow.md           # Wireframe và UI Flow
-    ├── 04_github_repo_ai_log_setup.md    # File này
-    └── prd.md                            # Product Requirements Document
-```
-
 ### Chức năng từng thành phần
 
 | File / Thư mục | Chức năng |
@@ -37,9 +25,9 @@ docs/
 | `03_wireframe_ui_flow.md` | Mô tả giao diện và luồng tương tác của người dùng |
 | `04_github_repo_ai_log_setup.md` | Thông tin GitHub Repository và hướng dẫn thiết lập AI Log |
 
-## 3. Thiết lập AI Log
+## 2. Thiết lập AI Log
 
-### 3.1. Mục đích
+### 2.1. Mục đích
 
 AI Log được sử dụng để ghi lại quá trình ứng dụng AI trong quá trình phát triển dự án.
 
@@ -51,7 +39,7 @@ Các thông tin cần ghi nhận:
 - Những thay đổi hoặc chỉnh sửa của thành viên.
 - Kết quả cuối cùng sau khi kiểm tra.
 
-### 3.2. Nguyên tắc sử dụng AI
+### 2.2. Nguyên tắc sử dụng AI
 
 - AI được sử dụng để hỗ trợ phân tích, thiết kế và lập trình.
 - Thành viên chịu trách nhiệm kiểm tra kết quả do AI tạo ra.
@@ -59,7 +47,7 @@ Các thông tin cần ghi nhận:
 - Các thay đổi quan trọng cần được kiểm tra trước khi commit.
 - Ghi lại các quyết định kỹ thuật quan trọng có sử dụng AI.
 
-## 4. Kiểm tra trước khi nộp
+## 3. Kiểm tra trước khi nộp
 
 - [ ] Repository đã được tạo và có thể truy cập.
 - [ ] Nhánh `main` đã được thiết lập.
@@ -71,7 +59,7 @@ Các thông tin cần ghi nhận:
 - [ ] AI Log được thiết lập và có thể ghi nhận quá trình làm việc.
 - [ ] Các thay đổi đã được commit và push lên GitHub.
 
-## 5. Ghi chú về trạng thái hiện tại
+## 4. Ghi chú về trạng thái hiện tại
 
 ### Tài liệu Gate 01
 
