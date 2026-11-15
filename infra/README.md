@@ -51,7 +51,7 @@ Fault scenarios (`manifests/chaos-examples/`):
 ```
 push main/develop ─▶ CI (.github/workflows/ci.yml): test ─▶ build ─▶ smoke test ─▶ push GHCR
                      ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:{sha-<commit>,<branch>}
-CI xanh trên main ─▶ Deploy (.github/workflows/deploy.yml) trên runner [self-hosted, linux, itops-k3s]
+CI xanh trên main ─▶ Deploy (.github/workflows/deploy.yml) trên runner [self-hosted, team-60]
                      kubectl apply manifests/aiops/backend.yaml (tag sha-<commit>) bằng SA aiops-deployer
 ```
 
@@ -65,13 +65,15 @@ Cài đặt một lần trên server (không cần sudo):
    `make verify` kiểm thêm 8 dòng cho SA này.
 2. `make deployer-kubeconfig` — ghi `~/.kube/aiops-deployer.kubeconfig` (token 30 ngày; chạy
    lại trước khi hết hạn, job Deploy sẽ báo 401).
-3. Cài GitHub Actions runner ở mức repo (Settings → Actions → Runners → New self-hosted
-   runner, Linux x64), thêm nhãn `itops-k3s`, chạy như service của user thường
-   (`./svc.sh install $USER` cần sudo; không có sudo thì chạy `./run.sh` trong tmux).
-   Runner cần `kubectl` và `curl` trên PATH. Không bật runner cho PR từ fork.
-4. Nếu package GHCR là private: tạo PAT (classic) chỉ có quyền `read:packages`, rồi
-   `kubectl -n aiops create secret docker-registry ghcr-pull --docker-server=ghcr.io
-   --docker-username=<github-user> --docker-password=<PAT>`. Hoặc đặt package public.
+3. Runner `team-60-KhuatHieu` (nhãn `team-60`, v2.336.0, do khóa học cấp token đăng ký;
+   giữ nguyên tên, nhãn, phiên bản) ở `~/actions-runner`, chạy bằng systemd user service
+   `~/.config/systemd/user/github-runner.service` (Restart=always), không dùng `sudo ./svc.sh`.
+   `systemctl --user status github-runner` / `journalctl --user -u github-runner`.
+   Để service sống qua logout và reboot, root bật linger một lần:
+   `sudo loginctl enable-linger khuathieu`.
+   Runner cần `kubectl` và `curl` trên PATH.
+4. Package GHCR `aiops-backend` đặt **public** (Package settings → Change visibility, sau lần
+   CI push đầu tiên), nên không cần secret kéo image. Image chỉ chứa code backend.
 5. (Tùy chọn) Settings → Environments → `k3s`: bật required reviewers để mỗi lần deploy
    phải có người duyệt.
 
