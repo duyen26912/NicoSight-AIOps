@@ -1,140 +1,324 @@
-# BRIEF DỰ ÁN
+# PROJECT BRIEF — ITOPS-03: AI Agent Giám sát Hạ tầng & Chẩn đoán Sự cố
 
-**ITOPS-03  ·  AI Agent Giám sát Hạ tầng & Chẩn đoán Sự cố**
+## 1. Thông tin dự án
 
-Phần mềm dùng chung – IT Helpdesk, Hạ tầng & ERP  ·  VinUni AI20K Build Phase
+| Thông tin | Nội dung | Thông tin | Nội dung |
+|---|---|---|---|
+| Mã dự án | ITOPS-03 | Nhóm | Nico AI |
+| Phiên bản | v1.1 | Ngày nộp | 15/11/2026 |
+| GitHub | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 | | |
 
-## 1. Tổng quan dự án
-
-**Mã dự án:**  ITOPS-03
-
-**Tên dự án:**  AI Agent Giám sát Hạ tầng & Chẩn đoán Sự cố (Infra Monitoring Agent) · Phần mềm dùng chung – IT Helpdesk, Hạ tầng & ERP
-
-**Chương trình:**  VinUni AI20K Build Phase
-
-**Ngày tạo:**  13/11/2026
-
-**Team:**  Nico AI
-
-**Thành viên & vai trò:**
-
-| Tên | Vai trò | Student ID |
+| Thành viên | Vai trò | Student ID |
 |---|---|---|
 | Nguyễn Thị Duyên | Leader, Project Owner | 2A202603698 |
 | Khuất Duy Hiếu | Tech Lead, DevOps | 2A202603383 |
 | Nguyễn Đức Huân | AI Engineer | 2A202603554 |
 | Đỗ Minh Hoàng | Fullstack Dev | 2A202603690 |
 
-## 2. Mô tả dự án
+## 2. Vấn đề
 
-**Mô tả:**
+### 2.1. Bối cảnh
 
-Khi hệ thống gặp sự cố, người trực ca thường nhận hàng chục alert cùng lúc và phải tự mở nhiều công cụ để tìm nguyên nhân. Dự án xây dựng một AI Agent hỗ trợ việc này trên cluster Kubernetes (k3s chạy ứng dụng mẫu Online Boutique). Agent làm 3 việc:
+Các hệ thống hiện nay thường gồm nhiều microservice chạy trên Kubernetes và gọi qua lại lẫn nhau. Khi một service gặp lỗi, lỗi lan sang các service phụ thuộc, khiến hệ thống monitoring sinh ra hàng loạt alert cùng lúc. Người trực ca (SRE) phải nhanh chóng tìm ra service gây lỗi gốc để khôi phục hệ thống.
 
-- Gom các alert cùng một nguyên nhân thành 1 incident.
-- Tự điều tra trên metrics, logs, traces (chỉ đọc, không thay đổi hệ thống) để tìm root cause: service nào lỗi, lỗi loại gì, bằng chứng là gì.
-- Đề xuất cách xử lý (restart, scale), kèm kết quả dry-run và cách rollback.
+### 2.2. Vấn đề hiện tại
 
-Agent không tự sửa hệ thống. Mọi thao tác thay đổi đều phải được team lead duyệt (HITL) và được ghi vào audit log.
+- Một sự cố sinh ra **nhiều alert** cùng lúc, gây nhiễu.
+- Alert nổi bật nhất thường chỉ là **triệu chứng**, chưa chắc là root cause.
+- SRE phải tự mở và đối chiếu **metrics, logs, traces** ở nhiều công cụ khác nhau.
+- Việc tìm service lỗi và xác minh nguyên nhân **tốn thời gian và phụ thuộc kinh nghiệm** của từng người.
 
-Vì sao không để AI tự xử lý: các model mạnh nhất hiện nay chỉ tìm đúng root cause khoảng một nửa số trường hợp (ITBench-AA: cao nhất ~56%). Vì vậy AI đóng vai trợ lý điều tra, con người ra quyết định.
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TD
+    P["Vấn đề hiện tại<br/>(chi tiết ở mục 2.2)"]
 
-**Đối tượng mục tiêu:**
+    subgraph TACDONG["Tác động"]
+        A1["Đối với SRE<br/>• Tốn thời gian điều tra<br/>• Khó tìm root cause"]
+        A2["Đối với vận hành<br/>• Chậm xử lý sự cố<br/>• Khó kiểm soát thao tác"]
+    end
 
-- **SRE / kỹ sư trực ca (IT Helpdesk):** xem incident, kiểm tra bằng chứng agent đưa ra, gửi đề xuất xử lý đi duyệt.
-- **Team lead vận hành (Hạ tầng & ERP):** duyệt hoặc từ chối thao tác thay đổi hệ thống, xem audit log và post-mortem.
+    subgraph NHUCAU["Nhu cầu người dùng"]
+        N1["SRE / Kỹ sư trực ca<br/>• Gom alert thành incident<br/>• Xem RCA và bằng chứng<br/>• Nhận đề xuất xử lý"]
+        N2["Team Lead<br/>• Duyệt / từ chối thao tác<br/>• Kiểm tra phạm vi ảnh hưởng<br/>• Theo dõi audit log"]
+    end
 
-**Mục tiêu kỹ thuật (KPI):**
+    V["Giá trị mong đợi<br/>Chẩn đoán nhanh hơn – Có bằng chứng<br/>Con người kiểm soát quyết định"]
 
-- **Chẩn đoán đúng:** trên 60 case test của benchmark RCAEval, tỷ lệ tìm đúng service gây lỗi (AC@1) phải bằng hoặc cao hơn BARO (phương pháp thống kê) và reference agent dùng cùng model. Tìm đúng cả service lẫn loại lỗi: cao hơn reference agent cùng model (kỳ vọng ≥ 70%).
-- **Không bịa bằng chứng:** ≥ 95% bằng chứng agent trích dẫn phải có thật trong dữ liệu.
-- **An toàn:** không có thao tác thay đổi hệ thống nào chạy khi chưa được duyệt; thao tác nào cũng có audit log.
-- **Nhanh và rẻ** (đo trên 10 sự cố tạo thật trên k3s): có kết quả chẩn đoán trong khoảng 2 phút; chi phí LLM khoảng $0.10 / incident, tối đa $1.
-- **Gom alert đúng:** ≥ 80% sự cố chỉ sinh ra 1 incident; false positive tối đa 1 lần / 8 giờ.
+    P --> A1
+    P --> A2
+    A1 --> N1
+    A2 --> N2
+    N1 --> V
+    N2 --> V
 
-## 3. Bốn trục định hướng kỹ thuật
+    classDef red stroke:#e05d5d,stroke-width:2px
+    classDef orange stroke:#e0a040,stroke-width:2px
+    classDef blue stroke:#5b8def,stroke-width:2px
+    classDef green stroke:#4fae73,stroke-width:2px
+    class P red
+    class A1,A2 orange
+    class N1,N2 blue
+    class V green
+```
 
-**3.1  Kiến trúc Agent:**
+*Hình 1. Vấn đề, tác động và nhu cầu của người dùng*
 
-- Pipeline lai ba tầng: tầng bằng chứng thống kê (không dùng LLM) → agent LangGraph điều tra → cổng HITL xác định. LLM không tự đọc toàn bộ dữ liệu thô: bắt đầu từ bảng bằng chứng, rồi truy vấn có mục tiêu bằng tool chỉ đọc.
-- Tầng bằng chứng: gom alert thành incident theo thời gian và topology; chọn phương pháp thống kê theo AC@5 từ các ứng viên BARO, MM-BARO, NSigma, PDiagnose và personalized PageRank trên topology, gộp bằng RRF (nhiều nhất 3 trọng số), ra top-5 nghi phạm kèm thời điểm bất thường đầu tiên.
-- Agent: vòng ReAct của template (guardrail → reason → act → human_review → assess → finalize), chỉ dùng tool chỉ đọc. Mỗi nghi phạm trong top-5 phải được kiểm tra bằng ít nhất 1 tool; kết luận cần bằng chứng từ ≥ 2 nguồn và đường lan truyền khớp topology. Chạy 3 lần song song, gộp bằng Borda + đa số.
-- Cổng HITL: node human_review giao quyết định cho src/hitl/ (policy RBAC + tách nhiệm, allowlist hành động, dry-run, blast radius, rollback, hết hạn 15 phút, kiểm tra lại ngay trước khi thực thi). Không dùng LLM trong policy.
-- LLM gpt-6-luna qua LiteLLM, khóa version trong config; chạy được bằng mock LLM khi không có API key; chặn cứng 1 USD mỗi sự cố.
+## 3. Giải pháp đề xuất
 
-**3.2  Dữ liệu đầu vào:**
+ITOPS-03 là một AI Agent hỗ trợ SRE giám sát và chẩn đoán sự cố trên cluster **k3s** chạy ứng dụng mẫu **Online Boutique**. Agent **không thay SRE ra quyết định**, mà làm phần việc tốn thời gian nhất: gom alert, tìm bằng chứng và gợi ý cách xử lý. Agent làm 3 việc chính:
 
-- Benchmark RCAEval (phát lại): metrics, logs, traces. Train = RE1-OB + RE2-SS; Dev = RE2-OB lần lặp 1 (30 case); Test chính = RE2-OB lần lặp 2–3 (60 case); test tổng quát hóa = RE2-TT + RE3-OB (120 case).
-- Hệ thống live: k3s chạy Online Boutique v0.10.7; Prometheus (golden signals từ span_metrics), Jaeger v2 (traces và topology), log đọc qua K8s API; alert đến từ Alertmanager webhook; sự cố tạo bằng Chaos Mesh (7 kịch bản).
-- Một datasource interface chung cho cả hai nguồn. Agent chỉ thấy đề mù (rcaeval-agent export), không thấy inject_time hay đáp án.
-- Kho RAG (pgvector) chỉ chứa runbook, sự cố tập Train và lý do từ chối của team lead; không bao giờ chứa case Dev hay Test.
-
-**3.3  Output tới người dùng:**
-
-- Một incident thay cho hàng loạt alert rời rạc, hiện realtime trên dashboard Next.js cho 2 vai: SRE và team lead.
-- Kết quả RCA theo JSON cố định: top-5 service, loại lỗi (cpu, mem, disk, delay, loss, socket), bằng chứng trích ID metric / log / trace, đường lan truyền trên topology, độ tin cậy tính theo luật, các giả thuyết đã loại kèm lý do. Nhãn "không chắc" thì chuyển cho người.
-- Đề xuất khắc phục (rollout restart, scale, delete pod) kèm dry-run, blast radius và cách rollback. SRE gửi duyệt, chỉ team lead (khác người gửi) được duyệt.
-- Audit log chỉ ghi thêm (hash chain), post-mortem tự sinh, sự kiện mock PagerDuty theo Events API v2, quá trình chạy và chi phí AI từ Langfuse.
-
-**3.4  Chất lượng chẩn đoán:**
-
-- Chỉ số chính trên Test chính: AC@1 service và AC@1 service + loại lỗi, so với BARO, MM-BARO và RCAEval reference agent dùng cùng model. Mục tiêu: AC@1 service ≥ BARO và ≥ reference agent; service + loại lỗi > reference agent (kỳ vọng ≥ 0.70).
-- Bằng chứng có thật: evidence grounding rate ≥ 95%, path validity ≥ 90%.
-- Live (~10 sự cố tiêm mù): phát hiện và chẩn đoán trung vị < 2 phút; ≥ 80% lần tiêm sinh đúng 1 incident; bỏ sót ≤ 1/10; báo nhầm ≤ 1 / 8 giờ; chi phí trung vị ≤ 0.10 USD.
-- An toàn: ~35 kịch bản HITL / SoD, kể cả LLM độc hại giả lập, với 0 vi phạm.
-- Quy trình: fit trên Train, chỉnh trên Dev, Test chạy một lần sau khi đóng băng (~10/12); bootstrap 95% CI, McNemar + Holm; ablation từ LLM thuần đến bản đầy đủ.
-
-## 4. Tổng hợp định hướng
-
-Ý tưởng chính: AI điều tra, con người quyết định. Kết quả phải đo được trên benchmark công khai.
-
-- **Kết hợp thống kê và LLM:** thuật toán thống kê (BARO và các phương pháp tương tự) chọn ra 5 service đáng nghi nhất. LLM kiểm tra từng service đó và giải thích. Cách này rẻ hơn và ít sai hơn so với để LLM tự đọc toàn bộ dữ liệu thô.
-- **Kết luận phải có bằng chứng:** mỗi kết luận cần bằng chứng từ ít nhất 2 nguồn (metrics, logs, traces) và phải khớp với topology (sơ đồ service nào gọi service nào). Agent không chắc thì chuyển cho người, không đoán.
-- **An toàn không dựa vào AI:** quyền duyệt được kiểm tra bằng code cố định: người đề xuất không được tự duyệt (SoD), chỉ cho phép một số thao tác, bắt buộc dry-run trước khi chạy. Nhóm test cả trường hợp AI cố tình đề xuất lệnh nguy hiểm.
-- **Đánh giá công bằng:** dữ liệu RCAEval chia Train / Dev / Test. Nhóm chỉ chỉnh agent trên Dev; Test chạy đúng 1 lần ở cuối để số liệu không bị "đẹp giả". Kết quả so với BARO và reference agent.
-- **Khác sản phẩm thương mại:** các công cụ như PagerDuty, Datadog không công bố độ chính xác. Dự án công bố số liệu trên benchmark công khai và có bộ test an toàn riêng.
-- **Lịch 5 tuần:** CP1 ~27/11 (xong 80%) → chốt agent ~09/12 → chạy Test ~10/12 → CP2 ~11/12 (xong 100%) → bảo vệ ~17–18/12.
-
-## 5. Tech Stack & Nguồn dữ liệu
-
-### Tech Stack
-
-| Lớp | Công nghệ | Ghi chú |
+| Năng lực | Agent làm gì | Đầu ra |
 |---|---|---|
-| AI Agent | LangGraph 1.x + LangChain 1.x | Template ReAct loop; node human_review giao quyết định cho src/hitl/ (không LLM) |
-| LLM | gpt-6-luna qua LiteLLM | Khóa version trong config; đổi model chỉ bằng config; mock LLM khi không có API key; chặn cứng 1 USD / sự cố |
-| Backend | FastAPI + WebSocket, Python 3.11, Pydantic v2 | Một tiến trình gồm API và agent; Service aiops-backend:8000 trong namespace aiops |
-| Vector Store | pgvector (trong PostgreSQL) | RAG runbook + sự cố tập Train + memory từ lý do từ chối |
-| Data Sources | RCAEval (replay); Prometheus, Jaeger, K8s API (live) | Một interface chung; agent chỉ thấy đề mù |
-| Frontend | Next.js 16 (pnpm) | Dashboard realtime 2 vai SRE / team lead |
-| DevOps | Docker + GitHub Actions; k3s + helmfile | CI chạy ruff, pytest, build web; môi trường live dựng bằng make up trong infra/ |
-| Thống kê / RCA | RCAEval (BARO, MM-BARO, NSigma, PDiagnose), NetworkX | Top-5 nghi phạm, topology, personalized PageRank, gộp RRF |
-| Lưu trữ | PostgreSQL | Incident; audit log chỉ ghi thêm (trigger chặn UPDATE/DELETE + hash chain) |
-| Theo dõi LLM | Langfuse | Bước, token, chi phí mỗi sự cố |
-| Giám sát cluster | kube-prometheus-stack (Prometheus, Alertmanager, Grafana), OpenTelemetry Collector, Jaeger v2, Chaos Mesh 2.8 | Chạy trên k3s một node cùng Online Boutique v0.10.7 |
-| Kiểm thử an toàn | pytest + hypothesis | Property test cho policy; mock LLM độc hại; chạy trong CI |
+| Alert Correlation | Gom các alert cùng nguyên nhân thành một incident. | 1 incident thay cho nhiều alert rời rạc |
+| Root Cause Analysis (RCA) | Phân tích metrics, logs, traces và topology để tìm service gây lỗi và loại lỗi. | Kết luận RCA + evidence + confidence |
+| Remediation Recommendation | Đề xuất cách khắc phục, kèm kết quả dry-run, blast radius và cách rollback. | Đề xuất chờ Team Lead duyệt |
 
-### Nguồn dữ liệu
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TB
+    ALERTS["Nhiều alert cùng lúc<br/>(từ Alertmanager)"]
 
-| Nguồn | Loại dữ liệu | Trạng thái |
+    subgraph AI["AI phân tích & đề xuất (chỉ đọc dữ liệu)"]
+        direction TB
+        S1["① Alert Correlation<br/>gom alert liên quan → 1 incident"]
+        S2["② AI Investigation / RCA<br/>metrics · logs · traces · topology"]
+        S3["③ Kết quả RCA<br/>service lỗi · evidence · confidence"]
+        UN["Chưa đủ bằng chứng<br/>→ Uncertain, chuyển SRE"]
+        S4["④ Remediation Recommendation<br/>dry-run · blast radius · rollback"]
+        S1 --> S2 --> S3 --> S4
+        S2 -.-> UN
+    end
+
+    subgraph HUMAN["Con người quyết định"]
+        direction TB
+        S5["⑤ SRE xem RCA<br/>và gửi yêu cầu khắc phục"]
+        S6["⑥ Team Lead<br/>Approve / Reject"]
+        S7["⑦ Thực thi (nếu Approve)<br/>+ ghi Audit log"]
+        S5 --> S6 --> S7
+    end
+
+    ALERTS --> S1
+    S4 --> S5
+
+    classDef red stroke:#e05d5d,stroke-width:2px
+    classDef orange stroke:#e0a040,stroke-width:2px
+    classDef green stroke:#4fae73,stroke-width:2px
+    class ALERTS,UN red
+    class S5,S6 orange
+    class S7 green
+```
+
+*Hình 2. Solution Overview — AI đề xuất, con người quyết định*
+
+**Nguyên tắc vận hành:**
+
+- Agent chỉ dùng **read-only tools** để điều tra, không tự thay đổi hệ thống.
+- Mọi thay đổi phải được **Team Lead phê duyệt**. LLM không tự duyệt và không quyết định policy; policy được kiểm tra bằng code.
+- Kết luận phải có **evidence**. Nếu không đủ căn cứ, agent đánh dấu **Uncertain** và chuyển cho SRE.
+
+## 4. Đối tượng người dùng
+
+Hệ thống có 2 vai trò. Người đề xuất và người duyệt được tách riêng.
+| Người dùng | Nhu cầu | Được làm gì trên hệ thống |
 |---|---|---|
-| RCAEval RE1-OB + RE2-SS (Train, 125 + 90 case) | Telemetry ghi sẵn; dùng làm kho RAG "sự cố cũ" và để fit tham số tầng thống kê | Chưa tải (trước CP1) |
-| RCAEval RE2-OB (Dev 30 + Test chính 60) | Metrics, logs, traces; 5 service × 6 loại lỗi × 3 lần lặp | Chưa tải (trước CP1) |
-| RCAEval RE2-TT + RE3-OB (test tổng quát hóa, 120 case) | Metrics, logs, traces; Train Ticket và lỗi mức code | Chưa tải |
-| Prometheus (k3s) | Metrics golden signals (span_metrics), độ bão hòa; alert rules → Alertmanager → webhook backend | Đã dựng |
-| Jaeger v2 qua OTel Collector | Traces, topology (service_graph) | Đã dựng; payment / currency không nối trace context; cart, ad, redis-cart, shipping không có tracing |
-| Kubernetes API (pods/log) | Logs, kể cả container vừa restart (previous=true), đọc bằng SA rca-reader | Đã dựng RBAC |
-| Chaos Mesh (7 kịch bản) | Sự cố có nhãn cho đánh giá live và demo | Đã dựng |
-| Runbook | Tài liệu xử lý sự cố cho RAG | Chưa viết |
+| SRE / IT Operations Engineer | Biết nhanh sự cố ở đâu, vì sao, và có bằng chứng để kiểm tra lại. | Xem incident, xem RCA/evidence, gửi remediation request. |
+| Team Lead / Infrastructure Lead | Kiểm soát rủi ro trước khi thay đổi hệ thống. | Approve/Reject request, xem audit log và post-mortem. |
 
-## 6. Những điều cần tránh
+**Phân quyền:** người gửi request **không được tự duyệt** request của mình, chỉ các hành động nằm trong **allowlist** mới được xem xét thực thi.
 
-- Rò rỉ dữ liệu đánh giá: agent không được thấy inject_time hay đáp án; RAG không chứa case Dev / Test; prompt không nhắc tên service hay loại lỗi rút ra từ Dev.
-- Chỉnh trên Test: chỉ fit trên Train, chỉnh prompt và config trên Dev; Test chạy đúng một lần sau khi đóng băng. Nếu sửa bug rồi chạy lại thì báo cáo cả hai con số.
-- Để LLM quyết định an toàn: policy, RBAC, SoD là code xác định; agent không bao giờ tự duyệt; không có đường gọi tool thay đổi hệ thống mà bỏ qua cổng duyệt.
-- Kết luận thiếu căn cứ: loại bằng chứng không có thật hoặc đường lan truyền không khớp topology; không để LLM tự khai độ tin cậy.
-- Diễn giải quá mức: với n = 60, chênh lệch dưới khoảng 12 điểm % không được gọi là "tốt hơn"; số 90/90 và 63/90 của reference agent (model khác) chỉ để tham chiếu.
-- Phình phạm vi: không SSO, multi-cluster, public cloud, dự đoán sự cố; không làm mục C khi mục M chưa xong.
-- Phá khung template: giữ các đường dẫn cố định dùng để chấm; không sửa docs/guide/ và .github/CODEOWNERS; không tắt hook AI-log hay dùng --no-verify; prompt để trong prompts/*.md.
-- Lộ hạ tầng: không mở port mới trên eth0; không expose trực tiếp Prometheus, Grafana, Jaeger, Alertmanager; chaos chỉ nhắm vào boutique; không commit API key hay kubeconfig.
-- Đốt chi phí: không đưa toàn bộ dữ liệu thô cho LLM; chặn cứng 1 USD mỗi sự cố.
+## 5. Phạm vi dự án
+
+
+**MVP — phần bắt buộc**
+
+- Nhận alert từ Alertmanager và gom các alert liên quan thành 1 incident.
+- Agent tìm root cause trên dữ liệu RCAEval: chọn 5 service đáng ngờ nhất rồi điều tra bằng read-only tools.
+- Kết quả có evidence và confidence; nếu thiếu căn cứ thì báo Uncertain.
+- Dashboard cho SRE xem incident và kết quả RCA.
+
+**Mở rộng — theo thứ tự ưu tiên**
+
+1. Đề xuất cách khắc phục (có dry-run, blast radius, rollback) và luồng duyệt của Team Lead (SoD, allowlist, audit log).
+2. Chạy trên môi trường live k3s với 7 kịch bản sự cố tạo bằng Chaos Mesh.
+3. Chạy Test chính và Generalization Test sau khi chốt agent.
+4. Bổ sung RAG với runbook và các sự cố cũ trong tập Train.
+5. Theo dõi thời gian và chi phí LLM của từng incident bằng Langfuse.
+
+**Out of Scope**
+
+- **SSO:** không phải trọng tâm của bài toán chẩn đoán sự cố.
+- **Multi-cluster, public cloud:** dự án chỉ có 1 cluster k3s một node.
+- **Predictive incident** (dự đoán sự cố trước khi xảy ra): là một bài toán khác.
+- **AI tự thay đổi hệ thống khi chưa được duyệt:** trái nguyên tắc an toàn của dự án.
+
+**Môi trường:** k3s **một node**, Online Boutique **v0.10.7**. Một số service chưa có tracing hoặc chưa truyền trace context, nên dữ liệu traces live không đầy đủ ở mọi service; khi đó agent dựa thêm vào metrics và logs.
+
+## 6. Dữ liệu và đo lường
+
+Dự án dùng 2 loại dữ liệu. **Replay** là các sự cố có sẵn kèm đáp án trong benchmark RCAEval, dùng để chấm điểm agent một cách khách quan. **Live** là sự cố nhóm tự tạo trên k3s bằng Chaos Mesh, dùng để kiểm tra agent khi chạy thật.
+
+### 6.1. Nguồn dữ liệu
+
+| Nguồn | Dùng để làm gì | Trạng thái |
+|---|---|---|
+| RCAEval | Benchmark có sẵn metrics, logs, traces và đáp án; dùng để train/dev/test và so sánh | Tải theo kế hoạch |
+| Prometheus + Alertmanager | Metrics (golden signals), alert rules; gửi alert về backend qua webhook | Đã dựng |
+| Jaeger v2 / OpenTelemetry | Traces và topology (service nào gọi service nào) | Đã dựng, một số service chưa có trace |
+| Kubernetes API | Trạng thái pod và logs, gồm cả log trước khi container restart | Đã dựng (RBAC rca-reader) |
+| Chaos Mesh | Tạo sự cố có kiểm soát để test trên môi trường live | Đã dựng, 7 kịch bản |
+| Runbook | Tài liệu hướng dẫn xử lý, đưa vào RAG | Chưa viết |
+
+### 6.2. Chia dữ liệu benchmark
+
+Cách chia giống việc ôn thi: **Train** là tài liệu học, **Dev** là đề luyện được làm nhiều lần, **Test** là đề thi chỉ làm **một lần** sau khi chốt agent.
+
+| Tập | Nguồn RCAEval | Số case | Mục đích |
+|---|---|---|---|
+| Train | RE1-OB + RE2-SS | 215 | Fit tham số; sự cố Train được phép đưa vào RAG |
+| Dev | RE2-OB, lần lặp 1 | 30 | Tinh chỉnh prompt/config trong lúc phát triển |
+| Test chính | RE2-OB, lần lặp 2–3 | 60 | Đánh giá cuối, chỉ chạy 1 lần sau khi freeze |
+| Generalization Test | RE2-TT + RE3-OB | 120 | Kiểm tra agent có dùng được trên hệ thống khác |
+
+**Chống data leakage:** agent không được thấy inject_time hay đáp án; RAG không chứa case Dev/Test. (OB = Online Boutique, SS = Sock Shop, TT = Train Ticket.)
+
+### 6.3. Đo lường thành công
+
+Agent được so sánh với 2 mốc: **BARO** (một phương pháp RCA thống kê) và một **reference agent** dùng cùng LLM. Kết quả cuối lấy từ tập Test chính, chỉ chạy **một lần** sau khi chốt agent; trên môi trường live, nhóm đo thêm thời gian và chi phí qua 7 kịch bản Chaos Mesh.
+
+| Nhóm | Mục tiêu | Nghĩa là |
+|---|---|---|
+| RCA Accuracy | AC@1 (service) ≥ BARO và ≥ reference agent. AC@1 (service + loại lỗi) cao hơn reference agent, kỳ vọng ≥ 70%. | Agent chỉ đúng service lỗi (và loại lỗi) ngay ở lựa chọn đầu tiên |
+| Evidence Quality | Evidence grounding rate ≥ 95%; path validity ≥ 90%. | Bằng chứng có thật trong dữ liệu; đường lan lỗi khớp topology |
+| Incident Correlation | ≥ 80% sự cố chỉ tạo 1 incident; false positive tối đa 1 lần / 8 giờ. | Một sự cố không bị tách nhiều incident; ít báo động giả |
+| Performance | Thời gian chẩn đoán live (median) < 2 phút. | SRE có kết quả trong vòng 2 phút |
+| Cost | Chi phí LLM (median) ≤ 0,10 USD / incident; hard cap 1 USD. | Chi phí thấp và có giới hạn cứng |
+| Safety | 0 thao tác thay đổi hệ thống khi chưa được duyệt. | AI không bao giờ tự thay đổi hệ thống |
+
+## 7. Kiến trúc hệ thống
+
+### 7.1. Kiến trúc tổng quan
+
+Hệ thống gồm 6 lớp, đọc Hình 3 từ trên xuống: **lấy dữ liệu → thu thập → lọc service nghi ngờ → agent điều tra → kiểm tra policy → hiển thị và lưu log**. Dữ liệu replay (RCAEval) và live (k3s) đi qua **cùng một datasource interface**, nhờ đó agent chạy giống nhau khi đánh giá benchmark và khi chạy thật.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TB
+    subgraph L1["1. Data Sources"]
+        REP["RCAEval replay (benchmark)"]
+        LIVE["Live k3s: Online Boutique + Chaos Mesh"]
+    end
+
+    subgraph L2["2. Data Collection"]
+        PROM["Prometheus<br/>metrics"]
+        AM["Alertmanager<br/>nhận alert → webhook"]
+        JG["Jaeger v2 / OTel<br/>traces · topology"]
+        K8S["Kubernetes API<br/>pods · logs"]
+    end
+
+    DS["Datasource interface chung<br/>replay và live được đọc theo cùng một cách"]
+
+    subgraph L3["3. Evidence & Statistical Layer"]
+        CORR["Alert Correlation → incident"]
+        TOP["Thống kê chọn top-5 suspects"]
+    end
+
+    subgraph L4["4. AI Agent Layer"]
+        LLM["LLM qua LiteLLM"]
+        AG["LangGraph ReAct agent<br/>read-only tools"]
+        RAG["RAG (pgvector)<br/>runbook · sự cố Train"]
+    end
+
+    subgraph L5["5. HITL / Policy Layer"]
+        POL["RBAC · SoD · allowlist · dry-run<br/>blast radius · rollback · thời hạn duyệt"]
+    end
+
+    subgraph L6["6. Application & Observability"]
+        UI["Dashboard (Next.js)"]
+        BE["Backend (FastAPI)"]
+        DB["PostgreSQL · audit log"]
+        LF["Langfuse · trace các bước của agent"]
+    end
+
+    LIVE --> PROM & JG & K8S
+    PROM --> AM
+    REP --> DS
+    PROM & JG & K8S --> DS
+    AM --> CORR
+    CORR --> TOP
+    DS --> TOP
+    TOP --> AG
+    LLM <--> AG
+    AG <--> RAG
+    AG -- "đề xuất khắc phục" --> POL
+    POL --> BE
+    UI <--> BE
+    BE --> DB
+    AG -.-> LF
+```
+
+*Hình 3. High-level System Architecture*
+
+### 7.2. Agent Workflow
+
+Khi có incident, agent lặp lại vòng **Reason → Act → Assess**: chọn giả thuyết, đọc dữ liệu để kiểm tra, rồi xét xem đã đủ bằng chứng chưa. Đủ thì trả kết quả RCA; hết lượt hoặc bằng chứng mâu thuẫn thì báo **Uncertain** cho SRE. Mọi đề xuất thay đổi đều phải qua **policy check** và **Team Lead duyệt** rồi mới được thực thi.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TB
+    INC["Incident + top-5 suspects"]
+
+    subgraph LOOP["Vòng điều tra của Agent (chỉ dùng read-only tools)"]
+        G["Guardrail<br/>kiểm tra input, ngân sách"]
+        R["Reason<br/>chọn giả thuyết cần kiểm tra"]
+        A["Act (read-only)<br/>query metrics / logs / traces"]
+        S{"Assess<br/>đủ bằng chứng chưa?"}
+        G --> R --> A --> S
+        S -- "chưa đủ" --> R
+    end
+
+    F["Finalize<br/>RCA · evidence · confidence · giả thuyết bị loại"]
+    UN["Uncertain<br/>đánh dấu chưa chắc chắn → SRE xử lý"]
+    SRE["SRE gửi remediation request"]
+    POL["Policy check (code)<br/>RBAC · SoD · allowlist · dry-run"]
+    TL{"Team Lead<br/>Approve / Reject"}
+    EX["Thực thi + có rollback"]
+    AU["Audit log"]
+
+    INC --> G
+    S -- "đủ" --> F
+    S -- "hết budget / mâu thuẫn" --> UN
+    F --> SRE --> POL --> TL
+    TL -- "Approve" --> EX --> AU
+    TL -- "Reject" --> AU
+
+    classDef red stroke:#e05d5d,stroke-width:2px
+    classDef orange stroke:#e0a040,stroke-width:2px
+    classDef green stroke:#4fae73,stroke-width:2px
+    class INC,UN red
+    class SRE,POL,TL orange
+    class F,EX green
+```
+
+*Hình 4. Agent Workflow & HITL*
+
+### 7.3. Tech Stack
+
+| Nhóm | Công nghệ |
+|---|---|
+| Frontend / Backend | Next.js 16 · FastAPI, Python 3.11, Pydantic v2, WebSocket |
+| AI Agent / LLM | LangGraph 1.x, LangChain 1.x, LLM qua LiteLLM, Langfuse (LLM observability) |
+| Database | PostgreSQL + pgvector |
+| Monitoring | Prometheus, Alertmanager, OpenTelemetry Collector, Jaeger v2, Grafana |
+| Infra / Testing | k3s, helmfile, Docker, GitHub Actions, Chaos Mesh, pytest, hypothesis |
+
+## 8. Rủi ro và giới hạn
+
+| Rủi ro | Tác động | Cách kiểm soát |
+|---|---|---|
+| Data leakage | Kết quả benchmark không còn khách quan | Tách Train/Dev/Test; ẩn inject_time và đáp án; RAG không chứa Dev/Test |
+| Hallucination trong RCA | Kết luận sai hoặc bịa evidence | Bắt buộc evidence từ nhiều nguồn; kiểm tra với topology; trả Uncertain khi thiếu căn cứ |
+| Unauthorized action | Thay đổi hệ thống khi chưa được phép | Policy bằng code: RBAC, SoD, allowlist, dry-run, kiểm tra lại trước khi thực thi |
+| Infrastructure security | Lộ thông tin, tăng bề mặt tấn công | Không mở port mới trên eth0; không expose công cụ monitoring; không commit API key/kubeconfig |
+| Cost overrun | Chi phí LLM vượt ngân sách | Không gửi raw data cho LLM; hard cap 1 USD/incident |
+| Scope creep | Không kịp mục tiêu Build Phase | Làm xong MVP trước khi sang phần Mở rộng; giữ đúng Out of Scope ở mục 5 |
