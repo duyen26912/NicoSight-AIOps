@@ -7,7 +7,7 @@
 | Yêu cầu | File | Nội dung chính |
 |---|---|---|
 | Brief | [01_brief.md](01_brief.md) | Vấn đề, giải pháp, người dùng, phạm vi, đo lường, kiến trúc, rủi ro |
-| PRD | [02_prd.md](02_prd.md) | Mục tiêu & chỉ số, use case, yêu cầu P0/P1/P2, agent flow, API, milestones |
+| PRD | [prd.md](prd.md) | Mục tiêu & chỉ số, use case, yêu cầu P0/P1/P2, agent flow, API, milestones |
 | Wireframe / UI Flow | [03_wireframe_ui_flow.md](03_wireframe_ui_flow.md) | UI flow + 8 màn hình (ảnh trong [assets/](assets/)) |
 | GitHub repo + AI log | [04_github_repo_ai_log_setup.md](04_github_repo_ai_log_setup.md) | Repo, quy trình nhánh/PR, thiết lập AI log |
 

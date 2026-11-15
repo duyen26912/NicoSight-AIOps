@@ -8,8 +8,8 @@
 |---|---|
 | Repo | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 |
 | Nhánh chính | `main` |
-| Nhánh làm việc | `develop` (tích hợp), `docs` (tài liệu), `feat/<mã-user-story>` cho từng tính năng (vd. `feat/US01`) |
-| Quy ước commit | Commit message và mô tả PR viết bằng tiếng Việt |
+| Nhánh làm việc | `dev-[ten-thanh-vien]` (đặt theo tên thành viên, ví dụ `dev-<ten>`) |
+| Quy ước commit | Commit message và mô tả PR viết bằng tiếng Việt (`language-convention.md`) |
 | Quy trình review | Có `.github/CODEOWNERS` và `.github/PULL_REQUEST_TEMPLATE.md` |
 | CI | GitHub Actions: `.github/workflows/ci.yml` |
 
@@ -20,8 +20,8 @@
 | `docs/` | Thư mục chứa tài liệu của dự án |
 | `docs/g1/` | Tài liệu phục vụ Gate 01 |
 | `assets/` | Chứa hình ảnh, sơ đồ kiến trúc, wireframe và UI Flow |
-| `01_brief.md` | Mô tả tổng quan dự án, vấn đề, mục tiêu và phạm vi |
-| `02_prd.md` | Đặc tả yêu cầu sản phẩm, chức năng và phi chức năng |
+| `01-brief.md` | Mô tả tổng quan dự án, vấn đề, mục tiêu và phạm vi |
+| `prd.md` | Đặc tả yêu cầu sản phẩm, chức năng và phi chức năng |
 | `03_wireframe_ui_flow.md` | Mô tả giao diện và luồng tương tác của người dùng |
 | `04_github_repo_ai_log_setup.md` | Thông tin GitHub Repository và hướng dẫn thiết lập AI Log |
 
@@ -29,16 +29,15 @@
 
 ### 2.1. Mục đích
 
-### 3.1. Hook theo công cụ
+AI Log được sử dụng để ghi lại quá trình ứng dụng AI trong quá trình phát triển dự án.
 
-| Công cụ | File hook |
-|---|---|
-| Claude Code | `.claude/settings.json` |
-| Cursor · Codex · Gemini CLI | `.cursor/hooks.json` · `.codex/hooks.json` · `.gemini/settings.json` |
-| GitHub Copilot | `.github/hooks/hooks.json` |
-| Antigravity | `.agents/hooks.json` |
+Các thông tin cần ghi nhận:
 
-Tất cả gọi `scripts/log_hook.py`, riêng Antigravity gọi `scripts/log_antigravity.py`. Script gửi log là `scripts/submit_log.py`.
+- Công cụ AI được sử dụng.
+- Prompt đã sử dụng.
+- Kết quả AI tạo ra.
+- Những thay đổi hoặc chỉnh sửa của thành viên.
+- Kết quả cuối cùng sau khi kiểm tra.
 
 ### 2.2. Nguyên tắc sử dụng AI
 
@@ -53,8 +52,8 @@ Tất cả gọi `scripts/log_hook.py`, riêng Antigravity gọi `scripts/log_an
 - [ ] Repository đã được tạo và có thể truy cập.
 - [ ] Nhánh `main` đã được thiết lập.
 - [ ] Cấu trúc thư mục `docs/g1/` đầy đủ.
-- [ ] File `01_brief.md` đã hoàn thiện.
-- [ ] File `02_prd.md` đã hoàn thiện.
+- [ ] File `01-brief.md` đã hoàn thiện.
+- [ ] File `prd.md` đã hoàn thiện.
 - [ ] File `03_wireframe_ui_flow.md` đã hoàn thiện.
 - [ ] File `04_github_repo_ai_log_setup.md` đã hoàn thiện.
 - [ ] AI Log được thiết lập và có thể ghi nhận quá trình làm việc.
