@@ -51,6 +51,7 @@ Các thông tin cần ghi nhận:
 
 - [ ] Repository đã được tạo và có thể truy cập.
 - [ ] Nhánh `main` đã được thiết lập.
+- [ ] Nhánh `docs` đã được thiết lập.
 - [ ] Cấu trúc thư mục `docs/g1/` đầy đủ.
 - [ ] File `01-brief.md` đã hoàn thiện.
 - [ ] File `prd.md` đã hoàn thiện.
