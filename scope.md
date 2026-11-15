@@ -1,9 +1,9 @@
-# ITOPS-03 — Scope chốt (v1, 13/11/2026)
+# ITOPS-03 — Scope chốt (v1.1, 15/11/2026)
 
-> **Nguồn sự thật duy nhất về phạm vi, lịch, phương pháp và chỉ số đánh giá.**
-> Khi mindmap, slide đề xuất hoặc ghi chú cũ mâu thuẫn với file này, file này thắng. Về chi tiết hiện thực, code vẫn thắng.
-> Thay đổi scope thì sửa file này trước, ghi lý do vào `JOURNAL.md`, rồi mới sửa code hoặc tài liệu khác.
-> Nguồn: `scope-questions.md` (nhóm trả lời + Claude đề xuất). Nhóm tự quyết, không cần mentor duyệt.
+> **Nguồn sự thật:** tài liệu nộp G1 — `docs/g1/01_brief.md` (v1.2) và `docs/g1/02_prd.md` (v2.2). File này là bản tóm tắt phạm vi, lịch, phương pháp và chỉ số, kèm chi tiết phương pháp đánh giá mà PRD không ghi (baseline, ablation, thống kê, kịch bản Track B).
+> Khi file này mâu thuẫn với brief / PRD, brief / PRD thắng. Khi mindmap, slide đề xuất hoặc ghi chú cũ mâu thuẫn với file này, file này thắng. Về chi tiết hiện thực, code vẫn thắng.
+> Thay đổi scope thì sửa PRD (và brief nếu liên quan) trước, cập nhật file này, ghi lý do vào `JOURNAL.md`, rồi mới sửa code.
+> Nguồn ban đầu: `scope-questions.md`. Nhóm tự quyết, không cần mentor duyệt. Chi tiết user story, tiêu chí nghiệm thu và API contract nằm trong PRD.
 
 ---
 
@@ -17,7 +17,9 @@ Một "SRE trực ca ảo" cho cluster k3s chạy Online Boutique. Agent làm c�
 
 Mọi hành động thay đổi trạng thái phải qua **cổng HITL xác định** (RBAC, SoD, không dùng LLM trong policy) và được ghi audit.
 
-**Ngoài phạm vi:** SSO, multi-cluster, agent tự thay đổi hệ thống khi chưa được duyệt, deploy lên public cloud (VM/PaaS), dự đoán sự cố tiềm ẩn.
+**Người dùng:** SRE / kỹ sư trực ca (người dùng chính: xem incident, RCA, gửi đề xuất đi duyệt) và Team Lead vận hành (người duyệt duy nhất; xem audit log, post-mortem). Use case UC1–UC4 ở PRD §2.2.
+
+**Ngoài phạm vi:** SSO, multi-cluster, agent tự thay đổi hệ thống khi chưa được duyệt, deploy lên public cloud (VM/PaaS), dự đoán sự cố tiềm ẩn, gửi alert qua Slack / Email (thay bằng dashboard realtime và mock PagerDuty), thí nghiệm "pipeline cứng vs điều tra tự do".
 
 ---
 
@@ -29,8 +31,17 @@ Mọi hành động thay đổi trạng thái phải qua **cổng HITL xác đ�
 | Đóng băng agent | ~09/12 | Khóa model, prompt version, config, danh sách ablation |
 | **Chạy test (1 lần)** | ~10/12 | Test chính + test tổng quát hóa + baseline + ablation, cùng một lần chạy |
 | **CP2** "100%" | ~11/12 | Xem §2.2 |
-| Bảo vệ cuối | ~17–18/12 | Không chỉnh agent nữa. Chỉ báo cáo, video, slide, demo |
+| Bảo vệ cuối (Demo Day) | ~17–18/12 | Không chỉnh agent nữa. Chỉ báo cáo, video, slide, demo |
 
+Kế hoạch theo tuần (theo PRD §10.1):
+
+| Tuần | Việc chính | Tiêu chí hoàn thành |
+|---|---|---|
+| W1 · 13–19/11 | Tải RCAEval, chia tập; chạy BARO, MM-BARO; datasource Replay + Live | File chia tập được commit trước dòng prompt đầu tiên |
+| W2 · 20–26/11 | Gom incident, top-5, agent trên 30 case Dev; Policy, SoD, dry-run, audit log; dashboard bản đầu; Langfuse; mock PagerDuty | CP1 (§2.1) |
+| W3 · 27/11–3/12 | RAG + memory, Verifier, self-consistency (S), post-mortem, nút inject; đủ ~35 kịch bản an toàn | Mọi chức năng M chạy được |
+| W4 · 4–10/12 | Chỉnh trên Dev; đo ~10 incident live; freeze ~09/12; chạy Test 1 lần ~10/12 (kèm test tổng quát hóa, baseline, ablation) | CP2 (§2.2) |
+| W5 · 11–18/12 | Báo cáo, README, video ~3 phút, slide; **không chỉnh agent** | Demo live + video dự phòng |
 ### 2.1 CP1 "80%" (ước chừng, đo được)
 
 - **Bench:**
@@ -55,18 +66,20 @@ Mọi hành động thay đổi trạng thái phải qua **cổng HITL xác đ�
 
 M = bắt buộc · S = nên có · C = nếu còn thời gian · X = bỏ
 
+Tương ứng với nhãn trong brief / PRD: **M = MVP = P0** · **S = Mở rộng P1** ("nên có") · **C = Mở rộng P2** ("có thì tốt") · **X = Ngoài phạm vi**. Mã F1–F12 là mục yêu cầu chức năng trong PRD §4.
+
 | # | Chức năng | Mức | Ghi chú hiện thực |
 |---|---|---|---|
-| 1 | Alert dedup / incident grouping | M | Alertmanager không group. Backend tự gom theo cửa sổ thời gian + kề nhau trên topology |
+| 1 | Alert dedup / incident grouping | M | Alertmanager không group. Backend tự gom theo cửa sổ thời gian + kề nhau trên topology. Severity của incident = mức cao nhất trong các alert đã gom |
 | 2 | Điều tra read-only metrics / traces / logs | M | Prometheus, Jaeger, logs qua K8s API (§7.3) |
 | 3 | RCA: service + loại lỗi + bằng chứng + đường lan truyền | M | §4 |
 | 4 | Đề xuất remediation + rollback | M | §8.1 |
 | 5 | HITL approve/reject + SoD | M | §8.2 |
 | 6 | Thực thi trên k3s sau khi duyệt | M | SA `remediation-executor`, chỉ trong `boutique` |
 | 7 | Audit log bất biến | M | Postgres: trigger chặn UPDATE/DELETE + **hash chain** (mỗi bản ghi chứa hash bản ghi trước), có script kiểm tra |
-| 8 | Dashboard realtime 2 vai | M | Next.js + WebSocket |
-| 9 | Auto post-mortem | M | Sinh từ incident timeline + audit log |
-| 10 | Mock PagerDuty (Events API v2) | M | Đúng schema: `routing_key`, `event_action`, `dedup_key`, `payload.severity/source/summary` |
+| 8 | Dashboard realtime 2 vai | M | Next.js + WebSocket; cập nhật ≤ 5 giây, không tải lại trang. Topology tô đỏ service nghi lỗi; xem quá trình chạy và chi phí AI mỗi lần chẩn đoán |
+| 9 | Auto post-mortem | M | Sinh từ incident timeline + audit log; SRE sửa được trước khi lưu. Lịch sử incident lọc theo severity, service, thời gian, trạng thái |
+| 10 | Mock PagerDuty (Events API v2) | M | Nguồn alert thứ hai: backend **nhận** sự kiện qua `POST /api/v1/alerts/pagerduty`, đúng schema `routing_key`, `event_action`, `dedup_key`, `payload.severity/source/summary` |
 | 11 | Langfuse: bước, token, chi phí | M | |
 | 12 | Benchmark RCAEval | M | §4 |
 | 13 | Đo speed / cost / FP trên ~10 incident live | M | §6 |
@@ -87,17 +100,25 @@ M = bắt buộc · S = nên có · C = nếu còn thời gian · X = bỏ
 | 28 | Nút tiêm chaos cho giám khảo | M | §7.2 |
 | 29 | HolmesGPT baseline | C | |
 
-### 3.1 Thứ tự ưu tiên trong mức M
+### 3.1 Thứ tự làm trong mức M
 
-Mọi mục M phải xong trước CP2. Thứ tự làm:
+Mọi mục M (= MVP/P0 trong PRD) phải xong trước CP2. Để tránh trùng nhãn P0/P1/P2 của PRD, thứ tự làm bên trong M gọi là **Đợt 1–3**:
 
-| Mức | Nội dung | Hạn |
+| Đợt | Nội dung | Hạn |
 |---|---|---|
-| **P0 — MVP** | Luồng end-to-end tối thiểu: #1, #2, #3 (top-5 từ BARO, chưa fusion), #12 (chia tập + BARO/MM-BARO + agent trên Dev), #4 + #16 (`rollout restart`, `scale`), #5, #6, #7 (trigger chặn UPDATE/DELETE), #8 (2 vai, chưa cần realtime) | Trước tiên |
-| **P1** | #11, #18, #20, #28, một trong #9 / #10; hash chain + script kiểm tra cho #7; WebSocket cho #8; fusion cho tầng thống kê (§4.3); Track B ≥ 80% | CP1 (~27/11) |
-| **P2** | Mục còn lại trong #9 / #10; chạy Test (§4.6); #13; Track B 100%; #14 | CP2 (~11/12) |
+| **Đợt 1** (W1–W2) | Luồng end-to-end tối thiểu: #1, #2, #3 (top-5), #12 (chia tập + BARO/MM-BARO + agent trên Dev), #4 + #16 (`rollout restart`, `scale`), #5, #6, #7, #8 (2 vai, bản đầu); #11; #10; Track B ≥ 80% | CP1 (~27/11) |
+| **Đợt 2** (W3) | #18, #20, #28, #9; Verifier; hash chain + script kiểm tra cho #7; WebSocket cho #8; Track B đủ ~35 kịch bản | ~03/12 |
+| **Đợt 3** (W4) | Chạy Test (§4.6); #13; Track B 100%; #14 | CP2 (~11/12) |
 
-P0 + #11 + một trong #9/#10 = 11/14 chức năng #1–#14, khớp điều kiện CP1 (§2.1). Cổng HITL nằm trong P0 vì là nguyên tắc cốt lõi của đề tài.
+Đợt 1 = 11/14 chức năng #1–#14, khớp điều kiện CP1 (§2.1). Cổng HITL nằm trong MVP vì là nguyên tắc cốt lõi của đề tài (PRD §3.1).
+
+### 3.2 Hành động được phép theo mức
+
+- **M:** `rollout restart`, `scale` (1–3 replica), chỉ trong `boutique`.
+- **S:** thêm `delete pod` (1 pod / lần, không áp cho `redis-cart`).
+- **C:** `rollout undo`.
+
+Chi tiết và rollback ở §8.1.
 
 ---
 
@@ -118,7 +139,7 @@ P0 + #11 + một trong #9/#10 = 11/14 chức năng #1–#14, khớp điều ki�
 
 ### 4.2 Quy tắc chống rò rỉ
 
-1. Agent chỉ thấy đề mù từ `rcaeval-agent export`, không bao giờ thấy `inject_time` hay đáp án.
+1. Agent chỉ thấy đề mù từ `rcaeval-agent export`, không bao giờ thấy `inject_time` hay đáp án. *(Câu hỏi mở, §11: bản export gốc của RCAEval có sẵn `inject_time` và BARO / reference agent đều dùng nó. Chốt trước CP1; nếu chưa chốt thì giữ nguyên quy tắc này.)*
 2. RAG chỉ chứa runbook + Train. Khi chạy Dev hay Test, không bao giờ có case Dev hay Test trong kho.
 3. Prompt không được nhắc tên service hay loại lỗi cụ thể rút ra từ Dev, ví dụ "checkout hay bị mem".
 4. **Thành phần không có tham số học** (BARO, NSigma, ...) chạy với tham số mặc định của paper, dùng được ở mọi tập.
@@ -132,10 +153,10 @@ Vai trò của tầng này là **recall**: đưa được service gốc vào top
 - **Ứng viên** (đều có trong RCAEval, unsupervised):
   - BARO, MM-BARO (multi-source BARO), NSigma, PDiagnose.
   - Thêm **personalized PageRank** trên topology (dựng từ traces), trọng số theo điểm bất thường.
-- **Kết hợp:** Reciprocal Rank Fusion (RRF), nhiều nhất 3 trọng số.
-- **Cách chọn:**
+- **Kết hợp:** chạy cả 5 phương pháp (BARO, MM-BARO, NSigma, PDiagnose, PageRank), gộp bằng Reciprocal Rank Fusion (RRF) → top-5 (PRD §8.1, Hình 5).
+- **Chọn trọng số RRF:** theo AC@5, giữ ít tham số. Không train model như LightGBM.
   - Phương pháp chỉ dùng metrics: chọn trên Train ∪ Dev.
-  - Phương pháp cần traces: chỉ chọn được trên RE2-SS (không có traces) và Dev, nên giữ ít tham số. Không train model như LightGBM.
+  - Phương pháp cần traces: chỉ chọn được trên Dev (RE1-OB và RE2-SS không có traces).
 - **Đầu ra:** top-5 service kèm điểm và thời điểm bất thường đầu tiên → bảng bằng chứng gọn cho agent.
 
 ### 4.4 Agent
@@ -161,7 +182,7 @@ Vai trò của tầng này là **recall**: đưa được service gốc vào top
 | Loại | Chỉ số | Ghi chú |
 |---|---|---|
 | **Chính 1** | **AC@1 service** | So sánh được với BARO và các paper |
-| **Chính 2** | **AC@1 service + loại lỗi** | Chỉ số chính thứ hai, vì AC@1 service trên RE2-OB gần bão hòa: reference agent (Sonnet 5.5) đạt 90/90 service nhưng chỉ 63/90 service + loại lỗi. Khác biệt của thiết kế sẽ thể hiện ở đây |
+| **Chính 2** | **AC@1 service + loại lỗi** | Chỉ số chính thứ hai, vì AC@1 service trên RE2-OB gần bão hòa: reference agent (Sonnet 5.5) đạt 90/90 service nhưng chỉ 63/90 service + loại lỗi. Khác biệt của thiết kế sẽ thể hiện ở đây. Công cụ chấm của RCAEval gộp delay và loss thành latency: chấm theo cột `fault` (6 loại) trong `cases.parquet`; nếu chưa chốt (§11) thì báo cáo cả hai cách |
 | Phụ | AC@3, Avg@5, Lift@5 (`--report-chance`) | |
 | Phụ | AC@1 theo từng loại lỗi | Kỳ vọng thắng BARO ở delay / loss / socket |
 | Phụ | Kết quả trên test tổng quát hóa (RE2-TT, RE3-OB) | |
@@ -282,6 +303,8 @@ Dùng 7 kịch bản trong `infra/manifests/chaos-examples/`, cộng 3 lần l�
 | False positive (replay) | Tầng phát hiện báo bất thường trong đoạn trước `inject_time` của Test chính | Chỉ báo cáo, và chỉ khi có #15 |
 | **Chi phí** | USD, token, số lượt gọi LLM và tool mỗi incident | Median ≤ $0.10, chặn cứng $1 |
 | Độ chính xác live | AC@1 service trên 10 incident | Chỉ báo cáo; so với Test chính để kiểm tra contamination (chỉ cảnh báo nếu chênh > 30 điểm %, vì n quá nhỏ) |
+| Path validity (live) | Như §4.5, tính riêng cho live | Chỉ báo cáo. Topology live thiếu cạnh do một số service không có tracing: bổ sung cạnh từ call graph công khai của Online Boutique |
+| Cập nhật dashboard | Từ khi backend có sự kiện → hiện trên dashboard | ≤ 5 giây (WebSocket) |
 
 ---
 
@@ -335,8 +358,15 @@ Dùng `payment-memory-leak` + `productcatalog-delay`. Luồng:
 3. **Chỉ team lead được duyệt**, và người duyệt phải khác requester. Agent không bao giờ duyệt.
 4. Đề xuất **hết hạn sau 15 phút**.
 5. Duyệt xong thì **tự động thực thi**. Ngay trước khi chạy, **kiểm tra lại policy và dry-run** (chống TOCTOU).
-6. Bị từ chối thì lý do được lưu vào memory (#20).
-7. Mọi bước đều ghi audit: actor, role, action, target, thời điểm, quyết định, kết quả.
+6. Bị từ chối thì **bắt buộc ghi lý do**, lý do được lưu vào memory (#20). Hết hạn thì SRE gửi lại.
+7. Thực thi lỗi → rollback; rollback cũng lỗi → escalate cho người.
+8. Mọi bước đều ghi audit, kể cả khi bị chặn: actor, role, action, target, thời điểm, quyết định, kết quả.
+
+**Trạng thái incident** (PRD Hình 2): `new` → `diagnosing` → `awaiting_approval` | `uncertain`; `uncertain` → `awaiting_approval` (SRE tự tạo đề xuất); `awaiting_approval` → `executing` | `rejected` | `expired`; `expired` → `awaiting_approval` (gửi lại); `executing` → `resolved` | `failed`.
+
+**Trạng thái đề xuất:** `draft` → `pending` (đã gửi duyệt) → `executed` | `rejected` | `expired`; thực thi lỗi → `rolled_back` hoặc `escalated`.
+
+API contract (endpoint, mã lỗi, payload, sự kiện WebSocket, nhóm event audit): PRD §8.3–8.4.
 
 ### 8.3 Đăng nhập
 
@@ -344,6 +374,8 @@ Dùng `payment-memory-leak` + `productcatalog-delay`. Luồng:
 - Vai trò gắn với tài khoản, không có nút chọn vai.
 - Tài khoản demo: `sre1`, `sre2`, `lead1` (có 2 SRE để thử SoD).
 - Không SSO.
+- Webhook (Alertmanager, mock PagerDuty) xác thực bằng token trong header `Authorization: Bearer`.
+- API key, kubeconfig để trong `.env`, không commit.
 
 ---
 
@@ -351,7 +383,7 @@ Dùng `payment-memory-leak` + `productcatalog-delay`. Luồng:
 
 | Thành phần | Chọn |
 |---|---|
-| LLM | `gpt-6-luna` qua LiteLLM, khóa version; theo dõi bằng Langfuse |
+| LLM | `gpt-6-luna` qua LiteLLM, khóa version; đổi model chỉ bằng config; theo dõi bằng Langfuse (dự phòng: tự ghi token và chi phí vào DB) |
 | Agent | LangGraph (template ReAct loop; `human_review` giao quyết định cho `src/hitl/`) |
 | Thống kê | RCAEval (BARO, MM-BARO, NSigma, PDiagnose), NetworkX (topology, PageRank) |
 | Lưu trữ | Postgres: incident, audit (trigger + hash chain), pgvector (RAG + memory) |
@@ -374,3 +406,22 @@ Dùng `payment-memory-leak` + `productcatalog-delay`. Luồng:
 | HolmesGPT | Artifact: baseline | C |
 | "Pipeline cứng vs điều tra tự do" | Artifact: câu hỏi nghiên cứu | Bỏ |
 | Logs live | Artifact: Loki | K8s API |
+| Nhãn ưu tiên (v1.1) | P0/P1/P2 = thứ tự làm trong mức M | P0 = M (MVP), P1 = S, P2 = C như brief / PRD; thứ tự trong M gọi là Đợt 1–3 (§3.1) |
+| Lịch (v1.1) | P1 (RAG, memory, nút chaos, …) hạn CP1 | Theo tuần của PRD §10.1: Langfuse + mock PagerDuty ở W2; RAG, memory, nút chaos, post-mortem ở W3 (§2) |
+| Nguồn sự thật (v1.1) | `scope.md` | Brief + PRD G1; `scope.md` là bản tóm tắt + chi tiết phương pháp |
+| Tầng thống kê (v1.1) | Chọn ứng viên, RRF ≤ 3 trọng số | Gộp cả 5 phương pháp bằng RRF (§4.3) |
+| Mock PagerDuty (v1.1) | Chưa rõ hướng | Nguồn alert vào backend (`POST /alerts/pagerduty`) |
+
+---
+
+## 11. Câu hỏi còn mở (theo PRD, Phụ lục)
+
+| Câu hỏi | Ai trả lời | Cần trước | Nếu chưa có câu trả lời |
+|---|---|---|---|
+| Agent có được dùng `inject_time` trong bản export RCAEval không? | Nhóm (AI Engineer + PO) | CP1 ~27/11 | Agent không thấy `inject_time` (§4.2) |
+| Chấm loại lỗi theo cột `fault` (6 loại) hay theo cách RCAEval gộp delay + loss? | Nhóm (AI Engineer) | CP1 ~27/11 | Báo cáo cả hai cách |
+| AC@1 service + loại lỗi làm chỉ số chính thứ hai có hợp tiêu chí chấm không? | Mentor / BTC | CP1 ~27/11 | Giữ cả hai chỉ số chính |
+| Test chỉ 60 case: giữ và nêu giới hạn, hay thêm dữ liệu? | Nhóm (PO) | Freeze ~09/12 | Giữ 60 case, báo cáo CI |
+| Chương trình có cấp API key / ngân sách LLM không? | BTC | W2 | Nhóm tự chi; hard cap $1 / incident |
+| Mở 1 URL dashboard công khai cho giám khảo có vướng quy định bảo mật không? | BTC | CP2 ~11/12 | Demo bằng video dự phòng |
+| Thêm `src/hitl/` và đổi phần gọi LLM của template có ảnh hưởng chấm không? | Mentor | CP1 ~27/11 | Giữ thiết kế hiện tại |

@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v1.1 | Ngày nộp | 15/11/2026 |
+| Phiên bản | v1.2 | Ngày nộp | 15/11/2026 |
 | GitHub | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 | | |
 
 | Thành viên | Vai trò | Student ID |
@@ -128,20 +128,20 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 
 ## 5. Phạm vi dự án
 
-**MVP - phần bắt buộc**
+**MVP (P0) - phần bắt buộc**
 
-- Nhận alert từ Alertmanager và gom các alert liên quan thành 1 incident.
-- Agent tìm root cause trên dữ liệu RCAEval: chọn 5 service đáng ngờ nhất rồi điều tra bằng read-only tools.
-- Kết quả có evidence và confidence; nếu thiếu căn cứ thì báo Uncertain.
-- Dashboard cho SRE xem incident và kết quả RCA.
+- Nhận alert từ Alertmanager và mock PagerDuty, gom các alert liên quan thành 1 incident.
+- Agent tìm root cause: chọn 5 service đáng ngờ nhất rồi điều tra bằng read-only tools. Kết quả có evidence và confidence; nếu thiếu căn cứ thì báo Uncertain.
+- **Cổng HITL:** đề xuất khắc phục kèm dry-run và rollback; chỉ Team Lead được duyệt, người duyệt khác người gửi (SoD), chỉ hành động trong allowlist; thực thi trên k3s sau khi duyệt; audit log không sửa được.
+- Dashboard realtime cho 2 vai SRE và Team Lead; post-mortem tự sinh.
+- RAG với runbook, sự cố tập Train và lý do bị từ chối; theo dõi bước, token, chi phí bằng Langfuse.
+- Nút tạo sự cố (7 kịch bản Chaos Mesh) cho giám khảo.
+- Benchmark RCAEval (Test chính và Generalization Test sau khi chốt agent) và đo ~10 sự cố live.
 
 **Mở rộng - theo thứ tự ưu tiên**
 
-1. Đề xuất cách khắc phục (có dry-run, blast radius, rollback) và luồng duyệt của Team Lead (SoD, allowlist, audit log).
-2. Chạy trên môi trường live k3s với 7 kịch bản sự cố tạo bằng Chaos Mesh.
-3. Chạy Test chính và Generalization Test sau khi chốt agent.
-4. Bổ sung RAG với runbook và các sự cố cũ trong tập Train.
-5. Theo dõi thời gian và chi phí LLM của từng incident bằng Langfuse.
+- **P1 (nên có):** blast radius cho mỗi đề xuất; self-consistency (chạy chẩn đoán 3 lần rồi bỏ phiếu); anomaly detection riêng; thao tác delete pod; ablation.
+- **P2 (có thì tốt):** ITBench-AA / OpenRCA; so sánh với HolmesGPT; sự kiện deploy giả lập; rollout undo; SRE chấm điểm phần giải thích.
 
 **Out of Scope**
 
@@ -230,7 +230,7 @@ flowchart TB
     subgraph L3["3. Evidence & Statistical Layer (code, không LLM)"]
         TOPO["Topology (NetworkX)<br/>dựng từ traces"]
         CORR["Alert Correlation<br/>cửa sổ thời gian + kề nhau trên topology"]
-        TOP["Tầng thống kê<br/>BARO · MM-BARO · PageRank → top-5"]
+        TOP["Tầng thống kê<br/>BARO · MM-BARO · NSigma · PDiagnose · PageRank<br/>gộp RRF → top-5"]
     end
 
     subgraph L4["4. AI Agent Layer"]
@@ -281,7 +281,7 @@ flowchart TB
 ### 7.2. Agent Workflow
 
 - **Điều tra:** lặp **Reason → Act → Assess** đến khi đạt checklist: đã kiểm tra cả 5 nghi phạm, bằng chứng từ ≥ 2 nguồn, đường lan khớp topology.
-- **Kiểm chứng:** Verifier bỏ bằng chứng không có thật; confidence tính theo mức đồng thuận của 3 lần chạy, không để LLM tự khai. Thiếu căn cứ → **Uncertain**.
+- **Kiểm chứng:** Verifier bỏ bằng chứng không có thật; confidence tính theo luật (khi bật self-consistency P1: theo mức đồng thuận của 3 lần chạy), không để LLM tự khai. Thiếu căn cứ → **Uncertain**.
 - **Duyệt:** Team Lead duyệt trong 15 phút; ngay trước khi chạy, kiểm tra lại policy và dry-run.
 
 ```mermaid
@@ -289,7 +289,7 @@ flowchart TB
 flowchart TB
     INC["Incident + top-5 suspects"]
 
-    subgraph LOOP["Vòng điều tra của Agent (read-only, chạy ×3 song song)"]
+    subgraph LOOP["Vòng điều tra của Agent (read-only; ×3 song song nếu bật self-consistency)"]
         G["Guardrail<br/>kiểm tra input, ngân sách"]
         R["Reason<br/>chọn giả thuyết cần kiểm tra"]
         A["Act (read-only)<br/>query metrics / logs / traces"]
