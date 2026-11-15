@@ -87,6 +87,18 @@ M = bắt buộc · S = nên có · C = nếu còn thời gian · X = bỏ
 | 28 | Nút tiêm chaos cho giám khảo | M | §7.2 |
 | 29 | HolmesGPT baseline | C | |
 
+### 3.1 Thứ tự ưu tiên trong mức M
+
+Mọi mục M phải xong trước CP2. Thứ tự làm:
+
+| Mức | Nội dung | Hạn |
+|---|---|---|
+| **P0 — MVP** | Luồng end-to-end tối thiểu: #1, #2, #3 (top-5 từ BARO, chưa fusion), #12 (chia tập + BARO/MM-BARO + agent trên Dev), #4 + #16 (`rollout restart`, `scale`), #5, #6, #7 (trigger chặn UPDATE/DELETE), #8 (2 vai, chưa cần realtime) | Trước tiên |
+| **P1** | #11, #18, #20, #28, một trong #9 / #10; hash chain + script kiểm tra cho #7; WebSocket cho #8; fusion cho tầng thống kê (§4.3); Track B ≥ 80% | CP1 (~27/11) |
+| **P2** | Mục còn lại trong #9 / #10; chạy Test (§4.6); #13; Track B 100%; #14 | CP2 (~11/12) |
+
+P0 + #11 + một trong #9/#10 = 11/14 chức năng #1–#14, khớp điều kiện CP1 (§2.1). Cổng HITL nằm trong P0 vì là nguyên tắc cốt lõi của đề tài.
+
 ---
 
 ## 4. Track A — Chẩn đoán (RCAEval)
