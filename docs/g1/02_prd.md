@@ -194,7 +194,7 @@ Nhóm làm xong **MVP** trước, sau đó mới làm phần **Mở rộng** the
 
 ### 3.1 MVP (P0 — bắt buộc, xong ở CP2)
 
-Mã #x trong ngoặc là số thứ tự chức năng ở scope.md §3. **CP1 (~27/11)** cần ≥ 11/14 chức năng #1–#14 chạy được trên k3s; được phép chưa xong #13 (đo live), #14 (tài liệu cuối) và một trong #9 (post-mortem) hoặc #10 (mock PagerDuty).
+Mã #x trong ngoặc là số thứ tự chức năng nội bộ của nhóm; #1–#14 là 14 chức năng bắt buộc dùng để tính tiến độ. **CP1 (~27/11)** cần ≥ 11/14 chức năng #1–#14 chạy được trên k3s; được phép chưa xong #13 (đo live), #14 (tài liệu cuối) và một trong #9 (post-mortem) hoặc #10 (mock PagerDuty).
 
 1. Gom alert thành incident, nhận alert từ Alertmanager và mock PagerDuty (#1, #10) → [F1](#f1)
 2. Chẩn đoán root cause bằng read-only tools: fault type, evidence, propagation path, confidence (#2, #3) → [F2](#f2)
@@ -776,7 +776,7 @@ Quyền: SRE. Request:
 ```json
 { "action": "rollout_restart", "target": "payment", "replicas": null }
 ```
-`action` chỉ nhận `rollout_restart` hoặc `scale` (với `scale`, `replicas` từ 1 đến 3). Rollback theo scope.md §8.1: restart không cần rollback (theo dõi rollout, lỗi thì escalate); scale thì scale về số replica cũ, lưu trong audit log. Response `201`:
+`action` chỉ nhận `rollout_restart` hoặc `scale` (với `scale`, `replicas` từ 1 đến 3). Rollback: restart không cần rollback (theo dõi rollout, lỗi thì escalate); scale thì scale về số replica cũ, lưu trong audit log. Response `201`:
 ```json
 {
   "proposal_id": "p_102",

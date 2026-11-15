@@ -1,86 +1,43 @@
 # GitHub Repo và thiết lập AI Log — Gate 01
 
-> Written for: mentor chấm Gate 01 và thành viên nhóm cần kiểm tra hoặc cài lại môi trường.
+> Dành cho mentor chấm Gate 01 và thành viên cần cài lại môi trường.
 
-## 1. Thông tin repo
+## 1. Repo
 
 | Mục | Nội dung |
 |---|---|
 | Repo | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 |
-| Nhánh chính | `main` |
-| Nhánh làm việc | `dev-[ten-thanh-vien]` (đặt theo tên thành viên, ví dụ `dev-<ten>`) |
-| Quy ước commit | Commit message và mô tả PR viết bằng tiếng Việt (`language-convention.md`) |
-| Quy trình review | Có `.github/CODEOWNERS` và `.github/PULL_REQUEST_TEMPLATE.md` |
-| CI | GitHub Actions: `.github/workflows/ci.yml` |
+| Nhánh | `main` (bản nộp) · `develop` (tích hợp) · `docs` (tài liệu) · `feat/<mã>` (tính năng, ví dụ `feat/US01`) |
+| CI | `.github/workflows/ci.yml`: lint + test (Python 3.11) khi push `main` / `develop` và khi mở PR vào `main` |
+| Review | `.github/CODEOWNERS`, `.github/PULL_REQUEST_TEMPLATE.md` |
+| Quy ước | Commit message và mô tả PR bằng tiếng Việt |
 
-### Chức năng từng thành phần
+Tài liệu Gate 01 nằm ở `docs/g1/`: `README.md` (mục lục), `01_brief.md`, `02_prd.md`, `03_wireframe_ui_flow.md`, file này, và ảnh trong `assets/`. Brief và PRD là nguồn sự thật về phạm vi.
 
-| File / Thư mục | Chức năng |
+## 2. AI Log
+
+**Ghi tự động.** Mỗi lần thành viên gửi prompt, hook của công cụ AI gọi `scripts/log_hook.py` để ghi vào `.ai-log/session.jsonl` (công cụ, prompt, thời điểm, nhánh, commit).
+
+| Công cụ | Cấu hình hook |
 |---|---|
-| `docs/` | Thư mục chứa tài liệu của dự án |
-| `docs/g1/` | Tài liệu phục vụ Gate 01 |
-| `assets/` | Chứa hình ảnh, sơ đồ kiến trúc, wireframe và UI Flow |
-| `01-brief.md` | Mô tả tổng quan dự án, vấn đề, mục tiêu và phạm vi |
-| `prd.md` | Đặc tả yêu cầu sản phẩm, chức năng và phi chức năng |
-| `03_wireframe_ui_flow.md` | Mô tả giao diện và luồng tương tác của người dùng |
-| `04_github_repo_ai_log_setup.md` | Thông tin GitHub Repository và hướng dẫn thiết lập AI Log |
+| Claude Code | `.claude/settings.json` |
+| Cursor · Codex · Gemini CLI | `.cursor/hooks.json` · `.codex/hooks.json` · `.gemini/settings.json` |
+| GitHub Copilot · Antigravity | `.github/hooks/hooks.json` · `.agents/hooks.json` |
+| Công cụ khác (ChatGPT web, ...) | Ghi tay: `python scripts/log_manual.py` |
 
-## 2. Thiết lập AI Log
+**Nộp khi push.**
+1. Cài pre-push hook một lần: `bash scripts/setup_hooks.sh` (Windows: `scripts/setup_hooks.ps1`).
+2. Điền `AI_LOG_SERVER`, `AI_LOG_API_KEY` vào `.env` (mẫu ở `.env.example`).
+3. Mỗi lần `git push`, `scripts/submit_log.py` gửi log lên server chấm rồi lưu vào `.ai-log/archive/`. Gửi lỗi thì giữ lại cho lần sau; hook không chặn push.
 
-### 2.1. Mục đích
+**Nguyên tắc.**
+- Không tắt hook, không dùng `--no-verify`.
+- Không đưa API key, token, mật khẩu, kubeconfig vào prompt hay commit.
+- Kiểm tra kết quả AI trước khi commit; ghi quyết định quan trọng vào `JOURNAL.md`.
 
-AI Log được sử dụng để ghi lại quá trình ứng dụng AI trong quá trình phát triển dự án.
+## 3. Checklist trước khi nộp
 
-Các thông tin cần ghi nhận:
-
-- Công cụ AI được sử dụng.
-- Prompt đã sử dụng.
-- Kết quả AI tạo ra.
-- Những thay đổi hoặc chỉnh sửa của thành viên.
-- Kết quả cuối cùng sau khi kiểm tra.
-
-### 2.2. Nguyên tắc sử dụng AI
-
-- AI được sử dụng để hỗ trợ phân tích, thiết kế và lập trình.
-- Thành viên chịu trách nhiệm kiểm tra kết quả do AI tạo ra.
-- Không đưa thông tin nhạy cảm như API Key, Token hoặc Password vào prompt.
-- Các thay đổi quan trọng cần được kiểm tra trước khi commit.
-- Ghi lại các quyết định kỹ thuật quan trọng có sử dụng AI.
-
-## 3. Kiểm tra trước khi nộp
-
-- [ ] Repository đã được tạo và có thể truy cập.
-- [ ] Nhánh `main` đã được thiết lập.
-- [ ] Nhánh `docs` đã được thiết lập.
-- [ ] Cấu trúc thư mục `docs/g1/` đầy đủ.
-- [ ] File `01-brief.md` đã hoàn thiện.
-- [ ] File `prd.md` đã hoàn thiện.
-- [ ] File `03_wireframe_ui_flow.md` đã hoàn thiện.
-- [ ] File `04_github_repo_ai_log_setup.md` đã hoàn thiện.
-- [ ] AI Log được thiết lập và có thể ghi nhận quá trình làm việc.
-- [ ] Các thay đổi đã được commit và push lên GitHub.
-
-## 4. Ghi chú về trạng thái hiện tại
-
-### Tài liệu Gate 01
-
-Các tài liệu thuộc Gate 01 được tổ chức tại:
-
-`docs/g1/`
-
-### Quy trình cập nhật
-
-1. Thành viên tạo nhánh làm việc riêng.
-2. Chỉnh sửa tài liệu hoặc mã nguồn.
-3. Kiểm tra nội dung trước khi commit.
-4. Commit với thông điệp rõ ràng bằng tiếng Việt.
-5. Push nhánh lên GitHub.
-6. Tạo Pull Request vào nhánh chính.
-7. Review và merge khi đạt yêu cầu.
-
-### Lưu ý
-
-- Mỗi thành viên cần kiểm tra thay đổi trước khi push.
-- Không commit thông tin nhạy cảm.
-- Các tài liệu phải được cập nhật khi yêu cầu dự án thay đổi.
-- Quá trình sử dụng AI cần được ghi nhận minh bạch.
+- [ ] Repo truy cập được; có nhánh `main` và `docs`.
+- [ ] `docs/g1/` đủ README, 4 tài liệu và `assets/`.
+- [ ] Mỗi thành viên đã chạy `setup_hooks.sh`, cấu hình `.env`, và `.ai-log/session.jsonl` có ghi prompt.
+- [ ] Đã commit và push lên GitHub.
