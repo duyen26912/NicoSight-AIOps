@@ -13,19 +13,6 @@
 | Quy trình review | Có `.github/CODEOWNERS` và `.github/PULL_REQUEST_TEMPLATE.md` |
 | CI | GitHub Actions: `.github/workflows/ci.yml` |
 
-## 2. Cấu trúc tài liệu G1
-
-```text
-docs/
-└── g1/
-    ├── assets/                           # Hình ảnh, sơ đồ và tài nguyên
-    ├── README.md                         # Mục lục deliverables G1
-    ├── 01_brief.md                       # Brief 1 trang
-    ├── 02_prd.md                         # Product Requirements Document
-    ├── 03_wireframe_ui_flow.md           # Wireframe và UI Flow
-    └── 04_github_repo_ai_log_setup.md    # File này
-```
-
 ### Chức năng từng thành phần
 
 | File / Thư mục | Chức năng |
@@ -38,9 +25,9 @@ docs/
 | `03_wireframe_ui_flow.md` | Mô tả giao diện và luồng tương tác của người dùng |
 | `04_github_repo_ai_log_setup.md` | Thông tin GitHub Repository và hướng dẫn thiết lập AI Log |
 
-## 3. Thiết lập AI Log
+## 2. Thiết lập AI Log
 
-Prompt gửi cho công cụ AI được hook **tự động** ghi vào `.ai-log/session.jsonl` (đã gitignore). Khi `git push`, hook `pre-push` gửi log lên server chấm điểm, rồi chuyển log đã gửi vào `.ai-log/archive/`.
+### 2.1. Mục đích
 
 ### 3.1. Hook theo công cụ
 
@@ -53,16 +40,7 @@ Prompt gửi cho công cụ AI được hook **tự động** ghi vào `.ai-log/
 
 Tất cả gọi `scripts/log_hook.py`, riêng Antigravity gọi `scripts/log_antigravity.py`. Script gửi log là `scripts/submit_log.py`.
 
-### 3.2. Cài đặt (một lần sau khi clone)
-
-```bash
-cp .env.example .env              # điền AI_LOG_API_KEY (key riêng từ dashboard Phoenix)
-bash scripts/setup_hooks.sh       # cài pre-push hook (Windows: setup_hooks.ps1)
-```
-
-Không tắt hook, không dùng `--no-verify`.
-
-### 3.3. Nguyên tắc sử dụng AI
+### 2.2. Nguyên tắc sử dụng AI
 
 - AI được sử dụng để hỗ trợ phân tích, thiết kế và lập trình.
 - Thành viên chịu trách nhiệm kiểm tra kết quả do AI tạo ra.
@@ -70,7 +48,7 @@ Không tắt hook, không dùng `--no-verify`.
 - Các thay đổi quan trọng cần được kiểm tra trước khi commit.
 - Ghi lại các quyết định kỹ thuật quan trọng có sử dụng AI.
 
-## 4. Kiểm tra trước khi nộp
+## 3. Kiểm tra trước khi nộp
 
 - [ ] Repository đã được tạo và có thể truy cập.
 - [ ] Nhánh `main` đã được thiết lập.
@@ -82,7 +60,7 @@ Không tắt hook, không dùng `--no-verify`.
 - [ ] AI Log được thiết lập và có thể ghi nhận quá trình làm việc.
 - [ ] Các thay đổi đã được commit và push lên GitHub.
 
-## 5. Ghi chú về trạng thái hiện tại
+## 4. Ghi chú về trạng thái hiện tại
 
 ### Tài liệu Gate 01
 
