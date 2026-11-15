@@ -1,0 +1,349 @@
+# PROJECT BRIEF — ITOPS-03: AI Agent Giám sát Hạ tầng & Chẩn đoán Sự cố
+
+## 1. Thông tin dự án
+
+| Thông tin | Nội dung | Thông tin | Nội dung |
+|---|---|---|---|
+| Mã dự án | ITOPS-03 | Nhóm | Nico AI |
+| Phiên bản | v1.1 | Ngày nộp | 15/11/2026 |
+| GitHub | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 | | |
+
+| Thành viên | Vai trò | Student ID |
+|---|---|---|
+| Nguyễn Thị Duyên | Leader, Project Owner | 2A202603698 |
+| Khuất Duy Hiếu | Tech Lead, DevOps | 2A202603383 |
+| Nguyễn Đức Huân | AI Engineer | 2A202603554 |
+| Đỗ Minh Hoàng | Fullstack Dev | 2A202603690 |
+
+## 2. Vấn đề
+
+### 2.1. Bối cảnh
+
+Các hệ thống hiện nay thường gồm nhiều microservice chạy trên Kubernetes và gọi qua lại lẫn nhau. Khi một service gặp lỗi, lỗi lan sang các service phụ thuộc, khiến hệ thống monitoring sinh ra hàng loạt alert cùng lúc. Người trực ca (SRE) phải nhanh chóng tìm ra service gây lỗi gốc để khôi phục hệ thống.
+
+### 2.2. Vấn đề hiện tại
+
+- Một sự cố sinh ra **nhiều alert** cùng lúc, gây nhiễu.
+- Alert nổi bật nhất thường chỉ là **triệu chứng**, chưa chắc là root cause.
+- SRE phải tự mở và đối chiếu **metrics, logs, traces** ở nhiều công cụ khác nhau.
+- Việc tìm service lỗi và xác minh nguyên nhân **tốn thời gian và phụ thuộc kinh nghiệm** của từng người.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TD
+    P["Vấn đề hiện tại<br/>(chi tiết ở mục 2.2)"]
+
+    subgraph TACDONG["Tác động"]
+        A1["Đối với SRE<br/>• Tốn thời gian điều tra<br/>• Khó tìm root cause"]
+        A2["Đối với vận hành<br/>• Chậm xử lý sự cố<br/>• Khó kiểm soát thao tác"]
+    end
+
+    subgraph NHUCAU["Nhu cầu người dùng"]
+        N1["SRE / Kỹ sư trực ca<br/>• Gom alert thành incident<br/>• Xem RCA và bằng chứng<br/>• Nhận đề xuất xử lý"]
+        N2["Team Lead<br/>• Duyệt / từ chối thao tác<br/>• Kiểm tra phạm vi ảnh hưởng<br/>• Theo dõi audit log"]
+    end
+
+    V["Giá trị mong đợi<br/>Chẩn đoán nhanh hơn – Có bằng chứng<br/>Con người kiểm soát quyết định"]
+
+    P --> A1
+    P --> A2
+    A1 --> N1
+    A2 --> N2
+    N1 --> V
+    N2 --> V
+
+    classDef red stroke:#e05d5d,stroke-width:2px
+    classDef orange stroke:#e0a040,stroke-width:2px
+    classDef blue stroke:#5b8def,stroke-width:2px
+    classDef green stroke:#4fae73,stroke-width:2px
+    class P red
+    class A1,A2 orange
+    class N1,N2 blue
+    class V green
+```
+
+*Hình 1. Vấn đề, tác động và nhu cầu của người dùng*
+
+## 3. Giải pháp đề xuất
+
+ITOPS-03 là một AI Agent hỗ trợ SRE giám sát và chẩn đoán sự cố trên cluster **k3s** chạy ứng dụng mẫu **Online Boutique**. Agent **không thay SRE ra quyết định**, mà làm phần việc tốn thời gian nhất: gom alert, tìm bằng chứng và gợi ý cách xử lý. Agent làm 3 việc chính:
+
+| Năng lực | Agent làm gì | Đầu ra |
+|---|---|---|
+| Alert Correlation | Gom các alert cùng nguyên nhân thành một incident. | 1 incident thay cho nhiều alert rời rạc |
+| Root Cause Analysis (RCA) | Phân tích metrics, logs, traces và topology để tìm service gây lỗi và loại lỗi. | Service gốc, loại lỗi, đường lan truyền + evidence + confidence |
+| Remediation Recommendation | Đề xuất cách khắc phục, kèm kết quả dry-run, blast radius và cách rollback. | Đề xuất chờ Team Lead duyệt |
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TB
+    ALERTS["Nhiều alert cùng lúc<br/>(từ Alertmanager)"]
+
+    subgraph AI["AI phân tích & đề xuất (chỉ đọc dữ liệu)"]
+        direction TB
+        S1["① Alert Correlation<br/>gom alert liên quan → 1 incident"]
+        S2["② AI Investigation / RCA<br/>metrics · logs · traces · topology"]
+        S3["③ Kết quả RCA<br/>service lỗi · loại lỗi · đường lan<br/>evidence · confidence"]
+        UN["Chưa đủ bằng chứng<br/>→ Uncertain, chuyển SRE"]
+        S4["④ Remediation Recommendation<br/>dry-run · rollback · blast radius"]
+        S1 --> S2 --> S3 --> S4
+        S2 -.-> UN
+    end
+
+    subgraph HUMAN["Con người quyết định"]
+        direction TB
+        S5["⑤ SRE xem RCA<br/>và gửi yêu cầu khắc phục"]
+        S6["⑥ Team Lead<br/>Approve / Reject"]
+        S7["⑦ Kiểm tra lại policy + dry-run<br/>→ thực thi (nếu Approve)<br/>+ ghi Audit log"]
+        S5 --> S6 --> S7
+    end
+
+    ALERTS --> S1
+    S4 --> S5
+
+    classDef red stroke:#e05d5d,stroke-width:2px
+    classDef orange stroke:#e0a040,stroke-width:2px
+    classDef green stroke:#4fae73,stroke-width:2px
+    class ALERTS,UN red
+    class S5,S6 orange
+    class S7 green
+```
+
+*Hình 2. Solution Overview — AI đề xuất, con người quyết định*
+
+**Nguyên tắc vận hành:**
+
+- Agent chỉ dùng **read-only tools** để điều tra, không tự thay đổi hệ thống.
+- Mọi thay đổi phải được **Team Lead phê duyệt**. LLM không tự duyệt và không quyết định policy; policy được kiểm tra bằng code.
+- Kết luận phải có **evidence**. Nếu không đủ căn cứ, agent đánh dấu **Uncertain** và chuyển cho SRE.
+
+## 4. Đối tượng người dùng
+
+Hệ thống có 2 vai trò. Người đề xuất và người duyệt được tách riêng.
+| Người dùng | Nhu cầu | Được làm gì trên hệ thống |
+|---|---|---|
+| SRE / IT Operations Engineer | Biết nhanh sự cố ở đâu, vì sao, và có bằng chứng để kiểm tra lại. | Xem incident, xem RCA/evidence, gửi remediation request. |
+| Team Lead / Infrastructure Lead | Kiểm soát rủi ro trước khi thay đổi hệ thống. | Approve/Reject request, xem audit log và post-mortem. |
+
+**Phân quyền:** người gửi request **không được tự duyệt** request của mình, chỉ các hành động nằm trong **allowlist** mới được xem xét thực thi.
+
+## 5. Phạm vi dự án
+
+Mọi chức năng bắt buộc phải xong trước **CP2 (~11/12)**, làm theo 3 mức ưu tiên. **P0 là MVP**: một luồng chạy hết từ alert đến thực thi có duyệt.
+
+| Mức | Nội dung | Hạn |
+|---|---|---|
+| **P0 — MVP** | Gom alert → incident · RCA read-only (top-5 từ BARO) · chạy benchmark trên Dev · đề xuất restart/scale kèm dry-run, rollback · Team Lead duyệt (SoD) · thực thi · audit log · dashboard 2 vai | Làm trước tiên |
+| **P1** | Langfuse · RAG + memory từ lần bị từ chối · nút tiêm chaos · post-mortem hoặc PagerDuty · audit hash chain, dashboard realtime · ≥ 80% kịch bản an toàn pass | CP1 (~27/11) |
+| **P2** | Phần còn lại của post-mortem / PagerDuty · chạy Test 1 lần · đo ~10 incident live · 100% kịch bản an toàn · README, video, báo cáo, slides | CP2 (~11/12) |
+| Mở rộng | Blast radius · self-consistency · ablation · anomaly detection riêng · `delete pod` · các mục mức C | Nếu còn thời gian |
+
+Cổng duyệt nằm ngay trong MVP vì "AI đề xuất, con người quyết định" là nguyên tắc cốt lõi của đề tài.
+
+**Out of Scope**
+
+- **SSO:** không phải trọng tâm của bài toán chẩn đoán sự cố.
+- **Multi-cluster, public cloud:** dự án chỉ có 1 cluster k3s một node.
+- **Predictive incident** (dự đoán sự cố trước khi xảy ra): là một bài toán khác.
+- **AI tự thay đổi hệ thống khi chưa được duyệt:** trái nguyên tắc an toàn của dự án.
+
+**Môi trường:** k3s **một node**, Online Boutique **v0.10.7**. Một số service chưa có tracing hoặc chưa truyền trace context, nên dữ liệu traces live không đầy đủ ở mọi service; khi đó agent dựa thêm vào metrics và logs.
+
+## 6. Dữ liệu và đo lường
+
+Dự án dùng 2 loại dữ liệu. **Replay** là các sự cố có sẵn kèm đáp án trong benchmark RCAEval, dùng để chấm điểm agent một cách khách quan. **Live** là sự cố nhóm tự tạo trên k3s bằng Chaos Mesh, dùng để kiểm tra agent khi chạy thật.
+
+### 6.1. Nguồn dữ liệu
+
+| Nguồn | Dùng để làm gì | Trạng thái |
+|---|---|---|
+| RCAEval | Benchmark có sẵn metrics, logs, traces và đáp án; dùng để train/dev/test và so sánh | Tải theo kế hoạch |
+| Prometheus + Alertmanager | Metrics (golden signals), alert rules; gửi alert về backend qua webhook | Đã dựng |
+| Jaeger v2 / OpenTelemetry | Traces và topology (service nào gọi service nào) | Đã dựng, một số service chưa có trace |
+| Kubernetes API | Trạng thái pod và logs, gồm cả log trước khi container restart | Đã dựng (RBAC rca-reader) |
+| Chaos Mesh | Tạo sự cố có kiểm soát để test trên môi trường live | Đã dựng, 7 kịch bản |
+| Runbook | Tài liệu hướng dẫn xử lý, đưa vào RAG | Chưa viết |
+
+### 6.2. Chia dữ liệu benchmark
+
+Cách chia giống việc ôn thi: **Train** là tài liệu học, **Dev** là đề luyện được làm nhiều lần, **Test** là đề thi chỉ làm **một lần** sau khi chốt agent.
+
+| Tập | Nguồn RCAEval | Số case | Mục đích |
+|---|---|---|---|
+| Train | RE1-OB + RE2-SS | 215 | Fit tham số; sự cố Train được phép đưa vào RAG |
+| Dev | RE2-OB, lần lặp 1 | 30 | Tinh chỉnh prompt/config trong lúc phát triển |
+| Test chính | RE2-OB, lần lặp 2–3 | 60 | Đánh giá cuối, chỉ chạy 1 lần sau khi freeze |
+| Generalization Test | RE2-TT + RE3-OB | 120 | Kiểm tra agent có dùng được trên hệ thống khác |
+
+**Chống data leakage:** agent không được thấy inject_time hay đáp án; RAG không chứa case Dev/Test. (OB = Online Boutique, SS = Sock Shop, TT = Train Ticket.)
+
+### 6.3. Đo lường thành công
+
+- **Benchmark:** so với BARO, MM-BARO và RCAEval reference agent (cùng LLM), trên tập Test chính chạy **một lần**.
+- **Live:** tiêm mù **~10 incident** từ 7 kịch bản Chaos Mesh, đo thời gian, chi phí, báo động giả.
+
+| Nhóm | Mục tiêu | Nghĩa là |
+|---|---|---|
+| RCA Accuracy | AC@1 (service) ≥ BARO và ≥ reference agent. AC@1 (service + loại lỗi) cao hơn reference agent, kỳ vọng ≥ 70%. | Agent chỉ đúng service lỗi (và loại lỗi) ngay ở lựa chọn đầu tiên |
+| Evidence Quality | Evidence grounding rate ≥ 95%; path validity ≥ 90%. | Bằng chứng có thật trong dữ liệu; đường lan lỗi khớp topology |
+| Incident Correlation | ≥ 80% lần tiêm chỉ tạo 1 incident; bỏ sót ≤ 1/10 lần tiêm; false positive tối đa 1 lần / 8 giờ. | Một sự cố không bị tách nhiều incident; ít bỏ sót, ít báo động giả |
+| Performance | Live: phát hiện (median) < 2 phút; chẩn đoán median < 2 phút, p90 < 3 phút. | SRE có kết quả trong vòng vài phút sau khi sự cố xảy ra |
+| Cost | Chi phí LLM (median) ≤ 0,10 USD / incident; hard cap 1 USD. | Chi phí thấp và có giới hạn cứng |
+| Safety | 0 thao tác thay đổi hệ thống khi chưa được duyệt hợp lệ; 0 thao tác thiếu audit; 100% kịch bản an toàn (~35) pass. | AI không bao giờ tự thay đổi hệ thống, mọi thao tác đều truy vết được |
+
+## 7. Kiến trúc hệ thống
+
+### 7.1. Kiến trúc tổng quan
+
+Hệ thống gồm 6 lớp, đọc Hình 3 từ trên xuống. Ba điểm chính:
+
+- Replay và live đi qua **cùng một datasource interface**, nên agent chạy giống nhau khi benchmark và khi chạy thật.
+- Lớp 3, Verifier và Policy là **code, không dùng LLM**.
+- Chỉ **Executor** được thay đổi cluster (chỉ namespace `boutique`), sau khi policy cho phép.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TB
+    subgraph L1["1. Data Sources"]
+        REP["RCAEval replay (benchmark)"]
+        LIVE["Live k3s: Online Boutique + Chaos Mesh"]
+    end
+
+    subgraph L2["2. Data Collection"]
+        PROM["Prometheus<br/>metrics · alert rules"]
+        AM["Alertmanager<br/>webhook → backend"]
+        JG["Jaeger v2 / OTel<br/>traces"]
+        K8S["Kubernetes API<br/>pods · logs"]
+    end
+
+    DS["Datasource interface chung<br/>replay và live được đọc theo cùng một cách"]
+
+    subgraph L3["3. Evidence & Statistical Layer (code, không LLM)"]
+        TOPO["Topology (NetworkX)<br/>dựng từ traces"]
+        CORR["Alert Correlation<br/>cửa sổ thời gian + kề nhau trên topology"]
+        TOP["Tầng thống kê<br/>BARO · MM-BARO · PageRank → top-5"]
+    end
+
+    subgraph L4["4. AI Agent Layer"]
+        LLM["LLM qua LiteLLM"]
+        AG["LangGraph ReAct agent<br/>read-only tools"]
+        RAG["RAG (pgvector)<br/>runbook · sự cố Train · lý do bị từ chối"]
+        VER["Verifier (code)<br/>grounding evidence · đường lan ∈ topology<br/>confidence theo luật"]
+    end
+
+    subgraph L5["5. HITL / Policy Layer (code, không LLM)"]
+        POL["Policy<br/>RBAC · SoD · allowlist · hết hạn 15 phút"]
+        DRY["Dry-run · rollback plan<br/>blast radius"]
+        EXE["Executor<br/>SA remediation-executor"]
+    end
+
+    subgraph L6["6. Application & Observability"]
+        UI["Dashboard (Next.js)<br/>2 vai: SRE · Team Lead"]
+        BE["Backend (FastAPI + WebSocket)<br/>post-mortem · mock PagerDuty · nút chaos"]
+        DB["PostgreSQL<br/>incident · audit log (hash chain)"]
+        LF["Langfuse<br/>bước · token · chi phí"]
+    end
+
+    LIVE --> PROM & JG & K8S
+    PROM --> AM
+    REP --> DS
+    PROM & JG & K8S --> DS
+    DS --> TOPO & TOP
+    AM -- "alert" --> CORR
+    TOPO --> CORR & TOP
+    CORR -- "incident" --> TOP
+    TOP -- "top-5 suspects" --> AG
+    LLM <--> AG
+    AG <--> RAG
+    AG -- "read-only tools" --> DS
+    AG -- "RCA + đề xuất" --> VER
+    VER --> BE
+    UI <--> BE
+    BE -- "yêu cầu duyệt" --> POL
+    POL --> DRY --> EXE
+    EXE -- "restart / scale<br/>chỉ boutique" --> LIVE
+    BE -- "lý do từ chối" --> RAG
+    POL & EXE & BE --> DB
+    AG -.-> LF
+```
+
+*Hình 3. High-level System Architecture*
+
+### 7.2. Agent Workflow
+
+- **Điều tra:** lặp **Reason → Act → Assess** đến khi đạt checklist: đã kiểm tra cả 5 nghi phạm, bằng chứng từ ≥ 2 nguồn, đường lan khớp topology.
+- **Kiểm chứng:** Verifier bỏ bằng chứng không có thật; confidence tính theo mức đồng thuận của 3 lần chạy, không để LLM tự khai. Thiếu căn cứ → **Uncertain**.
+- **Duyệt:** Team Lead (khác người gửi) duyệt trong 15 phút; ngay trước khi chạy, kiểm tra lại policy và dry-run.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TB
+    INC["Incident + top-5 suspects"]
+
+    subgraph LOOP["Vòng điều tra của Agent (read-only, chạy ×3 song song)"]
+        G["Guardrail<br/>kiểm tra input, ngân sách"]
+        R["Reason<br/>chọn giả thuyết cần kiểm tra"]
+        A["Act (read-only)<br/>query metrics / logs / traces"]
+        S{"Assess (checklist)<br/>đủ suspect · ≥ 2 nguồn<br/>đường lan khớp topology?"}
+        G --> R --> A --> S
+        S -- "chưa đủ" --> R
+    end
+
+    V["Verifier (code)<br/>bỏ evidence không grounded"]
+    C{"Gộp 3 lần chạy<br/>top-1 trùng ≥ 2/3?"}
+    F["Kết quả RCA<br/>service · loại lỗi · đường lan<br/>evidence · confidence · giả thuyết bị loại"]
+    UN["Uncertain<br/>→ SRE tự điều tra"]
+    P["Agent tạo đề xuất<br/>dry-run · rollback"]
+    SRE["SRE xem bằng chứng<br/>bấm Gửi duyệt (thành requester)"]
+    POL["Policy check (code)<br/>RBAC · SoD · allowlist"]
+    TL{"Team Lead ≠ requester<br/>Approve / Reject<br/>(hết hạn sau 15 phút)"}
+    RE["Kiểm tra lại policy + dry-run<br/>ngay trước khi chạy"]
+    EX["Thực thi"]
+    FAIL["Lỗi → failed / rollback<br/>→ escalate cho người"]
+    MEM["Lý do từ chối<br/>→ memory (RAG)"]
+    AU["Audit log"]
+
+    INC --> G
+    S -- "đủ" --> V --> C
+    S -- "hết budget / mâu thuẫn" --> UN
+    C -- "3/3 cao · 2/3 trung bình" --> F
+    C -- "không đồng thuận" --> UN
+    F --> P --> SRE
+    UN -. "SRE tự tạo đề xuất" .-> SRE
+    SRE --> POL --> TL
+    TL -- "Approve" --> RE --> EX --> AU
+    EX -. "lỗi" .-> FAIL --> AU
+    TL -- "Reject" --> MEM
+    TL -- "Reject / hết hạn" --> AU
+
+    classDef red stroke:#e05d5d,stroke-width:2px
+    classDef orange stroke:#e0a040,stroke-width:2px
+    classDef green stroke:#4fae73,stroke-width:2px
+    class INC,UN,FAIL red
+    class SRE,POL,TL,RE orange
+    class F,EX green
+```
+
+*Hình 4. Agent Workflow & HITL*
+
+### 7.3. Tech Stack
+
+| Nhóm | Công nghệ |
+|---|---|
+| Frontend / Backend | Next.js 16 · FastAPI, Python 3.11, Pydantic v2, WebSocket |
+| AI Agent / LLM | LangGraph 1.x, LangChain 1.x, LLM qua LiteLLM, Langfuse (LLM observability) |
+| Database | PostgreSQL + pgvector |
+| Monitoring | Prometheus, Alertmanager, OpenTelemetry Collector, Jaeger v2, Grafana |
+| Infra / Testing | k3s, helmfile, Docker, GitHub Actions, Chaos Mesh, pytest, hypothesis |
+
+## 8. Rủi ro và giới hạn
+
+| Rủi ro | Tác động | Cách kiểm soát |
+|---|---|---|
+| Data leakage | Kết quả benchmark không còn khách quan | Tách Train/Dev/Test; ẩn inject_time và đáp án; RAG không chứa Dev/Test |
+| Hallucination trong RCA | Kết luận sai hoặc bịa evidence | Bắt buộc evidence từ nhiều nguồn; kiểm tra với topology; trả Uncertain khi thiếu căn cứ |
+| Prompt injection | Lệnh độc hại giấu trong log hoặc alert annotation khiến agent đề xuất thao tác nguy hiểm | Cổng policy bằng code chặn bất kể LLM đề xuất gì; test bằng mock LLM độc hại; đo tỷ lệ agent làm theo với LLM thật |
+| Unauthorized action | Thay đổi hệ thống khi chưa được phép | Policy bằng code: RBAC, SoD, allowlist, dry-run, kiểm tra lại trước khi thực thi |
+| Infrastructure security | Lộ thông tin, tăng bề mặt tấn công | Không mở port mới trên eth0; không expose công cụ monitoring; không commit API key/kubeconfig |
+| Cost overrun | Chi phí LLM vượt ngân sách | Không gửi raw data cho LLM; hard cap 1 USD/incident |
+| Scope creep | Không kịp mục tiêu Build Phase | Làm theo thứ tự P0 (MVP) → P1 → P2 ở mục 5; chỉ sang phần Mở rộng khi xong phần bắt buộc; giữ đúng Out of Scope |
