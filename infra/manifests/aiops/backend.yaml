@@ -1,0 +1,66 @@
+# ITOPS-03 backend (FastAPI + agent), thay alert-sink.yaml.
+# Giữ hợp đồng với Alertmanager: Service aiops-backend:8000,
+#   POST /api/v1/alerts/alertmanager   <- webhook (kube-prometheus-stack values)
+#   POST /api/v1/alerts/pagerduty      <- mock PagerDuty Events API v2
+#   GET  /api/v1/alerts, /api/v1/incidents
+#
+# CI/CD: .github/workflows/ci.yml build + push image lên GHCR; deploy.yml chạy trên
+# self-hosted runner ở server, apply file này với tag sha-<commit> bằng SA
+# aiops-deployer (infra/manifests/rbac/deployer.yaml). Áp tay (`make aiops`) dùng tag
+# :main, tức bản mới nhất của nhánh main.
+#
+# Package GHCR private → cần secret kéo image (một lần, xem infra/README.md "CD"):
+#   kubectl -n aiops create secret docker-registry ghcr-pull --docker-server=ghcr.io ...
+# Thiếu secret mà package public thì kubelet chỉ cảnh báo và vẫn kéo ẩn danh.
+#
+# Danh tính: pod chạy bằng SA rca-reader (chỉ đọc). Kubeconfig của
+# remediation-executor / chaos-injector sẽ mount riêng khi hitl/executor.py và
+# services/chaos.py được hiện thực (luật 3, tests/test_sa_isolation.py).
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: aiops-backend, namespace: aiops, labels: { app: aiops-backend } }
+spec:
+  replicas: 1                      # incident lưu trong bộ nhớ: KHÔNG scale > 1 trước khi có DB
+  strategy: { type: Recreate }
+  selector: { matchLabels: { app: aiops-backend } }
+  template:
+    metadata: { labels: { app: aiops-backend } }
+    spec:
+      serviceAccountName: rca-reader   # ValidatingAdmissionPolicy buộc giữ nguyên khi CD deploy
+      imagePullSecrets: [{ name: ghcr-pull }]
+      automountServiceAccountToken: true
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: backend
+          image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main
+          imagePullPolicy: Always
+          ports: [{ name: http, containerPort: 8000 }]
+          env:
+            - { name: APP_ENV, value: production }
+            - { name: DATASOURCE_MODE, value: live }
+            - { name: PROMETHEUS_URL, value: "http://kps-prometheus.monitoring.svc.cluster.local:9090" }
+            - { name: JAEGER_URL, value: "http://jaeger.monitoring.svc.cluster.local:16686" }
+            - { name: BOUTIQUE_NAMESPACE, value: boutique }
+            - { name: LOG_LEVEL, value: INFO }
+          readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
+          livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 20, periodSeconds: 20 }
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+            - { name: data, mountPath: /app/data }
+      volumes:
+        - { name: tmp, emptyDir: {} }
+        - { name: data, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: aiops-backend, namespace: aiops }
+spec:
+  selector: { app: aiops-backend }
+  ports: [{ name: http, port: 8000, targetPort: http }]

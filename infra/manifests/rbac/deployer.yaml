@@ -1,0 +1,66 @@
+# CD identity: the self-hosted GitHub Actions runner on the server deploys the
+# backend with this ServiceAccount (.github/workflows/deploy.yml).
+#
+#   aiops-deployer   update the aiops-backend Deployment/Service in `aiops` only.
+#                    No secrets, no RBAC, no other namespace, no bare pods.
+#
+# Whoever can edit a Deployment can also change its serviceAccountName and run as
+# remediation-executor / chaos-injector. The ValidatingAdmissionPolicy below closes
+# that path: Deployments this SA writes must run as rca-reader.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: aiops-deployer, namespace: aiops }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: { name: aiops-deployer, namespace: aiops }
+rules:
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [get, list, watch, create, patch, update]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [get, list, watch]                # kubectl rollout status
+  - apiGroups: [""]
+    resources: [services]
+    verbs: [get, list, watch, create, patch, update]
+  - apiGroups: [""]
+    resources: [pods, pods/log, events]
+    verbs: [get, list, watch]                # diagnose a failed rollout
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: { name: aiops-deployer, namespace: aiops }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: aiops-deployer }
+subjects:
+  - { kind: ServiceAccount, name: aiops-deployer, namespace: aiops }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata: { name: aiops-deployer-read-only-identity }
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [apps]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments]
+  matchConditions:
+    - name: by-deployer
+      expression: request.userInfo.username == "system:serviceaccount:aiops:aiops-deployer"
+  validations:
+    - expression: >-
+        has(object.spec.template.spec.serviceAccountName) &&
+        object.spec.template.spec.serviceAccountName == "rca-reader"
+      message: "aiops-deployer may only deploy workloads that run as ServiceAccount rca-reader"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata: { name: aiops-deployer-read-only-identity }
+spec:
+  policyName: aiops-deployer-read-only-identity
+  validationActions: [Deny]
+  matchResources:
+    namespaceSelector:
+      matchLabels: { kubernetes.io/metadata.name: aiops }

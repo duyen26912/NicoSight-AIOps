@@ -12,7 +12,7 @@ export KUBECONFIG ?= $(HOME)/.kube/config
 KUBECTL ?= kubectl
 
 .PHONY: alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops kubeconfigs chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops kubeconfigs deployer-kubeconfig chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -77,6 +77,13 @@ kubeconfigs:
 	./scripts/sa-kubeconfig.sh remediation-executor > out/remediation-executor.kubeconfig
 	./scripts/sa-kubeconfig.sh chaos-injector > out/chaos-injector.kubeconfig
 	@chmod 600 out/*.kubeconfig; ls -l out/
+
+# Kubeconfig for the self-hosted GitHub Actions runner (.github/workflows/deploy.yml).
+# Token valid 30 days: re-run before it expires (the deploy job fails with 401 otherwise).
+DEPLOYER_KUBECONFIG ?= $(HOME)/.kube/aiops-deployer.kubeconfig
+deployer-kubeconfig:
+	@umask 077; ./scripts/sa-kubeconfig.sh aiops-deployer 720h > $(DEPLOYER_KUBECONFIG)
+	@echo "wrote $(DEPLOYER_KUBECONFIG) (expires in 30 days)"
 
 # Fault scenarios: make chaos-<name>. delete+create because a finished experiment
 # would make `apply` a no-op. `make chaos-list` shows them all.

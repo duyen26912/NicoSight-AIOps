@@ -1,0 +1,76 @@
+name: Deploy
+
+# Deploy backend lên k3s bằng self-hosted runner chạy trên server (nhãn itops-k3s).
+# Runner ở trong máy nên GitHub không cần vào được cluster (cluster chỉ mở qua Tailscale).
+# Danh tính: SA aiops-deployer (infra/manifests/rbac/deployer.yaml), chỉ sửa được
+# Deployment/Service trong aiops, và admission policy buộc pod chạy bằng rca-reader.
+# Cài đặt một lần: infra/README.md, mục "CD".
+#
+# Lưu ý: workflow_run chỉ kích hoạt khi file này đã có trên nhánh mặc định (main).
+# Workflow này KHÔNG bao giờ chạy cho pull_request: code chưa review không chạm runner.
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag image trên GHCR (sha-<commit>, main, develop)"
+        required: true
+        default: main
+
+concurrency:
+  group: deploy-k3s
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: [self-hosted, linux, itops-k3s]
+    environment: k3s
+    timeout-minutes: 10
+    env:
+      TAG: ${{ inputs.tag || format('sha-{0}', github.event.workflow_run.head_sha) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      # Ghi bởi `make -C infra deployer-kubeconfig` trên server (token 30 ngày).
+      - name: Kubeconfig aiops-deployer
+        run: |
+          kc="$HOME/.kube/aiops-deployer.kubeconfig"
+          test -s "$kc" || { echo "::error::Thiếu $kc — chạy 'make -C infra deployer-kubeconfig' trên server"; exit 1; }
+          echo "KUBECONFIG=$kc" >> "$GITHUB_ENV"
+
+      - name: Deploy
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}/aiops-backend:${TAG}"
+          echo "Deploying ${image}"
+          sed "s|image: ghcr.io/.*/aiops-backend:.*|image: ${image}|" infra/manifests/aiops/backend.yaml \
+            | kubectl apply -f -
+          kubectl -n aiops rollout status deploy/aiops-backend --timeout=180s
+
+      - name: Smoke test
+        run: |
+          set -euo pipefail
+          ip=$(kubectl -n aiops get svc aiops-backend -o jsonpath='{.spec.clusterIP}')
+          curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "http://${ip}:8000/healthz"
+          echo
+          curl -fsS "http://${ip}:8000/api/v1/incidents" > /dev/null
+
+      - name: Diagnose
+        if: failure()
+        run: |
+          kubectl -n aiops get pods -l app=aiops-backend -o wide || true
+          kubectl -n aiops describe deploy/aiops-backend | tail -30 || true
+          kubectl -n aiops get events --sort-by=.lastTimestamp | tail -20 || true
+          kubectl -n aiops logs deploy/aiops-backend --tail=80 || true

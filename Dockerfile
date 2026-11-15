@@ -4,19 +4,19 @@ FROM python:3.11-slim AS builder
 WORKDIR /app
 
 COPY requirements.txt .
-RUN pip install --no-cache-dir --user -r requirements.txt
+RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 # ---- Stage 2: Production ----
 FROM python:3.11-slim
 
 WORKDIR /app
 
-# Copy installed packages from builder
-COPY --from=builder /root/.local /root/.local
-ENV PATH=/root/.local/bin:$PATH
+# Copy installed packages from builder. Cài vào /usr/local (không dùng /root/.local:
+# /root mode 700 nên appuser không đọc được package).
+COPY --from=builder /install /usr/local
 
-# Security: run as non-root user
-RUN useradd -m appuser
+# Security: run as non-root user. UID cố định để K8s runAsNonRoot kiểm được.
+RUN useradd -m -u 10001 appuser
 
 # Copy application code
 COPY . .
@@ -24,7 +24,7 @@ COPY . .
 # Create data directory with correct ownership
 RUN mkdir -p /app/data && chown -R appuser:appuser /app
 
-USER appuser
+USER 10001
 
 EXPOSE 8000
 

@@ -33,4 +33,14 @@ check no  chaos-injector create stresschaos.chaos-mesh.org monitoring
 check no  chaos-injector delete pods boutique
 check no  chaos-injector patch deployments.apps boutique
 
+echo "aiops-deployer (CD runner): only the backend Deployment/Service, only in aiops"
+check yes aiops-deployer patch deployments.apps aiops
+check yes aiops-deployer patch services aiops
+check no  aiops-deployer delete deployments.apps aiops
+check no  aiops-deployer create pods aiops
+check no  aiops-deployer get secrets aiops
+check no  aiops-deployer create rolebindings.rbac.authorization.k8s.io aiops
+check no  aiops-deployer patch deployments.apps boutique
+check no  aiops-deployer patch deployments.apps monitoring
+
 exit $fail

@@ -10,7 +10,8 @@ docs/
 presentation/
 eval/
 *.md
-!requirements.txt
+!prompts/*.md
+.ai-log/
 .dockerignore
 Dockerfile
 docker-compose.yml
