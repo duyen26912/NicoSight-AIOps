@@ -19,14 +19,14 @@
 
 ### 2.1. Bối cảnh
 
-Các hệ thống hiện nay thường gồm nhiều microservice chạy trên Kubernetes và gọi qua lại lẫn nhau. Khi một service gặp lỗi, lỗi lan sang các service phụ thuộc, khiến hệ thống monitoring sinh ra hàng loạt alert cùng lúc. Người trực ca (SRE) phải nhanh chóng tìm ra service gây lỗi gốc để khôi phục hệ thống.
+Các hệ thống hiện nay thường gồm nhiều microservice chạy trên Kubernetes và gọi qua lại lẫn nhau. Khi một service gặp lỗi, lỗi lan sang các service phụ thuộc, khiến hệ thống monitoring sinh ra hàng loạt alert cùng lúc. Kỹ sư trực ca (Site Reliability Engineer) phải nhanh chóng tìm ra service gây lỗi gốc để khôi phục hệ thống.
 
 ### 2.2. Vấn đề hiện tại
 
-- Một sự cố sinh ra **nhiều alert** cùng lúc, gây nhiễu.
-- Alert nổi bật nhất thường chỉ là **triệu chứng**, chưa chắc là root cause.
-- SRE phải tự mở và đối chiếu **metrics, logs, traces** ở nhiều công cụ khác nhau.
-- Việc tìm service lỗi và xác minh nguyên nhân **tốn thời gian và phụ thuộc kinh nghiệm** của từng người.
+- Một sự cố sinh ra nhiều alert cùng lúc, gây nhiễu.
+- Alert có mức độ nghiêm trọng cao nhất chưa chắc là root cause, vì nó có thể chỉ là dấu hiệu của lỗi bắt nguồn từ service khác.
+- Site Reliability Engineer(SRE) phải tự mở và đối chiếu metrics, logs, traces ở nhiều công cụ khác nhau.
+- Việc tìm service lỗi và xác minh nguyên nhân tốn thời gian và phụ thuộc kinh nghiệm của từng người.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 500}}}%%
@@ -39,7 +39,7 @@ flowchart TD
     end
 
     subgraph NHUCAU["Nhu cầu người dùng"]
-        N1["SRE / Kỹ sư trực ca<br/>• Gom alert thành incident<br/>• Xem RCA và bằng chứng<br/>• Nhận đề xuất xử lý"]
+        N1["Kỹ sư trực ca<br/>• Gom alert thành incident<br/>• Xem RCA và bằng chứng<br/>• Nhận đề xuất xử lý"]
         N2["Team Lead<br/>• Duyệt / từ chối thao tác<br/>• Kiểm tra phạm vi ảnh hưởng<br/>• Theo dõi audit log"]
     end
 
@@ -66,7 +66,7 @@ flowchart TD
 
 ## 3. Giải pháp đề xuất
 
-ITOPS-03 là một AI Agent hỗ trợ SRE giám sát và chẩn đoán sự cố trên cluster **k3s** chạy ứng dụng mẫu **Online Boutique**. Agent **không thay SRE ra quyết định**, mà làm phần việc tốn thời gian nhất: gom alert, tìm bằng chứng và gợi ý cách xử lý. Agent làm 3 việc chính:
+ITOPS-03 là một AI Agent hỗ trợ SRE giám sát và chẩn đoán sự cố trên cluster **k3s** chạy ứng dụng mẫu **Online Boutique**. Agent không thay SRE ra quyết định, mà làm phần việc tốn thời gian nhất: gom alert, tìm bằng chứng và gợi ý cách xử lý. Agent làm 3 việc chính:
 
 | Năng lực | Agent làm gì | Đầu ra |
 |---|---|---|
@@ -109,13 +109,12 @@ flowchart TB
     class S7 green
 ```
 
-*Hình 2. Solution Overview — AI đề xuất, con người quyết định*
+*Hình 2. Solution Overview - AI đề xuất, con người quyết định*
 
 **Nguyên tắc vận hành:**
-
-- Agent chỉ dùng **read-only tools** để điều tra, không tự thay đổi hệ thống.
-- Mọi thay đổi phải được **Team Lead phê duyệt**. LLM không tự duyệt và không quyết định policy; policy được kiểm tra bằng code.
-- Kết luận phải có **evidence**. Nếu không đủ căn cứ, agent đánh dấu **Uncertain** và chuyển cho SRE.
+- Agent chỉ dùng read-only tools để điều tra, không tự thay đổi hệ thống.
+- Mọi thao tác thay đổi hệ thống đều phải được Team Lead phê duyệt. AI không có quyền tự phê duyệt, hệ thống sẽ kiểm tra quyền và các quy tắc an toàn bằng code trước khi thực hiện
+- Kết luận phải có evidence. Nếu không đủ căn cứ, agent đánh dấu Uncertain và chuyển cho SRE.
 
 ## 4. Đối tượng người dùng
 
@@ -125,20 +124,24 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 | SRE / IT Operations Engineer | Biết nhanh sự cố ở đâu, vì sao, và có bằng chứng để kiểm tra lại. | Xem incident, xem RCA/evidence, gửi remediation request. |
 | Team Lead / Infrastructure Lead | Kiểm soát rủi ro trước khi thay đổi hệ thống. | Approve/Reject request, xem audit log và post-mortem. |
 
-**Phân quyền:** người gửi request **không được tự duyệt** request của mình, chỉ các hành động nằm trong **allowlist** mới được xem xét thực thi.
+**Phân quyền:** người gửi request không được tự duyệt request của mình, chỉ các hành động nằm trong allowlist mới được xem xét thực thi.
 
 ## 5. Phạm vi dự án
 
-Mọi chức năng bắt buộc phải xong trước **CP2 (~11/12)**, làm theo 3 mức ưu tiên. **P0 là MVP**: một luồng chạy hết từ alert đến thực thi có duyệt.
+**MVP - phần bắt buộc**
 
-| Mức | Nội dung | Hạn |
-|---|---|---|
-| **P0 — MVP** | Gom alert → incident · RCA read-only (top-5 từ BARO) · chạy benchmark trên Dev · đề xuất restart/scale kèm dry-run, rollback · Team Lead duyệt (SoD) · thực thi · audit log · dashboard 2 vai | Làm trước tiên |
-| **P1** | Langfuse · RAG + memory từ lần bị từ chối · nút tiêm chaos · post-mortem hoặc PagerDuty · audit hash chain, dashboard realtime · ≥ 80% kịch bản an toàn pass | CP1 (~27/11) |
-| **P2** | Phần còn lại của post-mortem / PagerDuty · chạy Test 1 lần · đo ~10 incident live · 100% kịch bản an toàn · README, video, báo cáo, slides | CP2 (~11/12) |
-| Mở rộng | Blast radius · self-consistency · ablation · anomaly detection riêng · `delete pod` · các mục mức C | Nếu còn thời gian |
+- Nhận alert từ Alertmanager và gom các alert liên quan thành 1 incident.
+- Agent tìm root cause trên dữ liệu RCAEval: chọn 5 service đáng ngờ nhất rồi điều tra bằng read-only tools.
+- Kết quả có evidence và confidence; nếu thiếu căn cứ thì báo Uncertain.
+- Dashboard cho SRE xem incident và kết quả RCA.
 
-Cổng duyệt nằm ngay trong MVP vì "AI đề xuất, con người quyết định" là nguyên tắc cốt lõi của đề tài.
+**Mở rộng - theo thứ tự ưu tiên**
+
+1. Đề xuất cách khắc phục (có dry-run, blast radius, rollback) và luồng duyệt của Team Lead (SoD, allowlist, audit log).
+2. Chạy trên môi trường live k3s với 7 kịch bản sự cố tạo bằng Chaos Mesh.
+3. Chạy Test chính và Generalization Test sau khi chốt agent.
+4. Bổ sung RAG với runbook và các sự cố cũ trong tập Train.
+5. Theo dõi thời gian và chi phí LLM của từng incident bằng Langfuse.
 
 **Out of Scope**
 
@@ -147,29 +150,30 @@ Cổng duyệt nằm ngay trong MVP vì "AI đề xuất, con người quyết �
 - **Predictive incident** (dự đoán sự cố trước khi xảy ra): là một bài toán khác.
 - **AI tự thay đổi hệ thống khi chưa được duyệt:** trái nguyên tắc an toàn của dự án.
 
-**Môi trường:** k3s **một node**, Online Boutique **v0.10.7**. Một số service chưa có tracing hoặc chưa truyền trace context, nên dữ liệu traces live không đầy đủ ở mọi service; khi đó agent dựa thêm vào metrics và logs.
+**Môi trường:** dự án chạy trên k3s một node, dùng ứng dụng mẫu Online Boutique v0.10.7.
 
 ## 6. Dữ liệu và đo lường
-
-Dự án dùng 2 loại dữ liệu. **Replay** là các sự cố có sẵn kèm đáp án trong benchmark RCAEval, dùng để chấm điểm agent một cách khách quan. **Live** là sự cố nhóm tự tạo trên k3s bằng Chaos Mesh, dùng để kiểm tra agent khi chạy thật.
+Agent được chạy trên 2 môi trường dữ liệu:
+- Replay: dữ liệu ghi lại từ các sự cố trong benchmark RCAEval, có sẵn đáp án, dùng để đánh giá độ chính xác một cách khách quan.
+- Live: sự cố do nhóm tự tạo trên k3s bằng Chaos Mesh, dùng để kiểm tra agent khi chạy thật.
 
 ### 6.1. Nguồn dữ liệu
 
-| Nguồn | Dùng để làm gì | Trạng thái |
+| Nguồn | Dùng để làm gì | Dùng cho |
 |---|---|---|
-| RCAEval | Benchmark có sẵn metrics, logs, traces và đáp án; dùng để train/dev/test và so sánh | Tải theo kế hoạch |
-| Prometheus + Alertmanager | Metrics (golden signals), alert rules; gửi alert về backend qua webhook | Đã dựng |
-| Jaeger v2 / OpenTelemetry | Traces và topology (service nào gọi service nào) | Đã dựng, một số service chưa có trace |
-| Kubernetes API | Trạng thái pod và logs, gồm cả log trước khi container restart | Đã dựng (RBAC rca-reader) |
-| Chaos Mesh | Tạo sự cố có kiểm soát để test trên môi trường live | Đã dựng, 7 kịch bản |
-| Runbook | Tài liệu hướng dẫn xử lý, đưa vào RAG | Chưa viết |
+| RCAEval | Benchmark có sẵn metrics, logs, traces và đáp án; dùng để train/dev/test và so sánh | Replay |
+| Prometheus + Alertmanager | Thu thập metrics, phát alert và gửi về backend | Live |
+| Jaeger v2 / OpenTelemetry | Traces và topology (service nào gọi service nào) | Live |
+| Kubernetes API | Trạng thái pod và logs, gồm cả log trước khi container restart | Live |
+| Chaos Mesh | Tạo sự cố có kiểm soát để test agent | Live |
+| Runbook | Tài liệu hướng dẫn xử lý sự cố, đưa vào RAG | Replay + Live |
 
 ### 6.2. Chia dữ liệu benchmark
 
-Cách chia giống việc ôn thi: **Train** là tài liệu học, **Dev** là đề luyện được làm nhiều lần, **Test** là đề thi chỉ làm **một lần** sau khi chốt agent.
+Cách chia giống việc ôn thi: **Train** là tài liệu học, **Dev** là đề luyện được làm nhiều lần, **Test** là đề thi chỉ làm một lần sau khi chốt agent.
 
 | Tập | Nguồn RCAEval | Số case | Mục đích |
-|---|---|---|---|
+|--|---|---|---|
 | Train | RE1-OB + RE2-SS | 215 | Fit tham số; sự cố Train được phép đưa vào RAG |
 | Dev | RE2-OB, lần lặp 1 | 30 | Tinh chỉnh prompt/config trong lúc phát triển |
 | Test chính | RE2-OB, lần lặp 2–3 | 60 | Đánh giá cuối, chỉ chạy 1 lần sau khi freeze |
@@ -179,8 +183,11 @@ Cách chia giống việc ôn thi: **Train** là tài liệu học, **Dev** là 
 
 ### 6.3. Đo lường thành công
 
-- **Benchmark:** so với BARO, MM-BARO và RCAEval reference agent (cùng LLM), trên tập Test chính chạy **một lần**.
-- **Live:** tiêm mù **~10 incident** từ 7 kịch bản Chaos Mesh, đo thời gian, chi phí, báo động giả.
+- **Benchmark:** so sánh agent với 3 mốc trên tập Test chính chỉ chạy một lần sau khi chốt agent:
+  - **BARO:** Phương pháp phân tích dữ liệu Metrics để tìm các service có dấu hiệu bất thường, từ đó xác định service có khả năng gây ra sự cố. Không sử dụng AI/LLM.
+  - **MM-BARO:** bản mở rộng của BARO, kết hợp nhiều loại dữ liệu hơn như metrics, logs, traces.
+  - **Reference agent của RCAEval:** một AI Agent có sẵn trong bộ đánh giá RCAEval, sử dụng cùng mô hình LLM với Agent của nhóm để so sánh công bằng hơn.
+- **Live:** dùng blind injection, tức là tạo **~10 incident** từ 7 kịch bản Chaos Mesh mà agent không biết trước thời điểm và loại lỗi; đo thời gian chẩn đoán, chi phí và false positive.
 
 | Nhóm | Mục tiêu | Nghĩa là |
 |---|---|---|
@@ -197,9 +204,11 @@ Cách chia giống việc ôn thi: **Train** là tài liệu học, **Dev** là 
 
 Hệ thống gồm 6 lớp, đọc Hình 3 từ trên xuống. Ba điểm chính:
 
-- Replay và live đi qua **cùng một datasource interface**, nên agent chạy giống nhau khi benchmark và khi chạy thật.
-- Lớp 3, Verifier và Policy là **code, không dùng LLM**.
-- Chỉ **Executor** được thay đổi cluster (chỉ namespace `boutique`), sau khi policy cho phép.
+- Dữ liệu từ bộ kiểm thử (replay) và hệ thống thực tế (live) đều đi qua cùng một giao diện kết nối, giúp Agent sử dụng cùng quy trình điều tra trong cả hai môi trường.
+
+- Việc thu thập và xếp hạng bằng chứng (Evidence & Statistical Layer), kiểm tra lại bằng chứng (Verifier) và kiểm soát quy tắc an toàn (Policy) đều được thực hiện bằng code, không giao cho AI tự quyết định. Điều này giúp hạn chế kết luận thiếu căn cứ và tránh vi phạm quy tắc an toàn.
+
+- Chỉ thành phần Executor mới có quyền thực hiện các thao tác thay đổi hệ thống. Executor chỉ được phép tác động đến namespace `boutique` (khu vực chạy ứng dụng Online Boutique) sau khi được Policy cho phép.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 500}}}%%
@@ -273,7 +282,7 @@ flowchart TB
 
 - **Điều tra:** lặp **Reason → Act → Assess** đến khi đạt checklist: đã kiểm tra cả 5 nghi phạm, bằng chứng từ ≥ 2 nguồn, đường lan khớp topology.
 - **Kiểm chứng:** Verifier bỏ bằng chứng không có thật; confidence tính theo mức đồng thuận của 3 lần chạy, không để LLM tự khai. Thiếu căn cứ → **Uncertain**.
-- **Duyệt:** Team Lead (khác người gửi) duyệt trong 15 phút; ngay trước khi chạy, kiểm tra lại policy và dry-run.
+- **Duyệt:** Team Lead duyệt trong 15 phút; ngay trước khi chạy, kiểm tra lại policy và dry-run.
 
 ```mermaid
 %%{init: {"flowchart": {"wrappingWidth": 500}}}%%
