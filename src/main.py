@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from src.api import alerts, incidents
 from src.api.routes import router
 from src.config import get_settings
 
@@ -32,8 +33,16 @@ app.add_middleware(
 )
 
 app.include_router(router, prefix="/api/v1")
+app.include_router(alerts.router, prefix="/api/v1")
+app.include_router(incidents.router, prefix="/api/v1")
 
 
 @app.get("/health")
 async def health():
     return {"status": "ok", "env": settings.app_env}
+
+
+@app.get("/healthz")
+async def healthz():
+    """Probe cho Deployment aiops-backend (infra/manifests/aiops/backend.yaml)."""
+    return {"ok": True}

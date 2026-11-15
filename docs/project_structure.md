@@ -89,6 +89,7 @@ repo/
 │   │   ├── llm.py                 (mở rộng) LiteLLM, giữ mock-first, đếm chi phí, chặn $1 (#11)
 │   │   ├── tracing.py             (mới) Langfuse callback (#11)
 │   │   ├── db.py                  (mới) pool Postgres, repository incident / proposal
+│   │   ├── incident_service.py    (mới) điểm vào chung mọi nguồn alert: khử trùng → gom → timeline
 │   │   ├── vector_store.py        (mới) pgvector: runbook, sự cố Train, lý do từ chối
 │   │   ├── postmortem.py          (mới) sinh post-mortem từ timeline + audit (#9)
 │   │   ├── pagerduty.py           (mới) mock Events API v2 (#10)
