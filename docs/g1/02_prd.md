@@ -1,7 +1,12 @@
-# TÀI LIỆU YÊU CẦU SẢN PHẨM (PRD)
+# PRD — ITOPS-03: AI Agent Giám sát Hạ tầng & Chẩn đoán Sự cố
 
-**ITOPS-03 · AI Agent Giám sát Hạ tầng & Chẩn đoán Sự cố**
-Phần mềm dùng chung – IT Helpdesk, Hạ tầng & ERP · VinUni AI20K Build Phase · Nhóm **Nico AI** · Phiên bản 2.2
+## Thông tin tài liệu
+
+| Thông tin | Nội dung | Thông tin | Nội dung |
+|---|---|---|---|
+| Mã dự án | ITOPS-03 | Nhóm | Nico AI |
+| Phiên bản | v2.1 | Ngày cập nhật | 15/11/2026 |
+| GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
 |---|---|---|
@@ -25,9 +30,8 @@ Phần mềm dùng chung – IT Helpdesk, Hạ tầng & ERP · VinUni AI20K Buil
 9. [Chỉ số thành công](#muc-9)
 10. [Kế hoạch, phụ thuộc và rủi ro](#muc-10)
 
-**Danh sách sơ đồ:** [Hình 1 – Luồng duyệt](#hinh-1) · [Hình 2 – Trạng thái incident](#hinh-2) · [Hình 3 – Chia tập dữ liệu](#hinh-3) · [Hình 4 – Kiến trúc](#hinh-4) · [Hình 5 – Agent flow](#hinh-5) · [Hình 6 – Tiến độ](#hinh-6)
+**Danh sách sơ đồ:** [Hình 1 – Luồng duyệt](#hinh-1) · [Hình 2 – Trạng thái incident](#hinh-2) · [Hình 3 – Chia tập dữ liệu](#hinh-3) · [Hình 4 – Kiến trúc](#hinh-4) · [Hình 5 – Agent flow](#hinh-5) ·  [Hình 6 – Tiến độ](#hinh-6)
 
----
 
 <a id="muc-1"></a>
 
@@ -37,28 +41,26 @@ Phần mềm dùng chung – IT Helpdesk, Hạ tầng & ERP · VinUni AI20K Buil
 
 ### 1.1 Vấn đề
 
-Ứng dụng hiện nay gồm nhiều microservice gọi qua lại lẫn nhau. Khi một service hỏng, lỗi lan sang các service phụ thuộc (cascading failure) và hệ thống monitoring bắn ra hàng chục alert cùng lúc. Kỹ sư trực ca, thường là **SRE (Site Reliability Engineer)**, phải tự mở nhiều công cụ để đối chiếu metrics, logs, traces rồi mới tìm ra root cause. Alert có mức độ nghiêm trọng cao nhất chưa chắc là root cause, vì nó có thể chỉ là dấu hiệu của lỗi bắt nguồn từ service khác.
+Các ứng dụng hiện nay thường được xây dựng từ nhiều microservice có liên kết và phụ thuộc lẫn nhau. Khi một service gặp sự cố, các service phụ thuộc vào nó cũng có thể bị ảnh hưởng, tạo ra hiện tượng lỗi lan truyền. Hệ thống giám sát có thể phát sinh hàng chục cảnh báo cùng lúc. Kỹ sư trực ca(Site Reliability Engineer) phải tự kiểm tra và đối chiếu dữ liệu từ nhiều nguồn như metrics, logs và traces để tìm ra nguyên nhân gốc rễ. Tuy nhiên, cảnh báo có mức độ nghiêm trọng cao nhất chưa chắc là nguyên nhân thực sự gây ra sự cố. Nó có thể chỉ là dấu hiệu của một vấn đề bắt nguồn từ service khác.
 
-AI hiện chưa đủ tin cậy để tự sửa hệ thống: trên [ITBench-AA](https://artificialanalysis.ai/evaluations/itbench-aa), benchmark chẩn đoán sự cố Kubernetes, model đứng đầu (GPT-5.6 Sol) chỉ đạt 56,2% (bảng xếp hạng tháng 11/2026). Vì vậy AI chỉ nên **điều tra và đề xuất**, còn **con người quyết định**.
-
+Kết quả đánh giá trên [ITBench-AA](https://artificialanalysis.ai/evaluations/itbench-aa), bộ benchmark về chẩn đoán sự cố trong môi trường Kubernetes, cho thấy ngay cả model có kết quả cao nhất cũng chưa đạt độ chính xác tuyệt đối (GPT-5.6 Sol đạt 56,2% theo bảng xếp hạng tháng 11/2026). Điều này cho thấy AI vẫn cần được kiểm soát khi tham gia xử lý sự cố. Vì vậy, trong dự án này, AI chỉ đóng vai trò điều tra và đề xuất hướng xử lý, còn con người là người đưa ra quyết định cuối cùng.
 <a id="muc-1-2"></a>
 
 ### 1.2 Giải pháp
 
-ITOPS-03 là một AI Agent chạy trên cluster **k3s** với ứng dụng mẫu **Online Boutique**. Agent làm 3 việc, giống brief:
+ITOPS-03 là một AI Agent hỗ trợ SRE giám sát và chẩn đoán sự cố trên cluster **k3s** chạy ứng dụng mẫu **Online Boutique**. Agent không thay SRE ra quyết định, mà làm phần việc tốn thời gian nhất: gom alert, tìm bằng chứng và gợi ý cách xử lý. Agent làm 3 việc chính:
 
 | Năng lực | Agent làm gì | Đầu ra |
 |---|---|---|
-| **Alert Correlation** | Gom các alert cùng nguyên nhân thành một incident | 1 incident thay cho nhiều alert rời rạc |
-| **Root Cause Analysis (RCA)** | Dùng **read-only tools** (chỉ đọc dữ liệu) để phân tích metrics, logs, traces và topology | Root cause, fault type, propagation path, evidence, confidence |
-| **Remediation Recommendation** | Đề xuất cách khắc phục kèm dry-run, rollback, blast radius | Đề xuất chờ **Team Lead** duyệt |
+| Alert Correlation | Gom các alert cùng nguyên nhân thành một incident. | 1 incident thay cho nhiều alert rời rạc |
+| Root Cause Analysis (RCA) | Phân tích metrics, logs, traces và topology để tìm service gây lỗi và loại lỗi(fault type). | Service gốc, loại lỗi, đường lan truyền(propagation path)+ evidence + confidence |
+| Remediation Recommendation | Đề xuất cách khắc phục, kèm kết quả dry-run, blast radius và cách rollback. | Đề xuất chờ Team Lead duyệt |
 
-Mọi thao tác thay đổi hệ thống phải qua cổng **HITL** (Human-in-the-loop): Team Lead duyệt, **Policy** viết bằng code (không dùng AI) kiểm tra quyền, và mọi bước ghi **audit log**.
 
-**Vì sao làm được trong 5 tuần (13/11 → ~18/12):**
-- LLM đã biết tự gọi tool để đọc metrics, logs và giải thích kết luận.
-- Có benchmark công khai **RCAEval** với sẵn đáp án. Reference agent của RCAEval (chạy bằng Sonnet 5.5, chỉ để tham chiếu) đoán đúng service 90/90 case nhưng đúng cả service lẫn fault type chỉ 63/90. Nhóm nhắm vào phần còn thiếu này.
-- Môi trường đã dựng xong: k3s chạy Online Boutique, công cụ giám sát và Chaos Mesh với 7 kịch bản gây lỗi.
+**Nguyên tắc vận hành:**
+- Agent chỉ dùng read-only tools để điều tra, không tự thay đổi hệ thống.
+- Mọi thao tác thay đổi hệ thống đều phải được Team Lead phê duyệt. AI không có quyền tự phê duyệt, hệ thống sẽ kiểm tra quyền và các quy tắc an toàn bằng code trước khi thực hiện
+- Kết luận phải có evidence. Nếu không đủ căn cứ, agent đánh dấu Uncertain và chuyển cho SRE.
 
 <a id="muc-1-3"></a>
 
@@ -73,7 +75,7 @@ Mọi thao tác thay đổi hệ thống phải qua cổng **HITL** (Human-in-th
 - **SRE:** nhận 1 incident thay vì alert storm; có root cause kèm evidence trong khoảng 2 phút.
 - **Team Lead:** chỉ duyệt khi thấy rõ dry-run, rollback (và blast radius nếu có); tra lại được mọi thao tác.
 
-**Mốc thời gian:** CP1 ~27/11 (xong 80%) · CP2 ~11/12 (xong 100%) · Demo Day ~17–18/12/2026. Chỉ số chi tiết ở [mục 9](#muc-9).
+**Mốc thời gian:** CP1 ~27/11 (xong 80%) · CP2 ~11/12 (xong 100%) · Demo Day ~17/12/2026.
 
 <a id="muc-1-4"></a>
 
@@ -86,9 +88,6 @@ Mọi thao tác thay đổi hệ thống phải qua cổng **HITL** (Human-in-th
 | AI agent RCA (reference agent RCAEval, HolmesGPT) | AI tự khai confidence; không kiểm tra evidence có thật | Chưa đủ tin cậy để sửa hệ thống nếu thiếu bước duyệt và audit log |
 | Runbook + trực sự cố qua PagerDuty | Phụ thuộc kinh nghiệm người trực; chậm khi alert dồn dập | Thiếu phân quyền, SoD và audit log không sửa được |
 
-[↑ Về mục lục](#muc-luc)
-
----
 
 <a id="muc-2"></a>
 
@@ -98,7 +97,7 @@ Mọi thao tác thay đổi hệ thống phải qua cổng **HITL** (Human-in-th
 
 ### 2.1 Hai nhóm người dùng
 
-Người **đề xuất** (SRE) và người **duyệt** (Team Lead) được tách riêng, để không ai một mình thay đổi được hệ thống.
+Trong quy trình duyệt, SRE là người gửi đề xuất và Team Lead là người duyệt. Hai vai trò được tách riêng để không ai một mình thay đổi được hệ thống.
 
 | | SRE / Kỹ sư trực ca — người dùng chính | Team Lead vận hành — người dùng phụ |
 |---|---|---|
@@ -129,9 +128,9 @@ Bốn use case đi theo đúng thứ tự xử lý một sự cố: **phát hi�
 #### UC2. Chẩn đoán root cause
 
 - **Ai:** agent, SRE.
-- **Luồng:** Evidence & Statistical Layer (không dùng AI) chọn **top-5 suspects** → agent kiểm tra từng suspect bằng read-only tools → chỉ kết luận khi có evidence từ **≥ 2 nguồn** và propagation path khớp topology → **Verifier** loại evidence không có thật → trả về root cause, fault type, confidence, evidence, propagation path, giả thuyết đã loại.
-- **Ví dụ:** root cause **payment**, fault type **mem**, confidence **Cao**; evidence: memory tăng dần từ 01:52, OOMKilled ×3, request checkout → payment chậm 2,1 giây; propagation path payment → checkout → frontend; đã loại checkout vì latency tăng sau payment nên chỉ là hậu quả.
-- **Ngoại lệ:** thiếu evidence 2 nguồn, path không khớp topology, hoặc chi phí AI vượt 1 USD → trả **Uncertain** và chuyển cho SRE.
+- **Luồng:** Evidence & Statistical Layer (không dùng AI) chọn top-5 suspects → agent kiểm tra từng suspect bằng read-only tools → chỉ kết luận khi có evidence từ ≥ 2 nguồn và propagation path khớp topology → Verifier loại evidence không có thật → trả về root cause, fault type, confidence, evidence, propagation path, giả thuyết đã loại.
+- **Ví dụ:** root cause payment, fault type mem, confidence Cao; evidence: memory tăng dần từ 01:52, OOMKilled ×3, request checkout → payment chậm 2,1 giây; propagation path payment → checkout → frontend; đã loại checkout vì latency tăng sau payment nên chỉ là hậu quả.
+- **Ngoại lệ:** thiếu evidence 2 nguồn, path không khớp topology, hoặc chi phí AI vượt 1 USD → trả Uncertain và chuyển cho SRE.
 
 #### UC3. Đề xuất khắc phục và phê duyệt
 
@@ -180,62 +179,65 @@ sequenceDiagram
 - **Luồng:** mở dashboard (cập nhật realtime) → mở incident để xem topology (service nghi lỗi tô đỏ), evidence, kết luận, đề xuất → xem audit log, post-mortem tự sinh, quá trình chạy và chi phí AI.
 - **Ngoại lệ:** SRE bấm Approve / Reject → backend chặn và hiện lý do (không chỉ ẩn nút).
 
-[↑ Về mục lục](#muc-luc)
-
----
 
 <a id="muc-3"></a>
 
 ## 3. Phạm vi
 
-Nhóm làm xong **MVP** trước, sau đó mới làm phần **Mở rộng** theo thứ tự ưu tiên. MVP tương ứng mức **P0**; Mở rộng gồm **P1** (nên có) và **P2** (có thì tốt). Mỗi mục có link tới yêu cầu chi tiết ở [mục 4](#muc-4).
+**Quy ước mã:** `F` là chức năng (chi tiết ở [mục 4](#muc-4)) · `D` là hạng mục đánh giá và bàn giao · `P2.x` là các mục có thì tốt.
 
 <a id="muc-3-1"></a>
 
-### 3.1 MVP (P0 — bắt buộc, xong ở CP2)
+### 3.1 MVP (bắt buộc)
 
-Mã #x trong ngoặc là số thứ tự chức năng nội bộ của nhóm; #1–#14 là 14 chức năng bắt buộc dùng để tính tiến độ. **CP1 (~27/11)** cần ≥ 11/14 chức năng #1–#14 chạy được trên k3s; được phép chưa xong #13 (đo live), #14 (tài liệu cuối) và một trong #9 (post-mortem) hoặc #10 (mock PagerDuty).
+| ID | Tính năng | Tiêu chí hoàn thành |
+|---|---|---|
+| [F1](#f1) | Gom alert thành incident (Alertmanager, mock PagerDuty) | Alert trùng không tạo incident mới; ≥ 80% lần tạo sự cố ra đúng 1 incident |
+| [F2](#f2) | Chẩn đoán root cause bằng read-only tools | Có đủ root cause, fault type, evidence, propagation path, confidence; evidence từ ≥ 2 nguồn; ghi các bước và chi phí trên Langfuse |
+| [F3](#f3) | Hiển thị incident realtime | Incident mới hiện trong ≤ 5 giây, không cần tải lại trang |
+| [F4](#f4) | Đề xuất khắc phục, cổng HITL, thực thi trên k3s | Chỉ restart / scale 1–3 replica trong namespace `boutique`; 0 thao tác chạy khi chưa duyệt |
+| [F5](#f5) | Dry-run và chặn tự duyệt (SoD) | Mọi đề xuất có kết quả dry-run; requester không tự duyệt được |
+| [F6](#f6) | Audit log không sửa được (hash chain) | Mọi thao tác đều có bản ghi; sửa một bản ghi thì bị phát hiện |
+| [F7](#f7) | Dashboard cho SRE và Team Lead | Có tài khoản sre1, sre2, lead1; SRE bấm Approve thì bị chặn và hiện lý do |
+| [F8](#f8) | Post-mortem tự sinh và lịch sử incident | Có timeline, root cause, cách xử lý; SRE sửa được trước khi lưu |
+| [F9](#f9) | RAG và memory | Kho RAG không chứa case Dev / Test; kết luận ghi rõ tài liệu đã tham khảo |
+| [F10](#f10) | Nút inject sự cố cho giám khảo | 1 trong 7 kịch bản; tự xóa sau 10 phút; tối đa 1 lần / 5 phút mỗi tài khoản |
+| D1 | Chạy benchmark RCAEval | Có kết quả trên tập Test chính, so sánh với các baseline ([mục 9](#muc-9)) |
+| D2 | Đo ~10 sự cố live | Có số detection time, diagnosis time, chi phí, false positive ([mục 9](#muc-9)) |
+| D3 | README, video ~3 phút, báo cáo, slide | Đủ tài liệu nộp trước Demo Day |
 
-1. Gom alert thành incident, nhận alert từ Alertmanager và mock PagerDuty (#1, #10) → [F1](#f1)
-2. Chẩn đoán root cause bằng read-only tools: fault type, evidence, propagation path, confidence (#2, #3) → [F2](#f2)
-3. Hiển thị incident realtime cho 2 vai trò (#8) → [F3](#f3)
-4. Đề xuất khắc phục, cổng HITL, thực thi trên k3s sau khi duyệt (#4, #5, #6) → [F4](#f4)
-5. Dry-run và chặn tự duyệt (#16, #5) → [F5](#f5)
-6. Audit log không sửa được, hash chain (#7) → [F6](#f6)
-7. Dashboard cho SRE và Team Lead (#8) → [F7](#f7)
-8. Post-mortem tự sinh và lịch sử incident (#9) → [F8](#f8)
-9. RAG (runbook, sự cố Train) và memory từ lý do bị từ chối (#18, #20) → [F9](#f9)
-10. Nút inject sự cố cho giám khảo (#28) → [F10](#f10)
-11. Langfuse: theo dõi các bước, token, chi phí (#11) → [F2](#f2), [F7](#f7)
-12. Chạy benchmark RCAEval và đo speed / cost / false positive trên ~10 sự cố live (#12, #13) → [mục 9](#muc-9)
-13. README, video ~3 phút, báo cáo, slide (#14) → [mục 10](#muc-10)
 
 <a id="muc-3-2"></a>
 
 ### 3.2 Mở rộng (theo thứ tự ưu tiên)
 
-**P1 — nên có**
-1. Blast radius cho mỗi đề xuất → [F5](#f5)
-2. Self-consistency: chạy chẩn đoán 3 lần rồi bỏ phiếu → [F11](#f11)
-3. Anomaly detection riêng, thêm thao tác delete pod, ablation, regression test trên Dev → [F12](#f12)
-
-**P2 — có thì tốt**
-- Chạy thêm ITBench-AA hoặc OpenRCA; so sánh với HolmesGPT; sự kiện deploy giả lập; rollout undo; mức tự chủ cấu hình theo từng hành động; SRE chấm điểm phần giải thích (1–5); Loki + Alloy cho logs.
+| ID | Tính năng | Ghi chú |
+|---|---|---|
+| [F5](#f5)+ | Blast radius | Cho biết service và số pod bị ảnh hưởng trước khi duyệt |
+| [F11](#f11) | Self-consistency | Chạy chẩn đoán 3 lần rồi bỏ phiếu; confidence theo số lần trùng kết quả |
+| [F12](#f12).1 | Anomaly detection riêng | z-score, change-point; bổ sung cho lớp thống kê |
+| [F12](#f12).2 | Thêm thao tác delete pod | 1 pod / lần, không áp dụng cho redis-cart |
+| [F12](#f12).3 | Ablation | Bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng |
+| [F12](#f12).4 | Regression test trên Dev | Chạy lại 30 case Dev mỗi khi đổi prompt hoặc config |
+| E.1 | Chạy thêm ITBench-AA hoặc OpenRCA | Kiểm tra trên benchmark khác ngoài RCAEval |
+| E.2 | So sánh với HolmesGPT | Thêm một mốc so sánh là AI agent mã nguồn mở |
+| E.3 | Sự kiện deploy giả lập | Giúp agent xét thêm nguyên nhân do deploy mới |
+| E.4 | Rollout undo | Thêm thao tác quay về phiên bản trước |
+| E.5 | Mức tự chủ theo từng hành động | Cấu hình hành động nào cần duyệt; vẫn phải qua Policy |
+| E.6 | SRE chấm điểm phần giải thích (1–5) | Đo chất lượng giải thích từ góc nhìn người
 
 <a id="muc-3-3"></a>
 
 ### 3.3 Ngoài phạm vi
 
-- **SSO:** không phải trọng tâm; dùng tài khoản cố định là đủ.
-- **Multi-cluster, public cloud:** dự án chỉ có 1 cluster k3s một node; chỉ mở 1 URL dashboard từ server k3s.
-- **Predictive incident** (dự đoán sự cố trước khi xảy ra): là một bài toán khác.
-- **AI tự thay đổi hệ thống khi chưa được duyệt:** trái nguyên tắc an toàn của dự án.
-- **Gửi alert qua Slack / Email:** thay bằng dashboard realtime.
-- **Thí nghiệm "pipeline cứng so với điều tra tự do":** không đủ thời gian trong 5 tuần.
-
-[↑ Về mục lục](#muc-luc)
-
----
+| Hạng mục | Lý do không làm |
+|---|---|
+| SSO | Không phải trọng tâm; dùng tài khoản cố định là đủ |
+| Multi-cluster, public cloud | Dự án chỉ có 1 cluster k3s một node; chỉ mở 1 URL dashboard từ server k3s |
+| Predictive incident (dự đoán sự cố trước khi xảy ra) | Là một bài toán khác |
+| AI tự thay đổi hệ thống khi chưa được duyệt | Trái nguyên tắc an toàn của dự án |
+| Gửi alert qua Slack / Email | Thay bằng dashboard realtime |
+| Thí nghiệm "pipeline cứng so với điều tra tự do" | Không đủ thời gian trong 5 tuần |
 
 <a id="muc-4"></a>
 
@@ -245,19 +247,19 @@ Mỗi chức năng ghi mức ưu tiên (P0 / P1), user story và tiêu chí nghi
 
 <a id="f1"></a>
 
-### F1. Gom alert thành incident · P0
+### F1. Gom alert thành incident 
 
 **User story:** Là SRE, tôi muốn các alert cùng một lỗi được gom thành 1 incident, để không phải xử lý từng alert.
 
 **Tiêu chí nghiệm thu:**
-- Chạy được trên cả Replay và Live qua cùng một **datasource interface**; với Replay, agent không truy cập được đáp án.
+- Chạy được trên cả Replay và Live qua cùng một datasource interface, với Replay, agent không truy cập được đáp án.
 - Nhận alert từ Alertmanager và mock PagerDuty (đúng schema Events API v2).
 - Alert cùng lỗi vào chung 1 incident; alert trùng không tạo incident mới.
-- Đo và báo cáo detection time, false positive, false negative ([mục 9](#muc-9)).
+- Đo và báo cáo detection time, false positive, false negative.
 
 <a id="f2"></a>
 
-### F2. Chẩn đoán root cause · P0
+### F2. Chẩn đoán root cause 
 
 **User story:** Là SRE, tôi muốn biết service gốc kèm evidence kiểm tra được và giả thuyết đã loại, để xử lý đúng chỗ và tin được kết quả.
 
@@ -269,7 +271,7 @@ Mỗi chức năng ghi mức ưu tiên (P0 / P1), user story và tiêu chí nghi
 
 <a id="f3"></a>
 
-### F3. Hiển thị incident realtime · P0
+### F3. Hiển thị incident realtime 
 
 **User story:** Là SRE, tôi muốn incident mới hiện ngay với đủ thông tin, để bắt đầu điều tra mà không phải mở nhiều công cụ.
 
@@ -311,7 +313,7 @@ stateDiagram-v2
 
 <a id="f4"></a>
 
-### F4. Đề xuất khắc phục và cổng HITL · P0
+### F4. Đề xuất khắc phục và cổng HITL
 
 **User story:** Là Team Lead, tôi muốn mọi thao tác thay đổi phải chờ tôi duyệt và được ghi lại, để không có thay đổi nào ngoài kiểm soát.
 
@@ -323,7 +325,7 @@ stateDiagram-v2
 
 <a id="f5"></a>
 
-### F5. Dry-run, blast radius và chặn tự duyệt · P0 (blast radius: P1)
+### F5. Dry-run, blast radius và chặn tự duyệt 
 
 **User story:** Là Team Lead, tôi muốn xem dry-run và blast radius trước khi duyệt, để giảm rủi ro khi thay đổi hệ thống.
 
@@ -336,7 +338,7 @@ stateDiagram-v2
 
 <a id="f6"></a>
 
-### F6. Audit log · P0
+### F6. Audit log 
 
 **User story:** Là Team Lead, tôi muốn tra lại mọi thao tác và chắc chắn không ai sửa được nhật ký.
 
@@ -348,7 +350,7 @@ stateDiagram-v2
 
 <a id="f7"></a>
 
-### F7. Dashboard cho 2 vai trò · P0
+### F7. Dashboard cho 2 vai trò
 
 **User story:** Là SRE hoặc Team Lead, tôi muốn theo dõi incident và tình trạng duyệt trên một màn hình, và chỉ thấy thao tác đúng vai trò của mình.
 
@@ -360,7 +362,7 @@ stateDiagram-v2
 
 <a id="f8"></a>
 
-### F8. Post-mortem và lịch sử incident · P0
+### F8. Post-mortem và lịch sử incident
 
 **User story:** Là Team Lead, tôi muốn có post-mortem tự động để rà soát sự cố nhanh.
 
@@ -370,7 +372,7 @@ stateDiagram-v2
 
 <a id="f9"></a>
 
-### F9. RAG và memory · P0
+### F9. RAG và memory
 
 **User story:** Là SRE, tôi muốn agent nhận ra lỗi lặp lại và gợi ý cách xử lý phù hợp.
 
@@ -382,7 +384,7 @@ stateDiagram-v2
 
 <a id="f10"></a>
 
-### F10. Nút inject sự cố cho giám khảo · P0
+### F10. Nút inject sự cố cho giám khảo
 
 **User story:** Là giám khảo, tôi muốn tự tạo một sự cố để đánh giá sản phẩm trên tình huống không dàn dựng.
 
@@ -392,19 +394,14 @@ stateDiagram-v2
 
 <a id="f11"></a>
 
-### F11. Self-consistency · P1
-
+### F11. Self-consistency
 Chạy chẩn đoán 3 lần song song, gộp 3 bảng xếp hạng bằng cách cộng điểm thứ hạng (Borda), fault type lấy theo đa số. Confidence tính theo số lần top-1 trùng nhau: 3/3 là Cao, 2/3 là Trung bình, còn lại là **Uncertain**.
 
 <a id="f12"></a>
 
-### F12. Các mục P1 khác
+### F12. Các mục khác
 
 Anomaly detection riêng (z-score, change-point); thêm thao tác delete pod (1 pod / lần, không áp dụng cho redis-cart); ablation (bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng); chạy lại 30 case Dev mỗi khi đổi prompt hoặc config (regression test).
-
-[↑ Về mục lục](#muc-luc)
-
----
 
 <a id="muc-5"></a>
 
@@ -420,9 +417,6 @@ Các yêu cầu về độ chính xác, thời gian, chi phí và an toàn có s
 | Dễ đổi model AI | Đổi model chỉ bằng config (LiteLLM) | File kết quả ghi model ID, git hash của prompt và config |
 | Khả năng tổng quát hóa | Đánh giá thêm trên Generalization Test (120 case) và ~10 sự cố live | Báo cáo riêng, tách khỏi Test chính |
 
-[↑ Về mục lục](#muc-luc)
-
----
 
 <a id="muc-6"></a>
 
@@ -439,9 +433,6 @@ Các yêu cầu về độ chính xác, thời gian, chi phí và an toàn có s
 | **Bảo mật** | API key, kubeconfig để trong `.env`, không commit; mật khẩu hash bằng argon2; không expose Prometheus, Grafana, Jaeger ra ngoài |
 | **Thời gian** | 5 tuần: CP1 ~27/11, freeze agent ~09/12, chạy Test ~10/12, CP2 ~11/12, Demo Day ~17–18/12 |
 
-[↑ Về mục lục](#muc-luc)
-
----
 
 <a id="muc-7"></a>
 
@@ -541,9 +532,6 @@ flowchart LR
 | Test chính chỉ có 60 case và chung 30 cặp (service, lỗi) với Dev | Khoảng tin cậy rộng; Test chính đo độ ổn định nhiều hơn khả năng tổng quát hóa | Báo cáo khoảng tin cậy; tổng quát hóa đo riêng trên Generalization Test và Live |
 | RCAEval công khai từ 12/2024, model có thể đã thấy dữ liệu khi huấn luyện (data contamination) | Kết quả benchmark có thể bị thổi phồng | So AC@1 trên Live với Test chính |
 
-[↑ Về mục lục](#muc-luc)
-
----
 
 <a id="muc-8"></a>
 
@@ -847,9 +835,6 @@ Tình trạng hiện tại của từng dịch vụ nằm ở bảng phụ thu�
 
 Event thay đổi trạng thái ghi vào bảng audit (PostgreSQL, hash chain); event LLM / tool ghi vào Langfuse. Mỗi file kết quả benchmark ghi model ID, git hash của prompt và config, thời điểm chạy.
 
-[↑ Về mục lục](#muc-luc)
-
----
 
 <a id="muc-9"></a>
 
@@ -882,9 +867,6 @@ Trên Live, nhóm dùng **blind injection**: tạo ~10 sự cố từ 7 kịch b
 
 **Thống kê:** 95% CI bằng bootstrap; so từng cặp bằng McNemar. Với 60 case, chênh lệch dưới ~12 điểm % không được coi là "tốt hơn". Test chính, Generalization Test, các baseline và ablation chạy cùng một lần ~10/12; số đo Live xong trước CP2 ~11/12.
 
-[↑ Về mục lục](#muc-luc)
-
----
 
 <a id="muc-10"></a>
 
@@ -1019,14 +1001,13 @@ gantt
 
 | Ngày | Phiên bản | Nội dung thay đổi | Người thực hiện |
 |---|---|---|---|
-| 13/11/2026 | 1.0 | Bản nháp đầu tiên | ⟨điền⟩ |
+| 13/11/2026 | 1.0 | Bản nháp đầu tiên | Đỗ Minh Hoàng |
 | 14/11/2026 | 1.1 | Điền mục 7, 9, 10 và Phụ lục theo scope.md v1 | Khuất Duy Hiếu |
 | 14/11/2026 | 1.2 | Viết lại mục 4–5; điền mục 1, 3.1, 3.2, 6.2, 8.2, 8.3 | Nguyễn Thị Duyên |
 | 14/11/2026 | 1.3 | Đối chiếu với scope.md; chuyển self-consistency sang P1; bổ sung chỉ tiêu test tổng quát hóa, quy tắc chống rò rỉ | Khuất Duy Hiếu |
 | 15/11/2026 | 1.4 | Thêm mục lục, mục "Dữ liệu và đánh giá"; vẽ lại sơ đồ pipeline bằng Mermaid | Nguyễn Đức Huân |
 | 15/11/2026 | 1.5 | Sửa theo góp ý chấm thử: sơ đồ khớp 8 bước, gộp thang ưu tiên, định nghĩa detection time và FP / FN | Nguyễn Đức Huân |
-| 15/11/2026 | 2.0 | Sắp xếp lại theo 10 mục (Phạm vi MVP / Mở rộng / Ngoài phạm vi, Ràng buộc cứng, Dataset riêng, API contract); đồng bộ thuật ngữ với brief; mục lục có link và backlink; 6 sơ đồ Mermaid | ⟨điền⟩ |
+| 15/11/2026 | 2.0 | Sắp xếp lại theo 10 mục (Phạm vi MVP / Mở rộng / Ngoài phạm vi, Ràng buộc cứng, Dataset riêng, API contract); đồng bộ thuật ngữ với brief; mục lục có link và backlink; 6 sơ đồ Mermaid | Nguyễn Thị Duyên |
 | 15/11/2026 | 2.2 | Đồng bộ với brief v1.2 và scope.md v1.1: Langfuse + mock PagerDuty vào W2 để đạt điều kiện CP1; allowlist ghi rõ delete pod ở P1; mock PagerDuty là nguồn alert vào; thêm mức tự chủ theo hành động vào P2 | Khuất Duy Hiếu |
 | 15/11/2026 | 2.1 | Sửa sau khi rà soát: thêm Hình 6 (Gantt); gắn mã chức năng scope.md cho danh sách MVP và điều kiện CP1; sửa ví dụ rollback theo scope.md §8.1; điền số metrics từng bộ RCAEval; đồng bộ Hình 2, Hình 4; ghi rõ nguồn số ITBench-AA | Nguyễn Đức Huân |
 
-[↑ Về mục lục](#muc-luc)
