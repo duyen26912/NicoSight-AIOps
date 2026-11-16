@@ -4,7 +4,7 @@
 >
 > Chú thích: **(giữ)** để nguyên · **(mở rộng)** sửa nội dung, giữ tên và vai trò · **(mới)** thêm mới.
 >
-> Nguồn phạm vi: `scope.md`. Số `#n` là số chức năng trong `scope.md` §3.
+> Nguồn phạm vi: `docs/g1/01_brief.md` và `docs/g1/02_prd.md`. Mã `Fn` là mục yêu cầu chức năng trong PRD §4.
 
 ---
 
@@ -16,7 +16,6 @@ repo/
 ├── CLAUDE.md, PROJECT_CONTEXT.md  (mở rộng) cập nhật layout mới
 ├── ARCHITECTURE.md                (giữ)
 ├── JOURNAL.md, WORKLOG.md         (giữ) deliverable chấm điểm
-├── scope.md                       (giữ) nguồn sự thật về phạm vi
 ├── Makefile                       (mở rộng) thêm target bench, web, infra, db
 ├── Dockerfile, docker-compose.yml (mở rộng) compose thêm postgres + pgvector
 ├── requirements.txt               (mở rộng) litellm, langfuse, psycopg, pgvector, networkx,
@@ -32,12 +31,12 @@ repo/
 │   │   ├── routes.py              (giữ) route mẫu /chat, /status của template
 │   │   ├── deps.py                (mới) session, current_user, require_role
 │   │   ├── auth.py                (mới) /auth/login, /auth/logout (argon2, cookie httpOnly)
-│   │   ├── alerts.py              (mới) POST /alerts/alertmanager (#1), /alerts/pagerduty (#10)
-│   │   ├── incidents.py           (mới) list, chi tiết, diagnose, postmortem (#3, #9)
-│   │   ├── proposals.py           (mới) tạo, submit, approve, reject (#4, #5, #6)
-│   │   ├── audit.py               (mới) đọc audit + kết quả kiểm tra hash chain (#7)
-│   │   ├── chaos.py               (mới) nút tiêm sự cố, reset môi trường (#28)
-│   │   └── ws.py                  (mới) WebSocket đẩy sự kiện cho dashboard (#8)
+│   │   ├── alerts.py              (mới) POST /alerts/alertmanager (F1), /alerts/pagerduty (F1)
+│   │   ├── incidents.py           (mới) list, chi tiết, diagnose, postmortem (F2, F8)
+│   │   ├── proposals.py           (mới) tạo, submit, approve, reject (F4)
+│   │   ├── audit.py               (mới) đọc audit + kết quả kiểm tra hash chain (F6)
+│   │   ├── chaos.py               (mới) nút tiêm sự cố, reset môi trường (F10)
+│   │   └── ws.py                  (mới) WebSocket đẩy sự kiện cho dashboard (F3)
 │   │
 │   ├── agents/                    LangGraph — chỉ đọc, không tự thay đổi hệ thống
 │   │   ├── graph.py               (mở rộng) giữ vòng guardrail → reason → act → human_review
@@ -47,7 +46,7 @@ repo/
 │   │   ├── prompts.py             (giữ) loader prompts/*.md
 │   │   ├── personas.py            (mở rộng) persona "SRE trực ca"
 │   │   ├── guardrails.py          (mở rộng) chặn prompt injection trong log / annotation
-│   │   ├── consensus.py           (mới) self-consistency ×3: Borda + đa số, độ tin cậy theo luật (#19)
+│   │   ├── consensus.py           (mới) self-consistency ×3: Borda + đa số, độ tin cậy theo luật (F11)
 │   │   ├── nodes/
 │   │   │   ├── reason_node.py, act_node.py, assess_node.py,
 │   │   │   │   finalize_node.py, safety_node.py          (giữ / mở rộng nhẹ)
@@ -56,8 +55,8 @@ repo/
 │   │   │   └── retrieve_node.py, synthesize_node.py, validate_node.py  (giữ) pattern pipeline
 │   │   └── tools/
 │   │       ├── observability.py   (mới) tool CHỈ ĐỌC: query_metrics, get_traces, get_logs,
-│   │       │                                 get_topology, get_evidence_table (#2)
-│   │       ├── knowledge.py       (mở rộng) search_knowledge → RAG pgvector (#18, #20)
+│   │       │                                 get_topology, get_evidence_table (F2)
+│   │       ├── knowledge.py       (mở rộng) search_knowledge → RAG pgvector (F9)
 │   │       ├── risky_tools.py     (mở rộng) RISKY_TOOL_NAMES = {restart_deployment,
 │   │       │                                 scale_deployment, delete_pod}; bỏ send_email mẫu
 │   │       └── mcp_tool.py        (giữ)
@@ -68,8 +67,8 @@ repo/
 │   │   └── live.py                Prometheus, Jaeger, K8s API (SA rca-reader)
 │   │
 │   ├── evidence/                  (mới) xác định, KHÔNG dùng LLM
-│   │   ├── grouping.py            gom alert → incident theo thời gian + topology (#1)
-│   │   ├── anomaly.py             z-score / change-point (#15, mức S)
+│   │   ├── grouping.py            gom alert → incident theo thời gian + topology (F1)
+│   │   ├── anomaly.py             z-score / change-point (F12, P1)
 │   │   ├── topology.py            dựng graph từ traces, xử lý cạnh giả payment/currency
 │   │   ├── ranking.py             BARO, MM-BARO, NSigma, PDiagnose, PageRank, RRF → top-5
 │   │   ├── evidence_table.py      bảng bằng chứng gọn cho agent
@@ -78,22 +77,22 @@ repo/
 │   ├── hitl/                      (mới) cổng an toàn, KHÔNG import LLM
 │   │   ├── policy.py              RBAC, SoD, allowlist, giới hạn replicas, hết hạn 15 phút
 │   │   ├── proposals.py           vòng đời đề xuất: draft → pending → approved / rejected / expired
-│   │   ├── dry_run.py             kubectl --dry-run=server (#16)
-│   │   ├── blast_radius.py        service gọi tới target (bắc cầu) + số pod (#17)
+│   │   ├── dry_run.py             kubectl --dry-run=server (F5)
+│   │   ├── blast_radius.py        service gọi tới target (bắc cầu) + số pod (F5)
 │   │   ├── executor.py            SA remediation-executor, chỉ namespace boutique,
 │   │   │                          kiểm tra lại policy + dry-run trước khi chạy (TOCTOU)
 │   │   ├── rollback.py            kế hoạch và thực thi rollback, escalate khi fail
-│   │   └── audit.py               ghi audit append-only + hash chain (#7)
+│   │   └── audit.py               ghi audit append-only + hash chain (F6)
 │   │
 │   ├── services/
-│   │   ├── llm.py                 (mở rộng) LiteLLM, giữ mock-first, đếm chi phí, chặn $1 (#11)
-│   │   ├── tracing.py             (mới) Langfuse callback (#11)
+│   │   ├── llm.py                 (mở rộng) LiteLLM, giữ mock-first, đếm chi phí, chặn $1 (F2)
+│   │   ├── tracing.py             (mới) Langfuse callback (F2)
 │   │   ├── db.py                  (mới) pool Postgres, repository incident / proposal
 │   │   ├── incident_service.py    (mới) điểm vào chung mọi nguồn alert: khử trùng → gom → timeline
 │   │   ├── vector_store.py        (mới) pgvector: runbook, sự cố Train, lý do từ chối
-│   │   ├── postmortem.py          (mới) sinh post-mortem từ timeline + audit (#9)
-│   │   ├── pagerduty.py           (mới) mock Events API v2 (#10)
-│   │   ├── chaos.py               (mới) tiêm chaos bằng SA chaos-injector, rate limit (#28)
+│   │   ├── postmortem.py          (mới) sinh post-mortem từ timeline + audit (F8)
+│   │   ├── pagerduty.py           (mới) mock Events API v2 (F1)
+│   │   ├── chaos.py               (mới) tiêm chaos bằng SA chaos-injector, rate limit (F10)
 │   │   └── k8s.py                 (mới) client Kubernetes theo từng ServiceAccount
 │   │
 │   └── models/
@@ -137,7 +136,7 @@ repo/
 │   ├── test_agents/, test_api/, test_services/, test_config.py, test_eval_scripts.py  (giữ, mở rộng)
 │   ├── test_hitl/                 (mới) Track B
 │   │   ├── test_policy_property.py   hypothesis: chỉ chạy khi duyệt hợp lệ
-│   │   ├── test_scenarios.py         ~35 kịch bản scope §5.2 qua API
+│   │   ├── test_scenarios.py         ~35 kịch bản an toàn (PRD F4) qua API
 │   │   ├── test_malicious_llm.py     mock LLM luôn cố gọi hành động nguy hiểm
 │   │   └── test_audit_chain.py       UPDATE/DELETE bị chặn, sửa 1 bản ghi bị phát hiện
 │   ├── test_evidence/             (mới) grouping, topology, ranking, grounding
