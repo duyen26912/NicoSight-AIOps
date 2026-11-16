@@ -52,15 +52,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: pnpm/action-setup@v4
-        with:
-          package_json_file: web/package.json   # phiên bản pnpm lấy từ packageManager
-
+      # Node trước pnpm: server self-hosted không có node sẵn (pnpm/action-setup cần node).
+      # Không dùng cache của setup-node (đòi pnpm có trước); trên self-hosted store pnpm nằm sẵn trên đĩa.
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: pnpm
-          cache-dependency-path: web/pnpm-lock.yaml
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json   # phiên bản pnpm lấy từ packageManager
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
