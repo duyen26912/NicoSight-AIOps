@@ -22,7 +22,7 @@ Trạng thái proposal: `draft, pending, executing, executed, rejected, expired,
 
 | Endpoint | Ai gọi | Trả về | Trạng thái | Ticket |
 |---|---|---|---|---|
-| `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | mọi người | `User` | 501 | MVP-05 |
+| `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | mọi người | `User` (cookie `itops_session` httpOnly) | chạy | MVP-05 |
 | `POST /alerts/alertmanager` · `/alerts/pagerduty` | webhook | | chạy | US01 |
 | `GET /incidents?status=&service=&severity=` | SRE, Lead | `Incident[]` | chạy | |
 | `GET /incidents/{id}` | SRE, Lead | `IncidentDetail` (`rca`, `proposals`) | chạy, `rca`/`proposals` trống tới MVP-04 | MVP-04 |
@@ -34,7 +34,11 @@ Trạng thái proposal: `draft, pending, executing, executed, rejected, expired,
 | `POST /proposals/{id}/reject` `{reason}` | Lead | `Proposal` (`rejected`) | 501 | MVP-06 |
 | `GET /audit?limit=` | SRE, Lead | `AuditLog` (`chain_ok`) | 501 | MVP-06 |
 | `GET /chaos/scenarios` | mọi người | `ChaosScenario[]` (7) | chạy | |
-| `GET /chaos` · `POST /chaos {scenario}` · `POST /chaos/reset` | mọi người / Lead | `ChaosStatus` · 202 `ChaosRun` | 501 | MVP-09 |
+| `GET /chaos` · `POST /chaos {scenario}` · `POST /chaos/reset` | mọi người / Lead | `ChaosStatus` · 202 `ChaosRun` | chạy (cần đăng nhập) | MVP-09 |
+
+**Đăng nhập (MVP-05):** route cần đăng nhập trả `401 UNAUTHENTICATED` khi thiếu / sai / hết hạn cookie;
+sai vai trò trả `403 ROLE_FORBIDDEN` (`require_role` ở `src/api/deps.py`). Quyền đã gắn sẵn trên route
+proposal (create/submit: SRE; approve/reject: Lead; get: cả hai) và `/audit`, kể cả khi thân còn 501.
 
 Endpoint chưa làm trả `501 {"error": {"code": "NOT_IMPLEMENTED", "message": "Chưa hiện thực, xem ticket MVP-xx"}}`.
 Người làm ticket thay phần thân, **giữ nguyên đường dẫn, request và response model**; muốn đổi thì sửa model,

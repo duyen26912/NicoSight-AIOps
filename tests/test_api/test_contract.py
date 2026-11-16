@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 from httpx import ASGITransport, AsyncClient
 
+from src.api.deps import current_user
 from src.main import app
 from src.models.audit import AuditLog, verify_chain
 from src.models.auth import User
@@ -21,6 +22,7 @@ from src.models.rca import Evidence, RCAResult, Recommendation, Suspect
 
 ROOT = Path(__file__).resolve().parents[2]
 MOCKS = ROOT / "web" / "lib" / "mocks"
+SRE, LEAD = User(username="sre1", role="sre"), User(username="lead1", role="lead")
 
 MVP_ENDPOINTS = {
     ("post", "/api/v1/auth/login"),
@@ -58,23 +60,23 @@ def test_openapi_lists_every_mvp_endpoint():
 
 # Stub chưa làm: trả 501 đúng dạng lỗi, ghi rõ ticket phụ trách.
 @pytest.mark.parametrize(
-    ("method", "path", "body", "ticket"),
+    ("method", "path", "body", "ticket", "user"),
     [
-        ("post", "/api/v1/auth/login", {"username": "sre1", "password": "x"}, "MVP-05"),
-        ("get", "/api/v1/auth/me", None, "MVP-05"),
-        ("post", "/api/v1/incidents/inc-x/diagnose", None, "MVP-04"),
-        ("post", "/api/v1/incidents/inc-x/proposals", {"action": "rollout_restart", "target": "paymentservice"}, "MVP-06"),
-        ("post", "/api/v1/proposals/p_x/submit", None, "MVP-06"),
-        ("post", "/api/v1/proposals/p_x/approve", {"comment": "OK"}, "MVP-06"),
-        ("post", "/api/v1/proposals/p_x/reject", {"reason": "scale không giải quyết leak"}, "MVP-06"),
-        ("get", "/api/v1/audit", None, "MVP-06"),
-        # chaos đã làm (MVP-09) nhưng cần đăng nhập: current_user là stub tới MVP-05
-        ("get", "/api/v1/chaos", None, "MVP-05"),
-        ("post", "/api/v1/chaos", {"scenario": "payment-memory-leak"}, "MVP-05"),
+        ("post", "/api/v1/incidents/inc-x/diagnose", None, "MVP-04", SRE),
+        ("post", "/api/v1/incidents/inc-x/proposals", {"action": "rollout_restart", "target": "paymentservice"}, "MVP-06", SRE),
+        ("post", "/api/v1/proposals/p_x/submit", None, "MVP-06", SRE),
+        ("post", "/api/v1/proposals/p_x/approve", {"comment": "OK"}, "MVP-06", LEAD),
+        ("post", "/api/v1/proposals/p_x/reject", {"reason": "scale không giải quyết leak"}, "MVP-06", LEAD),
+        ("get", "/api/v1/audit", None, "MVP-06", SRE),
     ],
 )
-async def test_stub_returns_501_in_error_shape(api, method, path, body, ticket):
-    r = await api.request(method.upper(), path, json=body)
+async def test_stub_returns_501_in_error_shape(api, method, path, body, ticket, user):
+    """Đăng nhập đúng vai trò (MVP-05) để qua require_role, tới thân stub."""
+    app.dependency_overrides[current_user] = lambda: user
+    try:
+        r = await api.request(method.upper(), path, json=body)
+    finally:
+        app.dependency_overrides.pop(current_user, None)
     assert r.status_code == 501
     assert r.json() == {"error": {"code": "NOT_IMPLEMENTED", "message": f"Chưa hiện thực, xem ticket {ticket}"}}
 
@@ -83,14 +85,15 @@ async def test_not_found_and_validation_use_error_shape(api):
     r = await api.get("/api/v1/incidents/khong-co")
     assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
 
-    r = await api.post("/api/v1/proposals/p_x/reject", json={})
+    app.dependency_overrides[current_user] = lambda: LEAD
+    try:
+        r = await api.post("/api/v1/proposals/p_x/reject", json={})
+    finally:
+        app.dependency_overrides.clear()
     assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
     assert "reason" in r.json()["error"]["message"]
 
-    from src.api.deps import current_user
-    from src.models.auth import User
-
-    app.dependency_overrides[current_user] = lambda: User(username="sre1", role="sre")
+    app.dependency_overrides[current_user] = lambda: SRE
     try:
         r = await api.post("/api/v1/chaos", json={"scenario": "xoa-namespace"})
     finally:
@@ -109,7 +112,11 @@ async def test_not_found_and_validation_use_error_shape(api):
     ],
 )
 async def test_proposal_create_rejects_out_of_allowlist_shape(api, body):
-    r = await api.post("/api/v1/incidents/inc-x/proposals", json=body)
+    app.dependency_overrides[current_user] = lambda: SRE
+    try:
+        r = await api.post("/api/v1/incidents/inc-x/proposals", json=body)
+    finally:
+        app.dependency_overrides.clear()
     assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
 
 

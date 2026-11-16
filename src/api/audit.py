@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from src.api.deps import current_user
 from src.api.errors import error_responses, not_implemented
 from src.models.audit import AuditLog
 
-router = APIRouter(prefix="/audit", tags=["audit"])
+router = APIRouter(prefix="/audit", tags=["audit"], dependencies=[Depends(current_user)])
 
 
 @router.get("", response_model=AuditLog, responses=error_responses(401, 501))

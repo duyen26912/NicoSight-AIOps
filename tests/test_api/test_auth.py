@@ -1,0 +1,204 @@
+"""MVP-05: đăng nhập 3 tài khoản cố định, cookie session httpOnly, require_role chặn ở backend."""
+
+from __future__ import annotations
+
+import time
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from src.api.deps import require_role
+from src.config import get_settings
+from src.main import app
+from src.services import auth
+
+PASSWORDS = {"sre1": "sre1-pass-123", "sre2": "sre2-pass-123", "lead1": "lead1-pass-123"}
+
+
+@pytest.fixture(scope="module")
+def hashes() -> dict[str, str]:
+    return {u: auth.hash_password(p) for u, p in PASSWORDS.items()}
+
+
+@pytest.fixture(autouse=True)
+def accounts(monkeypatch, hashes):
+    s = get_settings()
+    for user, h in hashes.items():
+        monkeypatch.setattr(s, f"auth_{user}_password_hash", h)
+    monkeypatch.setattr(s, "session_secret", "test-secret-" + "x" * 32)
+    monkeypatch.setattr(s, "session_cookie_secure", False)
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def api():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        yield ac
+
+
+async def login(api: AsyncClient, username: str, password: str | None = None):
+    return await api.post(
+        "/api/v1/auth/login", json={"username": username, "password": password or PASSWORDS[username]}
+    )
+
+
+# ---------------- login / me / logout ----------------
+@pytest.mark.parametrize(("username", "role"), [("sre1", "sre"), ("sre2", "sre"), ("lead1", "lead")])
+async def test_login_sets_httponly_cookie_and_me_returns_user(api, username, role):
+    r = await login(api, username)
+    assert r.status_code == 200
+    assert r.json()["username"] == username and r.json()["role"] == role
+
+    set_cookie = r.headers["set-cookie"].lower()
+    assert set_cookie.startswith(f"{auth.SESSION_COOKIE}=")
+    assert "httponly" in set_cookie and "samesite=lax" in set_cookie and "path=/" in set_cookie
+    assert "secure" not in set_cookie
+
+    me = await api.get("/api/v1/auth/me")
+    assert me.status_code == 200 and me.json() == r.json()
+
+
+async def test_wrong_password_is_401_without_cookie(api):
+    r = await login(api, "sre1", "sai-mat-khau")
+    assert r.status_code == 401
+    assert r.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    assert "set-cookie" not in r.headers
+
+
+async def test_unknown_user_gets_same_401(api):
+    r = await login(api, "admin", "whatever-123")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+
+async def test_locked_account_cannot_login(api, monkeypatch):
+    monkeypatch.setattr(get_settings(), "auth_sre2_password_hash", "")
+    r = await login(api, "sre2")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+
+async def test_malformed_hash_config_is_401_not_500(api, monkeypatch):
+    monkeypatch.setattr(get_settings(), "auth_sre1_password_hash", "khong-phai-hash")
+    r = await login(api, "sre1")
+    assert r.status_code == 401
+
+
+async def test_empty_body_is_422(api):
+    r = await api.post("/api/v1/auth/login", json={"username": "", "password": ""})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+async def test_me_without_cookie_is_401(api):
+    r = await api.get("/api/v1/auth/me")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
+
+
+async def test_logout_clears_cookie(api):
+    await login(api, "sre1")
+    r = await api.post("/api/v1/auth/logout")
+    assert r.status_code == 204
+    assert f'{auth.SESSION_COOKIE}=""' in r.headers["set-cookie"] or "max-age=0" in r.headers["set-cookie"].lower()
+    assert (await api.get("/api/v1/auth/me")).status_code == 401
+    assert (await api.post("/api/v1/auth/logout")).status_code == 204  # gọi lại vẫn được
+
+
+async def test_secure_flag_when_enabled(api, monkeypatch):
+    monkeypatch.setattr(get_settings(), "session_cookie_secure", True)
+    r = await login(api, "lead1")
+    assert "secure" in r.headers["set-cookie"].lower()
+
+
+# ---------------- token session ----------------
+def _user(username: str):
+    return auth.verify_session(auth.create_session(auth._to_user(auth.ACCOUNTS[username])))
+
+
+def test_session_round_trip():
+    assert _user("lead1").role == "lead"
+
+
+@pytest.mark.parametrize(
+    "mutate",
+    [
+        lambda t: "lead1" + t[len("sre1") :],  # đổi username, giữ chữ ký → sai chữ ký
+        lambda t: t[:-1] + ("0" if t[-1] != "0" else "1"),  # sửa chữ ký
+        lambda t: t.rsplit(".", 1)[0],  # bỏ chữ ký
+        lambda t: "",
+        lambda t: "a.b.c",
+    ],
+)
+def test_tampered_token_is_rejected(mutate):
+    token = auth.create_session(auth._to_user(auth.ACCOUNTS["sre1"]))
+    assert auth.verify_session(mutate(token)) is None
+
+
+def test_expired_token_is_rejected():
+    token = auth.create_session(auth._to_user(auth.ACCOUNTS["sre1"]), now=time.time() - 10 * 3600)
+    assert auth.verify_session(token) is None
+
+
+def test_token_signed_with_other_secret_is_rejected(monkeypatch):
+    token = auth.create_session(auth._to_user(auth.ACCOUNTS["sre1"]))
+    monkeypatch.setattr(get_settings(), "session_secret", "khoa-khac-" + "y" * 32)
+    assert auth.verify_session(token) is None
+
+
+def test_session_dies_when_account_locked(monkeypatch):
+    token = auth.create_session(auth._to_user(auth.ACCOUNTS["sre1"]))
+    monkeypatch.setattr(get_settings(), "auth_sre1_password_hash", "")
+    assert auth.verify_session(token) is None
+
+
+async def test_forged_cookie_is_401(api):
+    api.cookies.set(auth.SESSION_COOKIE, "lead1.9999999999.deadbeef")
+    r = await api.get("/api/v1/auth/me")
+    assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
+
+
+# ---------------- require_role ----------------
+async def test_sre_calling_lead_endpoint_is_403(api):
+    await login(api, "sre1")
+    for path, body in [
+        ("/api/v1/proposals/p_x/approve", {"comment": "OK"}),
+        ("/api/v1/proposals/p_x/reject", {"reason": "không cần"}),
+    ]:
+        r = await api.post(path, json=body)
+        assert r.status_code == 403, path
+        assert r.json()["error"]["code"] == "ROLE_FORBIDDEN"
+
+
+async def test_lead_calling_sre_endpoint_is_403(api):
+    await login(api, "lead1")
+    r = await api.post("/api/v1/proposals/p_x/submit")
+    assert r.status_code == 403 and r.json()["error"]["code"] == "ROLE_FORBIDDEN"
+
+
+async def test_lead_passes_role_check(api):
+    """Qua được require_role("lead"); thân approve còn là stub MVP-06 nên 501."""
+    await login(api, "lead1")
+    r = await api.post("/api/v1/proposals/p_x/approve", json={"comment": "OK"})
+    assert r.status_code == 501
+
+
+@pytest.mark.parametrize(
+    ("method", "path"),
+    [
+        ("post", "/api/v1/proposals/p_x/approve"),
+        ("get", "/api/v1/proposals/p_x"),
+        ("get", "/api/v1/audit"),
+        ("get", "/api/v1/chaos"),
+    ],
+)
+async def test_protected_endpoints_need_login(api, method, path):
+    r = await api.request(method.upper(), path)
+    assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
+
+
+def test_require_role_needs_a_role():
+    with pytest.raises(ValueError):
+        require_role()
+
+
+def test_warn_locked_accounts(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "auth_sre2_password_hash", "")
+    assert auth.warn_locked_accounts(s) == ["sre2"]

@@ -6,7 +6,8 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
+<!-- END:nextjs-agent-rules -->
+
 ## ITOPS-03
 Dashboard 2 vai SRE / Team Lead. Gọi backend qua `lib/api.ts` (`/api/v1`). Nút sai vai trò vẫn phải gọi API để backend chặn — không chỉ ẩn nút.
-
-<!-- END:nextjs-agent-rules -->
+Đăng nhập (MVP-05): `useAuth()` từ `lib/auth.tsx` cho user / vai trò; `proxy.ts` chặn route khi chưa có cookie session.
