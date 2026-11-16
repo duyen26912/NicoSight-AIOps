@@ -1,4 +1,162 @@
-"""RCA output JSON cố định: top-5, fault_type, evidence, propagation path, confidence, giả thuyết bị loại.
+"""Contract đầu ra của chẩn đoán (US02-S0, C1).
 
-TODO: chưa hiện thực.
+Ba lớp dữ liệu, đi theo thứ tự trong Hình 5 của PRD:
+
+1. `Suspect`  — top-5 do tầng thống kê (`evidence/ranking.py`) trả, không LLM.
+2. `RunResult` — kết quả MỘT lần điều tra của agent. Đây cũng là schema LLM phải
+   trả (structured output). Agent chỉ trích ID evidence (`evidence_ids`), không tự
+   viết nội dung evidence: nội dung thật nằm trong `EvidenceLedger`.
+3. `RCAResult` — kết quả cuối sau Verifier (+ self-consistency khi bật). API,
+   dashboard và bench chỉ đọc lớp này. Khớp khối `rca` của `GET /incidents/{id}`
+   (PRD §8.3).
+
+Confidence luôn tính bằng luật trong code (Verifier / consensus), không bao giờ lấy
+từ LLM: vì vậy `RunResult` không có trường confidence.
 """
+
+from __future__ import annotations
+
+from datetime import UTC, datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+# 6 loại của RCAEval RE1/RE2 + pod_failure (chỉ có ở Live) + code (RE3, chỉ chấm service).
+FaultType = Literal["cpu", "mem", "disk", "delay", "loss", "socket", "pod_failure", "code"]
+
+EvidenceSource = Literal["metrics", "logs", "traces", "topology"]
+
+# Nguồn được tính cho luật "≥ 2 nguồn". topology không tính: nó là khung để kiểm
+# path, không phải dấu hiệu bất thường của service.
+SIGNAL_SOURCES: frozenset[str] = frozenset({"metrics", "logs", "traces"})
+
+Confidence = Literal["high", "medium", "uncertain"]
+
+UncertainReason = Literal[
+    "insufficient_sources",  # không đủ evidence grounded từ ≥ 2 nguồn
+    "path_invalid",  # propagation path có cạnh không nằm trong topology
+    "no_consensus",  # self-consistency: top-1 không trùng ≥ 2/3
+    "budget_exceeded",  # vượt hard cap chi phí (1 USD)
+    "timeout",  # vượt giới hạn thời gian / số vòng
+    "no_suspects",  # tầng thống kê không thấy bất thường
+    "error",  # lỗi kỹ thuật (LLM, datasource...)
+    "not_implemented",  # stub S0, chưa có agent thật
+]
+
+DiagnoseMode = Literal["live", "replay"]
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+class Evidence(BaseModel):
+    """Một quan sát có thật, do tool chỉ đọc sinh ra và `EvidenceLedger` cấp ID.
+
+    ID có tiền tố theo nguồn: `m-` metrics, `l-` logs, `t-` traces, `g-` topology.
+    """
+
+    id: str = Field(..., pattern=r"^[mltg]-\d+$")
+    source: EvidenceSource
+    service: str | None = Field(default=None, description="Service mà quan sát nói tới")
+    text: str = Field(..., min_length=1, max_length=500, description="Mô tả ngắn, đọc được")
+    observed_at: datetime | None = Field(default=None, description="Thời điểm của dấu hiệu (nếu có)")
+    ref: dict = Field(
+        default_factory=dict,
+        description="Truy ngược dữ liệu gốc: tool, tham số, query/trace_id/pod... (để kiểm tra lại)",
+    )
+
+
+class Suspect(BaseModel):
+    """Một nghi phạm trong top-5 của tầng thống kê."""
+
+    service: str
+    score: float = Field(..., ge=0.0, description="Điểm sau khi gộp (RRF), càng cao càng đáng nghi")
+    rank: int = Field(..., ge=1)
+    first_anomaly_at: datetime | None = None
+    per_method: dict[str, float] = Field(
+        default_factory=dict, description="Điểm/hạng theo từng phương pháp: baro, nsigma, pagerank..."
+    )
+
+
+class RuledOut(BaseModel):
+    service: str
+    reason: str = Field(..., min_length=1, max_length=300)
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class RunResult(BaseModel):
+    """Kết quả một lần điều tra của agent — schema structured output của LLM.
+
+    `ranking` là thứ tự service agent tin là root cause (dùng cho AC@k và Borda).
+    `root_cause` = None nghĩa là agent tự nhận không kết luận được.
+    """
+
+    ranking: list[str] = Field(default_factory=list, max_length=10)
+    root_cause: str | None = None
+    fault_type: FaultType | None = None
+    propagation_path: list[str] = Field(
+        default_factory=list, description="Từ root cause đi ra phía caller, ví dụ [payment, checkout, frontend]"
+    )
+    evidence_ids: list[str] = Field(default_factory=list)
+    ruled_out: list[RuledOut] = Field(default_factory=list)
+    summary: str = Field(default="", max_length=2000, description="Giải thích ngắn cho SRE")
+    references: list[str] = Field(default_factory=list, description="ID tài liệu RAG đã tham khảo (F9)")
+    cost_usd: float = Field(default=0.0, ge=0.0)
+    tokens: int = Field(default=0, ge=0)
+    iterations: int = Field(default=0, ge=0)
+
+    @model_validator(mode="after")
+    def _root_cause_heads_ranking_and_path(self) -> RunResult:
+        if self.root_cause is None:
+            return self
+        if self.ranking and self.ranking[0] != self.root_cause:
+            raise ValueError("ranking[0] phải là root_cause")
+        if self.propagation_path and self.propagation_path[0] != self.root_cause:
+            raise ValueError("propagation_path phải bắt đầu từ root_cause")
+        return self
+
+
+class RCAResult(BaseModel):
+    """Kết quả chẩn đoán cuối cùng cho một incident (live) hoặc một case (replay)."""
+
+    incident_id: str = Field(..., description="Live: id incident; Replay: id case (đề mù)")
+    mode: DiagnoseMode
+    root_cause: str | None = None
+    fault_type: FaultType | None = None
+    confidence: Confidence = "uncertain"
+    uncertain_reason: UncertainReason | None = None
+    top5: list[Suspect] = Field(default_factory=list, max_length=5)
+    ranking: list[str] = Field(default_factory=list, description="Xếp hạng cuối (sau Borda nếu ×3), dùng chấm AC@k")
+    evidence: list[Evidence] = Field(default_factory=list, description="Chỉ evidence đã qua grounding")
+    propagation_path: list[str] = Field(default_factory=list)
+    ruled_out: list[RuledOut] = Field(default_factory=list)
+    summary: str = ""
+    references: list[str] = Field(default_factory=list)
+    runs: list[RunResult] = Field(default_factory=list, description="1 bản, hoặc 3 bản khi bật self-consistency")
+    cost_usd: float = Field(default=0.0, ge=0.0, description="Tổng chi phí LLM mọi lần chạy")
+    elapsed_s: float = Field(default=0.0, ge=0.0)
+    model: str = Field(default="mock", description="Model ID thật đã dùng (ghi vào file kết quả bench)")
+    started_at: datetime = Field(default_factory=utcnow)
+    finished_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def _confidence_rules(self) -> RCAResult:
+        if self.confidence == "uncertain":
+            if self.uncertain_reason is None:
+                raise ValueError("confidence='uncertain' phải kèm uncertain_reason")
+        else:
+            if self.root_cause is None:
+                raise ValueError("confidence high/medium đòi hỏi root_cause")
+            if self.uncertain_reason is not None:
+                raise ValueError("uncertain_reason chỉ dùng khi confidence='uncertain'")
+            sources = {e.source for e in self.evidence} & SIGNAL_SOURCES
+            if len(sources) < 2:
+                raise ValueError("kết luận high/medium cần evidence từ ≥ 2 nguồn (metrics/logs/traces)")
+            if not self.propagation_path:
+                raise ValueError("kết luận high/medium cần propagation_path")
+        return self
+
+    @property
+    def is_uncertain(self) -> bool:
+        return self.confidence == "uncertain"

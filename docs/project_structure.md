@@ -46,6 +46,7 @@ repo/
 │   │   ├── prompts.py             (giữ) loader prompts/*.md
 │   │   ├── personas.py            (mở rộng) persona "SRE trực ca"
 │   │   ├── guardrails.py          (mở rộng) chặn prompt injection trong log / annotation
+│   │   ├── diagnose.py            (mới) điểm vào duy nhất diagnose(ds, ...) → RCAResult, live + replay
 │   │   ├── consensus.py           (mới) self-consistency ×3: Borda + đa số, độ tin cậy theo luật (F11)
 │   │   ├── nodes/
 │   │   │   ├── reason_node.py, act_node.py, assess_node.py,
@@ -72,6 +73,7 @@ repo/
 │   │   ├── topology.py            dựng graph từ traces, xử lý cạnh giả payment/currency
 │   │   ├── ranking.py             BARO, MM-BARO, NSigma, PDiagnose, PageRank, RRF → top-5
 │   │   ├── evidence_table.py      bảng bằng chứng gọn cho agent
+│   │   ├── ledger.py              sổ evidence có ID (m-/l-/t-/g-), gốc của grounding
 │   │   └── grounding.py           kiểm tra bằng chứng có thật, cạnh có trong topology
 │   │
 │   ├── hitl/                      (mới) cổng an toàn, KHÔNG import LLM
