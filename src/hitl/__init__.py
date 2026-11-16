@@ -1,4 +1,6 @@
 """Cổng HITL xác định — KHÔNG import LLM / LangChain.
 
-TODO: chưa hiện thực.
+- `executor.py` (MVP-07): dry-run + thực thi rollout_restart / scale bằng SA remediation-executor.
+- `dry_run.py`, `rollback.py`: patch và kế hoạch hoàn tác (hàm thuần).
+- `policy.py`, `proposals.py`, `audit.py` (MVP-06): RBAC, SoD, vòng đời đề xuất, audit hash chain.
 """

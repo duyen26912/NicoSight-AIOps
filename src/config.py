@@ -69,6 +69,11 @@ class Settings(BaseSettings):
     kubeconfig_remediation_executor: str = ""
     kubeconfig_chaos_injector: str = ""
 
+    # Executor (MVP-07): fake = không chạm cluster (mặc định, an toàn cho dev); k8s = chạy thật bằng
+    # kubeconfig_remediation_executor. Chỉ môi trường deploy đặt EXECUTOR_MODE=k8s.
+    executor_mode: Literal["fake", "k8s"] = "fake"
+    executor_rollout_timeout_seconds: float = Field(default=180.0, gt=0)
+
     # Mock PagerDuty: routing key (32 ký tự) được chấp nhận, phân cách bằng dấu phẩy.
     # Rỗng = chấp nhận mọi routing key đúng định dạng.
     pagerduty_routing_keys: str = ""
