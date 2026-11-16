@@ -64,3 +64,6 @@ data/
 infra/out/
 web/node_modules/
 web/.next/
+
+web/node_modules/
+web/.next/
