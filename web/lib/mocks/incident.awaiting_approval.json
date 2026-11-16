@@ -1,0 +1,316 @@
+{
+  "id": "inc-7f3a9c21d0",
+  "status": "awaiting_approval",
+  "severity": "critical",
+  "services": [
+    "paymentservice",
+    "checkoutservice",
+    "frontend"
+  ],
+  "root_cause": "paymentservice",
+  "confidence": "high",
+  "alert_ids": [
+    "al_1",
+    "al_2",
+    "al_3"
+  ],
+  "opened_at": "2026-11-20T01:59:00Z",
+  "last_alert_at": "2026-11-20T02:01:00Z",
+  "resolved_at": null,
+  "timeline": [
+    {
+      "at": "2026-11-20T01:59:00Z",
+      "kind": "incident_opened",
+      "message": "Mở incident từ alertmanager: MemoryNearLimit",
+      "alert_id": null
+    },
+    {
+      "at": "2026-11-20T01:59:00Z",
+      "kind": "alert_firing",
+      "message": "[alertmanager] MemoryNearLimit paymentservice",
+      "alert_id": "al_1"
+    },
+    {
+      "at": "2026-11-20T02:00:30Z",
+      "kind": "alert_firing",
+      "message": "[alertmanager] ServiceErrorRateHigh checkoutservice",
+      "alert_id": "al_2"
+    },
+    {
+      "at": "2026-11-20T02:01:00Z",
+      "kind": "alert_firing",
+      "message": "[alertmanager] ServiceLatencyHigh frontend",
+      "alert_id": "al_3"
+    },
+    {
+      "at": "2026-11-20T02:01:48Z",
+      "kind": "rca_completed",
+      "message": "Root cause: paymentservice (mem), confidence high",
+      "alert_id": null
+    },
+    {
+      "at": "2026-11-20T02:02:30Z",
+      "kind": "proposal_submitted",
+      "message": "sre1 gửi duyệt rollout_restart paymentservice",
+      "alert_id": null
+    }
+  ],
+  "alerts": [
+    {
+      "id": "al_1",
+      "source": "alertmanager",
+      "dedup_key": "fp1",
+      "status": "firing",
+      "acknowledged": false,
+      "service": "paymentservice",
+      "name": "MemoryNearLimit",
+      "severity": "warning",
+      "signal": "saturation",
+      "summary": "MemoryNearLimit trên paymentservice",
+      "starts_at": "2026-11-20T01:59:00Z",
+      "ends_at": null,
+      "received_at": "2026-11-20T01:59:12Z",
+      "labels": {
+        "alertname": "MemoryNearLimit",
+        "service": "paymentservice",
+        "severity": "warning",
+        "namespace": "boutique"
+      },
+      "incident_id": "inc-7f3a9c21d0"
+    },
+    {
+      "id": "al_2",
+      "source": "alertmanager",
+      "dedup_key": "fp2",
+      "status": "firing",
+      "acknowledged": false,
+      "service": "checkoutservice",
+      "name": "ServiceErrorRateHigh",
+      "severity": "critical",
+      "signal": "errors",
+      "summary": "ServiceErrorRateHigh trên checkoutservice",
+      "starts_at": "2026-11-20T02:00:30Z",
+      "ends_at": null,
+      "received_at": "2026-11-20T02:00:42Z",
+      "labels": {
+        "alertname": "ServiceErrorRateHigh",
+        "service": "checkoutservice",
+        "severity": "critical",
+        "namespace": "boutique"
+      },
+      "incident_id": "inc-7f3a9c21d0"
+    },
+    {
+      "id": "al_3",
+      "source": "alertmanager",
+      "dedup_key": "fp3",
+      "status": "firing",
+      "acknowledged": false,
+      "service": "frontend",
+      "name": "ServiceLatencyHigh",
+      "severity": "warning",
+      "signal": "latency",
+      "summary": "ServiceLatencyHigh trên frontend",
+      "starts_at": "2026-11-20T02:01:00Z",
+      "ends_at": null,
+      "received_at": "2026-11-20T02:01:12Z",
+      "labels": {
+        "alertname": "ServiceLatencyHigh",
+        "service": "frontend",
+        "severity": "warning",
+        "namespace": "boutique"
+      },
+      "incident_id": "inc-7f3a9c21d0"
+    }
+  ],
+  "rca": {
+    "incident_id": "inc-7f3a9c21d0",
+    "mode": "live",
+    "root_cause": "paymentservice",
+    "fault_type": "mem",
+    "confidence": "high",
+    "uncertain_reason": null,
+    "top5": [
+      {
+        "service": "paymentservice",
+        "score": 0.91,
+        "rank": 1,
+        "first_anomaly_at": "2026-11-20T02:00:30Z",
+        "per_method": {
+          "baro": 0.91
+        }
+      },
+      {
+        "service": "checkoutservice",
+        "score": 0.42,
+        "rank": 2,
+        "first_anomaly_at": "2026-11-20T02:01:00Z",
+        "per_method": {
+          "baro": 0.42
+        }
+      },
+      {
+        "service": "frontend",
+        "score": 0.31,
+        "rank": 3,
+        "first_anomaly_at": "2026-11-20T02:01:30Z",
+        "per_method": {
+          "baro": 0.31
+        }
+      },
+      {
+        "service": "currencyservice",
+        "score": 0.08,
+        "rank": 4,
+        "first_anomaly_at": "2026-11-20T02:02:00Z",
+        "per_method": {
+          "baro": 0.08
+        }
+      },
+      {
+        "service": "cartservice",
+        "score": 0.05,
+        "rank": 5,
+        "first_anomaly_at": "2026-11-20T02:02:30Z",
+        "per_method": {
+          "baro": 0.05
+        }
+      }
+    ],
+    "ranking": [
+      "paymentservice",
+      "checkoutservice",
+      "frontend"
+    ],
+    "evidence": [
+      {
+        "id": "m-1",
+        "source": "metrics",
+        "service": "paymentservice",
+        "text": "container_memory_working_set_bytes tăng đều ~30MB/phút, chạm 97% limit 128Mi lúc 02:00",
+        "observed_at": "2026-11-20T01:57:00Z",
+        "ref": {
+          "tool": "prometheus.query",
+          "query": "container_memory_working_set_bytes{pod=~\"paymentservice.*\"}"
+        }
+      },
+      {
+        "id": "l-1",
+        "source": "logs",
+        "service": "paymentservice",
+        "text": "Pod paymentservice-6d9f restart 2 lần, lý do OOMKilled",
+        "observed_at": "2026-11-20T02:01:00Z",
+        "ref": {
+          "tool": "k8s.pod_status",
+          "pod": "paymentservice-6d9f7b8c4-x2k9p"
+        }
+      },
+      {
+        "id": "t-1",
+        "source": "traces",
+        "service": "checkoutservice",
+        "text": "12/40 span checkoutservice → paymentservice/Charge lỗi UNAVAILABLE",
+        "observed_at": "2026-11-20T02:01:30Z",
+        "ref": {
+          "tool": "jaeger.search",
+          "service": "checkoutservice",
+          "operation": "PaymentService/Charge"
+        }
+      }
+    ],
+    "propagation_path": [
+      "paymentservice",
+      "checkoutservice",
+      "frontend"
+    ],
+    "ruled_out": [
+      {
+        "service": "checkoutservice",
+        "reason": "Lỗi chỉ ở lời gọi tới payment, CPU/memory bình thường",
+        "evidence_ids": [
+          "t-1"
+        ]
+      }
+    ],
+    "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
+    "references": [],
+    "runs": [
+      {
+        "ranking": [
+          "paymentservice",
+          "checkoutservice",
+          "frontend"
+        ],
+        "root_cause": "paymentservice",
+        "fault_type": "mem",
+        "propagation_path": [
+          "paymentservice",
+          "checkoutservice",
+          "frontend"
+        ],
+        "evidence_ids": [
+          "m-1",
+          "l-1",
+          "t-1"
+        ],
+        "ruled_out": [
+          {
+            "service": "checkoutservice",
+            "reason": "Lỗi chỉ ở lời gọi tới payment, CPU/memory bình thường",
+            "evidence_ids": [
+              "t-1"
+            ]
+          }
+        ],
+        "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
+        "references": [],
+        "cost_usd": 0.04,
+        "tokens": 9800,
+        "iterations": 1
+      }
+    ],
+    "cost_usd": 0.04,
+    "elapsed_s": 48.2,
+    "model": "gpt-6-luna",
+    "started_at": "2026-11-20T02:01:00Z",
+    "finished_at": "2026-11-20T02:01:48Z"
+  },
+  "proposals": [
+    {
+      "action": "rollout_restart",
+      "target": "paymentservice",
+      "replicas": null,
+      "id": "p_1a2b3c4d",
+      "incident_id": "inc-7f3a9c21d0",
+      "namespace": "boutique",
+      "status": "pending",
+      "created_by": "agent",
+      "rationale": "Restart giải phóng bộ nhớ, đưa payment về trạng thái phục vụ trong lúc tìm nguyên nhân rò rỉ",
+      "previous_replicas": null,
+      "dry_run": {
+        "ok": true,
+        "output": "deployment.apps/paymentservice restarted (server dry run)"
+      },
+      "rollback": "Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
+      "blast_radius": {
+        "services": [
+          "checkoutservice",
+          "frontend"
+        ],
+        "pods": 1
+      },
+      "requester": "sre1",
+      "approver": null,
+      "comment": null,
+      "reject_reason": null,
+      "recheck": null,
+      "execution_output": null,
+      "error": null,
+      "created_at": "2026-11-20T02:01:48Z",
+      "submitted_at": "2026-11-20T02:02:30Z",
+      "expires_at": "2026-11-20T02:17:30Z",
+      "decided_at": null,
+      "finished_at": null
+    }
+  ]
+}

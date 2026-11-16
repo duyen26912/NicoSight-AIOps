@@ -1,0 +1,68 @@
+{
+  "UNAUTHENTICATED": {
+    "error": {
+      "code": "UNAUTHENTICATED",
+      "message": "Chưa đăng nhập"
+    }
+  },
+  "INVALID_CREDENTIALS": {
+    "error": {
+      "code": "INVALID_CREDENTIALS",
+      "message": "Sai tên đăng nhập hoặc mật khẩu"
+    }
+  },
+  "ROLE_FORBIDDEN": {
+    "error": {
+      "code": "ROLE_FORBIDDEN",
+      "message": "Chỉ Team Lead được duyệt đề xuất"
+    }
+  },
+  "SELF_APPROVAL_FORBIDDEN": {
+    "error": {
+      "code": "SELF_APPROVAL_FORBIDDEN",
+      "message": "Người duyệt phải là Team Lead và khác người gửi"
+    }
+  },
+  "ACTION_NOT_ALLOWED": {
+    "error": {
+      "code": "ACTION_NOT_ALLOWED",
+      "message": "Hành động ngoài allowlist hoặc ngoài namespace boutique"
+    }
+  },
+  "INVALID_STATE": {
+    "error": {
+      "code": "INVALID_STATE",
+      "message": "Đề xuất không ở trạng thái pending"
+    }
+  },
+  "PROPOSAL_EXPIRED": {
+    "error": {
+      "code": "PROPOSAL_EXPIRED",
+      "message": "Đề xuất đã quá 15 phút, cần gửi lại"
+    }
+  },
+  "CHAOS_ALREADY_RUNNING": {
+    "error": {
+      "code": "CHAOS_ALREADY_RUNNING",
+      "message": "Đang có sự cố khác chạy"
+    }
+  },
+  "CHAOS_COOLDOWN": {
+    "error": {
+      "code": "CHAOS_COOLDOWN",
+      "message": "Mỗi tài khoản chỉ tạo 1 sự cố mỗi 5 phút"
+    }
+  },
+  "VALIDATION_ERROR": {
+    "error": {
+      "code": "VALIDATION_ERROR",
+      "message": "body.reason: String should have at least 3 characters"
+    }
+  },
+  "NOT_IMPLEMENTED": {
+    "error": {
+      "code": "NOT_IMPLEMENTED",
+      "message": "Chưa hiện thực, xem ticket MVP-06"
+    }
+  }
+}

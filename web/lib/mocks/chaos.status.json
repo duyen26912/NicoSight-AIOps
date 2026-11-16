@@ -1,0 +1,13 @@
+{
+  "active": {
+    "id": "ch_0f1e2d3c",
+    "scenario": "payment-memory-leak",
+    "target": "paymentservice",
+    "fault_type": "mem",
+    "started_by": "sre1",
+    "started_at": "2026-11-20T01:58:00Z",
+    "expires_at": "2026-11-20T02:08:00Z",
+    "status": "running"
+  },
+  "cooldown_until": "2026-11-20T02:03:00Z"
+}

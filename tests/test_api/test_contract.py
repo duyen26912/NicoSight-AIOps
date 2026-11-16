@@ -1,0 +1,185 @@
+"""Contract API MVP (MVP-02): endpoint đủ trên OpenAPI, lỗi đúng dạng chung, mock FE khớp schema."""
+
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from src.main import app
+from src.models.audit import AuditLog, verify_chain
+from src.models.auth import User
+from src.models.chaos import CHAOS_SCENARIOS, ChaosStatus
+from src.models.incident import Alert, Incident, IncidentDetail
+from src.models.proposal import Proposal, ProposalCreate
+from src.models.rca import Evidence, RCAResult, Suspect
+
+ROOT = Path(__file__).resolve().parents[2]
+MOCKS = ROOT / "web" / "lib" / "mocks"
+
+MVP_ENDPOINTS = {
+    ("post", "/api/v1/auth/login"),
+    ("post", "/api/v1/auth/logout"),
+    ("get", "/api/v1/auth/me"),
+    ("post", "/api/v1/alerts/alertmanager"),
+    ("post", "/api/v1/alerts/pagerduty"),
+    ("get", "/api/v1/incidents"),
+    ("get", "/api/v1/incidents/{incident_id}"),
+    ("post", "/api/v1/incidents/{incident_id}/diagnose"),
+    ("post", "/api/v1/incidents/{incident_id}/proposals"),
+    ("get", "/api/v1/proposals/{proposal_id}"),
+    ("post", "/api/v1/proposals/{proposal_id}/submit"),
+    ("post", "/api/v1/proposals/{proposal_id}/approve"),
+    ("post", "/api/v1/proposals/{proposal_id}/reject"),
+    ("get", "/api/v1/audit"),
+    ("get", "/api/v1/chaos"),
+    ("get", "/api/v1/chaos/scenarios"),
+    ("post", "/api/v1/chaos"),
+    ("post", "/api/v1/chaos/reset"),
+}
+
+
+@pytest.fixture
+async def api():
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        yield ac
+
+
+def test_openapi_lists_every_mvp_endpoint():
+    paths = app.openapi()["paths"]
+    have = {(m, p) for p, ops in paths.items() for m in ops}
+    assert MVP_ENDPOINTS <= have, MVP_ENDPOINTS - have
+
+
+# Stub chưa làm: trả 501 đúng dạng lỗi, ghi rõ ticket phụ trách.
+@pytest.mark.parametrize(
+    ("method", "path", "body", "ticket"),
+    [
+        ("post", "/api/v1/auth/login", {"username": "sre1", "password": "x"}, "MVP-05"),
+        ("get", "/api/v1/auth/me", None, "MVP-05"),
+        ("post", "/api/v1/incidents/inc-x/diagnose", None, "MVP-04"),
+        ("post", "/api/v1/incidents/inc-x/proposals", {"action": "rollout_restart", "target": "paymentservice"}, "MVP-06"),
+        ("post", "/api/v1/proposals/p_x/submit", None, "MVP-06"),
+        ("post", "/api/v1/proposals/p_x/approve", {"comment": "OK"}, "MVP-06"),
+        ("post", "/api/v1/proposals/p_x/reject", {"reason": "scale không giải quyết leak"}, "MVP-06"),
+        ("get", "/api/v1/audit", None, "MVP-06"),
+        ("get", "/api/v1/chaos", None, "MVP-09"),
+        ("post", "/api/v1/chaos", {"scenario": "payment-memory-leak"}, "MVP-09"),
+    ],
+)
+async def test_stub_returns_501_in_error_shape(api, method, path, body, ticket):
+    r = await api.request(method.upper(), path, json=body)
+    assert r.status_code == 501
+    assert r.json() == {"error": {"code": "NOT_IMPLEMENTED", "message": f"Chưa hiện thực, xem ticket {ticket}"}}
+
+
+async def test_not_found_and_validation_use_error_shape(api):
+    r = await api.get("/api/v1/incidents/khong-co")
+    assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
+
+    r = await api.post("/api/v1/proposals/p_x/reject", json={})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
+    assert "reason" in r.json()["error"]["message"]
+
+    r = await api.post("/api/v1/chaos", json={"scenario": "xoa-namespace"})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"action": "scale", "target": "paymentservice"},  # thiếu replicas
+        {"action": "scale", "target": "paymentservice", "replicas": 4},  # quá 3
+        {"action": "scale", "target": "paymentservice", "replicas": 0},
+        {"action": "rollout_restart", "target": "paymentservice", "replicas": 2},
+        {"action": "delete_pod", "target": "paymentservice"},  # ngoài allowlist MVP
+    ],
+)
+async def test_proposal_create_rejects_out_of_allowlist_shape(api, body):
+    r = await api.post("/api/v1/incidents/inc-x/proposals", json=body)
+    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+async def test_chaos_scenarios_match_manifests(api):
+    r = await api.get("/api/v1/chaos/scenarios")
+    assert r.status_code == 200
+    ids = [s["id"] for s in r.json()]
+    assert len(ids) == len(set(ids)) == 7
+    manifests = {p.stem for p in (ROOT / "infra" / "manifests" / "chaos-examples").glob("*.yaml")}
+    assert set(ids) == manifests
+
+
+async def test_incident_list_filters_by_workflow_status(api):
+    r = await api.get("/api/v1/incidents?status=awaiting_approval&severity=critical&service=paymentservice")
+    assert r.status_code == 200 and r.json() == []
+    r = await api.get("/api/v1/incidents?status=open")  # trạng thái cũ, không còn trong contract
+    assert r.status_code == 422
+
+
+# ---------------- mock cho dashboard ----------------
+def test_committed_mocks_match_generator():
+    r = subprocess.run([sys.executable, str(ROOT / "scripts" / "gen_api_mocks.py"), "--check"], capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+def _load(name: str):
+    return json.loads((MOCKS / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def test_mocks_validate_against_models():
+    for name in ("awaiting_approval", "draft_proposal", "uncertain", "resolved"):
+        IncidentDetail.model_validate(_load(f"incident.{name}"))
+    for inc in _load("incidents"):
+        Incident.model_validate(inc)
+    User.model_validate(_load("me.sre1"))
+    ChaosStatus.model_validate(_load("chaos.status"))
+    log = AuditLog.model_validate(_load("audit"))
+    assert log.chain_ok and verify_chain(sorted(log.items, key=lambda r: r.id)) is None
+
+    pending = IncidentDetail.model_validate(_load("incident.awaiting_approval"))
+    assert pending.proposals[0].status == "pending" and pending.proposals[0].requester == "sre1"
+    assert IncidentDetail.model_validate(_load("incident.draft_proposal")).proposals[0].status == "draft"
+
+
+def test_audit_chain_detects_tampering():
+    log = AuditLog.model_validate(_load("audit"))
+    records = sorted(log.items, key=lambda r: r.id)
+    blocked = next(i for i, r in enumerate(records) if r.outcome == "blocked")
+    records[blocked] = records[blocked].model_copy(update={"outcome": "ok"})  # che lần SRE tự approve bị chặn
+    assert verify_chain(records) == records[blocked].id
+
+
+# ---------------- types.ts không lệch model ----------------
+TS_TO_MODEL = {
+    "Alert": Alert,
+    "Incident": Incident,
+    "IncidentDetail": IncidentDetail,
+    "Suspect": Suspect,
+    "Evidence": Evidence,
+    "RCAResult": RCAResult,
+    "ProposalCreate": ProposalCreate,
+    "Proposal": Proposal,
+    "User": User,
+}
+
+
+def _ts_fields(src: str, name: str) -> set[str]:
+    m = re.search(rf"export interface {name}(?: extends (\w+))? \{{(.*?)\n\}}", src, re.S)
+    assert m, f"không thấy interface {name} trong types.ts"
+    own = set(re.findall(r"^\s+(\w+)\??:", m.group(2), re.M))
+    return own | (_ts_fields(src, m.group(1)) if m.group(1) else set())
+
+
+@pytest.mark.parametrize("ts_name", sorted(TS_TO_MODEL))
+def test_types_ts_mirrors_pydantic(ts_name):
+    src = (ROOT / "web" / "lib" / "types.ts").read_text(encoding="utf-8")
+    assert _ts_fields(src, ts_name) == set(TS_TO_MODEL[ts_name].model_fields), ts_name
+
+
+def test_every_chaos_scenario_has_a_fault_type_the_scorer_knows():
+    assert all(s.fault_type in {"cpu", "mem", "delay", "loss", "pod_failure"} for s in CHAOS_SCENARIOS)

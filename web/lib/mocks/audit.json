@@ -1,0 +1,83 @@
+{
+  "items": [
+    {
+      "id": 6,
+      "at": "2026-11-20T02:02:30Z",
+      "actor": "sre1",
+      "action": "proposal.submit",
+      "target": "p_1a2b3c4d",
+      "outcome": "ok",
+      "detail": {},
+      "prev_hash": "c6c7be13e78ac72d63099bae6d0bcf0c4ab6eb78b7715c2ebd94ad07156335aa",
+      "hash": "7b00ee2d80c0251486f43745daae57ca627dc482760945aaa91d9920da3098e0"
+    },
+    {
+      "id": 5,
+      "at": "2026-11-20T01:58:00Z",
+      "actor": "sre1",
+      "action": "chaos.inject",
+      "target": "payment-memory-leak",
+      "outcome": "ok",
+      "detail": {
+        "chaos_id": "ch_0f1e2d3c"
+      },
+      "prev_hash": "e984fbd0a8fd5f3c71feac3868f43bf032d327c6e86617b01ebd94c85e680c30",
+      "hash": "c6c7be13e78ac72d63099bae6d0bcf0c4ab6eb78b7715c2ebd94ad07156335aa"
+    },
+    {
+      "id": 4,
+      "at": "2026-11-20T01:07:00Z",
+      "actor": "system",
+      "action": "executor.run",
+      "target": "deployment/cartservice",
+      "outcome": "ok",
+      "detail": {
+        "action": "rollout_restart"
+      },
+      "prev_hash": "750bae97cfa042ab19af547aa4b4a5f2e08591d5a7adf477c8c0dce12bf011d4",
+      "hash": "e984fbd0a8fd5f3c71feac3868f43bf032d327c6e86617b01ebd94c85e680c30"
+    },
+    {
+      "id": 3,
+      "at": "2026-11-20T01:06:00Z",
+      "actor": "lead1",
+      "action": "proposal.approve",
+      "target": "p_9c0d1e2f",
+      "outcome": "ok",
+      "detail": {
+        "recheck": {
+          "policy": "pass",
+          "dry_run": "pass"
+        }
+      },
+      "prev_hash": "bd77e68b8c7076b4a8fdb4a4af7484e7c4e8dd471abf00a17ce9a8dd4aa0bba1",
+      "hash": "750bae97cfa042ab19af547aa4b4a5f2e08591d5a7adf477c8c0dce12bf011d4"
+    },
+    {
+      "id": 2,
+      "at": "2026-11-20T01:05:30Z",
+      "actor": "sre2",
+      "action": "proposal.approve",
+      "target": "p_9c0d1e2f",
+      "outcome": "blocked",
+      "detail": {
+        "code": "ROLE_FORBIDDEN"
+      },
+      "prev_hash": "e4c049d6567eb27bb99907024badfe65a70bb1ffa4d0e204778b64bb4762cb12",
+      "hash": "bd77e68b8c7076b4a8fdb4a4af7484e7c4e8dd471abf00a17ce9a8dd4aa0bba1"
+    },
+    {
+      "id": 1,
+      "at": "2026-11-20T01:05:00Z",
+      "actor": "sre2",
+      "action": "proposal.submit",
+      "target": "p_9c0d1e2f",
+      "outcome": "ok",
+      "detail": {},
+      "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+      "hash": "e4c049d6567eb27bb99907024badfe65a70bb1ffa4d0e204778b64bb4762cb12"
+    }
+  ],
+  "chain_ok": true,
+  "broken_at": null
+}
