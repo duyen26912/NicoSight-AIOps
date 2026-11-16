@@ -1,0 +1,207 @@
+// Backend giả cho màn chi tiết khi NEXT_PUBLIC_USE_MOCKS=1 (MVP-12): dữ liệu lấy từ lib/mocks, giữ trong bộ nhớ tab.
+// Mô phỏng ĐÚNG thứ tự kiểm tra và thông điệp lỗi của src/hitl/policy.py (SoD → vai trò → hạn → trạng thái)
+// để dựng được cả nhánh lỗi 403 / 409 / 410 / 422 mà không cần backend. Không phải nơi chứa luật thật.
+import { ApiError } from "@/lib/api";
+import { mocks } from "@/lib/mocks";
+import type { IncidentDetail, IncidentStatus, Proposal, ProposalCreate, User } from "@/lib/types";
+
+const TTL_MS = 15 * 60 * 1000;
+const EXECUTION_MS = 4000; // mô phỏng rollout ~ vài giây
+const DNS1123 = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
+
+const INCIDENT_STATUS_FOR: Partial<Record<Proposal["status"], IncidentStatus>> = {
+  pending: "awaiting_approval",
+  executing: "executing",
+  executed: "resolved",
+  rolled_back: "failed",
+  escalated: "failed",
+  rejected: "rejected",
+  expired: "expired",
+};
+
+// Chi tiết đủ (alerts, rca, proposals) cho incident có file mock; incident chỉ có trong danh sách thì dựng tối thiểu.
+const store = new Map<string, IncidentDetail>();
+for (const inc of mocks.incidents) {
+  const detail = mocks.incidentById[inc.id];
+  store.set(inc.id, structuredClone(detail ?? { ...inc, alerts: [], rca: null, proposals: [] }));
+}
+
+let actor: User | null = null;
+/** Màn chi tiết gọi khi user đổi: mock kiểm vai trò / SoD theo user này (như cookie session ở backend thật). */
+export function setMockActor(user: User | null): void {
+  actor = user;
+}
+
+const nowIso = () => new Date().toISOString();
+const clone = <T>(v: T): T => structuredClone(v);
+
+function requireActor(): User {
+  if (!actor) throw new ApiError(401, "UNAUTHENTICATED", "Chưa đăng nhập");
+  return actor;
+}
+
+function requireRole(user: User, role: User["role"], what: string): void {
+  if (user.role !== role) {
+    throw new ApiError(403, "ROLE_FORBIDDEN", `Chỉ ${role === "lead" ? "Team Lead" : "SRE"} được ${what}`);
+  }
+}
+
+function findProposal(id: string): { inc: IncidentDetail; p: Proposal } {
+  for (const inc of store.values()) {
+    const p = inc.proposals.find((x) => x.id === id);
+    if (p) return { inc, p };
+  }
+  throw new ApiError(404, "NOT_FOUND", "Đề xuất không tồn tại");
+}
+
+function event(inc: IncidentDetail, p: Proposal, kind: string, message: string): void {
+  const status = INCIDENT_STATUS_FOR[p.status];
+  if (status) inc.status = status;
+  if (status === "resolved") inc.resolved_at = nowIso();
+  inc.timeline.push({ at: nowIso(), kind, message, alert_id: null });
+}
+
+/** Hết hạn tính lười như backend: mỗi lần đọc, pending quá 15 phút → expired. */
+function expireDue(): void {
+  const now = Date.now();
+  for (const inc of store.values()) {
+    for (const p of inc.proposals) {
+      if (p.status === "pending" && p.expires_at && Date.parse(p.expires_at) <= now) {
+        p.status = "expired";
+        event(inc, p, "proposal_expired", `${p.id} hết hạn sau 15 phút`);
+      }
+    }
+  }
+}
+
+export function mockGetIncident(id: string): IncidentDetail {
+  expireDue();
+  const inc = store.get(id);
+  if (!inc) throw new ApiError(404, "NOT_FOUND", "incident không tồn tại");
+  return clone(inc);
+}
+
+export function mockCreateProposal(incidentId: string, body: ProposalCreate): Proposal {
+  const user = requireActor();
+  requireRole(user, "sre", "tạo đề xuất");
+  const inc = store.get(incidentId);
+  if (!inc) throw new ApiError(404, "NOT_FOUND", "Incident không tồn tại");
+  if (inc.status === "resolved") throw new ApiError(409, "INVALID_STATE", "Incident đã resolved, không tạo đề xuất mới");
+  if (!DNS1123.test(body.target)) {
+    throw new ApiError(403, "ACTION_NOT_ALLOWED", `Target '${body.target}' không phải tên Deployment hợp lệ`);
+  }
+  if (body.action === "scale" && (body.replicas == null || body.replicas < 1 || body.replicas > 3)) {
+    throw new ApiError(422, "VALIDATION_ERROR", "scale cần replicas trong [1, 3]");
+  }
+  const restart = body.action === "rollout_restart";
+  const p: Proposal = {
+    ...body,
+    replicas: restart ? null : body.replicas,
+    id: `p_${Math.random().toString(16).slice(2, 10)}`,
+    incident_id: incidentId,
+    namespace: "boutique",
+    status: "draft",
+    created_by: user.username,
+    rationale: "",
+    previous_replicas: restart ? null : 1,
+    dry_run: {
+      ok: true,
+      output: `deployment.apps/${body.target} ${restart ? "restarted" : "scaled"} (server dry run)`,
+    },
+    rollback: restart
+      ? "Không cần đổi spec; theo dõi rollout, lỗi thì escalate cho người"
+      : `Scale ${body.target} về 1 replica`,
+    blast_radius: null,
+    requester: null,
+    approver: null,
+    comment: null,
+    reject_reason: null,
+    recheck: null,
+    execution_output: null,
+    error: null,
+    created_at: nowIso(),
+    submitted_at: null,
+    expires_at: null,
+    decided_at: null,
+    finished_at: null,
+  };
+  inc.proposals.unshift(p);
+  inc.timeline.push({ at: nowIso(), kind: "proposal_created", message: `${user.username} tạo ${p.id}`, alert_id: null });
+  return clone(p);
+}
+
+export function mockSubmitProposal(id: string): Proposal {
+  const user = requireActor();
+  expireDue();
+  const { inc, p } = findProposal(id);
+  requireRole(user, "sre", "gửi duyệt");
+  if (p.status !== "draft" && p.status !== "expired") {
+    throw new ApiError(409, "INVALID_STATE", `Chỉ gửi duyệt được đề xuất draft / expired (hiện: ${p.status})`);
+  }
+  if (!p.dry_run?.ok) throw new ApiError(409, "INVALID_STATE", "Dry-run chưa đạt, không gửi duyệt được");
+  const now = Date.now();
+  Object.assign(p, {
+    status: "pending",
+    requester: user.username,
+    submitted_at: new Date(now).toISOString(),
+    expires_at: new Date(now + TTL_MS).toISOString(),
+  } satisfies Partial<Proposal>);
+  event(inc, p, "proposal_submitted", `${user.username} gửi duyệt ${p.id}`);
+  return clone(p);
+}
+
+function checkDecide(user: User, p: Proposal, verb: string): void {
+  if (p.requester && p.requester === user.username) {
+    throw new ApiError(403, "SELF_APPROVAL_FORBIDDEN", "Người duyệt phải là Team Lead và khác người gửi duyệt (SoD)");
+  }
+  requireRole(user, "lead", verb);
+  if (p.status === "expired") {
+    throw new ApiError(410, "PROPOSAL_EXPIRED", "Đề xuất đã hết hạn 15 phút, SRE cần gửi lại");
+  }
+  if (p.status !== "pending") {
+    throw new ApiError(409, "INVALID_STATE", `Chỉ ${verb} được đề xuất đang chờ duyệt (hiện: ${p.status})`);
+  }
+}
+
+export function mockApproveProposal(id: string, comment?: string | null): Proposal {
+  const user = requireActor();
+  expireDue();
+  const { inc, p } = findProposal(id);
+  checkDecide(user, p, "duyệt");
+  Object.assign(p, {
+    status: "executing",
+    approver: user.username,
+    comment: comment ?? null,
+    decided_at: nowIso(),
+    recheck: { policy: "pass", dry_run: "pass" },
+  } satisfies Partial<Proposal>);
+  event(inc, p, "proposal_approved", `${user.username} duyệt ${p.id}`);
+  setTimeout(() => {
+    p.status = "executed";
+    p.finished_at = nowIso();
+    p.execution_output =
+      p.action === "scale"
+        ? `deployment.apps/${p.target} scaled to ${p.replicas}`
+        : `deployment "${p.target}" successfully rolled out`;
+    event(inc, p, "proposal_executed", `${p.id} thực thi xong`);
+  }, EXECUTION_MS);
+  return clone(p);
+}
+
+export function mockRejectProposal(id: string, reason: string): Proposal {
+  const user = requireActor();
+  expireDue();
+  const { inc, p } = findProposal(id);
+  if (reason.trim().length < 3) {
+    throw new ApiError(422, "VALIDATION_ERROR", "Bắt buộc ghi lý do từ chối (ít nhất 3 ký tự)");
+  }
+  checkDecide(user, p, "từ chối");
+  Object.assign(p, {
+    status: "rejected",
+    approver: user.username,
+    reject_reason: reason.trim(),
+    decided_at: nowIso(),
+  } satisfies Partial<Proposal>);
+  event(inc, p, "proposal_rejected", `${user.username} từ chối ${p.id}: ${p.reject_reason}`);
+  return clone(p);
+}

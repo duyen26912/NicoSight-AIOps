@@ -1,0 +1,61 @@
+// Gọi API cho màn chi tiết incident (MVP-12): GET /incidents/{id} và các thao tác đề xuất của MVP-06
+// (src/api/proposals.py). Mọi endpoint đề xuất trả nguyên `Proposal`; lỗi 403 / 409 / 410 / 422 mang lý do trong `message`.
+// NEXT_PUBLIC_USE_MOCKS=1 → `mock-backend.ts`.
+import { api, ApiError } from "@/lib/api";
+import { USE_MOCKS } from "@/lib/auth";
+import type { IncidentDetail, Proposal, ProposalCreate } from "@/lib/types";
+
+import {
+  mockApproveProposal,
+  mockCreateProposal,
+  mockGetIncident,
+  mockRejectProposal,
+  mockSubmitProposal,
+} from "./mock-backend";
+
+/** Chuẩn hoá mọi lỗi về ApiError; fetch ném TypeError khi không tới được backend → status 0. */
+export function toApiError(e: unknown): ApiError {
+  if (e instanceof ApiError) return e;
+  if (e instanceof TypeError) return new ApiError(0, "NETWORK_ERROR", "Không kết nối được backend");
+  return new ApiError(0, "UNKNOWN", e instanceof Error ? e.message : String(e));
+}
+
+/** Chế độ mock: chạy hàm giả như lời gọi bất đồng bộ (lỗi thành Promise bị reject giống fetch thật). */
+async function mock<T>(fn: () => T): Promise<T> {
+  return fn();
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  api<T>(path, { method: "POST", body: body === undefined ? undefined : JSON.stringify(body) });
+
+const enc = encodeURIComponent;
+
+/** GET /incidents/{id} — kèm alert đã gom, `rca` (MVP-04), `proposals` mới nhất trước (MVP-06). */
+export function getIncident(id: string): Promise<IncidentDetail> {
+  if (USE_MOCKS) return mock(() => mockGetIncident(id));
+  return api<IncidentDetail>(`/incidents/${enc(id)}`);
+}
+
+/** SRE tự tạo đề xuất → `draft` kèm dry-run + rollback. */
+export function createProposal(incidentId: string, body: ProposalCreate): Promise<Proposal> {
+  if (USE_MOCKS) return mock(() => mockCreateProposal(incidentId, body));
+  return post<Proposal>(`/incidents/${enc(incidentId)}/proposals`, body);
+}
+
+/** SRE gửi duyệt: draft / expired → pending, người gọi thành requester, hết hạn sau 15 phút. */
+export function submitProposal(id: string): Promise<Proposal> {
+  if (USE_MOCKS) return mock(() => mockSubmitProposal(id));
+  return post<Proposal>(`/proposals/${enc(id)}/submit`);
+}
+
+/** Accept — Team Lead ≠ requester. Trả `executing`; kết quả cuối (executed / rolled_back / escalated) qua GET. */
+export function approveProposal(id: string, comment?: string | null): Promise<Proposal> {
+  if (USE_MOCKS) return mock(() => mockApproveProposal(id, comment));
+  return post<Proposal>(`/proposals/${enc(id)}/approve`, comment ? { comment } : {});
+}
+
+/** Cancel — Team Lead từ chối, `reason` bắt buộc (≥ 3 ký tự). pending → rejected. */
+export function rejectProposal(id: string, reason: string): Promise<Proposal> {
+  if (USE_MOCKS) return mock(() => mockRejectProposal(id, reason));
+  return post<Proposal>(`/proposals/${enc(id)}/reject`, { reason });
+}
