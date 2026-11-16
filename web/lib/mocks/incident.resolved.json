@@ -111,6 +111,7 @@
     "ruled_out": [],
     "summary": "Pod cartservice bị kill, frontend lỗi khi gọi giỏ hàng.",
     "references": [],
+    "recommendation": null,
     "runs": [],
     "cost_usd": 0.03,
     "elapsed_s": 40.0,

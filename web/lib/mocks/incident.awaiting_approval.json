@@ -234,6 +234,12 @@
     ],
     "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
     "references": [],
+    "recommendation": {
+      "action": "rollout_restart",
+      "target": "paymentservice",
+      "replicas": null,
+      "rationale": "Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"
+    },
     "runs": [
       {
         "ranking": [
@@ -264,6 +270,7 @@
         ],
         "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
         "references": [],
+        "recommendation": null,
         "cost_usd": 0.04,
         "tokens": 9800,
         "iterations": 1

@@ -13,6 +13,7 @@ qua danh tính rca-reader (`services/k8s.reader_client`).
 from __future__ import annotations
 
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -22,6 +23,7 @@ from src.datasources.base import (
     EdgeSample,
     LogLine,
     MetricSeries,
+    PodStatus,
     Sample,
     TimeWindow,
     TraceSummary,
@@ -38,6 +40,32 @@ GOLDEN_SIGNAL_QUERIES: dict[str, str] = {
 
 _EDGE_REQ = "sum by (client, server) (increase(traces_service_graph_request_total[{r}]))"
 _EDGE_FAIL = "sum by (client, server) (increase(traces_service_graph_request_failed_total[{r}]))"
+
+# Tài nguyên theo pod (cAdvisor + kube-state-metrics), gom về service theo tên pod.
+# Container của Online Boutique đều tên "server" (redis-cart: "redis"), nên không gom theo container.
+_SEL = '{namespace="{ns}",container!="",container!="POD"}'
+RESOURCE_QUERIES: dict[str, str] = {
+    "cpu_cores": "sum by (pod) (rate(container_cpu_usage_seconds_total" + _SEL + "[1m]))",
+    "cpu_throttle_ratio": (
+        "sum by (pod) (rate(container_cpu_cfs_throttled_periods_total" + _SEL + "[1m]))"
+        " / sum by (pod) (rate(container_cpu_cfs_periods_total" + _SEL + "[1m]))"
+    ),
+    "memory_bytes": "sum by (pod) (container_memory_working_set_bytes" + _SEL + ")",
+    "memory_limit_ratio": (
+        "sum by (pod) (container_memory_working_set_bytes" + _SEL + ")"
+        ' / sum by (pod) (kube_pod_container_resource_limits{namespace="{ns}",resource="memory"})'
+    ),
+    # counter tích luỹ cả đời pod: bên đọc lấy hiệu cuối − đầu cửa sổ
+    "restarts": 'sum by (pod) (kube_pod_container_status_restarts_total{namespace="{ns}"})',
+}
+
+_POD_SUFFIX = re.compile(r"-[a-z0-9]{6,10}-[a-z0-9]{5}$")
+
+
+def service_of_pod(pod: str) -> str:
+    """paymentservice-5bfff7cddc-nd9js → paymentservice (Deployment → ReplicaSet → Pod)."""
+    return _POD_SUFFIX.sub("", pod)
+
 
 # Prometheus giới hạn 11 000 điểm mỗi series.
 _MAX_POINTS = 10_000
@@ -139,6 +167,57 @@ class LiveDataSource:
                 continue
             edges.append(EdgeSample(client=c, server=s, requests=float(r["value"][1]), failed=fail.get((c, s), 0.0)))
         return edges
+
+    def resources(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
+        """CPU / memory theo service (cộng các pod của service). Không có limit thì bỏ memory_limit_ratio."""
+        ns = self.settings.boutique_namespace
+        step = _step_for(window)
+        out: list[MetricSeries] = []
+        for signal, tmpl in RESOURCE_QUERIES.items():
+            per_service: dict[str, dict[datetime, float]] = {}
+            for r in self.query_range(tmpl.replace("{ns}", ns), window, step):
+                svc = service_of_pod(r["metric"].get("pod", ""))
+                if not svc or (services and svc not in services):
+                    continue
+                acc = per_service.setdefault(svc, {})
+                for t, v in r.get("values", []):
+                    if v in ("NaN", "+Inf", "-Inf"):
+                        continue
+                    ts = datetime.fromtimestamp(float(t), UTC)
+                    # ratio: lấy pod tệ nhất; còn lại: cộng các pod
+                    acc[ts] = max(acc.get(ts, 0.0), float(v)) if signal.endswith("ratio") else acc.get(ts, 0.0) + float(v)
+            for svc, points in per_service.items():
+                out.append(MetricSeries(svc, signal, [Sample(ts, v) for ts, v in sorted(points.items())]))
+        return out
+
+    # ---------------- K8s (rca-reader) ----------------
+    def pods(self, service: str) -> list[PodStatus]:
+        """Trạng thái pod hiện tại của service: ready, restart, lý do kết thúc lần trước."""
+        ns = self.settings.boutique_namespace
+        out: list[PodStatus] = []
+        for pod in self._core().list_namespaced_pod(ns, label_selector=f"app={service}").items:
+            statuses = pod.status.container_statuses or []
+            last = next(
+                (cs.last_state.terminated.reason for cs in statuses
+                 if cs.last_state and cs.last_state.terminated and cs.last_state.terminated.reason),
+                None,
+            )
+            waiting = next(
+                (cs.state.waiting.reason for cs in statuses if cs.state and cs.state.waiting and cs.state.waiting.reason),
+                None,
+            )
+            out.append(
+                PodStatus(
+                    service=service,
+                    pod=pod.metadata.name,
+                    ready=bool(statuses) and all(cs.ready for cs in statuses),
+                    restarts=sum(cs.restart_count or 0 for cs in statuses),
+                    phase=pod.status.phase or "",
+                    last_terminated_reason=last,
+                    waiting_reason=waiting,
+                )
+            )
+        return out
 
     # ---------------- K8s logs (rca-reader) ----------------
     def _core(self):

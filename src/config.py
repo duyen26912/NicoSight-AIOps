@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     model_judge: str = "gpt-4o-mini"  # judge: khác model_generate mặc định
     llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
 
+    # Agent RCA (MVP-03): gpt-6-luna qua API tương thích OpenAI. LLM_BASE_URL trỏ LiteLLM proxy
+    # (vd. http://litellm:4000); rỗng = gọi thẳng OpenAI. Không có OPENAI_API_KEY → agent dùng stub.
+    llm_base_url: str = ""
+    model_rca: str = "gpt-6-luna"
+    # Giá USD / 1M token, dùng khi proxy không trả header chi phí. Mặc định cố ý cao hơn giá thật
+    # (ước lượng dư) để hard cap 1 USD / incident không bị vượt ngầm; điền giá thật khi chốt.
+    llm_price_input_per_mtok: float = Field(default=5.0, ge=0)
+    llm_price_output_per_mtok: float = Field(default=20.0, ge=0)
+
     # Agent loop — escape hatch chống loop vô hạn (bài học team 011:
     # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
     agent_max_iterations: int = Field(default=8, ge=1, le=50)

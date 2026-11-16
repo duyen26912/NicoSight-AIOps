@@ -78,6 +78,23 @@ class TraceSummary:
     error: bool
 
 
+@dataclass(frozen=True)
+class PodStatus:
+    """Trạng thái một pod của service (live). Không thuộc Protocol: replay không có."""
+
+    service: str
+    pod: str
+    ready: bool
+    restarts: int
+    phase: str = ""
+    last_terminated_reason: str | None = None  # vd. OOMKilled, Error
+    waiting_reason: str | None = None  # vd. CrashLoopBackOff
+
+
+# Tín hiệu tài nguyên tùy chọn (`resources()`), cùng kiểu MetricSeries với golden signals.
+RESOURCE_SIGNALS = ("cpu_cores", "cpu_throttle_ratio", "memory_bytes", "memory_limit_ratio", "restarts")
+
+
 @runtime_checkable
 class DataSource(Protocol):
     """Nguồn dữ liệu chỉ đọc cho tầng bằng chứng và tool của agent."""
@@ -103,3 +120,7 @@ class DataSource(Protocol):
     def traces(self, service: str, window: TimeWindow, limit: int = 20) -> list[TraceSummary]:
         """Tóm tắt trace có liên quan tới service."""
         ...
+
+    # Khả năng TÙY CHỌN (live có, replay không) — gọi qua getattr(ds, "...", None):
+    #   resources(window, services) -> list[MetricSeries]   tín hiệu RESOURCE_SIGNALS
+    #   pods(service) -> list[PodStatus]                      restart, OOMKilled, CrashLoopBackOff

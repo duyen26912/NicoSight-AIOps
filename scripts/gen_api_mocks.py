@@ -22,7 +22,7 @@ from src.models.auth import User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
-from src.models.rca import Evidence, RCAResult, RuledOut, RunResult, Suspect  # noqa: E402
+from src.models.rca import Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
 T0 = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)  # mốc giả cố định để file sinh ra ổn định
@@ -74,6 +74,8 @@ def incident_pending() -> IncidentDetail:
                       ("currencyservice", 0.08), ("cartservice", 0.05)),
         ranking=run.ranking, evidence=ev, propagation_path=run.propagation_path, ruled_out=run.ruled_out,
         summary=run.summary, runs=[run], cost_usd=0.04, elapsed_s=48.2, model="gpt-6-luna",
+        recommendation=Recommendation(action="rollout_restart", target="paymentservice",
+                                      rationale="Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"),
         started_at=t(1), finished_at=t(1.8),
     )
     proposal = Proposal(
@@ -125,6 +127,8 @@ def incident_draft() -> IncidentDetail:
         ruled_out=[RuledOut(service="recommendationservice", reason="Chậm chỉ vì gọi productcatalog", evidence_ids=["t-1"])],
         summary="Độ trễ mạng ở productcatalogservice làm chậm frontend và recommendation.",
         cost_usd=0.05, elapsed_s=61.0, model="gpt-6-luna", started_at=t(31), finished_at=t(32),
+        recommendation=Recommendation(action="scale", target="productcatalogservice", replicas=2,
+                                      rationale="Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài"),
     )
     proposal = Proposal(
         id="p_5e6f7a8b", incident_id=inc_id, action="scale", target="productcatalogservice", replicas=2,

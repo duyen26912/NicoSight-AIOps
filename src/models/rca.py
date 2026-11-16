@@ -21,6 +21,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from src.models.proposal import SCALE_MAX, SCALE_MIN, ProposalAction
+
 # 6 loại của RCAEval RE1/RE2 + pod_failure (chỉ có ở Live) + code (RE3, chỉ chấm service).
 FaultType = Literal["cpu", "mem", "disk", "delay", "loss", "socket", "pod_failure", "code"]
 
@@ -85,6 +87,25 @@ class RuledOut(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
+class Recommendation(BaseModel):
+    """Hành động khắc phục agent gợi ý. Chỉ là gợi ý: pipeline (MVP-04) biến nó thành Proposal `draft`,
+    policy trong `src/hitl/` kiểm lại allowlist, người duyệt quyết định. Không bao giờ tự thực thi."""
+
+    action: ProposalAction
+    target: str = Field(..., min_length=1, description="Deployment trong boutique")
+    replicas: int | None = Field(default=None, description="Chỉ với scale, 1–3")
+    rationale: str = Field(default="", max_length=500)
+
+    @model_validator(mode="after")
+    def _replicas_match_action(self) -> Recommendation:
+        if self.action == "scale":
+            if self.replicas is None or not SCALE_MIN <= self.replicas <= SCALE_MAX:
+                raise ValueError(f"scale cần replicas trong [{SCALE_MIN}, {SCALE_MAX}]")
+        elif self.replicas is not None:
+            raise ValueError("rollout_restart không nhận replicas")
+        return self
+
+
 class RunResult(BaseModel):
     """Kết quả một lần điều tra của agent — schema structured output của LLM.
 
@@ -102,6 +123,7 @@ class RunResult(BaseModel):
     ruled_out: list[RuledOut] = Field(default_factory=list)
     summary: str = Field(default="", max_length=2000, description="Giải thích ngắn cho SRE")
     references: list[str] = Field(default_factory=list, description="ID tài liệu RAG đã tham khảo (F9)")
+    recommendation: Recommendation | None = None
     cost_usd: float = Field(default=0.0, ge=0.0)
     tokens: int = Field(default=0, ge=0)
     iterations: int = Field(default=0, ge=0)
@@ -133,6 +155,9 @@ class RCAResult(BaseModel):
     ruled_out: list[RuledOut] = Field(default_factory=list)
     summary: str = ""
     references: list[str] = Field(default_factory=list)
+    recommendation: Recommendation | None = Field(
+        default=None, description="Gợi ý khắc phục đã qua kiểm tra code; luôn None khi uncertain"
+    )
     runs: list[RunResult] = Field(default_factory=list, description="1 bản, hoặc 3 bản khi bật self-consistency")
     cost_usd: float = Field(default=0.0, ge=0.0, description="Tổng chi phí LLM mọi lần chạy")
     elapsed_s: float = Field(default=0.0, ge=0.0)
@@ -145,6 +170,8 @@ class RCAResult(BaseModel):
         if self.confidence == "uncertain":
             if self.uncertain_reason is None:
                 raise ValueError("confidence='uncertain' phải kèm uncertain_reason")
+            if self.recommendation is not None:
+                raise ValueError("uncertain thì không được đề xuất khắc phục (giao SRE)")
         else:
             if self.root_cause is None:
                 raise ValueError("confidence high/medium đòi hỏi root_cause")

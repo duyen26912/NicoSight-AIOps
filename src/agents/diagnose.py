@@ -14,23 +14,32 @@ Luồng đích (PRD Hình 5, bước 2–6):
     conf     = decide_confidence(runs, reports)                   # S5 / S7 (×3)
     → RCAResult
 
-Bản S0: chạy topology + top-5 thật (placeholder ranking), ghi evidence metrics cho
-top-5, rồi trả `uncertain / not_implemented` với ranking = thứ tự top-5. Đủ để API,
-dashboard và bench nối vào ngay; S3 thay `_investigate_stub` bằng graph thật.
+Bản MVP-03: investigator LLM (`investigator.py`: code thu thập bằng chứng cho top-5 → 1 lời gọi
+gpt-6-luna) khi `config.model != "mock"`; `"mock"` giữ stub không LLM (test, chạy không API key).
+Sau investigator, code (không LLM) quyết định: bỏ evidence bịa, kiểm path theo topology (live: bù
+call graph công khai của Online Boutique), confidence theo luật, chặn ngân sách / thời gian, và chỉ
+giữ gợi ý khắc phục hợp lệ khi kết luận không uncertain.
 """
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from src.datasources.base import DataSource, TimeWindow
+from src.evidence.grounding import check_grounding, decide_confidence
+from src.evidence.known_topology import with_known_edges
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.ranking import rank_suspects
-from src.evidence.topology import ServiceGraph, build_service_graph
+from src.evidence.topology import ROOT_CLIENT, ServiceGraph, build_service_graph
 from src.models.incident import Alert
-from src.models.rca import DiagnoseMode, RCAResult, RunResult, Suspect, utcnow
+from src.models.proposal import ALLOWED_NAMESPACE
+from src.models.rca import DiagnoseMode, RCAResult, Recommendation, RunResult, Suspect, utcnow
+
+logger = logging.getLogger("itops.agents.diagnose")
 
 
 @dataclass(frozen=True)
@@ -43,7 +52,16 @@ class DiagnoseConfig:
     max_iterations: int = 12  # số vòng reason→act tối đa mỗi lần chạy
     top_k: int = 5
     use_rag: bool = True  # tắt để ablation (F9)
-    model: str = "mock"
+    model: str = "mock"  # "mock" = stub không LLM; còn lại = model ID thật (gpt-6-luna)
+
+    @classmethod
+    def from_settings(cls, **overrides) -> DiagnoseConfig:
+        """Cấu hình cho live / bench: model thật nếu có API key, không thì stub."""
+        from src.agents.llm_client import llm_configured
+        from src.config import get_settings
+
+        s = get_settings()
+        return cls(**({"model": s.model_rca if llm_configured(s) else "mock"} | overrides))
 
 
 @dataclass
@@ -58,6 +76,7 @@ class InvestigationContext:
     alerts: list[Alert]
     config: DiagnoseConfig
     run_index: int = 0
+    incident_id: str = ""
 
 
 # S3 cung cấp hàm có chữ ký này (bọc LangGraph). Inject được để test bằng mock.
@@ -94,6 +113,8 @@ async def diagnose(
 
     try:
         graph = build_service_graph(ds.topology(window))
+        if mode == "live":
+            graph = with_known_edges(graph)
         top5 = rank_suspects(ds, window, graph=graph, alerts=alerts, k=config.top_k)
     except Exception as exc:  # datasource lỗi: không chặn pipeline, trả uncertain
         return _done(uncertain_reason="error", summary=f"Không đọc được dữ liệu: {exc}")
@@ -111,26 +132,78 @@ async def diagnose(
             ref={"tool": "rank_suspects", "per_method": s.per_method},
         )
 
-    ctx = InvestigationContext(ds=ds, window=window, graph=graph, top5=top5, ledger=ledger, alerts=alerts, config=config)
-    run = await (investigator or _investigate_stub)(ctx)
+    ctx = InvestigationContext(
+        ds=ds, window=window, graph=graph, top5=top5, ledger=ledger, alerts=alerts, config=config,
+        incident_id=incident_id,
+    )
+    if investigator is None:
+        investigator = _investigate_stub if config.model == "mock" else default_investigator()
+    base = {"top5": top5, "ranking": [s.service for s in top5]}
+    try:
+        run = await asyncio.wait_for(investigator(ctx), timeout=config.timeout_s)
+    except TimeoutError:
+        return _done(**base, uncertain_reason="timeout", summary=f"Chẩn đoán quá {config.timeout_s:.0f}s.")
+    except Exception as exc:  # LLM / mạng lỗi: giao SRE, vẫn tính chi phí đã tiêu
+        logger.warning("investigator lỗi: %s", exc)
+        return _done(**base, uncertain_reason="error", summary=f"Agent lỗi: {exc}",
+                     cost_usd=round(getattr(exc, "cost_usd", 0.0), 6))
 
-    # TODO(US02-S5): reports = [check_grounding(...)]; confidence = decide_confidence(...)
-    # TODO(US02-S7): config.runs > 1 → chạy song song, gộp Borda.
-    evidence, _ = ledger.resolve(run.evidence_ids)
+    report = check_grounding(run, ledger, graph, window)
+    evidence, _ = ledger.resolve(report.grounded_ids)
+    if config.model == "mock" and investigator is _investigate_stub:
+        confidence, reason = "uncertain", "not_implemented"
+    else:
+        confidence, reason = decide_confidence([run], [report])
+    if run.cost_usd > config.budget_usd:
+        confidence, reason = "uncertain", "budget_exceeded"
+
+    summary = run.summary
+    if report.dropped_ids:
+        summary += f" (Verifier bỏ {len(report.dropped_ids)} evidence không có thật: {', '.join(report.dropped_ids[:5])})"
+    if reason == "path_invalid" and report.bad_edges:
+        summary += " (Cạnh không có trong topology: " + ", ".join(f"{c}→{s}" for c, s in report.bad_edges) + ")"
+
+    recommendation = None
+    if confidence != "uncertain":
+        recommendation = _check_recommendation(run.recommendation, run.root_cause, graph, top5)
     return _done(
-        uncertain_reason="not_implemented",
+        confidence=confidence,
+        uncertain_reason=reason,
         top5=top5,
-        ranking=run.ranking or [s.service for s in top5],
+        ranking=run.ranking or base["ranking"],
         evidence=evidence,
         propagation_path=run.propagation_path,
         ruled_out=run.ruled_out,
-        root_cause=run.root_cause,
-        fault_type=run.fault_type,
-        summary=run.summary,
+        root_cause=run.root_cause if confidence != "uncertain" else None,
+        fault_type=run.fault_type if confidence != "uncertain" else None,
+        summary=summary.strip(),
         references=run.references,
+        recommendation=recommendation,
         runs=[run],
         cost_usd=run.cost_usd,
     )
+
+
+def default_investigator() -> Investigator:
+    """Investigator LLM thật (gpt-6-luna qua API tương thích OpenAI / LiteLLM)."""
+    from src.agents.investigator import make_llm_investigator
+    from src.agents.llm_client import openai_chat
+
+    return make_llm_investigator(openai_chat())
+
+
+def _check_recommendation(
+    rec: Recommendation | None, root_cause: str | None, graph: ServiceGraph, top5: list[Suspect]
+) -> Recommendation | None:
+    """Giữ gợi ý chỉ khi target là service thật đã biết. Allowlist hành động / replicas đã nằm ở schema;
+    policy đầy đủ (namespace, SoD, dry-run) do `src/hitl/` kiểm lại khi tạo proposal."""
+    if rec is None:
+        return None
+    known = (graph.nodes | {s.service for s in top5}) - {ROOT_CLIENT}
+    if rec.target not in known:
+        logger.info("Bỏ recommendation: target %s không có trong topology/top-5 (%s)", rec.target, ALLOWED_NAMESPACE)
+        return None
+    return rec
 
 
 async def _investigate_stub(ctx: InvestigationContext) -> RunResult:
