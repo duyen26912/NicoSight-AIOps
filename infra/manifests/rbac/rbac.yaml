@@ -5,7 +5,11 @@
 #   remediation-executor  runs APPROVED actions restart / scale / delete pod in `boutique` only
 #   chaos-injector        "inject fault" button create/delete Chaos Mesh CRs in `boutique` only
 #
-# A single process never holds two of these identities.
+# Each identity is limited by its own RBAC below. aiops-backend runs as rca-reader and loads the two
+# write identities from mounted kubeconfigs (manifests/aiops/backend.yaml), each only in its owner
+# module: src/hitl/executor.py (remediation-executor), src/services/chaos.py (chaos-injector) —
+# enforced by tests/test_sa_isolation.py. The diagnosis agent never touches them. A separate
+# executor pod (no write credentials in the agent process at all) is P1 hardening.
 apiVersion: v1
 kind: ServiceAccount
 metadata: { name: rca-reader, namespace: aiops }
