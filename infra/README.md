@@ -93,6 +93,10 @@ Cài đặt một lần trên server (không cần sudo):
      chaos-injector-token`, chạy lại, rồi restart `aiops-backend`.
    - Từ laptop: `ssh khuathieu-server 'make -C ~/doan/infra aiops-llm-secret' < .env` → Secret
      `aiops/aiops-llm`, chỉ giữ `OPENAI_API_KEY`, `LLM_BASE_URL`, `MODEL_RCA`, `LLM_PRICE_*`.
+   - `make aiops-auth-secret`: sinh mật khẩu ngẫu nhiên cho `sre1`, `sre2`, `lead1` → Secret `aiops/aiops-auth`
+     (hash argon2 + `SESSION_SECRET`, nạp bằng envFrom) và `aiops/aiops-auth-passwords` (mật khẩu gốc, pod
+     không nạp). `make urls` in mật khẩu. Đã có thì giữ nguyên; đổi mật khẩu: `kubectl -n aiops delete secret
+     aiops-auth aiops-auth-passwords`, chạy lại, rồi `kubectl -n aiops rollout restart deploy/aiops-backend`.
    - Backend chạy `EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s` (manifests/aiops/backend.yaml); mặc định của code
      là `fake` nên máy dev không bao giờ chạm cluster.
 6. Một URL dashboard có TLS: `infra/nginx/aiops-dashboard.conf` (hướng dẫn cài bằng sudo + certbot ở
