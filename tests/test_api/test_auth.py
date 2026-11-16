@@ -156,27 +156,32 @@ async def test_forged_cookie_is_401(api):
 
 # ---------------- require_role ----------------
 async def test_sre_calling_lead_endpoint_is_403(api):
+    """Reset môi trường chỉ Team Lead (MVP-09). Approve / reject: xem tests/test_api/test_proposals_api.py."""
     await login(api, "sre1")
-    for path, body in [
-        ("/api/v1/proposals/p_x/approve", {"comment": "OK"}),
-        ("/api/v1/proposals/p_x/reject", {"reason": "không cần"}),
-    ]:
-        r = await api.post(path, json=body)
-        assert r.status_code == 403, path
-        assert r.json()["error"]["code"] == "ROLE_FORBIDDEN"
-
-
-async def test_lead_calling_sre_endpoint_is_403(api):
-    await login(api, "lead1")
-    r = await api.post("/api/v1/proposals/p_x/submit")
+    r = await api.post("/api/v1/chaos/reset")
     assert r.status_code == 403 and r.json()["error"]["code"] == "ROLE_FORBIDDEN"
 
 
-async def test_lead_passes_role_check(api):
-    """Qua được require_role("lead"); thân approve còn là stub MVP-06 nên 501."""
-    await login(api, "lead1")
-    r = await api.post("/api/v1/proposals/p_x/approve", json={"comment": "OK"})
-    assert r.status_code == 501
+async def test_require_role_dependency(api):
+    from fastapi import Depends, FastAPI
+
+    from src.api.errors import install_error_handlers
+
+    mini = FastAPI()
+    install_error_handlers(mini)
+
+    @mini.get("/lead-only")
+    def lead_only(user=Depends(require_role("lead"))):
+        return {"user": user.username}
+
+    async with AsyncClient(transport=ASGITransport(app=mini), base_url="http://test") as c:
+        for username, expected in (("sre1", 403), ("lead1", 200)):
+            token = auth.create_session(auth._to_user(auth.ACCOUNTS[username]))
+            c.cookies.set(auth.SESSION_COOKIE, token)
+            r = await c.get("/lead-only")
+            assert r.status_code == expected, username
+        c.cookies.clear()
+        assert (await c.get("/lead-only")).status_code == 401
 
 
 @pytest.mark.parametrize(

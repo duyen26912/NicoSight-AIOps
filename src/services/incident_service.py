@@ -159,6 +159,19 @@ class IncidentService:
             alerts = [self._alerts[a].model_copy() for a in inc.alert_ids]
             return IncidentDetail(**inc.model_dump(), alerts=alerts)
 
+    def apply_proposal_event(self, incident_id: str, status: str | None, kind: str, message: str) -> bool:
+        """Hook của HITL (MVP-06, `hitl/proposals.py`): đổi trạng thái incident theo Hình 2 PRD + ghi timeline."""
+        with self._lock:
+            inc = self._incidents.get(incident_id)
+            if inc is None:
+                return False
+            if status:
+                inc.status = status
+                if status == "resolved":
+                    inc.resolved_at = utcnow()
+            inc.timeline.append(TimelineEvent(kind=kind, message=message))
+            return True
+
     def list_alerts(self, limit: int = 500) -> list[Alert]:
         with self._lock:
             alerts = sorted(self._alerts.values(), key=lambda a: a.received_at, reverse=True)[:limit]

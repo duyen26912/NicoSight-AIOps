@@ -95,6 +95,11 @@ class Settings(BaseSettings):
     # Secure: trình duyệt chỉ gửi cookie qua HTTPS. Bật khi chạy sau TLS; tắt khi dev http://localhost.
     session_cookie_secure: bool = False
 
+    # ---- Audit log (MVP-06) ----
+    # File JSONL append-only (mỗi bản ghi một dòng, hash chain). Rỗng = chỉ giữ trong bộ nhớ.
+    # Kiểm tra: python scripts/verify_audit_chain.py <path>
+    audit_log_path: str = ""
+
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)
     topology_cache_seconds: int = Field(default=60, ge=0)

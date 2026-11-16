@@ -63,11 +63,6 @@ def test_openapi_lists_every_mvp_endpoint():
     ("method", "path", "body", "ticket", "user"),
     [
         ("post", "/api/v1/incidents/inc-x/diagnose", None, "MVP-04", SRE),
-        ("post", "/api/v1/incidents/inc-x/proposals", {"action": "rollout_restart", "target": "paymentservice"}, "MVP-06", SRE),
-        ("post", "/api/v1/proposals/p_x/submit", None, "MVP-06", SRE),
-        ("post", "/api/v1/proposals/p_x/approve", {"comment": "OK"}, "MVP-06", LEAD),
-        ("post", "/api/v1/proposals/p_x/reject", {"reason": "scale không giải quyết leak"}, "MVP-06", LEAD),
-        ("get", "/api/v1/audit", None, "MVP-06", SRE),
     ],
 )
 async def test_stub_returns_501_in_error_shape(api, method, path, body, ticket, user):

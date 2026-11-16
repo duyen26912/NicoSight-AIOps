@@ -10,6 +10,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 
 from src.api.errors import ApiError, error_responses, not_implemented
+from src.hitl.proposals import ProposalService, get_proposal_service
 from src.models.incident import DiagnoseAccepted, Incident, IncidentDetail, IncidentStatus, Severity
 from src.services.incident_service import IncidentService, get_incident_service
 
@@ -28,10 +29,17 @@ def list_incidents(
 
 
 @router.get("/{incident_id}", response_model=IncidentDetail, responses=error_responses(401, 404))
-def get_incident(incident_id: str, svc: IncidentService = Depends(get_incident_service)) -> IncidentDetail:
+def get_incident(
+    incident_id: str,
+    svc: IncidentService = Depends(get_incident_service),
+    proposals: ProposalService = Depends(get_proposal_service),
+) -> IncidentDetail:
     inc = svc.get_incident(incident_id)
     if inc is None:
         raise ApiError(404, "NOT_FOUND", "incident không tồn tại")
+    inc.proposals = proposals.list_for_incident(incident_id)  # MVP-06, mới nhất trước
+    if inc.proposals:  # trạng thái incident có thể vừa đổi do đề xuất hết hạn (tính lười)
+        inc.status = svc.get_incident(incident_id).status
     return inc
 
 
