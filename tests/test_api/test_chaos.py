@@ -1,0 +1,180 @@
+"""MVP-09: nút tạo sự cố — 7 kịch bản an toàn, 1 sự cố / lúc, cooldown 5 phút, tự xoá 10 phút, reset chỉ lead."""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from httpx import ASGITransport, AsyncClient
+
+from src.api.deps import current_user
+from src.main import app
+from src.models.auth import User
+from src.models.chaos import CHAOS_SCENARIOS
+from src.services.chaos import (
+    LABEL_ID,
+    MANIFEST_DIR,
+    ChaosService,
+    InMemoryChaosApi,
+    get_chaos_service,
+    load_manifest,
+)
+
+SRE1, SRE2, LEAD = User(username="sre1", role="sre"), User(username="sre2", role="sre"), User(username="lead1", role="lead")
+
+
+class Clock:
+    def __init__(self):
+        self.now = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)
+
+    def __call__(self):
+        return self.now
+
+    def advance(self, **kw):
+        self.now += timedelta(**kw)
+
+
+class Env:
+    def __init__(self, tmp_path):
+        self.k8s = InMemoryChaosApi()
+        self.clock = Clock()
+        self.audit: list[tuple] = []
+        self.labels = tmp_path / "labels.jsonl"
+        self.svc = ChaosService(self.k8s, labels_path=self.labels, clock=self.clock, schedule_reap=False,
+                                audit=lambda *a: self.audit.append(a))
+        self.user = SRE1
+
+
+@pytest.fixture
+def env(tmp_path):
+    e = Env(tmp_path)
+    app.dependency_overrides[current_user] = lambda: e.user
+    app.dependency_overrides[get_chaos_service] = lambda: e.svc
+    yield e
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def api(env):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        yield ac
+
+
+# ---------------- manifest an toàn ----------------
+@pytest.mark.parametrize("scenario", [s.id for s in CHAOS_SCENARIOS])
+def test_every_manifest_targets_only_boutique(scenario):
+    doc = load_manifest(scenario)
+    assert doc["metadata"]["namespace"] == "boutique"
+
+
+def test_manifest_touching_other_namespace_is_rejected(tmp_path):
+    bad = (MANIFEST_DIR / "cart-pod-kill.yaml").read_text().replace("namespaces: [boutique]", "namespaces: [boutique, aiops]")
+    (tmp_path / "cart-pod-kill.yaml").write_text(bad)
+    with pytest.raises(ValueError, match="namespace"):
+        load_manifest("cart-pod-kill", tmp_path)
+
+
+# ---------------- luồng chính ----------------
+async def test_inject_creates_labelled_object_and_writes_label_first(api, env):
+    r = await api.post("/api/v1/chaos", json={"scenario": "payment-memory-leak"})
+    assert r.status_code == 202
+    run = r.json()
+    assert run["target"] == "paymentservice" and run["fault_type"] == "mem" and run["started_by"] == "sre1"
+    assert run["expires_at"] == "2026-11-20T02:10:00Z"
+    [(plural, name)] = env.k8s.objects
+    obj = env.k8s.objects[(plural, name)]
+    assert plural == "schedules" and name.startswith("payment-memory-leak-")
+    assert obj["metadata"]["labels"][LABEL_ID] == run["id"]
+    label = json.loads(env.labels.read_text().strip())
+    assert label["scenario"] == "payment-memory-leak" and label["target"] == "paymentservice"
+    assert env.audit[-1][:4] == ("sre1", "chaos.inject", "payment-memory-leak", "ok")
+
+    status = (await api.get("/api/v1/chaos")).json()
+    assert status["active"]["id"] == run["id"] and status["cooldown_until"] == "2026-11-20T02:05:00Z"
+
+
+async def test_only_one_chaos_at_a_time(api, env):
+    await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    env.user = SRE2
+    r = await api.post("/api/v1/chaos", json={"scenario": "productcatalog-delay"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "CHAOS_ALREADY_RUNNING"
+    assert env.audit[-1][3] == "blocked" and len(env.k8s.objects) == 1
+
+
+async def test_chaos_created_outside_dashboard_also_blocks(api, env):
+    env.k8s.objects[("networkchaos", "productcatalog-delay")] = {
+        "metadata": {"name": "productcatalog-delay"}, "status": {"experiment": {"desiredPhase": "Run"}}}
+    r = await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    assert r.status_code == 409 and "NetworkChaos/productcatalog-delay" in r.json()["error"]["message"]
+
+
+async def test_finished_foreign_chaos_does_not_block(api, env):
+    env.k8s.objects[("podchaos", "old")] = {"metadata": {"name": "old"}, "status": {"experiment": {"desiredPhase": "Stop"}}}
+    assert (await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})).status_code == 202
+
+
+async def test_cooldown_is_per_account(api, env):
+    await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    env.clock.advance(minutes=10)  # sự cố đã tự xoá, nhưng cooldown của sre1 đã qua → được tiêm lại
+    assert (await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})).status_code == 202
+    env.clock.advance(minutes=10, seconds=1)
+    env.k8s.objects.clear()
+    assert (await api.post("/api/v1/chaos", json={"scenario": "currency-cpu-stress"})).status_code == 202
+    # sự cố hết hạn sớm nhờ reset, sre1 vẫn trong cooldown
+    env.user = LEAD
+    await api.post("/api/v1/chaos/reset")
+    env.user = SRE1
+    r = await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    assert r.status_code == 429 and r.json()["error"]["code"] == "CHAOS_COOLDOWN"
+    env.user = SRE2  # tài khoản khác không bị ảnh hưởng
+    assert (await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})).status_code == 202
+
+
+async def test_chaos_is_removed_after_ten_minutes(api, env):
+    await api.post("/api/v1/chaos", json={"scenario": "productcatalog-delay"})
+    env.clock.advance(minutes=9, seconds=59)
+    assert (await api.get("/api/v1/chaos")).json()["active"] is not None
+    env.clock.advance(seconds=1)
+    assert (await api.get("/api/v1/chaos")).json()["active"] is None
+    assert env.k8s.objects == {}
+    assert env.audit[-1][:2] == ("system", "chaos.expire")
+
+
+def test_orphan_left_by_a_restarted_backend_is_reaped(env):
+    old = (env.clock.now - timedelta(minutes=11)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    env.k8s.objects[("podchaos", "cart-pod-kill-dead")] = {
+        "metadata": {"name": "cart-pod-kill-dead", "labels": {LABEL_ID: "ch_dead"}, "creationTimestamp": old}}
+    env.svc.reap()
+    assert env.k8s.objects == {}
+
+
+async def test_reset_only_team_lead_and_clears_everything(api, env):
+    await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    env.k8s.objects[("networkchaos", "tu-make")] = {"metadata": {"name": "tu-make"}}
+    r = await api.post("/api/v1/chaos/reset")
+    assert r.status_code == 403 and r.json()["error"]["code"] == "ROLE_FORBIDDEN"
+    assert env.audit[-1][3] == "blocked"
+    env.user = LEAD
+    r = await api.post("/api/v1/chaos/reset")
+    assert r.status_code == 200 and r.json()["active"] is None
+    assert env.k8s.objects == {}
+
+
+async def test_api_server_failure_is_502_and_audited(api, env):
+    def boom(*a, **kw):
+        raise PermissionError("forbidden")
+
+    env.k8s.create_namespaced_custom_object = boom
+    r = await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    assert r.status_code == 502 and r.json()["error"]["code"] == "CHAOS_INJECT_FAILED"
+    assert env.audit[-1][3] == "error"
+    assert (await api.get("/api/v1/chaos")).json()["active"] is None
+
+
+async def test_requires_login(env):
+    app.dependency_overrides.pop(current_user)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        r = await ac.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    assert r.status_code == 501  # stub tới MVP-05; sau MVP-05: 401 UNAUTHENTICATED
+    assert env.k8s.objects == {}
