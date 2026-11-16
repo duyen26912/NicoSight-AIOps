@@ -9,6 +9,9 @@ httpx>=0.28.0                  # Prometheus / Jaeger API (datasources/live.py)
 # Kubernetes API theo từng ServiceAccount (services/k8s.py)
 kubernetes>=31.0.0
 
+# Đăng nhập 3 tài khoản cố định (MVP-05): hash mật khẩu
+argon2-cffi>=23.1.0
+
 # AI / LangChain (pin floor theo phiên bản đã verify 2026-09 — xem cost-management.md về chọn model)
 langchain>=1.4.0
 langgraph>=1.2.0

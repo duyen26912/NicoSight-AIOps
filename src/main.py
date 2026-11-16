@@ -7,12 +7,14 @@ from src.api import alerts, audit, auth, chaos, incidents, proposals
 from src.api.errors import install_error_handlers
 from src.api.routes import router
 from src.config import get_settings
+from src.services import auth as auth_service
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
     print(f"Starting {settings.app_name} in {settings.app_env} mode")
+    auth_service.warn_locked_accounts(settings)  # MVP-05: tài khoản chưa đặt mật khẩu, SESSION_SECRET rỗng
     yield
     print("Shutting down...")
 

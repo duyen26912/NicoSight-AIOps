@@ -83,6 +83,18 @@ class Settings(BaseSettings):
     # Rỗng = chấp nhận mọi routing key đúng định dạng.
     pagerduty_routing_keys: str = ""
 
+    # ---- Đăng nhập (MVP-05): 3 tài khoản cố định sre1, sre2 (sre), lead1 (lead) ----
+    # Hash argon2 của mật khẩu (sinh bằng `python scripts/hash_password.py`). Rỗng = tài khoản bị khoá.
+    auth_sre1_password_hash: str = ""
+    auth_sre2_password_hash: str = ""
+    auth_lead1_password_hash: str = ""
+    # Khoá ký cookie session (HMAC-SHA256, ≥ 32 ký tự). Rỗng = sinh ngẫu nhiên mỗi lần chạy:
+    # restart backend là mọi người phải đăng nhập lại. Deploy thì đặt cố định trong Secret.
+    session_secret: str = ""
+    session_ttl_minutes: int = Field(default=480, ge=5, le=7 * 24 * 60)
+    # Secure: trình duyệt chỉ gửi cookie qua HTTPS. Bật khi chạy sau TLS; tắt khi dev http://localhost.
+    session_cookie_secure: bool = False
+
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)
     topology_cache_seconds: int = Field(default=60, ge=0)

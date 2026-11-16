@@ -176,5 +176,5 @@ async def test_requires_login(env):
     app.dependency_overrides.pop(current_user)
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         r = await ac.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
-    assert r.status_code == 501  # stub tới MVP-05; sau MVP-05: 401 UNAUTHENTICATED
+    assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
     assert env.k8s.objects == {}
