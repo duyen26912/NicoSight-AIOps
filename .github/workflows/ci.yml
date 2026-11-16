@@ -9,21 +9,30 @@ on:
 permissions:
   contents: read
 
+# Runner: từ 15/11 GitHub-hosted runner của org bị chặn (billing/spending limit), nên job của
+# push main/develop chạy trên runner self-hosted team-60 (server testing). PR luôn chạy trên
+# ubuntu-latest: code chưa review không bao giờ chạm runner self-hosted (server có kubeconfig).
+# Khi billing được sửa: đặt repo variable CI_RUNNER=github (cần admin) để push quay về ubuntu-latest.
+# Job trên self-hosted không được để lại container/port cố định (runner dùng chung, chạy lại nhiều lần).
+
 jobs:
   lint-and-test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      # uv thay setup-python: setup-python không có bản dựng cho Debian (server self-hosted).
+      - name: Set up Python 3.11 (uv)
+        uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.11"
-          cache: pip
+          activate-environment: true
+          enable-cache: true
+          cache-dependency-glob: requirements.txt
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: uv pip install -r requirements.txt
 
       - name: Lint with ruff
         run: ruff check src/ tests/
@@ -36,7 +45,7 @@ jobs:
 
   # Dashboard Next.js (web/): lint + build.
   web:
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
     defaults:
       run:
         working-directory: web
@@ -62,7 +71,7 @@ jobs:
   # job deploy-* bên dưới gọi deploy.yml với tag sha-<commit>.
   image:
     needs: lint-and-test
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
@@ -93,25 +102,31 @@ jobs:
           cache-to: type=gha,mode=max
 
       # Chạy giống trong pod: user không phải root, root filesystem chỉ đọc.
+      # Tên container theo run + cổng ngẫu nhiên trên 127.0.0.1: an toàn khi chạy trên server.
       - name: Smoke test image
         run: |
-          docker run -d --name backend -p 8000:8000 --read-only --tmpfs /tmp --tmpfs /app/data \
+          docker run -d --name "ci-backend-${GITHUB_RUN_ID}" -p 127.0.0.1::8000 --read-only --tmpfs /tmp --tmpfs /app/data \
             -e APP_ENV=production aiops-backend:ci
+          base="http://$(docker port "ci-backend-${GITHUB_RUN_ID}" 8000/tcp | head -1)"
           for i in $(seq 1 30); do
-            if curl -fsS http://localhost:8000/healthz; then echo; break; fi
+            if curl -fsS "$base/healthz"; then echo; break; fi
             sleep 1
           done
-          curl -fsS http://localhost:8000/healthz
-          curl -fsS http://localhost:8000/api/v1/incidents
-          curl -fsS -X POST http://localhost:8000/api/v1/alerts/alertmanager \
+          curl -fsS "$base/healthz"
+          curl -fsS "$base/api/v1/incidents"
+          curl -fsS -X POST "$base/api/v1/alerts/alertmanager" \
             -H 'content-type: application/json' \
             -d '{"alerts":[{"status":"firing","labels":{"alertname":"CISmoke","service":"frontend","severity":"warning"},"fingerprint":"ci"}]}'
           echo
-          test "$(curl -fsS http://localhost:8000/api/v1/incidents | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" = 1
+          test "$(curl -fsS "$base/api/v1/incidents" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" = 1
 
       - name: Container logs
         if: failure()
-        run: docker logs backend || true
+        run: docker logs "ci-backend-${GITHUB_RUN_ID}" || true
+
+      - name: Dọn container smoke test
+        if: always()
+        run: docker rm -f "ci-backend-${GITHUB_RUN_ID}" || true
 
       - name: Log in to GHCR
         if: github.event_name == 'push'
@@ -134,7 +149,7 @@ jobs:
   # Image dashboard (web/Dockerfile). Cùng quy tắc tag với backend.
   web-image:
     needs: web
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
     permissions:
       contents: read
       packages: write
@@ -166,13 +181,18 @@ jobs:
 
       - name: Smoke test image
         run: |
-          docker run -d --name web -p 3000:3000 --read-only --tmpfs /tmp --tmpfs /app/.next/cache aiops-web:ci
-          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3000/login
+          docker run -d --name "ci-web-${GITHUB_RUN_ID}" -p 127.0.0.1::3000 --read-only --tmpfs /tmp --tmpfs /app/.next/cache aiops-web:ci
+          base="http://$(docker port "ci-web-${GITHUB_RUN_ID}" 3000/tcp | head -1)"
+          curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null "$base/login"
           echo OK
 
       - name: Container logs
         if: failure()
-        run: docker logs web || true
+        run: docker logs "ci-web-${GITHUB_RUN_ID}" || true
+
+      - name: Dọn container smoke test
+        if: always()
+        run: docker rm -f "ci-web-${GITHUB_RUN_ID}" || true
 
       - name: Log in to GHCR
         if: github.event_name == 'push'
