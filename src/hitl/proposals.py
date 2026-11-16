@@ -1,4 +1,398 @@
-"""Vòng đời đề xuất: draft → pending → approved / rejected / expired.
+"""Vòng đời đề xuất (MVP-06): tạo → gửi duyệt → approve / reject / hết hạn → thực thi (MVP-07).
 
-TODO: chưa hiện thực.
+    draft ──submit (SRE)──▶ pending ──approve (Lead ≠ requester)──▶ executing ──▶ executed
+      ▲                      │  │                                           ├──▶ rolled_back
+      └──── expired ◀──15'───┘  └──reject (Lead, có lý do)──▶ rejected      └──▶ escalated
+
+- Lưu trong bộ nhớ (`ProposalStore`): backend giữ `replicas: 1` (infra/manifests/aiops/backend.yaml).
+- Mọi hành động, kể cả bị chặn, ghi đúng 1 bản ghi audit (`hitl/audit.py`). Lỗi ném ra là `ProposalError`
+  với `audited=True` để tầng API không ghi lần nữa.
+- Approve: kiểm lại policy (allowlist + SoD + hạn) và chạy lại dry-run ngay trước khi thực thi; dry-run
+  lỗi → `escalated`, không chạy gì. Thực thi (chặn tới 3 phút) chạy nền qua `runner`; approve trả ngay
+  `executing`, dashboard poll GET /proposals/{id}.
+- Hết hạn tính lười: mỗi lần service được gọi, đề xuất `pending` quá 15 phút chuyển `expired` (+ audit).
+- Trạng thái incident đi theo Hình 2 PRD qua `IncidentGateway` (submit → awaiting_approval, approve →
+  executing, executed → resolved, rolled_back / escalated → failed, reject → rejected, hết hạn → expired).
+- Agent (MVP-04) gọi `create(..., actor="agent")`: chỉ tạo draft, không bao giờ submit / approve.
 """
+
+from __future__ import annotations
+
+import logging
+import threading
+from collections.abc import Callable
+from datetime import UTC, datetime
+from functools import lru_cache
+from typing import Protocol
+
+from src.hitl import policy
+from src.hitl.audit import AuditLog, get_audit_log
+from src.hitl.executor import ActionNotAllowedError, ExecutionResult, Executor, get_executor
+from src.hitl.policy import PolicyError
+from src.hitl.rollback import rollback_plan
+from src.models.proposal import Proposal, ProposalCreate, Recheck
+
+logger = logging.getLogger("itops.hitl.proposals")
+
+# Trạng thái incident theo trạng thái đề xuất (PRD Hình 2).
+INCIDENT_STATUS_FOR = {
+    "pending": "awaiting_approval",
+    "executing": "executing",
+    "executed": "resolved",
+    "rolled_back": "failed",
+    "escalated": "failed",
+    "rejected": "rejected",
+    "expired": "expired",
+}
+CLOSED_INCIDENT = frozenset({"resolved"})
+
+
+class ProposalError(Exception):
+    """Lỗi nghiệp vụ đã được ghi audit. API map sang `{"error": {"code", "message"}}`."""
+
+    audited = True
+
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+
+class IncidentGateway(Protocol):
+    def incident_status(self, incident_id: str) -> str | None:
+        """Trạng thái incident; None nếu không tồn tại."""
+        ...
+
+    def apply_proposal_event(self, incident_id: str, status: str | None, kind: str, message: str) -> None: ...
+
+
+Runner = Callable[[Callable[[], None]], None]
+
+
+def thread_runner(fn: Callable[[], None]) -> None:
+    threading.Thread(target=fn, name="proposal-exec", daemon=True).start()
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+class ProposalStore:
+    """In-memory, có lock. Hàm đọc trả bản sao."""
+
+    def __init__(self) -> None:
+        self._lock = threading.RLock()
+        self._items: dict[str, Proposal] = {}
+
+    def put(self, p: Proposal) -> None:
+        with self._lock:
+            self._items[p.id] = p.model_copy(deep=True)
+
+    def get(self, proposal_id: str) -> Proposal | None:
+        with self._lock:
+            p = self._items.get(proposal_id)
+            return p.model_copy(deep=True) if p else None
+
+    def all(self) -> list[Proposal]:
+        with self._lock:
+            return [p.model_copy(deep=True) for p in self._items.values()]
+
+
+class ProposalService:
+    def __init__(
+        self,
+        *,
+        audit: AuditLog | None = None,
+        executor: Executor | None = None,
+        incidents: IncidentGateway | None = None,
+        store: ProposalStore | None = None,
+        clock: Callable[[], datetime] = _now,
+        runner: Runner = thread_runner,
+    ):
+        # `is None` (không dùng `or`): AuditLog rỗng có len 0 nên bị coi là falsy.
+        self.audit = audit if audit is not None else get_audit_log()
+        self.executor = executor if executor is not None else get_executor()
+        self.incidents = incidents
+        self.store = store if store is not None else ProposalStore()
+        self._clock = clock
+        self._runner = runner
+        self._lock = threading.RLock()
+
+    # ---------------- helpers ----------------
+    def _fail(
+        self, actor: str, role: str | None, action: str, target: str | None, e: PolicyError | ProposalError, **detail
+    ) -> ProposalError:
+        self.audit.append(actor, action, target, "blocked", {"code": e.code, "message": e.message, **detail}, role=role)
+        return ProposalError(e.status, e.code, e.message)
+
+    def _load(self, actor: str, role: str | None, action: str, proposal_id: str) -> Proposal:
+        p = self.store.get(proposal_id)
+        if p is None:
+            raise self._fail(actor, role, action, proposal_id, ProposalError(404, "NOT_FOUND", "Đề xuất không tồn tại"))
+        return p
+
+    def _incident_event(self, p: Proposal, kind: str, message: str) -> None:
+        if self.incidents is None:
+            return
+        try:
+            self.incidents.apply_proposal_event(p.incident_id, INCIDENT_STATUS_FOR.get(p.status), kind, message)
+        except Exception:  # cập nhật incident lỗi không được làm hỏng quyết định đã ghi audit
+            logger.exception("Không cập nhật được incident %s theo đề xuất %s", p.incident_id, p.id)
+
+    def _incident_status(self, incident_id: str) -> str | None:
+        return self.incidents.incident_status(incident_id) if self.incidents else "new"
+
+    def expire_due(self) -> list[Proposal]:
+        """Chuyển các đề xuất pending quá hạn sang expired (actor `system`)."""
+        now = self._clock()
+        expired = []
+        with self._lock:
+            for p in self.store.all():
+                if policy.is_expired(p, now):
+                    p.status = "expired"
+                    p.finished_at = now
+                    self.store.put(p)
+                    self.audit.append("system", "proposal.expire", p.id, "ok", {"incident_id": p.incident_id})
+                    expired.append(p)
+        for p in expired:
+            self._incident_event(p, "proposal_expired", f"Đề xuất {p.id} hết hạn chờ duyệt")
+        return expired
+
+    # ---------------- đọc ----------------
+    def get(self, proposal_id: str) -> Proposal | None:
+        self.expire_due()
+        return self.store.get(proposal_id)
+
+    def list_for_incident(self, incident_id: str) -> list[Proposal]:
+        self.expire_due()
+        items = [p for p in self.store.all() if p.incident_id == incident_id]
+        return sorted(items, key=lambda p: p.created_at, reverse=True)
+
+    # ---------------- tạo ----------------
+    def create(
+        self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = ""
+    ) -> Proposal:
+        action = "proposal.create"
+        self.expire_due()
+        try:
+            policy.check_create(actor, role or "")
+            status = self._incident_status(incident_id)
+            if status is None:
+                raise ProposalError(404, "NOT_FOUND", "Incident không tồn tại")
+            if status in CLOSED_INCIDENT:
+                raise ProposalError(409, "INVALID_STATE", f"Incident đã {status}, không tạo đề xuất mới")
+            policy.check_action(body)
+        except (PolicyError, ProposalError) as e:
+            raise self._fail(actor, role, action, incident_id, e, request=body.model_dump()) from e
+
+        p = Proposal(
+            **body.model_dump(),
+            incident_id=incident_id,
+            created_by=actor,
+            rationale=rationale[:2000],
+            rollback=rollback_plan(body.action, body.target),
+            created_at=self._clock(),
+        )
+        try:
+            p.dry_run = self.executor.dry_run(p)
+        except ActionNotAllowedError as e:  # executor kiểm allowlist lần nữa
+            raise self._fail(actor, role, action, incident_id, PolicyError(403, "ACTION_NOT_ALLOWED", str(e))) from e
+        self.store.put(p)
+        self.audit.append(
+            actor,
+            action,
+            p.id,
+            "ok",
+            {
+                "incident_id": incident_id,
+                "action": p.action,
+                "target": p.target,
+                "replicas": p.replicas,
+                "dry_run_ok": p.dry_run.ok,
+            },
+            role=role,
+        )
+        self._incident_event(p, "proposal_created", f"{actor} tạo đề xuất {p.action} {p.target} ({p.id})")
+        return p
+
+    # ---------------- gửi duyệt ----------------
+    def submit(self, proposal_id: str, actor: str, role: str | None) -> Proposal:
+        action = "proposal.submit"
+        self.expire_due()
+        with self._lock:
+            p = self._load(actor, role, action, proposal_id)
+            try:
+                policy.check_submit(actor, role or "", p)
+                if self._incident_status(p.incident_id) in CLOSED_INCIDENT:
+                    raise ProposalError(409, "INVALID_STATE", "Incident đã đóng")
+            except (PolicyError, ProposalError) as e:
+                raise self._fail(actor, role, action, p.id, e, status=p.status) from e
+            now = self._clock()
+            resubmit = p.status == "expired"
+            p.status = "pending"
+            p.requester = actor
+            p.submitted_at = now
+            p.expires_at = now + policy.APPROVAL_TTL
+            p.approver = p.comment = p.decided_at = p.finished_at = None
+            self.store.put(p)
+            self.audit.append(
+                actor,
+                action,
+                p.id,
+                "ok",
+                {"incident_id": p.incident_id, "expires_at": p.expires_at.isoformat(), "resubmit": resubmit},
+                role=role,
+            )
+        self._incident_event(p, "proposal_submitted", f"{actor} gửi duyệt {p.action} {p.target} ({p.id})")
+        return p
+
+    # ---------------- approve ----------------
+    def approve(self, proposal_id: str, actor: str, role: str | None, comment: str | None = None) -> Proposal:
+        action = "proposal.approve"
+        self.expire_due()
+        with self._lock:
+            p = self._load(actor, role, action, proposal_id)
+            now = self._clock()
+            try:
+                policy.check_decide(actor, role or "", p, now, verb="duyệt")
+            except PolicyError as e:
+                raise self._fail(actor, role, action, p.id, e, status=p.status, requester=p.requester) from e
+            try:
+                policy.check_action(p)  # recheck allowlist ngay trước khi chạy
+            except PolicyError as e:
+                p.recheck = Recheck(policy="fail", dry_run="fail")
+                self.store.put(p)
+                raise self._fail(actor, role, action, p.id, e, recheck="policy") from e
+            # Giữ chỗ trước khi nhả lock: hai Team Lead bấm cùng lúc thì người sau nhận 409.
+            p.status = "executing"
+            p.approver = actor
+            p.comment = comment
+            p.decided_at = now
+            self.store.put(p)
+
+        try:
+            dry = self.executor.dry_run(p)
+        except ActionNotAllowedError as e:
+            dry = None
+            dry_error = str(e)
+        else:
+            dry_error = None if dry.ok else dry.output
+
+        with self._lock:
+            p = self.store.get(proposal_id) or p
+            if dry is None or not dry.ok:
+                p.recheck = Recheck(policy="pass" if dry is not None else "fail", dry_run="fail")
+                if dry is not None:
+                    p.dry_run = dry
+                p.status = "escalated"
+                p.error = f"Dry-run lại trước khi chạy thất bại: {dry_error}"
+                p.finished_at = self._clock()
+                self.store.put(p)
+                self.audit.append(
+                    actor,
+                    action,
+                    p.id,
+                    "blocked",
+                    {"code": "DRY_RUN_FAILED", "message": p.error, "requester": p.requester},
+                    role=role,
+                )
+                event = ("execution_finished", f"Không thực thi {p.id}: dry-run lại thất bại, cần người xử lý")
+            else:
+                p.recheck = Recheck(policy="pass", dry_run="pass")
+                p.dry_run = dry
+                self.store.put(p)
+                self.audit.append(
+                    actor,
+                    action,
+                    p.id,
+                    "ok",
+                    {"requester": p.requester, "comment": comment, "recheck": p.recheck.model_dump()},
+                    role=role,
+                )
+                event = ("proposal_approved", f"{actor} duyệt {p.action} {p.target} ({p.id}), đang thực thi")
+        self._incident_event(p, *event)
+        if p.status == "executing":
+            self._runner(lambda: self._execute(proposal_id))
+        return p
+
+    def _execute(self, proposal_id: str) -> None:
+        p = self.store.get(proposal_id)
+        if p is None or p.status != "executing":
+            return
+        try:
+            result = self.executor.execute(p)
+        except Exception as e:  # executor không được làm treo đề xuất ở executing
+            logger.exception("executor lỗi với %s", proposal_id)
+            result = ExecutionResult("escalated", f"Executor lỗi: {e}", error=str(e)[:500], finished_at=self._clock())
+        with self._lock:
+            p = self.store.get(proposal_id) or p
+            p.status = result.status
+            p.execution_output = result.output
+            p.error = result.error
+            p.previous_replicas = (
+                result.previous_replicas if result.previous_replicas is not None else p.previous_replicas
+            )
+            p.finished_at = result.finished_at or self._clock()
+            self.store.put(p)
+            self.audit.append(
+                "system",
+                "executor.run",
+                p.id,
+                "ok" if result.status == "executed" else "error",
+                {
+                    "status": result.status,
+                    "action": p.action,
+                    "target": p.target,
+                    "replicas": p.replicas,
+                    "previous_replicas": p.previous_replicas,
+                    "approver": p.approver,
+                    "output": result.output[:500],
+                    "error": result.error,
+                },
+            )
+        self._incident_event(p, "execution_finished", f"{p.action} {p.target}: {result.status}. {result.output}")
+
+    # ---------------- reject ----------------
+    def reject(self, proposal_id: str, actor: str, role: str | None, reason: str) -> Proposal:
+        action = "proposal.reject"
+        self.expire_due()
+        with self._lock:
+            p = self._load(actor, role, action, proposal_id)
+            now = self._clock()
+            try:
+                policy.check_decide(actor, role or "", p, now, verb="từ chối")
+                if len((reason or "").strip()) < 3:
+                    raise PolicyError(422, "VALIDATION_ERROR", "Bắt buộc ghi lý do từ chối (ít nhất 3 ký tự)")
+            except PolicyError as e:
+                raise self._fail(actor, role, action, p.id, e, status=p.status) from e
+            p.status = "rejected"
+            p.approver = actor
+            p.reject_reason = reason.strip()
+            p.decided_at = p.finished_at = now
+            self.store.put(p)
+            # Lý do nằm trong audit + proposal; lưu memory (RAG, F9) làm ở ticket memory.
+            self.audit.append(
+                actor, action, p.id, "ok", {"reason": p.reject_reason, "requester": p.requester}, role=role
+            )
+        self._incident_event(p, "proposal_rejected", f"{actor} từ chối {p.id}: {p.reject_reason}")
+        return p
+
+
+# ---------------- instance dùng chung ----------------
+class _IncidentServiceGateway:
+    def __init__(self, svc) -> None:
+        self._svc = svc
+
+    def incident_status(self, incident_id: str) -> str | None:
+        inc = self._svc.get_incident(incident_id)
+        return inc.status if inc else None
+
+    def apply_proposal_event(self, incident_id: str, status: str | None, kind: str, message: str) -> None:
+        self._svc.apply_proposal_event(incident_id, status, kind, message)
+
+
+@lru_cache
+def get_proposal_service() -> ProposalService:
+    """Service của tiến trình. Test thay bằng `app.dependency_overrides[get_proposal_service]`."""
+    from src.services.incident_service import get_incident_service
+
+    return ProposalService(incidents=_IncidentServiceGateway(get_incident_service()))

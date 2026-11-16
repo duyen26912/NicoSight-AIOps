@@ -27,18 +27,23 @@ Trạng thái proposal: `draft, pending, executing, executed, rejected, expired,
 | `GET /incidents?status=&service=&severity=` | SRE, Lead | `Incident[]` | chạy | |
 | `GET /incidents/{id}` | SRE, Lead | `IncidentDetail` (`rca`, `proposals`) | chạy, `rca`/`proposals` trống tới MVP-04 | MVP-04 |
 | `POST /incidents/{id}/diagnose` | SRE | 202 `{incident_id, status}` | 501 | MVP-04 |
-| `POST /incidents/{id}/proposals` | SRE | 201 `Proposal` (`draft`) | 501 | MVP-06 |
-| `GET /proposals/{id}` | SRE, Lead | `Proposal` | 501 | MVP-06 |
-| `POST /proposals/{id}/submit` | SRE | `Proposal` (`pending`) | 501 | MVP-06 |
-| `POST /proposals/{id}/approve` `{comment?}` | Lead ≠ requester | `Proposal` (`executing`) | 501 | MVP-06, MVP-07 |
-| `POST /proposals/{id}/reject` `{reason}` | Lead | `Proposal` (`rejected`) | 501 | MVP-06 |
-| `GET /audit?limit=` | SRE, Lead | `AuditLog` (`chain_ok`) | 501 | MVP-06 |
+| `POST /incidents/{id}/proposals` | SRE | 201 `Proposal` (`draft`, kèm dry-run + rollback) | chạy | MVP-06 |
+| `GET /proposals/{id}` | SRE, Lead | `Proposal` | chạy | MVP-06 |
+| `POST /proposals/{id}/submit` | SRE | `Proposal` (`pending`; gửi lại được khi `expired`) | chạy | MVP-06 |
+| `POST /proposals/{id}/approve` `{comment?}` | Lead ≠ requester | `Proposal` (`executing`; dry-run lại lỗi → `escalated`) | chạy | MVP-06, MVP-07 |
+| `POST /proposals/{id}/reject` `{reason}` | Lead | `Proposal` (`rejected`) | chạy | MVP-06 |
+| `GET /audit?limit=` | SRE, Lead | `AuditLog` (`chain_ok`, `broken_at`) | chạy | MVP-06 |
 | `GET /chaos/scenarios` | mọi người | `ChaosScenario[]` (7) | chạy | |
 | `GET /chaos` · `POST /chaos {scenario}` · `POST /chaos/reset` | mọi người / Lead | `ChaosStatus` · 202 `ChaosRun` | chạy (cần đăng nhập) | MVP-09 |
 
 **Đăng nhập (MVP-05):** route cần đăng nhập trả `401 UNAUTHENTICATED` khi thiếu / sai / hết hạn cookie;
 sai vai trò trả `403 ROLE_FORBIDDEN` (`require_role` ở `src/api/deps.py`). Quyền đã gắn sẵn trên route
-proposal (create/submit: SRE; approve/reject: Lead; get: cả hai) và `/audit`, kể cả khi thân còn 501.
+proposal (create/submit: SRE; approve/reject: Lead; get: cả hai) và `/audit`.
+
+**HITL (MVP-06):** policy ở `src/hitl/policy.py` (allowlist, RBAC, SoD kiểm trước vai trò, hết hạn 15 phút tính
+lười). Mọi lần gọi create/submit/approve/reject ghi đúng 1 bản ghi audit, kể cả bị chặn (401, 403, 404, 409, 410,
+422); thực thi nền ghi thêm `executor.run` (actor `system`). Trạng thái incident đi theo Hình 2 PRD. Audit lưu
+JSONL nếu đặt `AUDIT_LOG_PATH`; kiểm chuỗi: `python scripts/verify_audit_chain.py data/audit.jsonl`.
 
 Endpoint chưa làm trả `501 {"error": {"code": "NOT_IMPLEMENTED", "message": "Chưa hiện thực, xem ticket MVP-xx"}}`.
 Người làm ticket thay phần thân, **giữ nguyên đường dẫn, request và response model**; muốn đổi thì sửa model,
