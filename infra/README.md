@@ -80,8 +80,11 @@ Cài đặt một lần trên server (không cần sudo):
    Để service sống qua logout và reboot, root bật linger một lần:
    `sudo loginctl enable-linger khuathieu`.
    Runner cần `kubectl` và `curl` trên PATH.
-4. Package GHCR `aiops-backend` và `aiops-web` đặt **public** (Package settings → Change
-   visibility, sau lần CI push đầu tiên), nên không cần secret kéo image. Image chỉ chứa code.
+4. Package GHCR `aiops-backend`, `aiops-web` là **private** (team không có quyền đổi visibility
+   trong org khóa học), nên pod kéo image bằng secret `aiops/ghcr-pull`. Tạo classic PAT chỉ có
+   scope `read:packages` (Settings → Developer settings → Tokens (classic)), rồi trên server:
+   `make ghcr-pull-secret GHCR_USER=<github-user>` (dán token khi được hỏi). Token hết hạn → pod
+   mới bị `ImagePullBackOff`: tạo token mới, chạy lại.
 5. (Tùy chọn) Settings → Environments → `production`: bật required reviewers để mỗi lần
    deploy production phải có người duyệt. `testing` để tự động.
 

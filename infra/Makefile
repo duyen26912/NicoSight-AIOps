@@ -12,7 +12,7 @@ export KUBECONFIG ?= $(HOME)/.kube/config
 KUBECTL ?= kubectl
 
 .PHONY: alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops kubeconfigs deployer-kubeconfig chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -84,6 +84,11 @@ DEPLOYER_KUBECONFIG ?= $(HOME)/.kube/aiops-deployer.kubeconfig
 deployer-kubeconfig:
 	@umask 077; ./scripts/sa-kubeconfig.sh aiops-deployer 720h > $(DEPLOYER_KUBECONFIG)
 	@echo "wrote $(DEPLOYER_KUBECONFIG) (expires in 30 days)"
+
+# Pull secret for the private GHCR images (aiops-backend, aiops-web). Prompts for a classic
+# PAT with read:packages only. Re-run when the token expires (pods show ImagePullBackOff).
+ghcr-pull-secret:
+	@./scripts/ghcr-pull-secret.sh $(or $(GHCR_USER),$(error set GHCR_USER=<github-user>))
 
 # Fault scenarios: make chaos-<name>. delete+create because a finished experiment
 # would make `apply` a no-op. `make chaos-list` shows them all.

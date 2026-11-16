@@ -10,8 +10,8 @@
 # aiops-deployer (infra/manifests/rbac/deployer.yaml). Áp tay (`make aiops`) dùng tag
 # :main, tức bản mới nhất của nhánh main.
 #
-# Package GHCR để public nên không cần secret kéo image. Nếu sau này chuyển private,
-# tạo secret ghcr-pull (PAT read:packages) và thêm lại imagePullSecrets.
+# Package GHCR private (team không có quyền đổi visibility trong org khóa học): pod kéo image
+# bằng secret ghcr-pull, tạo một lần trên mỗi server bằng `make ghcr-pull-secret`.
 #
 # Danh tính: pod chạy bằng SA rca-reader (chỉ đọc). Kubeconfig của
 # remediation-executor / chaos-injector sẽ mount riêng khi hitl/executor.py và
@@ -27,6 +27,7 @@ spec:
     metadata: { labels: { app: aiops-backend } }
     spec:
       serviceAccountName: rca-reader   # ValidatingAdmissionPolicy buộc giữ nguyên khi CD deploy
+      imagePullSecrets: [{ name: ghcr-pull }]   # GHCR private: make ghcr-pull-secret (infra/README.md, mục CD)
       automountServiceAccountToken: true
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
