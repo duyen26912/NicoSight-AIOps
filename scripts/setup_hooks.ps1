@@ -15,10 +15,14 @@ $HookBody = @'
 refs=$(cat)  # git passes the refs being pushed on stdin; read before anything else
 bash scripts/_pyrun.sh scripts/log_antigravity.py --auto </dev/null || true
 bash scripts/_pyrun.sh scripts/submit_log.py </dev/null || true
-echo "$refs" | bash scripts/guard_protected_push.sh  # AI log never blocks; only this check does
+# tr -d '\r': still works if a Windows checkout turned the script into CRLF (clones made before .gitattributes)
+echo "$refs" | bash -c "$(tr -d '\r' < scripts/guard_protected_push.sh)"  # AI log never blocks; only this check does
 '@
 
-Set-Content -Path $HookFile -Value $HookBody -Encoding UTF8 -NoNewline
+# The hook must be LF + UTF-8 without BOM: a CRLF checkout of this .ps1 puts CRLF into the
+# here-string, and Set-Content -Encoding UTF8 (PowerShell 5.1) writes a BOM before '#!' so Git cannot run the hook.
+$HookBody = ($HookBody -replace "`r`n", "`n") + "`n"
+[System.IO.File]::WriteAllText((Join-Path (Get-Location) $HookFile), $HookBody, (New-Object System.Text.UTF8Encoding $false))
 Write-Host "[ai-log] Git pre-push hook installed."
 
 if (-not (Test-Path .ai-log)) { New-Item -ItemType Directory -Path .ai-log | Out-Null }

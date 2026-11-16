@@ -14,7 +14,8 @@ cat > "$HOOK_FILE" <<'EOF'
 refs=$(cat)  # git passes the refs being pushed on stdin; read before anything else
 bash scripts/_pyrun.sh scripts/log_antigravity.py --auto </dev/null || true
 bash scripts/_pyrun.sh scripts/submit_log.py </dev/null || true
-echo "$refs" | bash scripts/guard_protected_push.sh  # AI log never blocks; only this check does
+# tr -d '\r': still works if a Windows checkout turned the script into CRLF (clones made before .gitattributes)
+echo "$refs" | bash -c "$(tr -d '\r' < scripts/guard_protected_push.sh)"  # AI log never blocks; only this check does
 EOF
 
 chmod +x "$HOOK_FILE"
