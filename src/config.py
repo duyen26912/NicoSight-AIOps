@@ -74,6 +74,11 @@ class Settings(BaseSettings):
     executor_mode: Literal["fake", "k8s"] = "fake"
     executor_rollout_timeout_seconds: float = Field(default=180.0, gt=0)
 
+    # Chaos (MVP-09): fake = giữ trong bộ nhớ (mặc định); k8s = tạo object Chaos Mesh bằng
+    # kubeconfig_chaos_injector. Nhãn sự cố ghi vào chaos_labels_path TRƯỚC khi tiêm.
+    chaos_mode: Literal["fake", "k8s"] = "fake"
+    chaos_labels_path: str = "data/chaos_labels.jsonl"
+
     # Mock PagerDuty: routing key (32 ký tự) được chấp nhận, phân cách bằng dấu phẩy.
     # Rỗng = chấp nhận mọi routing key đúng định dạng.
     pagerduty_routing_keys: str = ""
