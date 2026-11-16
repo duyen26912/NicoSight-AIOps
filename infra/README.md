@@ -46,17 +46,25 @@ Fault scenarios (`manifests/chaos-examples/`):
 | `make chaos-clear` | stop all faults |
 | `make alerts` | what the webhook received |
 
-## CD: backend lên k3s (GitHub Actions + self-hosted runner)
+## CD: backend + dashboard lên k3s (GitHub Actions + self-hosted runner)
 
 ```
-push main/develop ─▶ CI (.github/workflows/ci.yml): test ─▶ build ─▶ smoke test ─▶ push GHCR
-                     ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:{sha-<commit>,<branch>}
-CI xanh trên main ─▶ Deploy (.github/workflows/deploy.yml) trên runner [self-hosted, team-60]
-                     kubectl apply manifests/aiops/backend.yaml (tag sha-<commit>) bằng SA aiops-deployer
+push/PR main|develop ─▶ CI (.github/workflows/ci.yml)
+   backend: ruff + pytest ─▶ build ─▶ smoke test ─▶ push GHCR  .../aiops-backend:{sha-<commit>,<branch>}
+   web:     pnpm lint + build ─▶ build image ─▶ smoke test ─▶ push GHCR  .../aiops-web:{sha-<commit>,<branch>}
+   (PR: chỉ build + test, không push, không deploy)
+push develop ─▶ deploy-testing    ─▶ deploy.yml, environment testing,    runner [self-hosted, team-60]
+push main    ─▶ deploy-production ─▶ deploy.yml, environment production, runner [self-hosted, $PRODUCTION_RUNNER_LABEL]
+                kubectl apply manifests/aiops/{backend,web}.yaml (tag sha-<commit>) bằng SA aiops-deployer
 ```
 
-Không deploy qua SSH từ laptop. Nhánh khác main: Actions → Deploy → Run workflow với `tag`
-(`develop`, `sha-<commit>`).
+- Server hiện tại (`khuathieu-server`) là **testing**. Dashboard: `http://<tailscale-ip>:30030`
+  (NodePort, chỉ loopback + Tailscale; chưa qua nginx).
+- **production** chưa có: job tự bỏ qua cho tới khi đặt repo variable `PRODUCTION_RUNNER_LABEL`
+  (Settings → Secrets and variables → Actions → Variables) = nhãn runner của server production.
+  Server production làm lại các bước cài đặt bên dưới (rbac, deployer-kubeconfig, runner với nhãn đó).
+- Không deploy qua SSH từ laptop. Deploy tay: Actions → Deploy → Run workflow (`environment`,
+  `tag` = `develop` | `main` | `sha-<commit>`).
 
 Cài đặt một lần trên server (không cần sudo):
 
@@ -72,10 +80,10 @@ Cài đặt một lần trên server (không cần sudo):
    Để service sống qua logout và reboot, root bật linger một lần:
    `sudo loginctl enable-linger khuathieu`.
    Runner cần `kubectl` và `curl` trên PATH.
-4. Package GHCR `aiops-backend` đặt **public** (Package settings → Change visibility, sau lần
-   CI push đầu tiên), nên không cần secret kéo image. Image chỉ chứa code backend.
-5. (Tùy chọn) Settings → Environments → `k3s`: bật required reviewers để mỗi lần deploy
-   phải có người duyệt.
+4. Package GHCR `aiops-backend` và `aiops-web` đặt **public** (Package settings → Change
+   visibility, sau lần CI push đầu tiên), nên không cần secret kéo image. Image chỉ chứa code.
+5. (Tùy chọn) Settings → Environments → `production`: bật required reviewers để mỗi lần
+   deploy production phải có người duyệt. `testing` để tự động.
 
 `make aiops` (áp tay) dùng tag `:main`, tức bản mới nhất trên main.
 

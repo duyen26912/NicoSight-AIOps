@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
+// BACKEND_URL được đọc lúc `next build` (rewrites nằm trong routes-manifest), nên image
+// k8s build với BACKEND_URL trỏ Service aiops-backend trong cluster (web/Dockerfile).
 const nextConfig: NextConfig = {
+  output: "standalone", // image nhỏ: chỉ server.js + node_modules cần thiết
   async rewrites() {
     return [
       {

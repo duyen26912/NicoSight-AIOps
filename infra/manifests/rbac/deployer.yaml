@@ -1,7 +1,7 @@
 # CD identity: the self-hosted GitHub Actions runner on the server deploys the
-# backend with this ServiceAccount (.github/workflows/deploy.yml).
+# backend + dashboard with this ServiceAccount (.github/workflows/deploy.yml).
 #
-#   aiops-deployer   update the aiops-backend Deployment/Service in `aiops` only.
+#   aiops-deployer   update the aiops-backend / aiops-web Deployments/Services in `aiops` only.
 #                    No secrets, no RBAC, no other namespace, no bare pods.
 #
 # Whoever can edit a Deployment can also change its serviceAccountName and run as

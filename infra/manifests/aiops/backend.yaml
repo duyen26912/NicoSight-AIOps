@@ -4,7 +4,8 @@
 #   POST /api/v1/alerts/pagerduty      <- mock PagerDuty Events API v2
 #   GET  /api/v1/alerts, /api/v1/incidents
 #
-# CI/CD: .github/workflows/ci.yml build + push image lên GHCR; deploy.yml chạy trên
+# CI/CD: .github/workflows/ci.yml build + push image lên GHCR rồi gọi deploy.yml (push develop -> testing,
+# main -> production) chạy trên
 # self-hosted runner ở server, apply file này với tag sha-<commit> bằng SA
 # aiops-deployer (infra/manifests/rbac/deployer.yaml). Áp tay (`make aiops`) dùng tag
 # :main, tức bản mới nhất của nhánh main.
