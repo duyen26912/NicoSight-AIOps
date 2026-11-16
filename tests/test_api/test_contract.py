@@ -17,7 +17,7 @@ from src.models.auth import User
 from src.models.chaos import CHAOS_SCENARIOS, ChaosStatus
 from src.models.incident import Alert, Incident, IncidentDetail
 from src.models.proposal import Proposal, ProposalCreate
-from src.models.rca import Evidence, RCAResult, Suspect
+from src.models.rca import Evidence, RCAResult, Recommendation, Suspect
 
 ROOT = Path(__file__).resolve().parents[2]
 MOCKS = ROOT / "web" / "lib" / "mocks"
@@ -162,6 +162,7 @@ TS_TO_MODEL = {
     "Suspect": Suspect,
     "Evidence": Evidence,
     "RCAResult": RCAResult,
+    "Recommendation": Recommendation,
     "ProposalCreate": ProposalCreate,
     "Proposal": Proposal,
     "User": User,

@@ -102,6 +102,7 @@
     "ruled_out": [],
     "summary": "Chỉ có bằng chứng metrics, traces của currency không nối được (Node.js không truyền trace context). Cần SRE kiểm tra thêm.",
     "references": [],
+    "recommendation": null,
     "runs": [],
     "cost_usd": 0.06,
     "elapsed_s": 95.4,

@@ -144,6 +144,12 @@
     ],
     "summary": "Độ trễ mạng ở productcatalogservice làm chậm frontend và recommendation.",
     "references": [],
+    "recommendation": {
+      "action": "scale",
+      "target": "productcatalogservice",
+      "replicas": 2,
+      "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài"
+    },
     "runs": [],
     "cost_usd": 0.05,
     "elapsed_s": 61.0,

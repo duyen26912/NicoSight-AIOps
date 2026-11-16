@@ -113,6 +113,14 @@ export interface RuledOut {
   evidence_ids: string[];
 }
 
+/** Gợi ý khắc phục của agent (đã qua kiểm tra code); pipeline biến thành Proposal draft. */
+export interface Recommendation {
+  action: ProposalAction;
+  target: string;
+  replicas: number | null;
+  rationale: string;
+}
+
 export interface RCAResult {
   incident_id: string;
   mode: "live" | "replay";
@@ -127,6 +135,7 @@ export interface RCAResult {
   ruled_out: RuledOut[];
   summary: string;
   references: string[];
+  recommendation: Recommendation | null; // luôn null khi uncertain
   runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
   cost_usd: number;
   elapsed_s: number;
