@@ -13,11 +13,21 @@
 #       các biến khác bị bỏ, không ghi đi đâu.
 #       Từ laptop:  ssh khuathieu-server '~/doan/infra/scripts/aiops-secrets.sh llm' < .env
 #
+#   aiops-secrets.sh auth
+#       Đăng nhập dashboard (MVP-05): sinh mật khẩu ngẫu nhiên cho sre1, sre2, lead1 và SESSION_SECRET.
+#       - Secret aiops/aiops-auth (nạp vào pod bằng envFrom): AUTH_<USER>_PASSWORD_HASH (argon2) + SESSION_SECRET.
+#       - Secret aiops/aiops-auth-passwords (pod KHÔNG nạp): mật khẩu gốc, để `make urls` in cho người vận hành.
+#       Hash tính trong một pod tạm chạy image backend (host không có argon2; dùng đúng tham số của
+#       src/services/auth.py). Mật khẩu đi qua stdin, không qua argv.
+#       Đã có aiops-auth thì không làm gì. Đổi mật khẩu:
+#         kubectl -n aiops delete secret aiops-auth aiops-auth-passwords && chạy lại && restart aiops-backend
+#
 # Không secret nào nằm trong argv, history hay file trong repo. rca-reader và aiops-deployer không đọc
 # được secret (infra/manifests/rbac/).
 set -euo pipefail
 ns="${NAMESPACE:-aiops}"
-cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm}"
+cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm | auth}"
+users=(sre1 sre2 lead1)   # khớp ACCOUNTS trong src/services/auth.py
 tmp=""  # toàn cục: trap EXIT chạy sau khi hàm đã trả về
 trap 'rm -rf "${tmp}"' EXIT
 
@@ -75,8 +85,44 @@ llm() {
   echo "OK: secret $ns/aiops-llm với khoá: $(cut -d= -f1 "$tmp" | tr '\n' ' ')"
 }
 
+auth() {
+  local u image hashes
+  if kubectl -n "$ns" get secret aiops-auth >/dev/null 2>&1; then
+    echo "secret $ns/aiops-auth đã có, giữ nguyên (make urls in mật khẩu; đổi: xem đầu file này)"
+    return
+  fi
+  image=$(kubectl -n "$ns" get deploy aiops-backend -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null || true)
+  image="${image:-${BACKEND_IMAGE:-ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:develop}}"
+  tmp=$(mktemp -d); chmod 700 "$tmp"
+  for u in "${users[@]}"; do
+    printf '%s=%s\n' "$u" "$(python3 -c 'import secrets; print(secrets.token_urlsafe(12))')" >> "$tmp/passwords"
+  done
+  # Pod tạm, không token SA, không mạng ra ngoài cần dùng; in ra AUTH_<USER>_PASSWORD_HASH=...
+  hashes=$(kubectl -n "$ns" run "aiops-hash-$$" --rm -i --quiet --restart=Never --image="$image" \
+    --overrides='{"spec":{"serviceAccountName":"rca-reader","automountServiceAccountToken":false,"imagePullSecrets":[{"name":"ghcr-pull"}]}}' \
+    --command -- python -c '
+import sys
+from src.services.auth import hash_password
+for line in sys.stdin:
+    user, pw = line.rstrip("\n").split("=", 1)
+    print(f"AUTH_{user.upper()}_PASSWORD_HASH={hash_password(pw)}")
+' < "$tmp/passwords")
+  for u in "${users[@]}"; do
+    grep -q "^AUTH_${u^^}_PASSWORD_HASH=\$argon2id\\$" <<<"$hashes" || { echo "không hash được mật khẩu của $u" >&2; exit 1; }
+  done
+  { printf '%s\n' "$hashes"
+    echo "SESSION_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')"; } > "$tmp/auth.env"
+  kubectl -n "$ns" create secret generic aiops-auth-passwords --from-env-file="$tmp/passwords" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$ns" create secret generic aiops-auth --from-env-file="$tmp/auth.env" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  echo "OK: secret $ns/aiops-auth (${users[*]} + SESSION_SECRET), $ns/aiops-auth-passwords. Mật khẩu: make urls"
+  echo "Pod đang chạy chỉ nhận secret mới sau khi restart: kubectl -n $ns rollout restart deploy/aiops-backend"
+}
+
 case "$cmd" in
   sa-kubeconfigs) sa_kubeconfigs ;;
   llm) llm ;;
+  auth) auth ;;
   *) echo "lệnh không hợp lệ: $cmd" >&2; exit 2 ;;
 esac

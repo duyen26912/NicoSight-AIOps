@@ -20,7 +20,8 @@
 # Quyền của từng danh tính do RBAC của SA đó giới hạn (infra/manifests/rbac/rbac.yaml); trong code chỉ
 # file chủ được nạp kubeconfig (tests/test_sa_isolation.py). Mọi thao tác ghi đi qua HITL / giới hạn chaos.
 # LLM: Secret aiops-llm (`make aiops-llm-secret`), nạp bằng envFrom.
-# Hai Secret là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
+# Đăng nhập dashboard: Secret aiops-auth (`make aiops-auth-secret`: hash argon2 của sre1/sre2/lead1 + SESSION_SECRET).
+# Ba Secret là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: aiops-backend, namespace: aiops, labels: { app: aiops-backend } }
@@ -54,6 +55,7 @@ spec:
             - { name: CHAOS_LABELS_PATH, value: /app/data/chaos_labels.jsonl }
           envFrom:
             - secretRef: { name: aiops-llm }   # OPENAI_API_KEY, MODEL_RCA, LLM_BASE_URL, LLM_PRICE_*
+            - secretRef: { name: aiops-auth }  # AUTH_<USER>_PASSWORD_HASH, SESSION_SECRET
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 20, periodSeconds: 20 }
           resources:

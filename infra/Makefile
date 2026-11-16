@@ -12,7 +12,7 @@ export KUBECONFIG ?= $(HOME)/.kube/config
 KUBECTL ?= kubectl
 
 .PHONY: alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops aiops-secrets aiops-llm-secret kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-secrets aiops-llm-secret aiops-auth-secret kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -69,6 +69,7 @@ urls:
 	echo "  Prometheus       http://$$ip:30090"; \
 	echo "  Alertmanager     http://$$ip:30093"; \
 	echo "  Jaeger UI        http://$$ip:30686"; \
+	echo "  Dashboard        http://$$ip:30030   $$($(KUBECTL) -n aiops get secret aiops-auth-passwords -o go-template='{{range $$u, $$p := .data}}{{$$u}} / {{base64decode $$p}}   {{end}}' 2>/dev/null || echo '(chưa có: make aiops-auth-secret)')"; \
 	echo "  kubectl (laptop) scp $(HOST):~/.kube/config-tailscale ~/.kube/itops03 && KUBECONFIG=~/.kube/itops03 kubectl get nodes"
 
 kubeconfigs:
@@ -94,6 +95,11 @@ aiops-secrets:
 
 aiops-llm-secret:
 	@./scripts/aiops-secrets.sh llm
+
+# Dashboard login (MVP-05): random passwords for sre1, sre2, lead1 -> Secret aiops-auth (argon2 hashes
+# + SESSION_SECRET). Idempotent: keeps an existing secret. `make urls` prints the passwords.
+aiops-auth-secret:
+	@./scripts/aiops-secrets.sh auth
 
 # Pull secret for the private GHCR images (aiops-backend, aiops-web). Prompts for a classic
 # PAT with read:packages only. Re-run when the token expires (pods show ImagePullBackOff).
