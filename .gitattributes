@@ -1,0 +1,3 @@
+# Script bash phải giữ LF kể cả trên Windows (core.autocrlf=true): CRLF làm bash lỗi cú pháp,
+# pre-push hook (scripts/guard_protected_push.sh) khi đó chặn MỌI lần push.
+*.sh text eol=lf
