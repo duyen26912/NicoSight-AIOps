@@ -1,0 +1,38 @@
+name: PR only
+
+# Repo private gói Free không bật được branch protection, nên không chặn được push thẳng
+# phía server. Lớp chặn chính là pre-push hook (scripts/guard_protected_push.sh);
+# workflow này là lớp phát hiện: commit lên main/develop mà không thuộc PR đã merge → đỏ,
+# người push nhận email báo lỗi và cả team thấy dấu X trên commit.
+
+on:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  merged-via-pr:
+    # Cùng quy tắc runner với ci.yml: push chạy trên self-hosted team-60 khi GitHub-hosted bị chặn billing.
+    runs-on: ${{ vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    steps:
+      - name: Commit đầu phải đến từ một PR đã merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          ACTOR: ${{ github.actor }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          resp=$(curl -fsSL \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$REPO/commits/$SHA/pulls")
+          if echo "$resp" | grep -Eq '"merged_at": *"[0-9]'; then
+            echo "OK: $SHA thuộc một PR đã merge."
+          else
+            echo "::error::$ACTOR push thẳng $SHA lên $BRANCH, không qua PR. Hãy mở PR cho thay đổi này (xem scripts/guard_protected_push.sh)."
+            exit 1
+          fi
