@@ -68,8 +68,9 @@ def test_openapi_lists_every_mvp_endpoint():
         ("post", "/api/v1/proposals/p_x/approve", {"comment": "OK"}, "MVP-06"),
         ("post", "/api/v1/proposals/p_x/reject", {"reason": "scale không giải quyết leak"}, "MVP-06"),
         ("get", "/api/v1/audit", None, "MVP-06"),
-        ("get", "/api/v1/chaos", None, "MVP-09"),
-        ("post", "/api/v1/chaos", {"scenario": "payment-memory-leak"}, "MVP-09"),
+        # chaos đã làm (MVP-09) nhưng cần đăng nhập: current_user là stub tới MVP-05
+        ("get", "/api/v1/chaos", None, "MVP-05"),
+        ("post", "/api/v1/chaos", {"scenario": "payment-memory-leak"}, "MVP-05"),
     ],
 )
 async def test_stub_returns_501_in_error_shape(api, method, path, body, ticket):
@@ -86,7 +87,14 @@ async def test_not_found_and_validation_use_error_shape(api):
     assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
     assert "reason" in r.json()["error"]["message"]
 
-    r = await api.post("/api/v1/chaos", json={"scenario": "xoa-namespace"})
+    from src.api.deps import current_user
+    from src.models.auth import User
+
+    app.dependency_overrides[current_user] = lambda: User(username="sre1", role="sre")
+    try:
+        r = await api.post("/api/v1/chaos", json={"scenario": "xoa-namespace"})
+    finally:
+        app.dependency_overrides.clear()
     assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
 
 
