@@ -74,8 +74,10 @@ class ChaosError(Exception):
 
 
 def _log_audit(actor: str, action: str, target: str | None, outcome: str, detail: dict) -> None:
-    # MVP-06 nối `src/hitl/audit.py` vào đây (ChaosService(audit=...)); tới lúc đó chỉ ghi log.
-    logger.info("audit actor=%s action=%s target=%s outcome=%s detail=%s", actor, action, target, outcome, detail)
+    """Mặc định: ghi vào audit log hash chain chung (`hitl/audit.py`, MVP-06)."""
+    from src.hitl.audit import audit_fn
+
+    audit_fn(actor, action, target, outcome, detail)
 
 
 # ---------------- manifest ----------------
