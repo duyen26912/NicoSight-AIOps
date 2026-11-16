@@ -69,7 +69,7 @@ async def test_alertmanager_alert_creates_incident(api):
     incs = (await api.get("/api/v1/incidents")).json()
     assert len(incs) == 1
     inc = incs[0]
-    assert inc["status"] == "open" and inc["severity"] == "critical" and inc["services"] == ["paymentservice"]
+    assert inc["status"] == "new" and inc["severity"] == "critical" and inc["services"] == ["paymentservice"]
     detail = (await api.get(f"/api/v1/incidents/{inc['id']}")).json()
     assert detail["alerts"][0]["name"] == "ServiceErrorRateHigh"
     assert detail["alerts"][0]["source"] == "alertmanager"
@@ -108,7 +108,7 @@ async def test_alertmanager_repeat_is_deduplicated_and_resolve_closes(api):
     assert r.json()["results"][0]["outcome"] == "resolved"
     inc = (await api.get("/api/v1/incidents")).json()[0]
     assert inc["status"] == "resolved" and inc["resolved_at"]
-    assert (await api.get("/api/v1/incidents?status=open")).json() == []
+    assert (await api.get("/api/v1/incidents?status=new")).json() == []
 
 
 async def test_kube_state_metrics_alert_maps_to_boutique_deployment(api):
@@ -245,7 +245,7 @@ async def test_incident_resolves_only_when_alerts_from_both_sources_resolve(api)
     await api.post("/api/v1/alerts/alertmanager", json=am_webhook(am_alert("ServiceErrorRateHigh", "paymentservice")))
     await api.post("/api/v1/alerts/pagerduty", json=pd_event(at=T0 + timedelta(seconds=10)))
     await api.post("/api/v1/alerts/pagerduty", json=pd_event(action="resolve"))
-    assert (await api.get("/api/v1/incidents")).json()[0]["status"] == "open"
+    assert (await api.get("/api/v1/incidents")).json()[0]["status"] == "new"
     await api.post("/api/v1/alerts/alertmanager", json=am_webhook(am_alert("ServiceErrorRateHigh", "paymentservice", status="resolved")))
     assert (await api.get("/api/v1/incidents")).json()[0]["status"] == "resolved"
 

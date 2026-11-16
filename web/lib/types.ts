@@ -1,0 +1,229 @@
+// Kiểu dữ liệu của API /api/v1 — chép tay từ model Pydantic (contract MVP-02).
+// Nguồn gốc: src/models/{incident,rca,proposal,auth,audit,chaos}.py. Đổi model thì sửa file này
+// và chạy `python scripts/gen_api_mocks.py` để cập nhật web/lib/mocks/*.json.
+// Thời gian là chuỗi ISO 8601 UTC.
+
+// ---------- chung ----------
+export interface ApiErrorBody {
+  error: { code: ErrorCode | string; message: string };
+}
+
+export type ErrorCode =
+  | "UNAUTHENTICATED" | "INVALID_CREDENTIALS"
+  | "ROLE_FORBIDDEN" | "SELF_APPROVAL_FORBIDDEN" | "ACTION_NOT_ALLOWED" | "FORBIDDEN"
+  | "NOT_FOUND" | "INVALID_STATE" | "CHAOS_ALREADY_RUNNING"
+  | "PROPOSAL_EXPIRED" | "CHAOS_COOLDOWN" | "VALIDATION_ERROR" | "NOT_IMPLEMENTED";
+
+// ---------- auth ----------
+export type Role = "sre" | "lead";
+
+export interface User {
+  username: string;
+  role: Role;
+  display_name: string;
+}
+
+export interface LoginRequest {
+  username: string;
+  password: string;
+}
+
+// ---------- incident ----------
+export type IncidentStatus =
+  | "new" | "diagnosing" | "uncertain" | "awaiting_approval"
+  | "executing" | "resolved" | "rejected" | "expired" | "failed";
+
+export type Severity = "critical" | "error" | "warning" | "info";
+
+export interface Alert {
+  id: string;
+  source: "alertmanager" | "pagerduty";
+  dedup_key: string;
+  status: "firing" | "resolved";
+  acknowledged: boolean;
+  service: string | null;
+  name: string;
+  severity: Severity;
+  signal: string | null;
+  summary: string;
+  starts_at: string;
+  ends_at: string | null;
+  received_at: string;
+  labels: Record<string, string>;
+  incident_id: string | null;
+}
+
+export interface TimelineEvent {
+  at: string;
+  kind: string;
+  message: string;
+  alert_id: string | null;
+}
+
+/** Phần tử của GET /incidents. */
+export interface Incident {
+  id: string;
+  status: IncidentStatus;
+  severity: Severity;
+  services: string[];
+  root_cause: string | null;
+  confidence: Confidence | null;
+  alert_ids: string[];
+  opened_at: string;
+  last_alert_at: string;
+  resolved_at: string | null;
+  timeline: TimelineEvent[];
+}
+
+/** GET /incidents/{id}. */
+export interface IncidentDetail extends Incident {
+  alerts: Alert[];
+  rca: RCAResult | null;
+  proposals: Proposal[];
+}
+
+// ---------- RCA ----------
+export type FaultType = "cpu" | "mem" | "disk" | "delay" | "loss" | "socket" | "pod_failure" | "code";
+export type Confidence = "high" | "medium" | "uncertain";
+export type EvidenceSource = "metrics" | "logs" | "traces" | "topology";
+export type UncertainReason =
+  | "insufficient_sources" | "path_invalid" | "no_consensus" | "budget_exceeded"
+  | "timeout" | "no_suspects" | "error" | "not_implemented";
+
+export interface Suspect {
+  service: string;
+  score: number;
+  rank: number;
+  first_anomaly_at: string | null;
+  per_method: Record<string, number>; // vd. { baro: 0.91 }
+}
+
+export interface Evidence {
+  id: string; // m-1 metrics, l-1 logs, t-1 traces, g-1 topology
+  source: EvidenceSource;
+  service: string | null;
+  text: string;
+  observed_at: string | null;
+  ref: Record<string, unknown>;
+}
+
+export interface RuledOut {
+  service: string;
+  reason: string;
+  evidence_ids: string[];
+}
+
+export interface RCAResult {
+  incident_id: string;
+  mode: "live" | "replay";
+  root_cause: string | null;
+  fault_type: FaultType | null;
+  confidence: Confidence;
+  uncertain_reason: UncertainReason | null;
+  top5: Suspect[];
+  ranking: string[];
+  evidence: Evidence[];
+  propagation_path: string[];
+  ruled_out: RuledOut[];
+  summary: string;
+  references: string[];
+  runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
+  cost_usd: number;
+  elapsed_s: number;
+  model: string;
+  started_at: string;
+  finished_at: string | null;
+}
+
+// ---------- proposal ----------
+export type ProposalAction = "rollout_restart" | "scale";
+export type ProposalStatus =
+  | "draft" | "pending" | "executing" | "executed"
+  | "rejected" | "expired" | "rolled_back" | "escalated";
+
+export interface ProposalCreate {
+  action: ProposalAction;
+  target: string;
+  replicas: number | null; // scale: 1–3; rollout_restart: null
+}
+
+export interface Proposal extends ProposalCreate {
+  id: string;
+  incident_id: string;
+  namespace: "boutique";
+  status: ProposalStatus;
+  created_by: string; // "agent" hoặc username
+  rationale: string;
+  previous_replicas: number | null;
+  dry_run: { ok: boolean; output: string } | null;
+  rollback: string;
+  blast_radius: { services: string[]; pods: number } | null;
+  requester: string | null;
+  approver: string | null;
+  comment: string | null;
+  reject_reason: string | null;
+  recheck: { policy: "pass" | "fail"; dry_run: "pass" | "fail" } | null;
+  execution_output: string | null;
+  error: string | null;
+  created_at: string;
+  submitted_at: string | null;
+  expires_at: string | null;
+  decided_at: string | null;
+  finished_at: string | null;
+}
+
+export interface ApproveRequest {
+  comment?: string | null;
+}
+
+export interface RejectRequest {
+  reason: string; // bắt buộc, ≥ 3 ký tự
+}
+
+// ---------- audit ----------
+export interface AuditRecord {
+  id: number;
+  at: string;
+  actor: string;
+  action: string;
+  target: string | null;
+  outcome: "ok" | "blocked" | "error";
+  detail: Record<string, unknown>;
+  prev_hash: string;
+  hash: string;
+}
+
+export interface AuditLog {
+  items: AuditRecord[];
+  chain_ok: boolean;
+  broken_at: number | null;
+}
+
+// ---------- chaos ----------
+export type ScenarioId =
+  | "payment-memory-leak" | "productcatalog-delay" | "cart-pod-kill" | "currency-cpu-stress"
+  | "redis-network-loss" | "checkout-payment-partition" | "recommendation-pod-failure";
+
+export interface ChaosScenario {
+  id: ScenarioId;
+  title: string;
+  target: string;
+  fault_type: FaultType;
+  description: string;
+}
+
+export interface ChaosRun {
+  id: string;
+  scenario: ScenarioId;
+  target: string;
+  fault_type: FaultType;
+  started_by: string;
+  started_at: string;
+  expires_at: string;
+  status: "running" | "cleared";
+}
+
+export interface ChaosStatus {
+  active: ChaosRun | null;
+  cooldown_until: string | null;
+}

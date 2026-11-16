@@ -1,0 +1,113 @@
+{
+  "id": "inc-c41d0e9b52",
+  "status": "uncertain",
+  "severity": "warning",
+  "services": [
+    "frontend"
+  ],
+  "root_cause": null,
+  "confidence": "uncertain",
+  "alert_ids": [
+    "al_5"
+  ],
+  "opened_at": "2026-11-20T03:00:00Z",
+  "last_alert_at": "2026-11-20T03:00:00Z",
+  "resolved_at": null,
+  "timeline": [
+    {
+      "at": "2026-11-20T03:00:00Z",
+      "kind": "incident_opened",
+      "message": "Mở incident từ alertmanager: ServiceLatencyHigh",
+      "alert_id": null
+    }
+  ],
+  "alerts": [
+    {
+      "id": "al_5",
+      "source": "alertmanager",
+      "dedup_key": "fp5",
+      "status": "firing",
+      "acknowledged": false,
+      "service": "frontend",
+      "name": "ServiceLatencyHigh",
+      "severity": "warning",
+      "signal": "latency",
+      "summary": "ServiceLatencyHigh trên frontend",
+      "starts_at": "2026-11-20T03:00:00Z",
+      "ends_at": null,
+      "received_at": "2026-11-20T03:00:12Z",
+      "labels": {
+        "alertname": "ServiceLatencyHigh",
+        "service": "frontend",
+        "severity": "warning",
+        "namespace": "boutique"
+      },
+      "incident_id": "inc-c41d0e9b52"
+    }
+  ],
+  "rca": {
+    "incident_id": "inc-c41d0e9b52",
+    "mode": "live",
+    "root_cause": null,
+    "fault_type": null,
+    "confidence": "uncertain",
+    "uncertain_reason": "insufficient_sources",
+    "top5": [
+      {
+        "service": "currencyservice",
+        "score": 0.38,
+        "rank": 1,
+        "first_anomaly_at": "2026-11-20T02:00:30Z",
+        "per_method": {
+          "baro": 0.38
+        }
+      },
+      {
+        "service": "frontend",
+        "score": 0.35,
+        "rank": 2,
+        "first_anomaly_at": "2026-11-20T02:01:00Z",
+        "per_method": {
+          "baro": 0.35
+        }
+      },
+      {
+        "service": "checkoutservice",
+        "score": 0.22,
+        "rank": 3,
+        "first_anomaly_at": "2026-11-20T02:01:30Z",
+        "per_method": {
+          "baro": 0.22
+        }
+      }
+    ],
+    "ranking": [
+      "currencyservice",
+      "frontend",
+      "checkoutservice"
+    ],
+    "evidence": [
+      {
+        "id": "m-1",
+        "source": "metrics",
+        "service": "currencyservice",
+        "text": "CPU currencyservice 92% throttled",
+        "observed_at": "2026-11-20T03:00:00Z",
+        "ref": {
+          "tool": "prometheus.query"
+        }
+      }
+    ],
+    "propagation_path": [],
+    "ruled_out": [],
+    "summary": "Chỉ có bằng chứng metrics, traces của currency không nối được (Node.js không truyền trace context). Cần SRE kiểm tra thêm.",
+    "references": [],
+    "runs": [],
+    "cost_usd": 0.06,
+    "elapsed_s": 95.4,
+    "model": "gpt-6-luna",
+    "started_at": "2026-11-20T03:01:00Z",
+    "finished_at": "2026-11-20T03:02:36Z"
+  },
+  "proposals": []
+}

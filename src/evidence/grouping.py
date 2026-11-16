@@ -43,7 +43,7 @@ def find_incident(
     candidates = [
         inc
         for inc in open_incidents
-        if inc.status == "open"
+        if inc.is_open
         and abs(at - inc.last_alert_at) <= window
         and related(service, inc.services, graph)
     ]
