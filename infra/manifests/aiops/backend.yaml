@@ -13,9 +13,14 @@
 # Package GHCR private (team không có quyền đổi visibility trong org khóa học): pod kéo image
 # bằng secret ghcr-pull, tạo một lần trên mỗi server bằng `make ghcr-pull-secret`.
 #
-# Danh tính: pod chạy bằng SA rca-reader (chỉ đọc). Kubeconfig của
-# remediation-executor / chaos-injector sẽ mount riêng khi hitl/executor.py và
-# services/chaos.py được hiện thực (luật 3, tests/test_sa_isolation.py).
+# Danh tính: pod chạy bằng SA rca-reader (chỉ đọc; admission policy buộc vậy). Hai danh tính ghi
+# đi vào bằng kubeconfig mount từ Secret aiops-sa-kubeconfigs (`make aiops-secrets`):
+#   remediation-executor -> chỉ src/hitl/executor.py đọc (EXECUTOR_MODE=k8s)
+#   chaos-injector       -> chỉ src/services/chaos.py đọc (CHAOS_MODE=k8s)
+# Quyền của từng danh tính do RBAC của SA đó giới hạn (infra/manifests/rbac/rbac.yaml); trong code chỉ
+# file chủ được nạp kubeconfig (tests/test_sa_isolation.py). Mọi thao tác ghi đi qua HITL / giới hạn chaos.
+# LLM: Secret aiops-llm (`make aiops-llm-secret`), nạp bằng envFrom.
+# Hai Secret là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: aiops-backend, namespace: aiops, labels: { app: aiops-backend } }
@@ -29,7 +34,7 @@ spec:
       serviceAccountName: rca-reader   # ValidatingAdmissionPolicy buộc giữ nguyên khi CD deploy
       imagePullSecrets: [{ name: ghcr-pull }]   # GHCR private: make ghcr-pull-secret (infra/README.md, mục CD)
       automountServiceAccountToken: true
-      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: backend
           image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main
@@ -42,6 +47,13 @@ spec:
             - { name: JAEGER_URL, value: "http://jaeger.monitoring.svc.cluster.local:16686" }
             - { name: BOUTIQUE_NAMESPACE, value: boutique }
             - { name: LOG_LEVEL, value: INFO }
+            - { name: EXECUTOR_MODE, value: k8s }
+            - { name: KUBECONFIG_REMEDIATION_EXECUTOR, value: /var/run/aiops/kubeconfigs/remediation-executor.kubeconfig }
+            - { name: CHAOS_MODE, value: k8s }
+            - { name: KUBECONFIG_CHAOS_INJECTOR, value: /var/run/aiops/kubeconfigs/chaos-injector.kubeconfig }
+            - { name: CHAOS_LABELS_PATH, value: /app/data/chaos_labels.jsonl }
+          envFrom:
+            - secretRef: { name: aiops-llm }   # OPENAI_API_KEY, MODEL_RCA, LLM_BASE_URL, LLM_PRICE_*
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 20, periodSeconds: 20 }
           resources:
@@ -54,9 +66,12 @@ spec:
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
             - { name: data, mountPath: /app/data }
+            - { name: sa-kubeconfigs, mountPath: /var/run/aiops/kubeconfigs, readOnly: true }
       volumes:
         - { name: tmp, emptyDir: {} }
         - { name: data, emptyDir: {} }
+        - name: sa-kubeconfigs
+          secret: { secretName: aiops-sa-kubeconfigs, defaultMode: 0440 }   # đọc được nhờ fsGroup 10001
 ---
 apiVersion: v1
 kind: Service

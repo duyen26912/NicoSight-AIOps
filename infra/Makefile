@@ -12,7 +12,7 @@ export KUBECONFIG ?= $(HOME)/.kube/config
 KUBECTL ?= kubectl
 
 .PHONY: alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-secrets aiops-llm-secret kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -84,6 +84,16 @@ DEPLOYER_KUBECONFIG ?= $(HOME)/.kube/aiops-deployer.kubeconfig
 deployer-kubeconfig:
 	@umask 077; ./scripts/sa-kubeconfig.sh aiops-deployer 720h > $(DEPLOYER_KUBECONFIG)
 	@echo "wrote $(DEPLOYER_KUBECONFIG) (expires in 30 days)"
+
+# Secrets for aiops-backend (MVP-10), once per server, before the first deploy that mounts them.
+#   aiops-secrets:     kubeconfigs of remediation-executor + chaos-injector (long-lived SA tokens)
+#   aiops-llm-secret:  LLM key/model/prices from a dotenv on stdin, e.g. from the laptop:
+#                      ssh khuathieu-server 'make -C ~/doan/infra aiops-llm-secret' < .env
+aiops-secrets:
+	@./scripts/aiops-secrets.sh sa-kubeconfigs
+
+aiops-llm-secret:
+	@./scripts/aiops-secrets.sh llm
 
 # Pull secret for the private GHCR images (aiops-backend, aiops-web). Prompts for a classic
 # PAT with read:packages only. Re-run when the token expires (pods show ImagePullBackOff).

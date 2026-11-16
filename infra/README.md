@@ -59,7 +59,7 @@ push main    ─▶ deploy-production ─▶ deploy.yml, environment production,
 ```
 
 - Server hiện tại (`khuathieu-server`) là **testing**. Dashboard: `http://<tailscale-ip>:30030`
-  (NodePort, chỉ loopback + Tailscale; chưa qua nginx).
+  (NodePort, chỉ loopback + Tailscale), hoặc URL TLS qua nginx của host (bước 6 bên dưới).
 - **production** chưa có: job tự bỏ qua cho tới khi đặt repo variable `PRODUCTION_RUNNER_LABEL`
   (Settings → Secrets and variables → Actions → Variables) = nhãn runner của server production.
   Server production làm lại các bước cài đặt bên dưới (rbac, deployer-kubeconfig, runner với nhãn đó).
@@ -85,7 +85,20 @@ Cài đặt một lần trên server (không cần sudo):
    scope `read:packages` (Settings → Developer settings → Tokens (classic)), rồi trên server:
    `make ghcr-pull-secret GHCR_USER=<github-user>` (dán token khi được hỏi). Token hết hạn → pod
    mới bị `ImagePullBackOff`: tạo token mới, chạy lại.
-5. (Tùy chọn) Settings → Environments → `production`: bật required reviewers để mỗi lần
+5. Secret cho backend (MVP-10), **trước lần deploy đầu tiên** có mount chúng (thiếu thì pod không lên,
+   job Deploy báo đỏ):
+   - `make aiops-secrets`: Secret `aiops/aiops-sa-kubeconfigs` chứa kubeconfig của `remediation-executor`
+     và `chaos-injector`, dùng token dài hạn của chính SA (Secret loại `service-account-token`, không hết
+     hạn). Thu hồi / xoay vòng: `kubectl -n aiops delete secret remediation-executor-token
+     chaos-injector-token`, chạy lại, rồi restart `aiops-backend`.
+   - Từ laptop: `ssh khuathieu-server 'make -C ~/doan/infra aiops-llm-secret' < .env` → Secret
+     `aiops/aiops-llm`, chỉ giữ `OPENAI_API_KEY`, `LLM_BASE_URL`, `MODEL_RCA`, `LLM_PRICE_*`.
+   - Backend chạy `EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s` (manifests/aiops/backend.yaml); mặc định của code
+     là `fake` nên máy dev không bao giờ chạm cluster.
+6. Một URL dashboard có TLS: `infra/nginx/aiops-dashboard.conf` (hướng dẫn cài bằng sudo + certbot ở
+   đầu file). nginx của host → NodePort `aiops-web` trên loopback; Prometheus, Grafana, Jaeger vẫn chỉ
+   qua Tailscale.
+7. (Tùy chọn) Settings → Environments → `production`: bật required reviewers để mỗi lần
    deploy production phải có người duyệt. `testing` để tự động.
 
 `make aiops` (áp tay) dùng tag `:main`, tức bản mới nhất trên main.

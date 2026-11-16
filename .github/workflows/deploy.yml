@@ -77,6 +77,8 @@ jobs:
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "http://${be}:8000/healthz"
           echo
           curl -fsS "http://${be}:8000/api/v1/incidents" > /dev/null
+          # 7 kịch bản chaos đọc từ manifest trong image (MVP-09/10)
+          test "$(curl -fsS "http://${be}:8000/api/v1/chaos/scenarios" | grep -o '"id"' | wc -l)" = 7
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "http://${web}:3000/login"
           # rewrite /api/* của web phải tới được backend
           curl -fsS "http://${web}:3000/api/v1/incidents" > /dev/null
