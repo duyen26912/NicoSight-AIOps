@@ -3,7 +3,8 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.api import alerts, incidents
+from src.api import alerts, audit, auth, chaos, incidents, proposals
+from src.api.errors import install_error_handlers
 from src.api.routes import router
 from src.config import get_settings
 
@@ -32,9 +33,12 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+install_error_handlers(app)  # lỗi dạng {"error": {"code", "message"}} (PRD §8.3)
+
 app.include_router(router, prefix="/api/v1")
-app.include_router(alerts.router, prefix="/api/v1")
-app.include_router(incidents.router, prefix="/api/v1")
+# Contract MVP (MVP-02): endpoint chưa làm trả 501 NOT_IMPLEMENTED kèm tên ticket.
+for module in (auth, alerts, incidents, proposals, audit, chaos):
+    app.include_router(module.router, prefix="/api/v1")
 
 
 @app.get("/health")

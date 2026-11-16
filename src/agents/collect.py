@@ -1,0 +1,223 @@
+"""Thu thập bằng chứng cho top-5 nghi phạm (MVP-03) — chỉ đọc, xác định, không LLM.
+
+Agent MVP không tự gọi tool: code đọc sẵn mọi nguồn cho 5 nghi phạm, ghi từng quan sát vào
+`EvidenceLedger` (có ID), rồi LLM chỉ việc suy luận trên sổ đó và trích ID. Nhờ vậy:
+- mọi evidence trong kết luận đều truy ngược được dữ liệu thật (grounding đo tự động);
+- số lời gọi LLM cố định (1, tối đa 2 khi phải sửa JSON) → chi phí và thời gian dự đoán được.
+
+Nguồn: golden signals (`ds.metrics`), tài nguyên + số restart (`ds.resources`, chỉ live), trạng thái pod
+(`ds.pods`, chỉ live), log lỗi (`ds.logs`), trace (`ds.traces`), cạnh gọi lỗi (service graph), alert.
+Lỗi đọc một nguồn không chặn các nguồn khác: ghi vào `notes` để LLM biết thiếu gì.
+"""
+
+from __future__ import annotations
+
+import logging
+import re
+from dataclasses import dataclass, field
+from datetime import datetime
+from statistics import fmean, median
+
+from src.datasources.base import DataSource, LogLine, MetricSeries, TimeWindow
+from src.evidence.ledger import EvidenceLedger
+from src.evidence.topology import UNINSTRUMENTED, ServiceGraph
+from src.models.incident import Alert
+from src.models.rca import Suspect
+
+logger = logging.getLogger("itops.agents.collect")
+
+_ERROR_LINE = re.compile(
+    r"\b(error|err|exception|fatal|panic|fail(ed|ure)?|oom(killed)?|crashloopbackoff|out of memory|refused|timeout|timed out|"
+    r"unavailable|deadline exceeded|reset by peer|traceback)\b",
+    re.IGNORECASE,
+)
+_LEADING_TS = re.compile(r"^\S*\d{4}-\d{2}-\d{2}T\S+\s+")
+
+
+@dataclass
+class CollectReport:
+    notes: list[str] = field(default_factory=list)  # nguồn đọc lỗi / không có dữ liệu
+    counts: dict[str, int] = field(default_factory=dict)  # số evidence theo nguồn đọc
+
+
+def collect_evidence(
+    ds: DataSource,
+    window: TimeWindow,
+    graph: ServiceGraph,
+    top5: list[Suspect],
+    alerts: list[Alert],
+    ledger: EvidenceLedger,
+) -> CollectReport:
+    report = CollectReport()
+    services = [s.service for s in top5]
+    split = {s.service: _split_point(window, s.first_anomaly_at) for s in top5}
+
+    def guarded(name: str, fn) -> None:
+        before = len(ledger)
+        try:
+            fn()
+        except Exception as e:  # một nguồn hỏng không được chặn cả lần chẩn đoán
+            logger.warning("collect %s lỗi: %s", name, e)
+            report.notes.append(f"Không đọc được {name}: {type(e).__name__}: {str(e)[:120]}")
+        report.counts[name.split(" ")[0]] = report.counts.get(name.split(" ")[0], 0) + len(ledger) - before
+
+    for a in alerts:
+        ledger.add(
+            "metrics",
+            f"Alert {a.name} ({a.severity}, {a.status}) trên {a.service or '?'} lúc {a.starts_at:%H:%M:%S}"
+            + (f": {a.summary}" if a.summary else ""),
+            service=a.service,
+            observed_at=a.starts_at,
+            ref={"tool": "alert", "source": a.source, "dedup_key": a.dedup_key},
+        )
+
+    guarded("metrics", lambda: _series_evidence(ds.metrics(window, services), split, ledger, "metrics.golden"))
+    resources = getattr(ds, "resources", None)
+    if resources is not None:
+        guarded("resources", lambda: _series_evidence(resources(window, services), split, ledger, "metrics.resources"))
+    pods = getattr(ds, "pods", None)
+    for svc in services:
+        if pods is not None:
+            guarded(f"pods {svc}", lambda svc=svc: _pod_evidence(pods(svc), svc, ledger))
+        guarded(f"logs {svc}", lambda svc=svc: _log_evidence(ds.logs(svc, window, limit=200), svc, ledger))
+        if svc in UNINSTRUMENTED:
+            report.notes.append(f"{svc} không phát span (không có tracing): chỉ thấy qua span client của caller.")
+        else:
+            guarded(f"traces {svc}", lambda svc=svc: _trace_evidence(ds, svc, window, ledger))
+    guarded("topology", lambda: _edge_evidence(graph, set(services), ledger))
+    return report
+
+
+def _split_point(window: TimeWindow, first_anomaly: datetime | None) -> datetime:
+    """Mốc chia nền / gần đây: thời điểm bất thường đầu tiên (nếu ranking có), không thì 2/3 cửa sổ."""
+    if first_anomaly and window.start < first_anomaly < window.end:
+        return first_anomaly
+    return window.start + window.duration * 2 / 3
+
+
+# ---------------- metrics ----------------
+_FMT = {
+    "latency_p99_seconds": ("p99 latency", lambda v: f"{v * 1000:.0f}ms"),
+    "error_ratio": ("tỉ lệ lỗi", lambda v: f"{v:.1%}"),
+    "request_rate": ("lưu lượng", lambda v: f"{v:.2f} req/s"),
+    "cpu_cores": ("CPU", lambda v: f"{v:.3f} core"),
+    "cpu_throttle_ratio": ("CPU bị throttle", lambda v: f"{v:.0%}"),
+    "memory_bytes": ("memory", lambda v: f"{v / 2**20:.0f}MiB"),
+    "memory_limit_ratio": ("memory/limit", lambda v: f"{v:.0%}"),
+}
+
+
+def _is_anomalous(signal: str, base: float, recent: float, peak: float) -> bool:
+    if signal == "error_ratio":
+        return recent - base >= 0.02
+    if signal == "request_rate":
+        return base > 0.05 and (recent < base * 0.5 or recent > base * 2)
+    if signal == "cpu_throttle_ratio":
+        return recent - base >= 0.2
+    if signal == "memory_limit_ratio":
+        return peak >= 0.85 or recent - base >= 0.15
+    return recent > max(base * 1.5, base + _MIN_ABS.get(signal, 0.0))
+
+
+_MIN_ABS = {"latency_p99_seconds": 0.05, "cpu_cores": 0.05, "memory_bytes": 20 * 2**20}
+
+
+def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceLedger, tool: str) -> None:
+    for ms in sorted(series, key=lambda m: (m.service, m.signal)):
+        cut = split.get(ms.service)
+        if cut is None:
+            continue
+        base = [s.value for s in ms.samples if s.ts < cut]
+        recent = [s for s in ms.samples if s.ts >= cut]
+        if len(base) < 2 or not recent:
+            continue
+        if ms.signal == "restarts":
+            delta = max(0.0, recent[-1].value - base[0])
+            if delta >= 1:
+                ledger.add("metrics", f"{ms.service} restart {delta:.0f} lần trong cửa sổ", service=ms.service,
+                           observed_at=recent[-1].ts, ref={"tool": tool, "signal": "restarts"})
+            continue
+        if ms.signal not in _FMT:
+            continue
+        label, fmt = _FMT[ms.signal]
+        b, r, last = median(base), fmean(s.value for s in recent), recent[-1].value
+        peak = max(recent, key=lambda s: s.value)
+        # Xét cả giá trị mới nhất: lỗi đang tăng dần (rò rỉ memory) bị trung bình "gần đây" che mất.
+        anomalous = _is_anomalous(ms.signal, b, r, peak.value) or _is_anomalous(ms.signal, b, last, peak.value)
+        tag = " [bất thường]" if anomalous else ""
+        ledger.add(
+            "metrics",
+            f"{ms.service} {label}: nền {fmt(b)} → gần đây {fmt(r)}, hiện tại {fmt(last)}, "
+            f"đỉnh {fmt(peak.value)} lúc {peak.ts:%H:%M:%S}{tag}",
+            service=ms.service,
+            observed_at=peak.ts,
+            ref={"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()},
+        )
+
+
+# ---------------- pods / logs ----------------
+def _pod_evidence(pods, svc: str, ledger: EvidenceLedger) -> None:
+    if not pods:
+        ledger.add("logs", f"{svc}: không có pod nào đang tồn tại", service=svc, ref={"tool": "k8s.pods"})
+        return
+    for p in pods:
+        bits = [f"ready={'có' if p.ready else 'KHÔNG'}", f"restart tích luỹ {p.restarts}"]
+        if p.waiting_reason:
+            bits.append(f"đang {p.waiting_reason}")
+        if p.last_terminated_reason:
+            bits.append(f"lần kết thúc gần nhất: {p.last_terminated_reason}")
+        ledger.add("logs", f"Pod {p.pod}: " + ", ".join(bits), service=svc, ref={"tool": "k8s.pods", "pod": p.pod})
+
+
+def _log_evidence(lines: list[LogLine], svc: str, ledger: EvidenceLedger) -> None:
+    errors = [ln for ln in lines if _ERROR_LINE.search(ln.line)]
+    previous = [ln for ln in lines if ln.previous]
+    if not errors:
+        ledger.add("logs", f"{svc}: không thấy dòng log lỗi trong {len(lines)} dòng gần nhất", service=svc,
+                   ref={"tool": "k8s.logs"})
+        return
+    samples: list[str] = []
+    for ln in reversed(errors):
+        msg = _LEADING_TS.sub("", ln.line).strip()[:160]
+        if msg not in samples:
+            samples.append(msg)
+        if len(samples) == 2:
+            break
+    prev_note = f" ({len(previous)} dòng của container trước khi restart)" if previous else ""
+    ledger.add(
+        "logs",
+        f"{svc}: {len(errors)}/{len(lines)} dòng log lỗi{prev_note}; ví dụ: " + " | ".join(samples),
+        service=svc,
+        ref={"tool": "k8s.logs", "pods": sorted({ln.pod for ln in errors})},
+    )
+
+
+# ---------------- traces / topology ----------------
+def _trace_evidence(ds: DataSource, svc: str, window: TimeWindow, ledger: EvidenceLedger) -> None:
+    traces = ds.traces(svc, window, limit=20)
+    if not traces:
+        return
+    errs = [t for t in traces if t.error]
+    slow = max(traces, key=lambda t: t.duration_ms)
+    ledger.add(
+        "traces",
+        f"{svc}: {len(errs)}/{len(traces)} trace gần nhất có span lỗi; thời lượng trung vị "
+        f"{median(t.duration_ms for t in traces):.0f}ms, chậm nhất {slow.duration_ms:.0f}ms ({slow.operation})",
+        service=svc,
+        observed_at=slow.start,
+        ref={"tool": "jaeger.traces", "slowest_trace_id": slow.trace_id, "error_trace_ids": [t.trace_id for t in errs[:3]]},
+    )
+
+
+def _edge_evidence(graph: ServiceGraph, services: set[str], ledger: EvidenceLedger) -> None:
+    """Cạnh gọi có lỗi (service graph đo từ span client) — vẫn thấy được cả khi callee không có tracing."""
+    for e in sorted(graph.edges.values(), key=lambda e: -e.failed):
+        if e.static or e.failed <= 0 or not ({e.client, e.server} & services):
+            continue
+        ratio = e.failed / e.requests if e.requests else 1.0
+        ledger.add(
+            "traces",
+            f"Lời gọi {e.client} → {e.server}: {e.failed:.0f}/{e.requests:.0f} lỗi ({ratio:.0%}) trong cửa sổ",
+            service=e.server,
+            ref={"tool": "service_graph", "client": e.client, "server": e.server},
+        )

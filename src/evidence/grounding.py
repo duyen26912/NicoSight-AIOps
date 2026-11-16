@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from src.datasources.base import TimeWindow
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.topology import ServiceGraph
-from src.models.rca import Confidence, RunResult, UncertainReason
+from src.models.rca import SIGNAL_SOURCES, Confidence, RunResult, UncertainReason
 
 
 @dataclass
@@ -47,8 +47,32 @@ def check_grounding(
     graph: ServiceGraph,
     window: TimeWindow | None = None,
 ) -> GroundingReport:
-    """Kiểm một lần chạy. Hiện thực ở US02-S5."""
-    raise NotImplementedError("US02-S5: Verifier")
+    """Kiểm một lần chạy so với sổ evidence và topology.
+
+    Path `[root, a, b]` nghĩa là lỗi lan root → a → b, tức a gọi root, b gọi a: cần cạnh gọi
+    (a, root) và (b, a). Path 1 phần tử hợp lệ khi root có trong topology hoặc có evidence riêng
+    (service không có tracing vẫn có thể là root cause).
+    """
+    found, missing = ledger.resolve(run.evidence_ids)
+    if window is not None:  # evidence có thời điểm ngoài cửa sổ không tính
+        found = [e for e in found if e.observed_at is None or window.start <= e.observed_at <= window.end]
+    report = GroundingReport(
+        grounded_ids=[e.id for e in found],
+        dropped_ids=missing + [i for i in run.evidence_ids if i not in missing and i not in {e.id for e in found}],
+    )
+    # Chỉ tính nguồn của evidence nói về root cause / service trên đường lan truyền: không cho
+    # "đủ 2 nguồn" bằng cách trích quan sát về một service không liên quan.
+    involved = set(run.propagation_path) | ({run.root_cause} if run.root_cause else set())
+    report.sources = {e.source for e in found if e.service is None or e.service in involved} & SIGNAL_SOURCES
+    path = run.propagation_path
+    if run.root_cause is None or not path:
+        return report
+    for callee, caller in zip(path, path[1:], strict=False):
+        if not graph.has_edge(caller, callee):
+            report.bad_edges.append((caller, callee))
+    root_known = run.root_cause in graph.nodes or any(e.service == run.root_cause for e in found)
+    report.path_valid = not report.bad_edges and root_known
+    return report
 
 
 def decide_confidence(
@@ -59,6 +83,28 @@ def decide_confidence(
     1 lần chạy: report.ok → "medium" (chưa có đồng thuận nên không cho "high").
     3 lần chạy (F11): top-1 trùng 3/3 và ok → "high"; 2/3 → "medium"; còn lại → uncertain/no_consensus.
     Không ok → uncertain kèm lý do (insufficient_sources / path_invalid).
-    Hiện thực ở US02-S5 (1 lần chạy) và US02-S7 (3 lần chạy).
     """
-    raise NotImplementedError("US02-S5/S7: confidence theo luật")
+    if not runs or len(runs) != len(reports):
+        return "uncertain", "error"
+    if len(runs) == 1:
+        return _single(runs[0], reports[0])
+
+    verdicts = [_single(r, rep) for r, rep in zip(runs, reports, strict=True)]
+    roots = [r.root_cause for r, (conf, _) in zip(runs, verdicts, strict=True) if conf != "uncertain"]
+    if not roots:
+        return "uncertain", verdicts[0][1]
+    top = max(set(roots), key=roots.count)
+    agree = roots.count(top)
+    if agree == len(runs):
+        return "high", None
+    if agree * 3 >= len(runs) * 2:
+        return "medium", None
+    return "uncertain", "no_consensus"
+
+
+def _single(run: RunResult, report: GroundingReport) -> tuple[Confidence, UncertainReason | None]:
+    if run.root_cause is None or len(report.sources) < 2:
+        return "uncertain", "insufficient_sources"
+    if not report.path_valid:
+        return "uncertain", "path_invalid"
+    return "medium", None

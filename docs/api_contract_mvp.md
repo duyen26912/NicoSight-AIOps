@@ -1,0 +1,75 @@
+# Contract API bản MVP (MVP-02)
+
+Chốt ngày 16/11 để BE và FE làm song song. Nguồn sự thật là **model Pydantic** trong `src/models/` và
+`/docs` (Swagger) khi chạy `make run`; trang này chỉ tóm tắt. Thiết kế đích vẫn là PRD §8.3, chỗ khác
+biệt ghi ở cuối trang.
+
+## Luồng demo
+
+```
+Chaos (MVP-09) ─▶ Alertmanager ─▶ POST /alerts/alertmanager ─▶ incident `new`
+  ─▶ chẩn đoán nền (MVP-04: BARO MVP-08 + agent MVP-03) ─▶ `diagnosing`
+  ─▶ `uncertain` (giao SRE)  hoặc  `awaiting_approval` + proposal `draft` do agent tạo
+  ─▶ SRE bấm "Gửi duyệt"  (POST /proposals/{id}/submit → `pending`, SRE thành requester)
+  ─▶ Team Lead bấm Accept (POST /proposals/{id}/approve → `executing` → `executed`, incident `resolved`)
+     hoặc Cancel (POST /proposals/{id}/reject, bắt buộc lý do → `rejected`)
+```
+
+Trạng thái incident: `new, diagnosing, uncertain, awaiting_approval, executing, resolved, rejected, expired, failed`.
+Trạng thái proposal: `draft, pending, executing, executed, rejected, expired, rolled_back, escalated`.
+
+## Endpoint (base `/api/v1`)
+
+| Endpoint | Ai gọi | Trả về | Trạng thái | Ticket |
+|---|---|---|---|---|
+| `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | mọi người | `User` | 501 | MVP-05 |
+| `POST /alerts/alertmanager` · `/alerts/pagerduty` | webhook | | chạy | US01 |
+| `GET /incidents?status=&service=&severity=` | SRE, Lead | `Incident[]` | chạy | |
+| `GET /incidents/{id}` | SRE, Lead | `IncidentDetail` (`rca`, `proposals`) | chạy, `rca`/`proposals` trống tới MVP-04 | MVP-04 |
+| `POST /incidents/{id}/diagnose` | SRE | 202 `{incident_id, status}` | 501 | MVP-04 |
+| `POST /incidents/{id}/proposals` | SRE | 201 `Proposal` (`draft`) | 501 | MVP-06 |
+| `GET /proposals/{id}` | SRE, Lead | `Proposal` | 501 | MVP-06 |
+| `POST /proposals/{id}/submit` | SRE | `Proposal` (`pending`) | 501 | MVP-06 |
+| `POST /proposals/{id}/approve` `{comment?}` | Lead ≠ requester | `Proposal` (`executing`) | 501 | MVP-06, MVP-07 |
+| `POST /proposals/{id}/reject` `{reason}` | Lead | `Proposal` (`rejected`) | 501 | MVP-06 |
+| `GET /audit?limit=` | SRE, Lead | `AuditLog` (`chain_ok`) | 501 | MVP-06 |
+| `GET /chaos/scenarios` | mọi người | `ChaosScenario[]` (7) | chạy | |
+| `GET /chaos` · `POST /chaos {scenario}` · `POST /chaos/reset` | mọi người / Lead | `ChaosStatus` · 202 `ChaosRun` | 501 | MVP-09 |
+
+Endpoint chưa làm trả `501 {"error": {"code": "NOT_IMPLEMENTED", "message": "Chưa hiện thực, xem ticket MVP-xx"}}`.
+Người làm ticket thay phần thân, **giữ nguyên đường dẫn, request và response model**; muốn đổi thì sửa model,
+`web/lib/types.ts`, chạy lại `python scripts/gen_api_mocks.py` trong cùng PR.
+
+## Lỗi
+
+Mọi lỗi có dạng `{"error": {"code": "...", "message": "..."}}` (`src/api/errors.py`; riêng webhook PagerDuty giữ
+dạng của Events API v2). Mã FE cần xử lý:
+
+| HTTP | code | Khi nào |
+|---|---|---|
+| 401 | `UNAUTHENTICATED`, `INVALID_CREDENTIALS` | chưa đăng nhập; sai mật khẩu |
+| 403 | `ROLE_FORBIDDEN` | SRE approve/reject, Lead submit, không phải Lead reset chaos |
+| 403 | `SELF_APPROVAL_FORBIDDEN` | người approve là requester |
+| 403 | `ACTION_NOT_ALLOWED` | ngoài allowlist hoặc ngoài namespace `boutique` |
+| 404 | `NOT_FOUND` | |
+| 409 | `INVALID_STATE`, `CHAOS_ALREADY_RUNNING` | sai trạng thái; đang có sự cố khác |
+| 410 | `PROPOSAL_EXPIRED` | approve sau 15 phút |
+| 422 | `VALIDATION_ERROR` | body sai (vd. reject thiếu `reason`, scale ngoài 1–3) |
+| 429 | `CHAOS_COOLDOWN` | < 5 phút từ lần tiêm trước của tài khoản |
+
+## Cho frontend
+
+- Kiểu dữ liệu: `web/lib/types.ts` (test `tests/test_api/test_contract.py` báo lỗi nếu lệch model).
+- Mock: `import { mocks } from "@/lib/mocks"` — 4 incident mẫu ở 4 tình huống: proposal `pending` (Accept/Cancel),
+  proposal `draft` (Gửi duyệt), `uncertain`, `resolved`; kèm `me.sre1`/`me.lead1`, chaos, audit, `errors` theo code.
+- `api()` trong `web/lib/api.ts` ném `ApiError` có `status` và `code`.
+
+## Khác với PRD §8.3
+
+- `GET /incidents/{id}` trả nguyên `proposals: Proposal[]` thay vì `proposal_ids`, và mọi endpoint `/proposals`
+  trả nguyên `Proposal` (FE thay object, không cần ghép trường).
+- Approve trả ngay `executing`; kết quả `executed`/`rolled_back`/`escalated` xem qua GET (theo dõi rollout tới
+  3 phút, không giữ request).
+- Thêm `GET /auth/me`, `GET /proposals/{id}`, `GET /chaos`, `GET /chaos/scenarios`.
+- Webhook Alertmanager giữ response hiện có (`{ok, results[]}`), chưa đổi sang `{incident_id, action, …}`.
+- MVP dùng polling 3 giây, `WS /ws` để sau.

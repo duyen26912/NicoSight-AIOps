@@ -1,0 +1,78 @@
+"""Nút tạo sự cố cho giám khảo (F10) — contract MVP-02, hiện thực ở MVP-09.
+
+Danh mục cố định 7 kịch bản; `id` trùng tên file `infra/manifests/chaos-examples/<id>.yaml`
+(test kiểm tra). Chỉ namespace `boutique`, 1 lần / 5 phút / tài khoản, tự xoá sau 10 phút,
+reset chỉ Team Lead.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+from src.models.rca import FaultType
+
+ScenarioId = Literal[
+    "payment-memory-leak",
+    "productcatalog-delay",
+    "cart-pod-kill",
+    "currency-cpu-stress",
+    "redis-network-loss",
+    "checkout-payment-partition",
+    "recommendation-pod-failure",
+]
+
+CHAOS_TTL_MINUTES = 10
+CHAOS_COOLDOWN_MINUTES = 5
+
+
+class ChaosScenario(BaseModel):
+    id: ScenarioId
+    title: str
+    target: str = Field(..., description="Deployment bị tiêm lỗi (nhãn đúng để chấm live)")
+    fault_type: FaultType
+    description: str
+
+
+CHAOS_SCENARIOS: tuple[ChaosScenario, ...] = (
+    ChaosScenario(id="payment-memory-leak", title="Payment rò rỉ bộ nhớ", target="paymentservice", fault_type="mem",
+                  description="Memory tăng dần tới limit 128Mi → OOMKilled, checkout lỗi"),
+    ChaosScenario(id="productcatalog-delay", title="Product catalog chậm", target="productcatalogservice", fault_type="delay",
+                  description="Thêm 400ms độ trễ mạng, frontend và checkout chậm theo"),
+    ChaosScenario(id="cart-pod-kill", title="Cart pod bị kill", target="cartservice", fault_type="pod_failure",
+                  description="Kill 1 pod cartservice, lỗi ngắn trong lúc pod khởi động lại"),
+    ChaosScenario(id="currency-cpu-stress", title="Currency nghẽn CPU", target="currencyservice", fault_type="cpu",
+                  description="2 worker ép CPU, đổi tiền tệ chậm trên mọi trang"),
+    ChaosScenario(id="redis-network-loss", title="Redis mất gói", target="redis-cart", fault_type="loss",
+                  description="Mất 40% gói từ cartservice tới redis-cart; triệu chứng hiện ở cartservice"),
+    ChaosScenario(id="checkout-payment-partition", title="Checkout mất kết nối Payment", target="checkoutservice",
+                  fault_type="loss", description="Cắt mạng checkout → payment, đặt hàng thất bại"),
+    ChaosScenario(id="recommendation-pod-failure", title="Recommendation ngừng chạy", target="recommendationservice",
+                  fault_type="pod_failure", description="Mọi pod recommendation không phục vụ trong 3 phút"),
+)
+
+
+class ChaosRequest(BaseModel):
+    scenario: ScenarioId
+
+
+class ChaosRun(BaseModel):
+    """Một lần tiêm, trả về từ POST /chaos (202)."""
+
+    id: str = Field(..., description="vd. ch_1a2b3c4d")
+    scenario: ScenarioId
+    target: str
+    fault_type: FaultType
+    started_by: str
+    started_at: datetime
+    expires_at: datetime = Field(..., description="started_at + 10 phút: tự xoá")
+    status: Literal["running", "cleared"] = "running"
+
+
+class ChaosStatus(BaseModel):
+    """GET /chaos: sự cố đang chạy và thời điểm tài khoản hiện tại được tiêm tiếp."""
+
+    active: ChaosRun | None = None
+    cooldown_until: datetime | None = None

@@ -100,7 +100,7 @@ class IncidentService:
             return self._open_or_group(alert)
 
     def _open_or_group(self, alert: Alert) -> IngestResult:
-        open_incs = [i for i in self._incidents.values() if i.status == "open"]
+        open_incs = [i for i in self._incidents.values() if i.is_open]
         inc = find_incident(alert.service, alert.starts_at, open_incs, self._topology(), self._window)
         created = inc is None
         if created:
@@ -138,9 +138,17 @@ class IncidentService:
             inc.severity = severity
 
     # ---------------- đọc ----------------
-    def list_incidents(self, status: str | None = None) -> list[Incident]:
+    def list_incidents(
+        self, status: str | None = None, service: str | None = None, severity: str | None = None
+    ) -> list[Incident]:
         with self._lock:
-            incs = [i.model_copy(deep=True) for i in self._incidents.values() if status is None or i.status == status]
+            incs = [
+                i.model_copy(deep=True)
+                for i in self._incidents.values()
+                if (status is None or i.status == status)
+                and (service is None or service in i.services or i.root_cause == service)
+                and (severity is None or i.severity == severity)
+            ]
         return sorted(incs, key=lambda i: i.opened_at, reverse=True)
 
     def get_incident(self, incident_id: str) -> IncidentDetail | None:
