@@ -28,21 +28,33 @@ export function useIncidents(intervalMs = LIST_POLL_MS): IncidentListState {
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const inFlight = useRef(false);
+  // Rời trang khi request còn chạy: bỏ kết quả, và không chuyển về /login từ trang khác nếu request đó trả 401.
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
     if (inFlight.current) return; // backend chậm hơn chu kỳ poll: bỏ lượt, không chồng request
     inFlight.current = true;
     try {
-      setData(await listIncidents());
+      const list = await listIncidents();
+      if (!mounted.current) return;
+      setData(list);
       setError(null);
       setUpdatedAt(new Date());
     } catch (e) {
+      if (!mounted.current) return;
       const err = toApiError(e);
       if (err.status === 401) toLogin();
       setError(err);
     } finally {
       inFlight.current = false;
-      setLoading(false);
+      if (mounted.current) setLoading(false);
     }
   }, [toLogin]);
 
