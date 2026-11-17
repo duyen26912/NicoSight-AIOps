@@ -10,7 +10,7 @@ import type { Incident, IncidentStatus, Severity } from "@/lib/types";
 
 import { incidentSummary } from "./[id]/display";
 
-/** Thứ tự nút lọc theo vòng đời incident. */
+/** Thứ tự trạng thái trong bộ lọc, theo vòng đời incident. */
 export const STATUS_ORDER: IncidentStatus[] = [
   "new",
   "diagnosing",
@@ -90,11 +90,11 @@ function matchesQuery(inc: Incident, q: string): boolean {
   return haystack.some((s) => s.toLowerCase().includes(needle));
 }
 
-/** Áp mọi bộ lọc TRỪ trạng thái — để nút trạng thái đếm đúng trên tập đã lọc. */
-export function applyBaseFilters(incidents: Incident[], f: Filters, nowMs = Date.now()): Incident[] {
+export function applyFilters(incidents: Incident[], f: Filters, nowMs = Date.now()): Incident[] {
   return incidents.filter(
     (inc) =>
       matchesQuery(inc, f.q) &&
+      (!f.status || inc.status === f.status) &&
       (!f.severity || inc.severity === f.severity) &&
       (!f.service || inc.root_cause === f.service || inc.services.includes(f.service)) &&
       (!f.range || Date.parse(inc.opened_at) >= nowMs - RANGES[f.range].ms),

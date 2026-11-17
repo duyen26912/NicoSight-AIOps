@@ -1,18 +1,18 @@
 "use client";
 
-// Thanh bộ lọc màn danh sách incident (MVP-11, wireframe §2.3): tìm kiếm + Mức độ + Service + Thời gian + Xoá bộ lọc.
-// Trạng thái lọc bằng hàng nút có số đếm ngay bên dưới (incident-list.tsx).
+// Thanh bộ lọc màn danh sách incident (MVP-11, wireframe §2.3):
+// tìm kiếm + Mức độ + Service + Thời gian + Trạng thái + Xoá bộ lọc.
 import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import type { Severity } from "@/lib/types";
+import type { IncidentStatus, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { SEVERITY_LABEL } from "./[id]/display";
-import { hasActiveFilters, RANGES, SEVERITY_ORDER, type Filters, type RangeKey } from "./filters";
+import { SEVERITY_LABEL, STATUS_LABEL } from "./[id]/display";
+import { hasActiveFilters, RANGES, SEVERITY_ORDER, STATUS_ORDER, type Filters, type RangeKey } from "./filters";
 
 const ALL = "all";
 const SEARCH_DEBOUNCE_MS = 250;
@@ -36,10 +36,11 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
     { value: ALL, label: "Tất cả" },
     ...(Object.keys(RANGES) as RangeKey[]).map((r) => ({ value: r, label: RANGES[r].label })),
   ];
+  const statusItems = [{ value: ALL, label: "Tất cả" }, ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))];
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-[minmax(0,1fr)_9rem_12rem_9rem_auto] md:items-end">
-      <Field label="Tìm kiếm" className="col-span-2 md:col-span-1">
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:items-end xl:grid-cols-[minmax(0,1fr)_8.5rem_11rem_8.5rem_10rem_auto]">
+      <Field label="Tìm kiếm" className="col-span-2 md:col-span-4 xl:col-span-1">
         <SearchBox value={filters.q} onChange={(q) => setFilter("q", q)} />
       </Field>
 
@@ -70,12 +71,21 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
         />
       </Field>
 
+      <Field label="Trạng thái">
+        <FilterSelect
+          items={statusItems}
+          value={filters.status ?? ALL}
+          onChange={(v) => setFilter("status", v === ALL ? null : (v as IncidentStatus))}
+          ariaLabel="Lọc theo trạng thái"
+        />
+      </Field>
+
       <Button
         variant="ghost"
         size="sm"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 justify-self-start md:col-span-1 md:mb-0.5"
+        className="col-span-2 justify-self-start md:col-span-4 xl:col-span-1 xl:mb-0.5"
       >
         <XIcon />
         Xoá bộ lọc

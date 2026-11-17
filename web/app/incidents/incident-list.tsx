@@ -1,7 +1,7 @@
 "use client";
 
-// Màn danh sách incident (MVP-11): thẻ thống kê + bảng incident mới nhất trước, lọc theo trạng thái
-// (giữ trên URL ?status=), tự làm mới mỗi 3 giây. Badge / nhãn / định dạng giờ dùng chung với màn chi tiết (MVP-12, ./[id]/).
+// Màn danh sách incident (MVP-11): thẻ thống kê + bộ lọc (wireframe §2.3, giữ trên URL) + bảng incident
+// mới nhất trước, tự làm mới mỗi 3 giây. Badge / nhãn / định dạng giờ dùng chung với màn chi tiết (MVP-12, ./[id]/).
 import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,13 +14,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { USE_MOCKS } from "@/lib/auth";
-import type { Confidence, Incident, IncidentStatus } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import type { Confidence, Incident } from "@/lib/types";
 
 import { SeverityBadge, StatusBadge } from "./[id]/badges";
-import { CONFIDENCE_LABEL, formatClock, formatDateTime, incidentSummary, STATUS_LABEL } from "./[id]/display";
+import { CONFIDENCE_LABEL, formatClock, formatDateTime, incidentSummary } from "./[id]/display";
 import { FilterBar } from "./filter-bar";
-import { applyBaseFilters, hasActiveFilters, serviceOptions, STATUS_ORDER, useFilters } from "./filters";
+import { applyFilters, hasActiveFilters, serviceOptions, useFilters } from "./filters";
 import { KpiCards } from "./kpi-cards";
 import { LIST_POLL_MS, useIncidents } from "./use-incidents";
 
@@ -42,21 +41,10 @@ function suspect(inc: Incident): { name: string; confirmed: boolean } | null {
 export function IncidentList() {
   const router = useRouter();
   const { filters, setFilter, clearFilters } = useFilters();
-  const filter = filters.status;
   const { data, error, loading, updatedAt, refresh } = useIncidents();
 
-  // Lọc mọi thứ trừ trạng thái trước, để số trên nút trạng thái khớp với tìm kiếm / mức độ / service / thời gian.
-  const base = useMemo(() => applyBaseFilters(data ?? [], filters), [data, filters]);
+  const rows = useMemo(() => applyFilters(data ?? [], filters), [data, filters]);
   const services = useMemo(() => serviceOptions(data ?? []), [data]);
-
-  const counts = useMemo(() => {
-    const c = Object.fromEntries(STATUS_ORDER.map((s) => [s, 0])) as Record<IncidentStatus, number>;
-    for (const inc of base) c[inc.status] += 1;
-    return c;
-  }, [base]);
-
-  const rows = useMemo(() => base.filter((inc) => !filter || inc.status === filter), [base, filter]);
-  const setStatus = (status: IncidentStatus | null) => setFilter("status", status);
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-6">
@@ -96,20 +84,8 @@ export function IncidentList() {
           </CardAction>
         </CardHeader>
 
-        <CardContent className="flex flex-col gap-3">
+        <CardContent>
           <FilterBar filters={filters} services={services} setFilter={setFilter} clearFilters={clearFilters} />
-          <div role="group" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-1.5">
-            <FilterChip active={!filter} onClick={() => setStatus(null)} label="Tất cả" count={base.length} />
-            {STATUS_ORDER.map((s) => (
-              <FilterChip
-                key={s}
-                active={filter === s}
-                onClick={() => setStatus(filter === s ? null : s)}
-                label={STATUS_LABEL[s]}
-                count={counts[s]}
-              />
-            ))}
-          </div>
         </CardContent>
 
         <Table>
@@ -221,30 +197,5 @@ function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
       </TableCell>
       <TableCell className="pr-4 whitespace-nowrap tabular-nums">{formatDateTime(inc.opened_at)}</TableCell>
     </TableRow>
-  );
-}
-
-function FilterChip({
-  active,
-  onClick,
-  label,
-  count,
-}: {
-  active: boolean;
-  onClick: () => void;
-  label: string;
-  count: number;
-}) {
-  return (
-    <Button
-      variant={active ? "default" : "outline"}
-      size="sm"
-      aria-pressed={active}
-      onClick={onClick}
-      className={cn(!active && count === 0 && "text-muted-foreground")}
-    >
-      {label}
-      <span className={cn("tabular-nums", active ? "opacity-80" : "text-muted-foreground")}>{count}</span>
-    </Button>
   );
 }
