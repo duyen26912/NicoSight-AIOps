@@ -1,8 +1,15 @@
+import type { Metadata } from "next";
+import { Suspense } from "react";
+
+import { IncidentList } from "./incident-list";
+
+export const metadata: Metadata = { title: "Incidents · ITOPS-03" };
+
 export default function IncidentListPage() {
+  // useSearchParams (bộ lọc ?status=) cần Suspense để `next build` không lỗi khi prerender.
   return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold">Danh sách incident</h1>
-      <p className="text-gray-500">Chưa có dữ liệu — sẽ nối API ở US01-S6.</p>
-    </main>
+    <Suspense>
+      <IncidentList />
+    </Suspense>
   );
 }
