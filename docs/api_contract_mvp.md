@@ -25,8 +25,8 @@ Trạng thái proposal: `draft, pending, executing, executed, rejected, expired,
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | mọi người | `User` (cookie `itops_session` httpOnly) | chạy | MVP-05 |
 | `POST /alerts/alertmanager` · `/alerts/pagerduty` | webhook | | chạy | US01 |
 | `GET /incidents?status=&service=&severity=` | SRE, Lead | `Incident[]` | chạy | |
-| `GET /incidents/{id}` | SRE, Lead | `IncidentDetail` (`rca`, `proposals`) | chạy, `rca`/`proposals` trống tới MVP-04 | MVP-04 |
-| `POST /incidents/{id}/diagnose` | SRE | 202 `{incident_id, status}` | 501 | MVP-04 |
+| `GET /incidents/{id}` | SRE, Lead | `IncidentDetail` (`rca`, `proposals`) | chạy (`rca` = `null` tới khi chẩn đoán xong) | MVP-04 |
+| `POST /incidents/{id}/diagnose` | SRE | 202 `{incident_id, status: "diagnosing"}`; 409 khi đang `diagnosing` / `executing` / đã `resolved` | chạy | MVP-04 |
 | `POST /incidents/{id}/proposals` | SRE | 201 `Proposal` (`draft`, kèm dry-run + rollback) | chạy | MVP-06 |
 | `GET /proposals/{id}` | SRE, Lead | `Proposal` | chạy | MVP-06 |
 | `POST /proposals/{id}/submit` | SRE | `Proposal` (`pending`; gửi lại được khi `expired`) | chạy | MVP-06 |
