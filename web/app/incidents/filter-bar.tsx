@@ -1,0 +1,200 @@
+"use client";
+
+// Thanh bộ lọc màn danh sách incident (MVP-11, wireframe §2.3):
+// tìm kiếm + Mức độ + Service + Thời gian + Trạng thái + Xoá bộ lọc.
+import { SearchIcon, XIcon } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import type { IncidentStatus, Severity } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+import { SEVERITY_LABEL, STATUS_LABEL } from "./[id]/display";
+import { hasActiveFilters, RANGES, SEVERITY_ORDER, STATUS_ORDER, type Filters, type RangeKey } from "./filters";
+
+const ALL = "all";
+const SEARCH_DEBOUNCE_MS = 250;
+
+interface FilterBarProps {
+  filters: Filters;
+  services: string[];
+  setFilter: <K extends keyof Filters>(key: K, value: Filters[K]) => void;
+  clearFilters: () => void;
+}
+
+export function FilterBar({ filters, services, setFilter, clearFilters }: FilterBarProps) {
+  const severityItems = [
+    { value: ALL, label: "Tất cả" },
+    ...SEVERITY_ORDER.map((s) => ({ value: s, label: SEVERITY_LABEL[s] })),
+  ];
+  // Service đang chọn có thể không còn trong dữ liệu (link cũ) — vẫn giữ trong danh sách để hiện đúng nhãn.
+  const serviceList = filters.service && !services.includes(filters.service) ? [filters.service, ...services] : services;
+  const serviceItems = [{ value: ALL, label: "Tất cả" }, ...serviceList.map((s) => ({ value: s, label: s }))];
+  const rangeItems = [
+    { value: ALL, label: "Tất cả" },
+    ...(Object.keys(RANGES) as RangeKey[]).map((r) => ({ value: r, label: RANGES[r].label })),
+  ];
+  const statusItems = [{ value: ALL, label: "Tất cả" }, ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))];
+
+  return (
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:items-end xl:grid-cols-[minmax(0,1fr)_8.5rem_11rem_8.5rem_10rem_auto]">
+      <Field label="Tìm kiếm" className="col-span-2 md:col-span-4 xl:col-span-1">
+        <SearchBox value={filters.q} onChange={(q) => setFilter("q", q)} />
+      </Field>
+
+      <Field label="Mức độ">
+        <FilterSelect
+          items={severityItems}
+          value={filters.severity ?? ALL}
+          onChange={(v) => setFilter("severity", v === ALL ? null : (v as Severity))}
+          ariaLabel="Lọc theo mức độ"
+        />
+      </Field>
+
+      <Field label="Service">
+        <FilterSelect
+          items={serviceItems}
+          value={filters.service ?? ALL}
+          onChange={(v) => setFilter("service", v === ALL ? null : v)}
+          ariaLabel="Lọc theo service"
+        />
+      </Field>
+
+      <Field label="Thời gian">
+        <FilterSelect
+          items={rangeItems}
+          value={filters.range ?? ALL}
+          onChange={(v) => setFilter("range", v === ALL ? null : (v as RangeKey))}
+          ariaLabel="Lọc theo thời gian mở"
+        />
+      </Field>
+
+      <Field label="Trạng thái">
+        <FilterSelect
+          items={statusItems}
+          value={filters.status ?? ALL}
+          onChange={(v) => setFilter("status", v === ALL ? null : (v as IncidentStatus))}
+          ariaLabel="Lọc theo trạng thái"
+        />
+      </Field>
+
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={clearFilters}
+        disabled={!hasActiveFilters(filters)}
+        className="col-span-2 justify-self-start md:col-span-4 xl:col-span-1 xl:mb-0.5"
+      >
+        <XIcon />
+        Xoá bộ lọc
+      </Button>
+    </div>
+  );
+}
+
+// div (không phải <label>): bấm nhãn không được mở / đóng Select lần nữa; mỗi ô tự có aria-label.
+function Field({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      {children}
+    </div>
+  );
+}
+
+function FilterSelect({
+  items,
+  value,
+  onChange,
+  ariaLabel,
+}: {
+  items: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <Select items={items} value={value} onValueChange={(v) => onChange((v as string | null) ?? ALL)}>
+      <SelectTrigger className="w-full" aria-label={ariaLabel}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {items.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+/** Ô tìm kiếm: gõ thì lọc sau 250ms (không đẩy URL mỗi phím); phím "/" để nhảy vào ô. */
+function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [text, setText] = useState(value);
+  const [synced, setSynced] = useState(value);
+  // Giá trị chính ô này vừa đẩy lên URL. URL đổi về đúng giá trị đó là do mình gõ → không ghi đè ô nhập
+  // (nếu không, chữ gõ thêm trong lúc URL đang cập nhật sẽ bị mất).
+  const [pushed, setPushed] = useState(value);
+  // URL đổi từ ngoài (Xoá bộ lọc, mở link) → cập nhật ô nhập ngay lúc render, không qua effect.
+  if (value !== synced) {
+    setSynced(value);
+    if (value !== pushed) {
+      setText(value);
+      setPushed(value);
+    }
+  }
+
+  const push = (q: string) => {
+    setPushed(q);
+    onChange(q);
+  };
+  // Đọc onChange mới nhất mà không đưa vào deps: mỗi lần poll 3 giây re-render không làm debounce đếm lại.
+  const pushLatest = useEffectEvent(push);
+
+  useEffect(() => {
+    if (text === value) return;
+    const timer = setTimeout(() => pushLatest(text), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [text, value]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing = target?.closest("input, textarea, select, [contenteditable=true]");
+      if (e.key === "/" && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className="relative">
+      <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+      <Input
+        ref={inputRef}
+        type="search"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            setText("");
+            push("");
+          }
+        }}
+        aria-label="Tìm incident"
+        placeholder="Mã incident, service, tên alert…"
+        className="pr-8 pl-8"
+      />
+      <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+        /
+      </kbd>
+    </div>
+  );
+}
