@@ -1,39 +1,37 @@
 "use client";
 
-// Màn danh sách incident (MVP-11): bảng incident mới nhất trước, lọc theo trạng thái (giữ trên URL ?status=),
-// tự làm mới mỗi 3 giây. Badge / nhãn / định dạng giờ dùng chung với màn chi tiết (MVP-12, ./[id]/).
+// Màn danh sách incident (MVP-11): thẻ thống kê + bảng incident mới nhất trước, lọc theo trạng thái
+// (giữ trên URL ?status=), tự làm mới mỗi 3 giây. Badge / nhãn / định dạng giờ dùng chung với màn chi tiết (MVP-12, ./[id]/).
 import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { USE_MOCKS } from "@/lib/auth";
-import type { Incident, IncidentStatus } from "@/lib/types";
+import type { Confidence, Incident, IncidentStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { SeverityBadge, StatusBadge } from "./[id]/badges";
-import { formatClock, formatDateTime, incidentSummary, STATUS_LABEL } from "./[id]/display";
+import { CONFIDENCE_LABEL, formatClock, formatDateTime, incidentSummary, STATUS_LABEL } from "./[id]/display";
+import { FilterBar } from "./filter-bar";
+import { applyBaseFilters, hasActiveFilters, serviceOptions, STATUS_ORDER, useFilters } from "./filters";
+import { KpiCards } from "./kpi-cards";
 import { LIST_POLL_MS, useIncidents } from "./use-incidents";
 
-/** Thứ tự nút lọc theo vòng đời incident. */
-const STATUS_ORDER: IncidentStatus[] = [
-  "new",
-  "diagnosing",
-  "uncertain",
-  "awaiting_approval",
-  "executing",
-  "resolved",
-  "rejected",
-  "expired",
-  "failed",
-];
+const COLUMNS = 7;
 
-function parseStatus(value: string | null): IncidentStatus | null {
-  return value && (STATUS_ORDER as string[]).includes(value) ? (value as IncidentStatus) : null;
-}
+/** Màu confidence theo "Quy ước giao diện": xanh lá = chắc chắn · vàng = trung bình · viền đứt = không chắc. */
+const CONFIDENCE_CLASS: Record<Confidence, string> = {
+  high: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
+  medium: "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200",
+  uncertain: "border-dashed border-amber-400 text-amber-800 dark:border-amber-600 dark:text-amber-200",
+};
 
 /** Service nghi phạm = root cause agent kết luận; chưa có thì là service phát alert đầu tiên. */
 function suspect(inc: Incident): { name: string; confirmed: boolean } | null {
@@ -43,22 +41,22 @@ function suspect(inc: Incident): { name: string; confirmed: boolean } | null {
 
 export function IncidentList() {
   const router = useRouter();
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const filter = parseStatus(searchParams.get("status"));
+  const { filters, setFilter, clearFilters } = useFilters();
+  const filter = filters.status;
   const { data, error, loading, updatedAt, refresh } = useIncidents();
+
+  // Lọc mọi thứ trừ trạng thái trước, để số trên nút trạng thái khớp với tìm kiếm / mức độ / service / thời gian.
+  const base = useMemo(() => applyBaseFilters(data ?? [], filters), [data, filters]);
+  const services = useMemo(() => serviceOptions(data ?? []), [data]);
 
   const counts = useMemo(() => {
     const c = Object.fromEntries(STATUS_ORDER.map((s) => [s, 0])) as Record<IncidentStatus, number>;
-    for (const inc of data ?? []) c[inc.status] += 1;
+    for (const inc of base) c[inc.status] += 1;
     return c;
-  }, [data]);
+  }, [base]);
 
-  const rows = useMemo(() => (data ?? []).filter((inc) => !filter || inc.status === filter), [data, filter]);
-
-  const setFilter = (status: IncidentStatus | null) => {
-    router.replace(status ? `${pathname}?status=${status}` : pathname, { scroll: false });
-  };
+  const rows = useMemo(() => base.filter((inc) => !filter || inc.status === filter), [base, filter]);
+  const setStatus = (status: IncidentStatus | null) => setFilter("status", status);
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-6">
@@ -66,7 +64,7 @@ export function IncidentList() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Danh sách incident</h1>
           <p className="text-sm text-muted-foreground">
-            Mới nhất trước · tự làm mới mỗi {LIST_POLL_MS / 1000} giây
+            Tự làm mới mỗi {LIST_POLL_MS / 1000} giây
             {updatedAt ? ` · cập nhật lúc ${formatClock(updatedAt)}` : ""}
             {USE_MOCKS ? " · dữ liệu mock" : ""}
           </p>
@@ -75,19 +73,6 @@ export function IncidentList() {
           <RefreshCwIcon />
           Làm mới
         </Button>
-      </div>
-
-      <div role="group" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-1.5">
-        <FilterChip active={!filter} onClick={() => setFilter(null)} label="Tất cả" count={data?.length ?? 0} />
-        {STATUS_ORDER.map((s) => (
-          <FilterChip
-            key={s}
-            active={filter === s}
-            onClick={() => setFilter(filter === s ? null : s)}
-            label={STATUS_LABEL[s]}
-            count={counts[s]}
-          />
-        ))}
       </div>
 
       {error ? (
@@ -100,36 +85,71 @@ export function IncidentList() {
         </div>
       ) : null}
 
-      <div className="rounded-lg border">
+      <KpiCards incidents={data} />
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg font-semibold">Incident</CardTitle>
+          <CardDescription>Mỗi dòng là một incident đã gom từ nhiều alert · mới nhất trước</CardDescription>
+          <CardAction className="text-sm text-muted-foreground tabular-nums">
+            {data ? `${rows.length} / ${data.length}` : null}
+          </CardAction>
+        </CardHeader>
+
+        <CardContent className="flex flex-col gap-3">
+          <FilterBar filters={filters} services={services} setFilter={setFilter} clearFilters={clearFilters} />
+          <div role="group" aria-label="Lọc theo trạng thái" className="flex flex-wrap gap-1.5">
+            <FilterChip active={!filter} onClick={() => setStatus(null)} label="Tất cả" count={base.length} />
+            {STATUS_ORDER.map((s) => (
+              <FilterChip
+                key={s}
+                active={filter === s}
+                onClick={() => setStatus(filter === s ? null : s)}
+                label={STATUS_LABEL[s]}
+                count={counts[s]}
+              />
+            ))}
+          </div>
+        </CardContent>
+
         <Table>
-          <TableHeader>
+          <TableHeader className="bg-muted/50">
             <TableRow>
-              <TableHead className="pl-3">Incident</TableHead>
+              <TableHead className="pl-4">Incident</TableHead>
               <TableHead>Service nghi phạm</TableHead>
-              <TableHead>Trạng thái</TableHead>
               <TableHead>Severity</TableHead>
-              <TableHead className="pr-3">Thời gian mở</TableHead>
+              <TableHead className="text-center">Số alert</TableHead>
+              <TableHead>Confidence</TableHead>
+              <TableHead>Trạng thái</TableHead>
+              <TableHead className="pr-4">Thời gian mở</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {loading && !data ? (
               Array.from({ length: 4 }, (_, i) => (
                 <TableRow key={i}>
-                  {Array.from({ length: 5 }, (_, j) => (
-                    <TableCell key={j} className="first:pl-3 last:pr-3">
-                      <Skeleton className="h-5 w-full max-w-40" />
+                  {Array.from({ length: COLUMNS }, (_, j) => (
+                    <TableCell key={j} className="first:pl-4 last:pr-4">
+                      <Skeleton className="h-5 w-full max-w-32" />
                     </TableCell>
                   ))}
                 </TableRow>
               ))
             ) : rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="py-10 text-center text-muted-foreground">
-                  {data === null
-                    ? "Chưa có dữ liệu."
-                    : filter
-                      ? `Không có incident ở trạng thái "${STATUS_LABEL[filter]}".`
-                      : "Chưa có incident nào."}
+                <TableCell colSpan={COLUMNS} className="py-10 text-center text-muted-foreground">
+                  {data === null ? (
+                    "Chưa có dữ liệu."
+                  ) : hasActiveFilters(filters) ? (
+                    <>
+                      Không có incident khớp bộ lọc.{" "}
+                      <Button variant="link" size="sm" className="h-auto p-0" onClick={clearFilters}>
+                        Xoá bộ lọc
+                      </Button>
+                    </>
+                  ) : (
+                    "Chưa có incident nào."
+                  )}
                 </TableCell>
               </TableRow>
             ) : (
@@ -137,7 +157,7 @@ export function IncidentList() {
             )}
           </TableBody>
         </Table>
-      </div>
+      </Card>
     </main>
   );
 }
@@ -148,7 +168,7 @@ function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
   const others = inc.services.filter((name) => name !== s?.name);
   return (
     <TableRow className="cursor-pointer" onClick={onOpen}>
-      <TableCell className="pl-3">
+      <TableCell className="pl-4">
         <Link
           href={`/incidents/${inc.id}`}
           onClick={(e) => e.stopPropagation()}
@@ -156,15 +176,17 @@ function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
         >
           {inc.id}
         </Link>
-        {summary ? <div className="max-w-64 truncate text-xs text-muted-foreground">{summary}</div> : null}
+        {summary ? <div className="max-w-56 truncate text-xs text-muted-foreground">{summary}</div> : null}
       </TableCell>
       <TableCell>
         {s ? (
           <>
-            <span className="font-medium">{s.name}</span>
+            <Badge variant="secondary" className="font-mono">
+              {s.name}
+            </Badge>
             {!s.confirmed ? <span className="ml-1 text-xs text-muted-foreground">(chưa có RCA)</span> : null}
             {others.length ? (
-              <div className="max-w-56 truncate text-xs text-muted-foreground">Ảnh hưởng: {others.join(", ")}</div>
+              <div className="mt-1 max-w-56 truncate text-xs text-muted-foreground">Ảnh hưởng: {others.join(", ")}</div>
             ) : null}
           </>
         ) : (
@@ -172,12 +194,32 @@ function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
         )}
       </TableCell>
       <TableCell>
-        <StatusBadge status={inc.status} />
-      </TableCell>
-      <TableCell>
         <SeverityBadge severity={inc.severity} />
       </TableCell>
-      <TableCell className="pr-3 whitespace-nowrap tabular-nums">{formatDateTime(inc.opened_at)}</TableCell>
+      <TableCell className="text-center">
+        <Tooltip>
+          <TooltipTrigger
+            onClick={(e) => e.stopPropagation()}
+            className="rounded px-1.5 font-medium tabular-nums underline decoration-dotted underline-offset-4"
+          >
+            {inc.alert_ids.length}
+          </TooltipTrigger>
+          <TooltipContent>{inc.alert_ids.length ? inc.alert_ids.join(", ") : "Không có alert"}</TooltipContent>
+        </Tooltip>
+      </TableCell>
+      <TableCell>
+        {inc.confidence ? (
+          <Badge variant="outline" className={CONFIDENCE_CLASS[inc.confidence]}>
+            {CONFIDENCE_LABEL[inc.confidence]}
+          </Badge>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        )}
+      </TableCell>
+      <TableCell>
+        <StatusBadge status={inc.status} />
+      </TableCell>
+      <TableCell className="pr-4 whitespace-nowrap tabular-nums">{formatDateTime(inc.opened_at)}</TableCell>
     </TableRow>
   );
 }
