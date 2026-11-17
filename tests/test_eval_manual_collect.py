@@ -244,13 +244,32 @@ def test_alert_grouped_into_previous_case_incident():
     """M2 tiêm khi incident của M1 còn mở: alert M2 gom vào incident M1 → không chấm M2 bằng RCA của M1."""
     m1 = _incident(
         T0 + timedelta(seconds=40),
-        extra_alerts=(("productcatalogservice", T0 + timedelta(minutes=8, seconds=50)),),
+        extra_alerts=(("productcatalogservice", T0 + timedelta(minutes=11, seconds=50)),),
     )
-    audit = [_inject(1, T0), _inject(2, T0 + timedelta(minutes=8), "productcatalog-delay", "ch_bbbb2222")]
+    audit = [_inject(1, T0), _inject(2, T0 + timedelta(minutes=11), "productcatalog-delay", "ch_bbbb2222")]
     cases = [_case(), _case("M2", "productcatalog-delay", "productcatalogservice", "delay")]
     r1, r2 = collect.evaluate(cases, _snap([m1], audit))
     assert r1.ok is True and r1.metrics["incident_id"] == m1["id"]
     assert r2.ok is None and "gom vào incident của case khác" in r2.problems[0]
+
+
+def test_incident_opened_before_injection_is_not_scored():
+    """Incident của sự cố trước chưa resolved, gom alert của lần tiêm này: RCA không phải của case này."""
+    stale = _incident(T0 - timedelta(minutes=5), extra_alerts=(("paymentservice", T0 + timedelta(seconds=40)),))
+    [r] = collect.evaluate([_case()], _snap([stale], [_inject(1, T0)]))
+    assert r.ok is None and r.metrics["incident_id"] == stale["id"]
+    assert any("đã mở từ 300s trước" in p for p in r.problems)
+    # Người chạy kiểm tra trên dashboard và điền incident_id → chấm.
+    [ok] = collect.evaluate([_case(incident_id=stale["id"])], _snap([stale], [_inject(1, T0)]))
+    assert ok.ok is True
+
+
+def test_overlapping_injections_are_not_scored():
+    inc = _incident(T0 + timedelta(seconds=40))
+    audit = [_inject(1, T0), _inject(2, T0 + timedelta(minutes=3), "cart-pod-kill", "ch_cccc3333")]
+    [r] = collect.evaluate([_case()], _snap([inc], audit))
+    assert r.ok is None and any("cart-pod-kill (ch_cccc3333)" in p for p in r.problems)
+    assert collect.summary([r])["ac1"] == 0
 
 
 def test_alert_before_injection_is_not_negative_detection():

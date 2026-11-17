@@ -49,7 +49,8 @@ $env:AIOPS_SESSION = "<giá trị cookie itops_session>"
 - `eval/results/report.md`: mục "Manual cases (MVP-13)".
 
 Case báo "⚠ … chọn inc-… kiểm tra lại" thì mở incident đó trên dashboard; nếu sai, điền `incident_id` đúng vào
-`cases.yaml` rồi sinh lại báo cáo **không cần gọi API**:
+`cases.yaml` rồi sinh lại báo cáo **không cần gọi API**. Case báo "không chấm tự động" (incident mở từ trước lần
+tiêm, hoặc hai lần tiêm cách nhau < 10 phút) cũng làm vậy: xác nhận trên dashboard rồi điền `incident_id` mới được chấm.
 
 ```powershell
 .venv\Scripts\python.exe eval/manual/collect.py --snapshot eval/results/manual/_snapshot.json

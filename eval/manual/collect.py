@@ -299,6 +299,31 @@ def _maybe_restarted(incidents: list[dict], injected_at: datetime) -> bool:
     return not opened or min(t for t in opened if t) > injected_at + MATCH_WINDOW
 
 
+def _dirty_environment(inc: dict, inj: dict | None, audit: list[dict], injected_at: datetime | None) -> list[str]:
+    """Dấu hiệu môi trường chưa sạch quanh lần tiêm: incident đã mở từ trước (đang gom alert của sự cố cũ),
+    hoặc có lần tiêm khác cách < 10 phút (alert của hai sự cố lẫn nhau)."""
+    if injected_at is None:
+        return []
+    out = []
+    opened = parse_ts(inc.get("opened_at"))
+    if opened and opened < injected_at - MATCH_LEAD:
+        out.append(
+            f"incident {inc['id']} đã mở từ {_secs(opened, injected_at):.0f}s trước lần tiêm (chưa resolved từ sự cố trước)"
+        )
+    near = [
+        r
+        for r in audit
+        if r["action"] == "chaos.inject"
+        and r["outcome"] == "ok"
+        and r is not inj
+        and abs((parse_ts(r["at"]) - injected_at).total_seconds()) < MATCH_WINDOW.total_seconds()
+    ]
+    if near:
+        others = ", ".join(f"{r.get('target')} ({_detail(r).get('chaos_id')}) lúc {r['at']}" for r in near)
+        out.append(f"có lần tiêm khác cách < 10 phút: {others}")
+    return out
+
+
 def evaluate_chaos(case: dict, snapshot: dict, used_chaos: set[str], used_inc: dict[str, str]) -> CaseResult:
     res = CaseResult(case["id"], "chaos", None)
     inj = None
@@ -388,6 +413,12 @@ def evaluate_chaos(case: dict, snapshot: dict, used_chaos: set[str], used_inc: d
     owner = used_inc[inc["id"]]
     if owner != case["id"]:
         res.problems.append(f"dùng chung incident với {owner}: RCA có thể là của case kia, không chấm")
+        return res
+    dirty = [] if case.get("incident_id") else _dirty_environment(inc, inj, _audit_items(snapshot), injected_at)
+    if dirty:
+        # Môi trường chưa sạch: alert / RCA có thể thuộc lần tiêm khác. Người chạy kiểm tra trên dashboard rồi
+        # điền incident_id để xác nhận thì mới chấm.
+        res.problems += [*dirty, "không chấm tự động: kiểm tra trên dashboard rồi điền incident_id để xác nhận"]
         return res
     if not rca:
         res.problems.append("incident chưa có kết quả chẩn đoán (rca = null)")
