@@ -58,22 +58,15 @@ def test_openapi_lists_every_mvp_endpoint():
     assert MVP_ENDPOINTS <= have, MVP_ENDPOINTS - have
 
 
-# Stub chưa làm: trả 501 đúng dạng lỗi, ghi rõ ticket phụ trách.
-@pytest.mark.parametrize(
-    ("method", "path", "body", "ticket", "user"),
-    [
-        ("post", "/api/v1/incidents/inc-x/diagnose", None, "MVP-04", SRE),
-    ],
-)
-async def test_stub_returns_501_in_error_shape(api, method, path, body, ticket, user):
-    """Đăng nhập đúng vai trò (MVP-05) để qua require_role, tới thân stub."""
-    app.dependency_overrides[current_user] = lambda: user
+# Mọi endpoint MVP đã hiện thực (MVP-04 là stub 501 cuối cùng); `not_implemented` giữ cho ticket sau.
+async def test_diagnose_is_implemented_and_sre_only(api):
+    app.dependency_overrides[current_user] = lambda: LEAD
     try:
-        r = await api.request(method.upper(), path, json=body)
+        r = await api.post("/api/v1/incidents/inc-x/diagnose")
     finally:
         app.dependency_overrides.pop(current_user, None)
-    assert r.status_code == 501
-    assert r.json() == {"error": {"code": "NOT_IMPLEMENTED", "message": f"Chưa hiện thực, xem ticket {ticket}"}}
+    assert r.status_code == 403
+    assert r.json()["error"]["code"] == "ROLE_FORBIDDEN"
 
 
 async def test_not_found_and_validation_use_error_shape(api):

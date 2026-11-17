@@ -23,7 +23,8 @@ from starlette.concurrency import run_in_threadpool
 from src.config import get_settings
 from src.models.incident import Alert
 from src.services import pagerduty
-from src.services.incident_service import IncidentService, get_incident_service
+from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
+from src.services.incident_service import IncidentService, IngestResult, get_incident_service
 
 logger = logging.getLogger("itops.api.alerts")
 
@@ -88,11 +89,16 @@ def alert_from_alertmanager(a: AMAlert) -> Alert:
 
 
 @router.post("/alertmanager")
-def receive_alertmanager(body: AMWebhook, svc: IncidentService = Depends(get_incident_service)) -> dict:
+def receive_alertmanager(
+    body: AMWebhook,
+    svc: IncidentService = Depends(get_incident_service),
+    pipeline: DiagnosisPipeline = Depends(get_diagnosis_pipeline),
+) -> dict:
     results = []
     for raw in body.alerts:
         alert = alert_from_alertmanager(raw)
         res = svc.ingest(alert, "resolve" if alert.status == "resolved" else "trigger")
+        _auto_diagnose(pipeline, res)
         logger.info("alertmanager %s %s %s → %s %s", alert.status, alert.name, alert.service, res.outcome,
                     res.incident.id if res.incident else "-")
         results.append({"alertname": alert.name, "service": alert.service, "outcome": res.outcome,
@@ -102,7 +108,11 @@ def receive_alertmanager(body: AMWebhook, svc: IncidentService = Depends(get_inc
 
 # ---------------- PagerDuty Events API v2 ----------------
 @router.post("/pagerduty", status_code=202)
-async def receive_pagerduty(request: Request, svc: IncidentService = Depends(get_incident_service)):
+async def receive_pagerduty(
+    request: Request,
+    svc: IncidentService = Depends(get_incident_service),
+    pipeline: DiagnosisPipeline = Depends(get_diagnosis_pipeline),
+):
     try:
         body: Any = await request.json()
     except ValueError:
@@ -115,11 +125,22 @@ async def receive_pagerduty(request: Request, svc: IncidentService = Depends(get
     alert = pagerduty.to_alert(event)
     # ingest có thể gọi Prometheus lấy topology: chạy ngoài event loop
     res = await run_in_threadpool(svc.ingest, alert, event.event_action)
+    _auto_diagnose(pipeline, res)
     logger.info("pagerduty %s %s %s → %s", event.event_action, alert.dedup_key, alert.service, res.outcome)
     return JSONResponse(
         status_code=202,
         content={"status": "success", "message": "Event processed", "dedup_key": alert.dedup_key},
     )
+
+
+def _auto_diagnose(pipeline: DiagnosisPipeline, res: IngestResult) -> None:
+    """MVP-04: chỉ incident vừa mở mới tự chẩn đoán; alert gộp vào incident đang có không chạy lại."""
+    if res.outcome != "created" or res.incident is None:
+        return
+    try:
+        pipeline.on_incident_created(res.incident.id)
+    except Exception:  # chẩn đoán không được làm rơi webhook (alert đã ghi nhận)
+        logger.exception("Không khởi động được chẩn đoán cho %s", res.incident.id)
 
 
 def _pd_invalid(errors: list[str]) -> JSONResponse:

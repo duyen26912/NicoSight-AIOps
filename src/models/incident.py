@@ -64,7 +64,7 @@ class Alert(BaseModel):
 
 class TimelineEvent(BaseModel):
     at: datetime = Field(default_factory=utcnow)
-    kind: str = Field(..., description="alert_firing | alert_resolved | alert_acknowledged | incident_opened | incident_resolved | rca_completed | proposal_submitted | proposal_approved | proposal_rejected | execution_finished")
+    kind: str = Field(..., description="alert_firing | alert_resolved | alert_acknowledged | incident_opened | incident_resolved | diagnosis_started | rca_completed | diagnosis_finished | proposal_submitted | proposal_approved | proposal_rejected | execution_finished")
     message: str
     alert_id: str | None = None
 

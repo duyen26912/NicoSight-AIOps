@@ -1,0 +1,244 @@
+"""Pipeline tự động (MVP-04): incident mới → chẩn đoán nền → đề xuất `draft`.
+
+    webhook alert ─▶ IncidentService.ingest ─(created)─▶ DiagnosisPipeline.trigger ─▶ incident `diagnosing`
+      ─▶ [nền] diagnose() (BARO MVP-08 + agent MVP-03) ─▶ IncidentService.finish_diagnosis (lưu `rca`)
+      ─▶ có `rca.recommendation` → ProposalService.create(actor="agent") → `draft` + dry-run ─▶ `awaiting_approval`
+      ─▶ không có đề xuất (uncertain, hoặc kết luận nhưng không có hành động hợp lệ) ─▶ `uncertain` (giao SRE)
+
+- Chống chạy trùng: `IncidentService.start_diagnosis` đổi sang `diagnosing` dưới lock; alert mới gộp vào
+  incident đang `diagnosing` không mở lần chạy thứ hai (chỉ incident vừa `created` mới tự chạy).
+- `POST /incidents/{id}/diagnose` gọi `trigger` lần nữa: 409 khi đang diagnosing / executing / đã resolved.
+- Kết quả cũ (có lần chẩn đoán mới hơn) bị bỏ nhờ `generation`. Trong lúc chẩn đoán incident có thể đã
+  resolved hoặc SRE đã tự gửi duyệt đề xuất: pipeline vẫn lưu `rca` nhưng không ghi đè trạng thái.
+- Agent chỉ tạo `draft`; gửi duyệt / approve luôn là người (policy ở `src/hitl/`).
+- Chạy nền bằng thread daemon (như executor của MVP-06): webhook trả ngay, `diagnose()` chặn tới
+  `DiagnoseConfig.timeout_s`. Không có datasource (`DATASOURCE_MODE=none`) thì không tự chạy.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from functools import lru_cache
+
+from src.datasources.base import DataSource, TimeWindow
+from src.models.incident import Alert, Incident, utcnow
+from src.models.proposal import ProposalCreate
+from src.models.rca import RCAResult
+from src.services.incident_service import IncidentService
+
+logger = logging.getLogger("itops.diagnosis")
+
+AGENT_ACTOR = "agent"  # trùng `hitl.policy.AGENT_ACTOR`
+# Nhìn lùi trước lúc mở incident: BARO cần đoạn "trước" để so (MVP-08), alert thường bắn sau lỗi vài phút.
+LOOKBACK_BEFORE_OPEN = timedelta(minutes=10)
+MAX_WINDOW = timedelta(minutes=60)
+# DoD < 3 phút tính từ lúc mở incident. Ranking chạy trước investigator và không nằm trong budget này: lần
+# chẩn đoán treo được watchdog của IncidentService (`stale_diagnosis_s`) cho chạy lại.
+DEADLINE_FROM_OPEN_S = 170.0
+MIN_TIMEOUT_S = 30.0
+DEFAULT_TIMEOUT_S = 150.0
+
+Runner = Callable[[Callable[[], None]], None]
+DiagnoseFn = Callable[..., RCAResult]  # (ds, *, incident_id, window, alerts) → RCAResult, đồng bộ
+
+
+def thread_runner(fn: Callable[[], None]) -> None:
+    threading.Thread(target=fn, name="diagnose", daemon=True).start()
+
+
+def run_diagnose(
+    ds: DataSource, *, incident_id: str, window: TimeWindow, alerts: list[Alert], timeout_s: float
+) -> RCAResult:
+    """Gọi `agents.diagnose` thật (live) trong event loop riêng của thread nền.
+
+    Không dùng `asyncio.run`: khi thoát nó chờ executor mặc định tới 300s, nên một `asyncio.to_thread`
+    (thu thập bằng chứng) bị treo giữ incident ở diagnosing quá `timeout_s`. Executor riêng, thoát không chờ.
+    """
+    from src.agents.diagnose import DiagnoseConfig, diagnose
+
+    loop = asyncio.new_event_loop()
+    executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="diagnose-io")
+    loop.set_default_executor(executor)
+    try:
+        return loop.run_until_complete(
+            diagnose(
+                ds,
+                incident_id=incident_id,
+                mode="live",
+                window=window,
+                alerts=alerts,
+                config=DiagnoseConfig.from_settings(timeout_s=timeout_s),
+            )
+        )
+    finally:
+        executor.shutdown(wait=False, cancel_futures=True)
+        loop.close()
+
+
+def diagnose_timeout(inc: Incident, now: datetime) -> float:
+    """Budget investigator: phần còn lại tới mốc 170s kể từ lúc mở incident (ít nhất 30s); chạy lại về sau: 150s."""
+    elapsed = (now - inc.opened_at).total_seconds()
+    if elapsed > DEADLINE_FROM_OPEN_S:
+        return DEFAULT_TIMEOUT_S
+    return min(DEFAULT_TIMEOUT_S, max(MIN_TIMEOUT_S, DEADLINE_FROM_OPEN_S - elapsed))
+
+
+def incident_window(inc: Incident, ds_window: TimeWindow) -> TimeWindow:
+    """Cửa sổ neo vào incident, không vào lúc gọi: từ `opened_at − 10'`, dài ít nhất bằng cửa sổ mặc định của
+    datasource, tối đa 60'. Incident mới thì `end` = bây giờ; chạy lại sau 2 giờ vẫn nhìn đúng lúc lỗi."""
+    now = ds_window.end
+    start = inc.opened_at - LOOKBACK_BEFORE_OPEN
+    end = min(now, max(inc.last_alert_at, start + ds_window.duration), start + MAX_WINDOW)
+    if end <= start:  # đồng hồ lệch: opened_at ở tương lai
+        return ds_window
+    return TimeWindow(start=start, end=end)
+
+
+@dataclass
+class TriggerResult:
+    outcome: str  # started | not_found | busy | closed | pending_proposal | no_datasource | error
+    incident: Incident | None = None
+
+
+class DiagnosisPipeline:
+    def __init__(
+        self,
+        incidents: IncidentService,
+        proposals,  # hitl.proposals.ProposalService (không import ở đây để test nhẹ)
+        datasource_factory: Callable[[], DataSource | None],
+        *,
+        diagnose_fn: DiagnoseFn = run_diagnose,
+        runner: Runner = thread_runner,
+    ):
+        self.incidents = incidents
+        self.proposals = proposals
+        self._ds_factory = datasource_factory
+        self._diagnose = diagnose_fn
+        self._runner = runner
+
+    # ---------------- vào ----------------
+    def on_incident_created(self, incident_id: str) -> TriggerResult:
+        """Gọi sau `ingest` trả `created`. Không có datasource thì để incident ở `new` (không lỗi)."""
+        return self.trigger(incident_id, "Tự chẩn đoán incident mới", auto=True)
+
+    def trigger(self, incident_id: str, reason: str, *, auto: bool = False) -> TriggerResult:
+        ds = None
+        try:
+            ds = self._ds_factory()
+        except Exception as e:  # dựng datasource lỗi: vẫn chạy để incident kết thúc ở uncertain/error
+            logger.warning("Không dựng được datasource: %s", e)
+            if auto:
+                return TriggerResult("no_datasource")
+        if ds is None and auto:
+            return TriggerResult("no_datasource")
+        if not auto and self._has_pending_proposal(incident_id):
+            # Đề xuất đang chờ Team Lead: chẩn đoán lại có thể đổi incident sang uncertain hoặc thêm draft khác.
+            return TriggerResult("pending_proposal", self.incidents.get_incident(incident_id))
+        start = self.incidents.start_diagnosis(incident_id, reason)
+        if start.outcome != "started":
+            return TriggerResult(start.outcome, start.incident)
+        logger.info("Chẩn đoán %s (lần %d): %s", incident_id, start.generation, reason)
+        try:
+            self._runner(lambda: self._run(incident_id, start.generation, start.incident, start.alerts, ds))
+        except Exception:  # không mở được thread: trả incident về uncertain thay vì kẹt diagnosing
+            logger.exception("Không chạy được chẩn đoán nền cho %s", incident_id)
+            self.incidents.set_diagnosis_status(
+                incident_id, start.generation, "uncertain", "Giao SRE: không khởi động được chẩn đoán"
+            )
+            return TriggerResult("error", start.incident)
+        return TriggerResult("started", start.incident)
+
+    def _has_pending_proposal(self, incident_id: str) -> bool:
+        return any(p.status == "pending" for p in self.proposals.list_for_incident(incident_id))
+
+    # ---------------- nền ----------------
+    def _run(self, incident_id: str, gen: int, inc: Incident, alerts: list[Alert], ds: DataSource | None) -> None:
+        try:
+            rca = self._diagnose_safe(incident_id, inc, alerts, ds)
+            if self.incidents.finish_diagnosis(incident_id, gen, rca) != "diagnosing":
+                return  # kết quả cũ, hoặc incident đã đổi trạng thái trong lúc chẩn đoán
+            proposal = self._propose(incident_id, rca)
+            if proposal is not None:
+                self.incidents.set_diagnosis_status(incident_id, gen, "awaiting_approval")
+            else:
+                why = "kết luận uncertain" if rca.is_uncertain else "không có hành động khắc phục hợp lệ"
+                self.incidents.set_diagnosis_status(incident_id, gen, "uncertain", f"Giao SRE: {why}")
+        except Exception:  # không bao giờ để incident kẹt ở diagnosing
+            logger.exception("Pipeline chẩn đoán %s lỗi", incident_id)
+            self.incidents.set_diagnosis_status(incident_id, gen, "uncertain", "Giao SRE: pipeline chẩn đoán lỗi")
+
+    def _diagnose_safe(self, incident_id: str, inc: Incident, alerts: list[Alert], ds: DataSource | None) -> RCAResult:
+        now = utcnow()
+        if ds is None:
+            return RCAResult(
+                incident_id=incident_id,
+                mode="live",
+                uncertain_reason="error",
+                summary="Chưa cấu hình datasource (DATASOURCE_MODE=none).",
+                finished_at=now,
+            )
+        try:
+            window = incident_window(inc, ds.window())
+            timeout_s = diagnose_timeout(inc, now)
+            return self._diagnose(ds, incident_id=incident_id, window=window, alerts=alerts, timeout_s=timeout_s)
+        except Exception as e:  # diagnose() tự bắt lỗi nghiệp vụ; đây là lỗi lọt ra ngoài
+            logger.exception("diagnose() lỗi với %s", incident_id)
+            return RCAResult(
+                incident_id=incident_id,
+                mode="live",
+                uncertain_reason="error",
+                summary=f"Chẩn đoán lỗi: {e}"[:500],
+                finished_at=utcnow(),
+            )
+
+    def _propose(self, incident_id: str, rca: RCAResult):
+        rec = rca.recommendation
+        if rca.is_uncertain or rec is None:
+            return None
+        body = ProposalCreate(action=rec.action, target=rec.target, replicas=rec.replicas)
+        # Chẩn đoán lại ra cùng hành động: dùng lại đề xuất còn sống, không tạo bản trùng.
+        for p in self.proposals.list_for_incident(incident_id):
+            if (p.action, p.target, p.replicas) == (body.action, body.target, body.replicas) and p.status in (
+                "draft",
+                "pending",
+            ):
+                return p
+        rationale = f"[{rca.confidence}] root cause {rca.root_cause}"
+        if rca.fault_type:
+            rationale += f" ({rca.fault_type})"
+        rationale += f". {rec.rationale or rca.summary}"
+        try:
+            return self.proposals.create(incident_id, body, actor=AGENT_ACTOR, role=None, rationale=rationale)
+        except Exception as e:  # policy chặn (đã ghi audit) / incident đã đóng
+            logger.warning("Agent không tạo được đề xuất cho %s: %s", incident_id, e)
+            return None
+
+
+# ---------------- instance dùng chung ----------------
+def default_datasource() -> DataSource | None:
+    from src.config import get_settings
+
+    return _live_datasource() if get_settings().datasource_mode == "live" else None
+
+
+@lru_cache
+def _live_datasource() -> DataSource:
+    """Một instance cho cả tiến trình: dùng chung một `httpx.Client` (thread-safe), không rò kết nối mỗi lần chạy."""
+    from src.datasources.live import LiveDataSource
+
+    return LiveDataSource()
+
+
+@lru_cache
+def get_diagnosis_pipeline() -> DiagnosisPipeline:
+    """Pipeline của tiến trình. Test thay bằng `app.dependency_overrides[get_diagnosis_pipeline]`."""
+    from src.hitl.proposals import get_proposal_service
+    from src.services.incident_service import get_incident_service
+
+    return DiagnosisPipeline(get_incident_service(), get_proposal_service(), default_datasource)

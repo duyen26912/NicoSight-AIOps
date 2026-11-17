@@ -14,7 +14,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import lru_cache
 from typing import Literal
@@ -23,11 +23,14 @@ from src.config import get_settings
 from src.evidence.grouping import find_incident
 from src.evidence.topology import ServiceGraph
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent, utcnow
+from src.models.rca import RCAResult
 
 logger = logging.getLogger("itops.incidents")
 
 Action = Literal["trigger", "acknowledge", "resolve"]
 _SEVERITY_RANK = {"info": 0, "warning": 1, "error": 2, "critical": 3}
+# Không chạy (lại) chẩn đoán khi đang chẩn đoán hoặc đang thực thi khắc phục.
+NO_DIAGNOSE_BUSY: frozenset[str] = frozenset({"diagnosing", "executing"})
 
 
 @dataclass
@@ -37,12 +40,24 @@ class IngestResult:
     incident: Incident | None = None
 
 
+@dataclass
+class DiagnosisStart:
+    """Kết quả `start_diagnosis`. outcome: started | not_found | busy (diagnosing / executing) | closed (resolved)."""
+
+    outcome: Literal["started", "not_found", "busy", "closed"]
+    generation: int = 0
+    alerts: list[Alert] = field(default_factory=list)
+    incident: Incident | None = None
+
+
 class IncidentService:
     def __init__(
         self,
         topology_provider: Callable[[], ServiceGraph | None] | None = None,
         window: timedelta | None = None,
         topology_cache_seconds: float | None = None,
+        stale_diagnosis_s: float = 360.0,
+        clock: Callable[[], float] = time.monotonic,
     ):
         s = get_settings()
         self._topology_provider = topology_provider
@@ -53,6 +68,12 @@ class IncidentService:
         self._alerts: dict[str, Alert] = {}
         self._by_key: dict[tuple[str, str], str] = {}  # (source, dedup_key) → alert id đang theo dõi
         self._incidents: dict[str, Incident] = {}
+        self._rca: dict[str, RCAResult] = {}  # MVP-04: kết quả chẩn đoán mới nhất mỗi incident
+        self._diag_gen: dict[str, int] = {}  # số lần chẩn đoán đã bắt đầu, để bỏ kết quả cũ
+        self._diag_started: dict[str, float] = {}  # lúc (monotonic) lần chẩn đoán hiện tại bắt đầu
+        # Watchdog: diagnosing lâu hơn mức này (timeout 150s + ranking + dư) coi như treo, cho chạy lại.
+        self._stale_diagnosis_s = stale_diagnosis_s
+        self._clock = clock
 
     # ---------------- topology ----------------
     def _topology(self) -> ServiceGraph | None:
@@ -157,7 +178,8 @@ class IncidentService:
             if inc is None:
                 return None
             alerts = [self._alerts[a].model_copy() for a in inc.alert_ids]
-            return IncidentDetail(**inc.model_dump(), alerts=alerts)
+            rca = self._rca.get(incident_id)
+            return IncidentDetail(**inc.model_dump(), alerts=alerts, rca=rca.model_copy(deep=True) if rca else None)
 
     def apply_proposal_event(self, incident_id: str, status: str | None, kind: str, message: str) -> bool:
         """Hook của HITL (MVP-06, `hitl/proposals.py`): đổi trạng thái incident theo Hình 2 PRD + ghi timeline."""
@@ -172,6 +194,73 @@ class IncidentService:
             inc.timeline.append(TimelineEvent(kind=kind, message=message))
             return True
 
+    # ---------------- chẩn đoán (MVP-04) ----------------
+    def start_diagnosis(self, incident_id: str, reason: str) -> DiagnosisStart:
+        """Chuyển incident sang `diagnosing` — nguyên tử dưới lock nên hai lần gọi cùng lúc chỉ một lần chạy.
+
+        `generation` tăng mỗi lần bắt đầu: `finish_diagnosis` / `set_diagnosis_status` bỏ kết quả của lần cũ.
+        """
+        with self._lock:
+            inc = self._incidents.get(incident_id)
+            if inc is None:
+                return DiagnosisStart("not_found")
+            started = self._diag_started.get(incident_id)
+            stale = (
+                inc.status == "diagnosing"
+                and started is not None
+                and self._clock() - started > self._stale_diagnosis_s
+            )
+            if inc.status in NO_DIAGNOSE_BUSY and not stale:
+                return DiagnosisStart("busy", incident=inc.model_copy(deep=True))
+            if stale:
+                inc.timeline.append(
+                    TimelineEvent(kind="diagnosis_finished", message="Lần chẩn đoán trước quá hạn, bỏ kết quả")
+                )
+            if not inc.is_open:
+                return DiagnosisStart("closed", incident=inc.model_copy(deep=True))
+            gen = self._diag_gen.get(incident_id, 0) + 1
+            self._diag_gen[incident_id] = gen
+            self._diag_started[incident_id] = self._clock()
+            inc.status = "diagnosing"
+            inc.timeline.append(TimelineEvent(kind="diagnosis_started", message=reason))
+            alerts = [self._alerts[a].model_copy() for a in inc.alert_ids]
+            return DiagnosisStart("started", gen, alerts, inc.model_copy(deep=True))
+
+    def finish_diagnosis(self, incident_id: str, generation: int, rca: RCAResult) -> str | None:
+        """Lưu RCA + sao root_cause/confidence lên incident, ghi timeline `rca_completed`.
+
+        Trả trạng thái hiện tại của incident, hoặc None khi kết quả đã cũ (có lần chẩn đoán mới hơn / incident
+        bị xóa). Không đổi trạng thái: pipeline gọi `set_diagnosis_status` sau khi tạo đề xuất.
+        """
+        with self._lock:
+            inc = self._incidents.get(incident_id)
+            if inc is None or self._diag_gen.get(incident_id) != generation:
+                return None
+            self._rca[incident_id] = rca.model_copy(deep=True)
+            inc.root_cause = rca.root_cause
+            inc.confidence = rca.confidence
+            verdict = (
+                f"root cause {rca.root_cause} ({rca.confidence})"
+                if rca.root_cause
+                else f"uncertain ({rca.uncertain_reason})"
+            )
+            inc.timeline.append(
+                TimelineEvent(kind="rca_completed", message=f"Chẩn đoán xong sau {rca.elapsed_s:.0f}s: {verdict}")
+            )
+            return inc.status
+
+    def set_diagnosis_status(self, incident_id: str, generation: int, status: str, message: str | None = None) -> bool:
+        """Kết thúc `diagnosing` → `status`. Chỉ đổi khi incident VẪN đang diagnosing của đúng lần chạy này:
+        trong lúc chẩn đoán incident có thể đã resolved (mọi alert hết) hoặc SRE tự tạo + gửi duyệt đề xuất."""
+        with self._lock:
+            inc = self._incidents.get(incident_id)
+            if inc is None or self._diag_gen.get(incident_id) != generation or inc.status != "diagnosing":
+                return False
+            inc.status = status
+            if message:
+                inc.timeline.append(TimelineEvent(kind="diagnosis_finished", message=message))
+            return True
+
     def list_alerts(self, limit: int = 500) -> list[Alert]:
         with self._lock:
             alerts = sorted(self._alerts.values(), key=lambda a: a.received_at, reverse=True)[:limit]
@@ -182,6 +271,9 @@ class IncidentService:
             self._alerts.clear()
             self._by_key.clear()
             self._incidents.clear()
+            self._rca.clear()
+            self._diag_gen.clear()
+            self._diag_started.clear()
             self._cached = None
 
 

@@ -1,7 +1,7 @@
 """Incident: danh sách, chi tiết, chạy lại chẩn đoán (contract MVP-02).
 
-List + chi tiết đọc từ `IncidentService` trong bộ nhớ (đã chạy). `rca` và `proposals` của chi tiết
-được pipeline MVP-04 và HITL MVP-06 điền; tới lúc đó chúng là `null` / `[]`.
+List + chi tiết đọc từ `IncidentService` trong bộ nhớ (đã chạy). `rca` do pipeline MVP-04
+(`services/diagnosis_pipeline.py`) điền, `proposals` do HITL MVP-06; chưa chẩn đoán xong thì `null` / `[]`.
 Tạo proposal (`POST /incidents/{id}/proposals`) nằm ở `api/proposals.py`.
 """
 
@@ -9,9 +9,12 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends
 
-from src.api.errors import ApiError, error_responses, not_implemented
+from src.api.deps import require_role
+from src.api.errors import ApiError, error_responses
 from src.hitl.proposals import ProposalService, get_proposal_service
+from src.models.auth import User
 from src.models.incident import DiagnoseAccepted, Incident, IncidentDetail, IncidentStatus, Severity
+from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
 from src.services.incident_service import IncidentService, get_incident_service
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
@@ -47,8 +50,25 @@ def get_incident(
     "/{incident_id}/diagnose",
     status_code=202,
     response_model=DiagnoseAccepted,
-    responses=error_responses(401, 403, 404, 409, 501),
+    responses=error_responses(401, 403, 404, 409),
 )
-def rediagnose(incident_id: str) -> DiagnoseAccepted:
-    """Chạy lại chẩn đoán (SRE). 409 nếu đang diagnosing. Kết quả xem lại qua GET /incidents/{id}."""
-    raise not_implemented("MVP-04")
+def rediagnose(
+    incident_id: str,
+    user: User = Depends(require_role("sre")),
+    pipeline: DiagnosisPipeline = Depends(get_diagnosis_pipeline),
+) -> DiagnoseAccepted:
+    """Chạy lại chẩn đoán (SRE). 409 nếu đang diagnosing / executing, đã resolved, hoặc có đề xuất `pending`.
+
+    Trả ngay `diagnosing`; kết quả (`rca`, đề xuất `draft` của agent) xem lại qua GET /incidents/{id}.
+    """
+    res = pipeline.trigger(incident_id, f"{user.username} yêu cầu chẩn đoán lại")
+    if res.outcome == "not_found":
+        raise ApiError(404, "NOT_FOUND", "incident không tồn tại")
+    if res.outcome == "pending_proposal":
+        raise ApiError(409, "INVALID_STATE", "Đang có đề xuất chờ Team Lead duyệt, không chẩn đoán lại")
+    if res.outcome == "error":
+        raise ApiError(503, "UNAVAILABLE", "Không khởi động được chẩn đoán nền, thử lại sau")
+    if res.outcome != "started":
+        status = res.incident.status if res.incident else res.outcome
+        raise ApiError(409, "INVALID_STATE", f"Không chẩn đoán lại được khi incident đang {status}")
+    return DiagnoseAccepted(incident_id=incident_id, status="diagnosing")
