@@ -1,7 +1,7 @@
 "use client";
 
-// Thanh bộ lọc màn danh sách incident (MVP-11, wireframe §2.3):
-// tìm kiếm + Mức độ + Service + Thời gian + Trạng thái + Xoá bộ lọc.
+// Bộ lọc màn danh sách incident (MVP-11, wireframe §2.3): hàng Mức độ + Service + Thời gian + Trạng thái +
+// Xoá bộ lọc (nhãn trên, ô chọn dưới). Ô tìm kiếm `IncidentSearch` nằm ở đầu thẻ, bên phải tiêu đề.
 import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
@@ -15,6 +15,12 @@ import { SEVERITY_LABEL, STATUS_LABEL } from "./[id]/display";
 import { hasActiveFilters, RANGES, SEVERITY_ORDER, STATUS_ORDER, type Filters, type RangeKey } from "./filters";
 
 const ALL = "all";
+
+/**
+ * Lưới cột dùng chung cho đầu thẻ và hàng bộ lọc (màn ≥ lg): 4 ô lọc + cột cuối giãn hết phần còn lại.
+ * Ô tìm kiếm ở đầu thẻ nằm đúng cột cuối, nên mép trái thẳng với nút "Xoá bộ lọc" bên dưới.
+ */
+export const FILTER_GRID = "lg:grid-cols-[9rem_12rem_9rem_11rem_minmax(0,1fr)]";
 const SEARCH_DEBOUNCE_MS = 250;
 
 interface FilterBarProps {
@@ -39,11 +45,7 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
   const statusItems = [{ value: ALL, label: "Tất cả" }, ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))];
 
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:items-end xl:grid-cols-[minmax(0,1fr)_8.5rem_11rem_8.5rem_10rem_auto]">
-      <Field label="Tìm kiếm" className="col-span-2 md:col-span-4 xl:col-span-1">
-        <SearchBox value={filters.q} onChange={(q) => setFilter("q", q)} />
-      </Field>
-
+    <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4 lg:items-end", FILTER_GRID)}>
       <Field label="Mức độ">
         <FilterSelect
           items={severityItems}
@@ -85,7 +87,7 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
         size="sm"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 justify-self-start md:col-span-4 xl:col-span-1 xl:mb-0.5"
+        className="col-span-2 justify-self-start md:col-span-4 lg:col-span-1 lg:mb-0.5"
       >
         <XIcon />
         Xoá bộ lọc
@@ -120,7 +122,8 @@ function FilterSelect({
       <SelectTrigger className="w-full" aria-label={ariaLabel}>
         <SelectValue />
       </SelectTrigger>
-      <SelectContent>
+      {/* Mở danh sách ngay dưới ô (mặc định base-ui đặt mục đang chọn đè lên ô). */}
+      <SelectContent alignItemWithTrigger={false} align="start">
         {items.map((item) => (
           <SelectItem key={item.value} value={item.value}>
             {item.label}
@@ -131,8 +134,8 @@ function FilterSelect({
   );
 }
 
-/** Ô tìm kiếm: gõ thì lọc sau 250ms (không đẩy URL mỗi phím); phím "/" để nhảy vào ô. */
-function SearchBox({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+/** Ô tìm kiếm ở đầu thẻ: gõ thì lọc sau 250ms (không đẩy URL mỗi phím); phím "/" để nhảy vào ô. */
+export function IncidentSearch({ value, onChange }: { value: string; onChange: (q: string) => void }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(value);
   const [synced, setSynced] = useState(value);
