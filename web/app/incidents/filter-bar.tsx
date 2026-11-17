@@ -3,7 +3,7 @@
 // Thanh bộ lọc màn danh sách incident (MVP-11, wireframe §2.3):
 // tìm kiếm + Mức độ + Service + Thời gian + Trạng thái + Xoá bộ lọc.
 import { SearchIcon, XIcon } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -136,17 +136,30 @@ function SearchBox({ value, onChange }: { value: string; onChange: (q: string) =
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(value);
   const [synced, setSynced] = useState(value);
+  // Giá trị chính ô này vừa đẩy lên URL. URL đổi về đúng giá trị đó là do mình gõ → không ghi đè ô nhập
+  // (nếu không, chữ gõ thêm trong lúc URL đang cập nhật sẽ bị mất).
+  const [pushed, setPushed] = useState(value);
   // URL đổi từ ngoài (Xoá bộ lọc, mở link) → cập nhật ô nhập ngay lúc render, không qua effect.
   if (value !== synced) {
     setSynced(value);
-    setText(value);
+    if (value !== pushed) {
+      setText(value);
+      setPushed(value);
+    }
   }
+
+  const push = (q: string) => {
+    setPushed(q);
+    onChange(q);
+  };
+  // Đọc onChange mới nhất mà không đưa vào deps: mỗi lần poll 3 giây re-render không làm debounce đếm lại.
+  const pushLatest = useEffectEvent(push);
 
   useEffect(() => {
     if (text === value) return;
-    const timer = setTimeout(() => onChange(text), SEARCH_DEBOUNCE_MS);
+    const timer = setTimeout(() => pushLatest(text), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [text, value, onChange]);
+  }, [text, value]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -172,7 +185,7 @@ function SearchBox({ value, onChange }: { value: string; onChange: (q: string) =
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             setText("");
-            onChange("");
+            push("");
           }
         }}
         aria-label="Tìm incident"

@@ -9,8 +9,9 @@ import type { Incident } from "@/lib/types";
 import { mockGetIncident } from "./[id]/mock-backend";
 
 /**
- * Lấy toàn bộ incident rồi lọc trạng thái ở client: cần đủ danh sách để đếm số incident theo từng trạng thái
- * trên thanh lọc. Khi số incident lớn thì chuyển sang `?status=` (backend đã hỗ trợ) + endpoint đếm riêng.
+ * Lấy toàn bộ incident rồi lọc ở client (filters.ts): tìm kiếm và khoảng thời gian backend chưa hỗ trợ, thẻ KPI
+ * cần đủ danh sách, và dropdown Service lấy từ dữ liệu. Khi số incident lớn thì đẩy `status` / `service` /
+ * `severity` xuống query của GET /incidents (backend đã hỗ trợ) và thêm endpoint thống kê cho KPI.
  */
 export async function listIncidents(): Promise<Incident[]> {
   if (USE_MOCKS) {

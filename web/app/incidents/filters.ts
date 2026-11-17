@@ -3,7 +3,7 @@
 // Bộ lọc màn danh sách incident (MVP-11, wireframe §2.3): tìm kiếm · mức độ · service · thời gian · trạng thái.
 // Mọi bộ lọc nằm trên URL (?q=&severity=&service=&range=&status=) để gửi link vẫn giữ đúng bộ lọc.
 // Lọc ở client trên danh sách đã tải (GET /incidents trả đủ), không gọi thêm API.
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
 import type { Incident, IncidentStatus, Severity } from "@/lib/types";
@@ -51,7 +51,6 @@ export function useFilters(): {
   setFilter: <K extends FilterKey>(key: K, value: Filters[K]) => void;
   clearFilters: () => void;
 } {
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
 
@@ -66,18 +65,21 @@ export function useFilters(): {
     [params],
   );
 
+  // Ghi URL bằng History API (Next.js đồng bộ sang useSearchParams). Đọc window.location lúc gọi, không đọc
+  // `params` của lần render trước: hai bộ lọc đổi sát nhau (vd. hết debounce tìm kiếm ngay sau khi chọn Mức độ)
+  // không ghi đè mất nhau. Không gây điều hướng / tải lại dữ liệu server.
   const setFilter = useCallback(
     <K extends FilterKey>(key: K, value: Filters[K]) => {
-      const next = new URLSearchParams(params.toString());
+      const next = new URLSearchParams(window.location.search);
       if (value) next.set(key, String(value));
       else next.delete(key);
       const qs = next.toString();
-      router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+      window.history.replaceState(null, "", qs ? `${pathname}?${qs}` : pathname);
     },
-    [params, pathname, router],
+    [pathname],
   );
 
-  const clearFilters = useCallback(() => router.replace(pathname, { scroll: false }), [pathname, router]);
+  const clearFilters = useCallback(() => window.history.replaceState(null, "", pathname), [pathname]);
 
   return { filters, setFilter, clearFilters };
 }

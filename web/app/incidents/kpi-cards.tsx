@@ -19,7 +19,8 @@ function isToday(iso: string | null, now: Date): boolean {
 
 export function computeKpis(incidents: Incident[], now = new Date()) {
   const open = incidents.filter((i) => !CLOSED.includes(i.status));
-  const services = [...new Set(open.flatMap((i) => i.services))];
+  // Gồm cả root cause (có thể không phát alert), khớp với cách dropdown Service / bộ lọc tính (filters.ts).
+  const services = [...new Set(open.flatMap((i) => (i.root_cause ? [i.root_cause, ...i.services] : i.services)))];
   return {
     open: open.length,
     newToday: incidents.filter((i) => isToday(i.opened_at, now)).length,
