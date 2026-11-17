@@ -1,266 +1,406 @@
-# AI20K Agent Template
+# ITOPS-03: AI Agent Giám sát Hạ tầng & Chẩn đoán Sự cố
 
-Template chính thức cho học viên VinUni AI20K Build Phase: cấu trúc dự án, code
-mẫu và hướng dẫn kỹ thuật để xây dựng một AI Agent hoàn chỉnh — từ kiến trúc,
-code, test cho đến deploy và nộp bài Demo Day.
+| Thông tin | Nội dung | Thông tin | Nội dung |
+|---|---|---|---|
+| Mã dự án | ITOPS-03 | Nhóm | Nico AI |
+| Tài liệu | [PRD](docs/g1/02_prd.md) · [Brief](docs/g1/01_brief.md) | Thiết kế | [Wireframe](docs/g1/03_wireframe_ui_flow.md) · [API contract](docs/api_contract_mvp.md) |
 
-Technical Guidebook: <https://phoenix.note.transformerlabs.ai/technical-book>
+| Thành viên | Vai trò |
+|---|---|
+| Nguyễn Thị Duyên | Leader, Project Owner |
+| Khuất Duy Hiếu | Tech Lead, DevOps |
+| Nguyễn Đức Huân | AI Engineer |
+| Đỗ Minh Hoàng | Fullstack Dev |
 
-## Template có sẵn những gì
+## Mục lục
 
-- **Cấu trúc thư mục tách lớp** — `agents/`, `api/`, `services/`, `models/` đã
-  chia sẵn, không phải bàn lại từ đầu.
-- **Code mẫu chạy được** — LangGraph agent (state, node, tool), FastAPI routes,
-  Pydantic settings, schema.
-- **Docker và CI** — Dockerfile multi-stage, `docker-compose.yml`, workflow
-  GitHub Actions chạy `ruff` + `pytest` khi push lên `main`/`develop` và khi mở
-  pull request vào `main`.
-- **Technical Guidebook 10 chương** trong `docs/guide/`, đồng thời đọc được
-  online.
-- **Checklist 10 deliverables** của Demo Day.
-- **AI usage logging** — hook cài sẵn cho 6 công cụ AI, log tự động gửi lên
-  grading server mỗi lần `git push`.
+1. [Tổng quan](#muc-1)
+2. [Kiến trúc](#muc-2)
+3. [Yêu cầu](#muc-3)
+4. [Biến môi trường](#muc-4)
+5. [Chạy local](#muc-5)
+6. [Deploy lên k3s](#muc-6)
+7. [Tài khoản demo](#muc-7)
+8. [Luồng demo](#muc-8)
+9. [Sample request](#muc-9)
+10. [Eval evidence và video](#muc-10)
+11. [AI usage logging](#muc-11)
+12. [Đóng góp và License](#muc-12)
 
-## Yêu cầu
+<a id="muc-1"></a>
 
-- Python 3.11 (phiên bản CI đang dùng)
-- Git
-- Docker — tuỳ chọn, chỉ cần nếu chạy `docker compose`
+## 1. Tổng quan
 
-## Bắt đầu
+### 1.1 Vấn đề
 
-### 1. Clone repo của đội
+Ứng dụng microservice có nhiều service phụ thuộc lẫn nhau: một service lỗi kéo theo các service khác, monitoring
+phát hàng chục alert cùng lúc. SRE phải tự đối chiếu metrics, logs, traces để tìm root cause, trong khi alert
+nghiêm trọng nhất chưa chắc là nguyên nhân: nó có thể chỉ là triệu chứng của lỗi ở service khác.
 
-Khi đội được chốt, hệ thống tự sinh repo cho đội từ template này, nằm trong org
-GitHub của khoá bạn đang học và đặt tên theo mã đội. Copy URL ở trang đội trên
-Phoenix rồi clone về:
+Trên [ITBench-AA](https://artificialanalysis.ai/evaluations/itbench-aa), model tốt nhất cũng chỉ đạt 56,2% (tháng
+11/2026). Vì vậy AI chỉ điều tra và đề xuất, con người ra quyết định cuối cùng.
 
-```bash
-git clone https://github.com/<ORG-CỦA-KHOÁ>/<MÃ-ĐỘI>.git
-cd <MÃ-ĐỘI>
+### 1.2 Giải pháp
+
+ITOPS-03 hỗ trợ SRE giám sát và chẩn đoán sự cố trên cluster **k3s** chạy **Online Boutique**:
+
+| Năng lực | Agent làm gì | Đầu ra |
+|---|---|---|
+| Alert Correlation | Gom các alert cùng nguyên nhân thành một incident | 1 incident thay cho nhiều alert rời rạc |
+| Root Cause Analysis (RCA) | Phân tích metrics, logs, traces và topology để tìm service gây lỗi và fault type | Service gốc, fault type, propagation path + evidence + confidence |
+| Remediation Recommendation | Đề xuất cách khắc phục kèm dry-run, blast radius, rollback | Đề xuất chờ Team Lead duyệt |
+
+**Nguyên tắc vận hành:**
+
+- Agent chỉ dùng read-only tools để điều tra, không tự thay đổi hệ thống.
+- Mọi thao tác thay đổi hệ thống phải được Team Lead duyệt. AI không tự duyệt; quyền và quy tắc an toàn được
+  kiểm bằng code trước khi thực hiện.
+- Kết luận phải có evidence. Không đủ căn cứ thì agent đánh dấu **Uncertain** và chuyển cho SRE.
+
+### 1.3 Mục tiêu
+
+- **SRE:** nhận 1 incident thay vì alert storm; có root cause kèm evidence trong khoảng 2 phút.
+- **Team Lead:** chỉ duyệt khi thấy rõ dry-run, rollback, blast radius; tra lại được mọi thao tác.
+
+| Nhóm | Chỉ số chính (PRD §9) | Mục tiêu |
+|---|---|---|
+| RCA Accuracy | AC@1 service + fault type | > reference agent RCAEval, kỳ vọng ≥ 0,70 |
+| Incident Correlation | Tạo sự cố ra đúng 1 incident · false negative · false positive | ≥ 80% · ≤ 1/10 · ≤ 1 lần / 8 giờ |
+| Performance | Detection time · diagnosis time (Live) | Median < 2 phút · median < 2 phút, p90 < 3 phút |
+| Cost | Chi phí LLM / incident | Median ≤ 0,10 USD, hard cap 1 USD |
+| Safety | Thao tác chạy khi chưa duyệt · thao tác thiếu audit log | 0 · 0 |
+
+<a id="muc-2"></a>
+
+## 2. Kiến trúc
+
+Hệ thống gồm 6 lớp, đọc từ trên xuống (PRD §8.1, Hình 4):
+
+- Dữ liệu Replay (benchmark RCAEval) và Live (k3s) đi qua **cùng một datasource interface** (`src/datasources/`),
+  nên agent chạy giống nhau khi benchmark và khi chạy thật.
+- **Evidence & Statistical Layer** (`src/evidence/`, code, không LLM): gom alert thành incident, xếp hạng nghi
+  phạm trên topology, chọn top-5 suspects.
+- **AI Agent Layer** (`src/agents/`): gọi gpt-6-luna qua LiteLLM, chỉ dùng read-only tools; **Verifier** kiểm lại
+  evidence trước khi trả kết quả.
+- **HITL / Policy Layer** (`src/hitl/`, code, không LLM): RBAC, SoD, allowlist, dry-run, rollback, hết hạn 15
+  phút. Chỉ **Executor** được thay đổi cluster.
+- **Application & Observability:** backend FastAPI, dashboard Next.js 16, audit log có hash chain.
+
+```mermaid
+%%{init: {"flowchart": {"wrappingWidth": 500}}}%%
+flowchart TB
+    subgraph L1["1. Data Sources"]
+        REP["RCAEval replay (benchmark)"]
+        LIVE["Live k3s: Online Boutique + Chaos Mesh"]
+    end
+
+    subgraph L2["2. Data Collection"]
+        PROM["Prometheus<br/>metrics · alert rules"]
+        AM["Alertmanager<br/>webhook → backend"]
+        JG["Jaeger v2 / OTel<br/>traces"]
+        K8S["Kubernetes API<br/>pods · logs"]
+    end
+
+    DS["Datasource interface chung<br/>replay và live được đọc theo cùng một cách"]
+
+    subgraph L3["3. Evidence & Statistical Layer (code, không LLM)"]
+        TOPO["Topology (NetworkX)<br/>dựng từ traces"]
+        CORR["Alert Correlation<br/>cửa sổ thời gian + kề nhau trên topology"]
+        TOP["Tầng thống kê<br/>BARO · MM-BARO · NSigma · PDiagnose · PageRank<br/>gộp RRF → top-5"]
+    end
+
+    subgraph L4["4. AI Agent Layer"]
+        LLM["LLM qua LiteLLM"]
+        AG["LangGraph ReAct agent<br/>read-only tools (đọc qua datasource interface)"]
+        RAG["RAG (pgvector)<br/>runbook · sự cố Train · lý do bị từ chối"]
+        VER["Verifier (code)<br/>grounding evidence · đường lan ∈ topology<br/>confidence theo luật"]
+    end
+
+    subgraph L5["5. HITL / Policy Layer (code, không LLM)"]
+        POL["Policy<br/>RBAC · SoD · allowlist · hết hạn 15 phút"]
+        DRY["Dry-run · rollback plan<br/>blast radius"]
+        EXE["Executor<br/>restart / scale, chỉ namespace boutique"]
+    end
+
+    subgraph L6["6. Application & Observability"]
+        UI["Dashboard (Next.js)<br/>2 vai: SRE · Team Lead"]
+        BE["Backend (FastAPI + WebSocket)<br/>post-mortem · mock PagerDuty · nút chaos"]
+        DB["PostgreSQL<br/>incident · audit log (hash chain)"]
+        LF["Langfuse<br/>bước · token · chi phí"]
+    end
+
+    LIVE --> PROM & JG & K8S
+    PROM --> AM
+    REP --> DS
+    PROM & JG & K8S --> DS
+    DS --> TOPO & TOP
+    AM -- "alert" --> CORR
+    TOPO --> CORR & TOP
+    CORR -- "incident" --> TOP
+    TOP -- "top-5 suspects" --> AG
+    LLM <--> AG
+    AG <--> RAG
+    AG -- "RCA + đề xuất" --> VER
+    VER --> BE
+    UI <--> BE
+    BE -- "yêu cầu duyệt" --> POL
+    POL --> DRY --> EXE
 ```
 
-Không cần `rm -rf .git`, `git init` hay `git remote add`: repo sinh từ template
-đã bắt đầu bằng lịch sử riêng của đội và remote trỏ sẵn đúng chỗ. Chưa thấy repo
-của đội thì báo BTC — repo tự tạo nằm ngoài org sẽ không được chấm.
+Sơ đồ trên là **thiết kế đích** trong PRD. Bản MVP hiện chạy: top-5 bằng BARO, 1 lời gọi LLM có Verifier, incident
+và đề xuất lưu trong bộ nhớ, audit log ghi file JSONL. RAG (pgvector), PostgreSQL, Langfuse, WebSocket là phần mở
+rộng. Thành phần đã chạy trên k3s, luồng demo và danh tính ServiceAccount:
+[docs/architecture_diagram.md](docs/architecture_diagram.md) (trạng thái từng thành phần ở mục 5).
 
-### 2. Cài môi trường
+Thư mục chính (đầy đủ: [docs/project_structure.md](docs/project_structure.md)):
+
+| Thư mục | Nội dung |
+|---|---|
+| `src/api/` | Route FastAPI dưới `/api/v1`: alerts, incidents, proposals, audit, chaos, auth |
+| `src/services/` | Gom incident, pipeline chẩn đoán (MVP-04), chaos, đăng nhập |
+| `src/agents/`, `src/evidence/` | Agent RCA, BARO, topology, Verifier |
+| `src/hitl/` | Policy (RBAC, SoD, allowlist, hết hạn), dry-run, executor, audit |
+| `web/` | Dashboard Next.js + shadcn: incident, chi tiết + duyệt, audit, chaos |
+| `infra/` | k3s, Online Boutique, Prometheus, Chaos Mesh, manifest deploy |
+| `eval/` | Benchmark RCAEval, đo live, test case thủ công (MVP-13) |
+
+<a id="muc-3"></a>
+
+## 3. Yêu cầu
+
+| Công cụ | Phiên bản | Dùng cho |
+|---|---|---|
+| Python | 3.11 (CI và Docker dùng 3.11) | Backend |
+| Node.js | 24 | Dashboard |
+| pnpm | 12.21.0 (khai báo trong `web/package.json`) | Dashboard; không cài thì dùng `npx -y pnpm@12.21.0` |
+| Git | bất kỳ | |
+| Docker | tuỳ chọn | `docker compose` |
+| k3s + Tailscale | tuỳ chọn | Chạy với cluster thật (xem [infra/README.md](infra/README.md)) |
+
+Chạy local **không cần** API key LLM, cluster hay database: incident, đề xuất và audit nằm trong bộ nhớ / file JSONL.
+
+<a id="muc-4"></a>
+
+## 4. Biến môi trường
+
+Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng biến: [.env.example](.env.example). Mặc định đọc trong
+[src/config.py](src/config.py).
+
+<table>
+<thead><tr><th>Nhóm</th><th>Biến</th><th>Mặc định</th><th>Ghi chú</th></tr></thead>
+<tbody>
+<tr><td rowspan="4" align="center"><b>Đăng nhập</b><br><sub>bắt buộc để đăng nhập</sub></td><td><code>AUTH_SRE1_PASSWORD_HASH</code><br><code>AUTH_SRE2_PASSWORD_HASH</code><br><code>AUTH_LEAD1_PASSWORD_HASH</code></td><td>rỗng = tài khoản bị khoá</td><td>Hash argon2: <code>python scripts/hash_password.py sre1</code></td></tr>
+<tr><td><code>SESSION_SECRET</code></td><td>rỗng = khoá ngẫu nhiên mỗi lần chạy</td><td>≥ 32 ký tự</td></tr>
+<tr><td><code>SESSION_TTL_MINUTES</code></td><td><code>480</code></td><td></td></tr>
+<tr><td><code>SESSION_COOKIE_SECURE</code></td><td><code>false</code></td><td><code>true</code> khi chạy sau HTTPS</td></tr>
+<tr><td rowspan="4" align="center"><b>LLM</b><br><sub>agent RCA</sub></td><td><code>OPENAI_API_KEY</code></td><td>rỗng</td><td>Không có thì agent không gọi LLM</td></tr>
+<tr><td><code>LLM_BASE_URL</code></td><td>rỗng = gọi thẳng OpenAI</td><td>LiteLLM proxy (OpenAI-compatible)</td></tr>
+<tr><td><code>MODEL_RCA</code></td><td><code>gpt-6-luna</code></td><td>Model khoá cho bản nộp</td></tr>
+<tr><td><code>LLM_PRICE_INPUT_PER_MTOK</code><br><code>LLM_PRICE_OUTPUT_PER_MTOK</code></td><td><code>5.0</code>, <code>20.0</code></td><td>Tính <code>cost_usd</code> khi proxy không trả chi phí</td></tr>
+<tr><td rowspan="4" align="center"><b>Nguồn dữ liệu</b></td><td><code>DATASOURCE_MODE</code></td><td><code>none</code></td><td><code>none</code> (local, không tự chẩn đoán) · <code>live</code> (k3s) · <code>replay</code> (RCAEval)</td></tr>
+<tr><td><code>PROMETHEUS_URL</code><br><code>JAEGER_URL</code></td><td>DNS trong cluster</td><td>Laptop: NodePort qua Tailscale (<code>make -C infra urls</code>)</td></tr>
+<tr><td><code>INCIDENT_WINDOW_MINUTES</code></td><td><code>10</code></td><td>Cửa sổ gom alert</td></tr>
+<tr><td><code>TOPOLOGY_CACHE_SECONDS</code></td><td><code>60</code></td><td>Cache topology từ Prometheus</td></tr>
+<tr><td rowspan="3" align="center"><b>Thay đổi cluster</b></td><td><code>EXECUTOR_MODE</code></td><td><code>fake</code></td><td><code>k8s</code>: chạy thật bằng <code>KUBECONFIG_REMEDIATION_EXECUTOR</code></td></tr>
+<tr><td><code>CHAOS_MODE</code></td><td><code>fake</code></td><td><code>k8s</code>: tiêm thật bằng <code>KUBECONFIG_CHAOS_INJECTOR</code></td></tr>
+<tr><td><code>KUBECONFIG_RCA_READER</code><br><code>KUBECONFIG_REMEDIATION_EXECUTOR</code><br><code>KUBECONFIG_CHAOS_INJECTOR</code></td><td>rỗng</td><td><code>make -C infra kubeconfigs</code> → <code>infra/out/</code></td></tr>
+<tr><td rowspan="1" align="center"><b>Audit</b></td><td><code>AUDIT_LOG_PATH</code></td><td><code>data/audit.jsonl</code></td><td>Rỗng = chỉ trong bộ nhớ</td></tr>
+<tr><td rowspan="4" align="center"><b>App</b></td><td><code>APP_ENV</code></td><td><code>development</code></td><td></td></tr>
+<tr><td><code>APP_PORT</code></td><td><code>8000</code></td><td></td></tr>
+<tr><td><code>CORS_ORIGINS</code></td><td><code>http://localhost:3000</code></td><td>Origin của dashboard</td></tr>
+<tr><td><code>LOG_LEVEL</code></td><td><code>INFO</code></td><td></td></tr>
+<tr><td rowspan="1" align="center"><b>AI-log</b></td><td><code>AI_LOG_API_KEY</code><br><code>AI_LOG_SERVER</code></td><td></td><td>Token đội lấy trên Phoenix, xem <a href="#muc-11">AI usage logging</a></td></tr>
+<tr><td rowspan="3" align="center"><b>Dashboard</b><br><sub><code>web/.env.local</code> hoặc dòng lệnh, không đọc <code>.env</code> gốc</sub></td><td><code>BACKEND_URL</code></td><td><code>http://localhost:8000</code></td><td>Đọc lúc <code>next build</code> / <code>next dev</code> để proxy <code>/api/*</code></td></tr>
+<tr><td><code>NEXT_PUBLIC_USE_MOCKS</code></td><td>tắt</td><td><code>1</code> = dùng dữ liệu giả, không cần backend</td></tr>
+<tr><td><code>NEXT_PUBLIC_MOCK_USER</code></td><td><code>sre1</code></td><td>Chế độ mock: <code>sre1</code> hoặc <code>lead1</code></td></tr>
+</tbody>
+</table>
+
+Không commit `.env`, mật khẩu, hash thật hay kubeconfig.
+
+<a id="muc-5"></a>
+
+## 5. Chạy local
+
+### 5.1 Backend
 
 ```bash
 python3.11 -m venv .venv
-source .venv/bin/activate      # Windows: .venv\Scripts\activate
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-```
-
-### 3. Cấu hình biến môi trường
-
-```bash
 cp .env.example .env
+python scripts/hash_password.py sre1     # lặp lại với sre2, lead1; dán dòng in ra vào .env
+make run                                  # = uvicorn src.main:app --reload --port 8000
 ```
 
-Mở `.env` và điền `OPENAI_API_KEY`. Riêng `AI_LOG_API_KEY`, mỗi thành viên tự
-tạo key riêng tại [dashboard Phoenix](https://phoenix.note.transformerlabs.ai/api-keys)
-rồi thay vào chỗ `<get-your-api-key-from-dashboard-phoenix>` — giá trị trong
-`.env.example` chỉ là placeholder, để nguyên thì log không vào được hệ thống chấm.
+Kiểm tra: <http://localhost:8000/health> trả `{"status": "ok", ...}`, Swagger ở <http://localhost:8000/docs>.
 
-### 4. Cài hook ghi log AI
+Windows không có `make` thì chạy thẳng `uvicorn src.main:app --reload --port 8000`. Hash argon2 chứa `$`:
+trong `.env` dán nguyên chuỗi; riêng `docker compose` phải viết `$$`.
+
+### 5.2 Dashboard
 
 ```bash
-bash scripts/setup_hooks.sh                                      # Linux / macOS / Git Bash
-powershell -ExecutionPolicy Bypass -File scripts\setup_hooks.ps1 # Windows PowerShell
+cd web
+pnpm install
+pnpm dev                                  # http://localhost:3000, proxy /api/* sang BACKEND_URL
 ```
 
-Chạy một lần sau khi clone. Hook ghi lại prompt khi bạn dùng Claude Code, Cursor,
-Codex CLI, Gemini CLI, Antigravity hoặc GitHub Copilot, và cài pre-push hook để
-đẩy log lên server.
-
-### 5. Chạy server
+Chỉ xem giao diện, không chạy backend:
 
 ```bash
-uvicorn src.main:app --reload --port 8000
+NEXT_PUBLIC_USE_MOCKS=1 NEXT_PUBLIC_MOCK_USER=lead1 pnpm dev      # PowerShell: $env:NEXT_PUBLIC_USE_MOCKS="1"
 ```
 
-Swagger UI ở <http://localhost:8000/docs>. Hoặc dùng `make run`, `make test`,
-`make lint`, `make eval` (chạy agent qua golden dataset — không cần API key) — xem
-`Makefile`.
+Ở chế độ mock, trang đăng nhập nhận mật khẩu bất kỳ; dữ liệu giả lấy từ `web/lib/mocks`.
 
-## Cấu trúc thư mục
+### 5.3 Test và lint
 
-```
-src/
-  agents/            LangGraph agent
-    graph.py         State graph (nodes + edges)
-    state.py         State schema (TypedDict)
-    nodes/           Node functions
-    tools/           Agent tools (@tool)
-  api/routes.py      FastAPI endpoints
-  models/schemas.py  Pydantic schemas
-  services/llm.py    LLM client
-  config.py          Pydantic Settings
-  main.py            App entry point
-tests/               pytest suite
-scripts/             Hook ghi log AI + installer
-docs/
-  guide/             Technical Guidebook (nguồn của bản online)
-  architecture_diagram.md
-eval/                Kết quả evaluation
-presentation/        Slide và video Demo Day
-.claude/ .codex/ .cursor/ .gemini/ .agents/ .github/hooks/
-                     Config hook cho từng công cụ
-.github/workflows/   CI
-Dockerfile           Multi-stage build
-docker-compose.yml   Chạy backend bằng Docker
-README_boilerplate.md  Khung README cho dự án của đội
+```bash
+make test                                 # pytest
+make lint                                 # ruff check src/ tests/
+cd web && pnpm lint && pnpm build
 ```
 
-## Technical Guidebook
+<a id="muc-6"></a>
 
-| Chương | Nội dung | Thời gian |
+## 6. Deploy lên k3s
+
+Cluster một node (k3s + Online Boutique + Prometheus / Alertmanager / Grafana + Jaeger + Chaos Mesh) dựng bằng
+`infra/`, xem [infra/README.md](infra/README.md):
+
+```bash
+sudo ./infra/bootstrap/install-k3s.sh $USER      # một lần, trên server
+make -C infra up && make -C infra verify         # cài mọi thứ + kiểm RBAC 26 ca + smoke test telemetry
+make -C infra urls                               # địa chỉ dashboard, Prometheus, Grafana
+```
+
+CD: push vào `develop` → CI build image, deploy môi trường **testing**; push vào `main` → **production**
+(`.github/workflows/deploy.yml`, runner self-hosted). Trong cluster backend chạy `DATASOURCE_MODE=live`,
+`EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s`; Secret đăng nhập tạo bằng `make -C infra aiops-auth-secret`.
+
+<a id="muc-7"></a>
+
+## 7. Tài khoản demo
+
+| Tài khoản | Vai trò | Được làm |
 |---|---|---|
-| 1 | Lời mở đầu — mục tiêu, cách sử dụng | 15 phút |
-| 2 | Khởi tạo dự án — clone, setup, git workflow | 4 giờ |
-| 3 | Thiết kế kiến trúc — 3-tier, diagram, ADR | 6 giờ |
-| 4 | LangGraph Agent — state, node, edge, tool, RAG | 8 giờ |
-| 5 | FastAPI — routes, validation, error handling, streaming | 6 giờ |
-| 6 | Giao diện — Next.js và Streamlit | 6 giờ |
-| 7 | DevOps — Docker, CI/CD, deploy, logging | 6 giờ |
-| 8 | Kiểm thử — unit test, integration test, RAGAS | 4 giờ |
-| 9 | Demo Day — 10 deliverables, checklist | 2 giờ |
-| 10 | Tài nguyên — khoá học, tài liệu, BMAD method | tham khảo |
+| `sre1`, `sre2` | SRE | Xem incident, tạo / gửi duyệt đề xuất, chẩn đoán lại, tiêm chaos |
+| `lead1` | Team Lead | Accept / Cancel đề xuất, reset chaos |
 
-Đọc online tại <https://phoenix.note.transformerlabs.ai/technical-book>: đăng
-nhập bằng GitHub (đúng account đã được BTC mời vào org của khoá), chọn tab
-**Technical Book** ở sidebar trái. Bản offline nằm trong `docs/guide/`, mở được
-bằng bất kỳ markdown viewer nào.
+Mật khẩu không nằm trong repo: local tự đặt bằng `scripts/hash_password.py`; môi trường testing / production hỏi
+Team Lead. Backend chặn bằng code (không chỉ ẩn nút): SRE không duyệt được, người gửi duyệt không tự duyệt được,
+agent không bao giờ submit / approve.
 
-## 10 deliverables cho Demo Day
+<a id="muc-8"></a>
 
-| # | Deliverable | Vị trí | Template lo tới đâu |
-|---|---|---|---|
-| 1 | Source code | `src/` | Khung sẵn |
-| 2 | README | copy `README_boilerplate.md` thành `README.md` | Khung sẵn |
-| 3 | Architecture diagram | `docs/architecture_diagram.md` | Khung sẵn |
-| 4 | AI logs | LangSmith (3 biến môi trường) + auto AI usage logging | Cấu hình sẵn |
-| 5 | Live URL | deploy lên Render/Vercel | CI/CD sẵn |
-| 6 | Video demo | `presentation/` | Đội tự làm |
-| 7 | Pitch deck | `presentation/` | Đội tự làm |
-| 8 | Development journal | `JOURNAL.md` | Khung sẵn |
-| 9 | Worklog | `WORKLOG.md` | Khung sẵn |
-| 10 | Evaluation evidence | `eval/` | Đội tự làm |
+## 8. Luồng demo
 
-## Tech stack
+Trên cluster (giám khảo dùng nút "Tạo sự cố"):
 
-| Lớp | Công nghệ |
+1. **sre1** đăng nhập → trang **Chaos** → chọn 1 trong 7 kịch bản (vd. *Payment rò rỉ bộ nhớ*) → Tạo sự cố.
+   Mỗi lúc 1 sự cố, mỗi tài khoản 1 lần / 5 phút, tự xoá sau 10 phút.
+2. Alertmanager gửi webhook → trang **Incidents** hiện incident mới (poll 3 giây), các alert liên quan được gom vào.
+3. Pipeline tự chẩn đoán: mở incident → thấy top-5 BARO, root cause, fault type, propagation path, evidence
+   (metrics / logs / traces), confidence, chi phí LLM. Không đủ căn cứ → **Uncertain**, giao SRE.
+4. Agent tạo đề xuất **draft** (vd. `rollout_restart paymentservice`) kèm dry-run, blast radius, rollback.
+5. **sre1** bấm **Gửi duyệt** → đề xuất `pending`, hết hạn sau 15 phút.
+6. **lead1** đăng nhập → **Accept** (hoặc **Cancel** kèm lý do). Backend kiểm lại policy + dry-run rồi thực thi,
+   theo dõi rollout → `executed` / `rolled_back` / `escalated`.
+7. Trang **Audit**: mọi bước (kể cả lần bị chặn) có bản ghi, hash chain hợp lệ.
+
+Local không có cluster (`DATASOURCE_MODE=none`, `EXECUTOR_MODE=fake`, `CHAOS_MODE=fake`): tạo incident bằng `curl`
+webhook ở mục dưới. Không có metrics nên pipeline **không tự chẩn đoán** (incident giữ `new`, không có draft của agent):
+SRE tự tạo đề xuất rồi chạy bước 5–7; executor giả trả `executed` và incident chuyển `resolved`. Muốn xem đủ RCA
+trên giao diện thì dùng chế độ mock của dashboard.
+
+<a id="muc-9"></a>
+
+## 9. Sample request
+
+Mọi endpoint nằm dưới `/api/v1` (Swagger: `/docs`). Ví dụ với backend local; trên cluster thay
+`http://localhost:8000` bằng địa chỉ dashboard (HTTPS, nginx proxy `/api`).
+
+```bash
+API=http://localhost:8000/api/v1
+```
+
+**Webhook Alertmanager** (tạo incident):
+
+```bash
+curl -X POST $API/alerts/alertmanager -H 'Content-Type: application/json' -d '{
+  "alerts": [{
+    "status": "firing",
+    "labels": {"alertname": "HighErrorRate", "namespace": "boutique", "deployment": "paymentservice", "severity": "critical"},
+    "annotations": {"summary": "paymentservice error ratio > 5%"},
+    "startsAt": "2026-11-20T09:00:00Z",
+    "fingerprint": "demo-payment-1"
+  }]
+}'
+curl $API/incidents                                   # danh sách, mới nhất trước
+curl $API/incidents/<incident_id>                     # chi tiết: alerts, rca, proposals
+```
+
+**Đăng nhập** (lưu cookie phiên vào file):
+
+```bash
+curl -c sre1.txt -X POST $API/auth/login -H 'Content-Type: application/json' -d '{"username":"sre1","password":"<mật khẩu>"}'
+curl -c lead1.txt -X POST $API/auth/login -H 'Content-Type: application/json' -d '{"username":"lead1","password":"<mật khẩu>"}'
+```
+
+**Tạo sự cố** (`CHAOS_MODE=k8s` mới tiêm thật; danh sách kịch bản: `GET $API/chaos/scenarios`):
+
+```bash
+curl -b sre1.txt -X POST $API/chaos -H 'Content-Type: application/json' -d '{"scenario":"payment-memory-leak"}'
+```
+
+**Đề xuất → gửi duyệt → Accept / Cancel**:
+
+```bash
+curl -b sre1.txt -X POST $API/incidents/<incident_id>/proposals -H 'Content-Type: application/json' \
+  -d '{"action":"rollout_restart","target":"paymentservice"}'             # → draft kèm dry-run (id p_…)
+curl -b sre1.txt -X POST $API/proposals/<proposal_id>/submit              # → pending
+curl -b lead1.txt -X POST $API/proposals/<proposal_id>/approve -H 'Content-Type: application/json' -d '{"comment":"ok"}'
+curl -b lead1.txt -X POST $API/proposals/<proposal_id>/reject -H 'Content-Type: application/json' -d '{"reason":"sai service"}'
+```
+
+**Thử chặn an toàn**: `sre1` gọi `/approve` → `403 ROLE_FORBIDDEN` hoặc `SELF_APPROVAL_FORBIDDEN`.
+
+**Audit**: `curl -b lead1.txt $API/audit` (kèm `chain_ok`), hoặc kiểm file: `python scripts/verify_audit_chain.py data/audit.jsonl`.
+
+<a id="muc-10"></a>
+
+## 10. Eval evidence và video
+
+| Bằng chứng | Ở đâu |
 |---|---|
-| Agent | LangGraph + LangChain 0.3 |
-| Backend | FastAPI 0.115 + Uvicorn |
-| LLM | OpenAI, mặc định `gpt-4o-mini` (đổi trong `src/config.py`) |
-| Giao diện | Next.js hoặc Streamlit (đội tự chọn, hướng dẫn ở chương 6) |
-| Lint / test | ruff + pytest 8 |
-| DevOps | Docker + GitHub Actions |
+| Test case thủ công với output thật (MVP-13) | [eval/manual/README.md](eval/manual/README.md) → kết quả `eval/results/manual_cases.md` |
+| Benchmark RCAEval (AC@k, ablation) | [eval/bench/](eval/bench/), `make bench-dev` |
+| Đo live: gom alert, phát hiện, FP 8 giờ | [eval/live/](eval/live/) |
+| Báo cáo tổng hợp | [eval/results/report.md](eval/results/report.md) |
+| Video demo 3 phút (MVP-16) | *cập nhật link khi có* |
 
-## AI usage logging
+<a id="muc-11"></a>
 
-Mọi prompt được ghi vào `.ai-log/session.jsonl` và tự động gửi lên grading server
-ở bước pre-push.
+## 11. AI usage logging
 
-| Công cụ | Cấu hình | Thời điểm ghi |
-|---|---|---|
-| Claude Code | `.claude/settings.json` | mỗi prompt (`UserPromptSubmit`) |
-| Cursor | `.cursor/hooks.json` | mỗi prompt và khi dừng |
-| OpenAI Codex CLI | `.codex/hooks.json` | mỗi prompt và khi dừng (hỗ trợ cả Windows qua `commandWindows`) |
-| Gemini CLI | `.gemini/settings.json` | mỗi lượt agent chạy |
-| GitHub Copilot | `.github/hooks/hooks.json` | mỗi prompt và cuối session |
-| Antigravity IDE | `.agents/hooks.json` | mỗi prompt, kèm lần quét lại lúc `git push` |
-
-Dùng ChatGPT hay công cụ web khác thì log thủ công:
+Hook trong repo ghi mọi prompt vào `.ai-log/session.jsonl` và gửi lên grading server ở bước `git push`.
+**Không tắt hook, không dùng `--no-verify`.** Cài một lần sau khi clone:
 
 ```bash
-bash scripts/_pyrun.sh scripts/log_manual.py --tool chatgpt --prompt "What you asked"
+bash scripts/setup_hooks.sh          # Windows: powershell -File scripts/setup_hooks.ps1
 ```
 
-### Luồng hoạt động
+Đặt `AI_LOG_API_KEY` trong `.env`. Công cụ web (ChatGPT…) thì log tay:
+`bash scripts/_pyrun.sh scripts/log_manual.py --tool chatgpt --prompt "..."`. Chi tiết luồng ghi / gửi:
+[Technical Book](https://phoenix.note.transformerlabs.ai/technical-book).
 
-Log đi qua hai chặng: **ghi** (mỗi khi bạn dùng AI) và **gửi** (mỗi khi bạn `git push`).
+<a id="muc-12"></a>
 
-```mermaid
-flowchart LR
-    subgraph S1["Chặng 1 · GHI — mỗi khi dùng AI"]
-        A["Công cụ AI<br/>Claude Code, Cursor, Codex,<br/>Gemini CLI, Copilot, Antigravity"]
-        B["Hook trong repo<br/>gọi scripts/log_hook.py"]
-        C[".ai-log/session.jsonl<br/>mỗi event một dòng JSON"]
-        A -- "prompt · gọi tool · kết thúc lượt" --> B
-        B -- "chuẩn hoá, ghi 1 dòng" --> C
-    end
+## 12. Đóng góp và License
 
-    subgraph S2["Chặng 2 · GỬI — mỗi lần git push"]
-        D["git pre-push hook<br/>(cài bằng setup_hooks)"]
-        E["scripts/submit_log.py<br/>đọc token trong .env<br/>gửi lô 500 dòng"]
-        F[".ai-log/archive/<br/>log đã gửi"]
-        G["Gửi lỗi: giữ lại trong<br/>session.jsonl, gửi lần push sau"]
-        D --> E
-        E -- "thành công" --> F
-        E -- "lỗi mạng / token" --> G
-    end
+Mỗi task một nhánh `feat/MVP-xx` từ `develop`, mở PR vào `develop` theo
+[template](.github/pull_request_template.md). Nội dung `docs/guide/` cần review của book-maintainers
+([CODEOWNERS](.github/CODEOWNERS)). Lỗ hổng bảo mật: xem [SECURITY.md](SECURITY.md).
 
-    subgraph S3["Hệ thống chấm"]
-        H["POST /api/ingest<br/>xác định đội bằng token"]
-        I["Kho log · Dashboard"]
-        H -- "loại bản trùng" --> I
-    end
-
-    C -- "đọc session.jsonl" --> E
-    E -- "Authorization: Bearer &lt;AI_LOG_API_KEY&gt;" --> H
-```
-
-Một số điểm cần nắm:
-
-- Hook chỉ ghi khi repo có remote `origin`; không có `origin` thì event bị bỏ qua
-  (không gắn được với đội nào).
-- Token `AI_LOG_API_KEY` trong `.env` quyết định log thuộc đội nào. Trường `repo`,
-  `student` trong log chỉ để đối chiếu, không dùng để xác định đội.
-- `git push` không bao giờ bị chặn vì lỗi gửi log: log lỗi được giữ lại và gửi lại
-  ở lần push sau.
-
-#### Chuyện gì xảy ra khi push
-
-```mermaid
-sequenceDiagram
-    actor U as Thành viên đội
-    participant P as git pre-push
-    participant S as submit_log.py
-    participant L as .ai-log/
-    participant API as /api/ingest
-
-    U->>P: git push
-    P->>P: log_antigravity.py --auto ghi thêm prompt Antigravity (nếu có)
-    P->>S: chạy submit_log.py
-    S->>L: đổi tên session.jsonl thành session.pending.*.jsonl
-    Note over L: Event mới phát sinh lúc này ghi vào session.jsonl mới,<br/>không lẫn vào lô đang gửi
-    S->>API: POST tối đa 500 dòng, header Authorization: Bearer <AI_LOG_API_KEY>
-    alt Gửi thành công
-        API-->>S: 202 Accepted (accepted, duplicates)
-        S->>L: chép file pending vào archive/YYYY-MM-DD.jsonl, xoá file pending
-        S->>L: quá 500 dòng thì phần dư trả lại session.jsonl
-        Note over L: Phần dư gửi ở lần push sau
-    else Lỗi mạng / 401 / 403
-        S->>L: trả toàn bộ file pending lại session.jsonl
-        Note over L: Lần push sau tự gửi lại
-    end
-    P-->>U: push tiếp tục bình thường (exit 0)
-```
-
-## Đóng góp
-
-Repo này là open source. Đọc [CONTRIBUTING.md](CONTRIBUTING.md) trước khi mở PR.
-
-Nội dung trong `docs/guide/` là nguồn của Technical Book và được đồng bộ lên bản
-online, nên mọi thay đổi ở đó cần review của
-[@AI20K-Build-Phase/book-maintainers](https://github.com/orgs/AI20K-Build-Phase/teams/book-maintainers)
-— xem [.github/CODEOWNERS](.github/CODEOWNERS).
-
-Báo lỗ hổng bảo mật theo [SECURITY.md](SECURITY.md), đừng mở public issue.
-
-## License
-
-[MIT](LICENSE) — dùng tự do cho mục đích giáo dục.
+License: [MIT](LICENSE).
