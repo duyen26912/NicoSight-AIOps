@@ -1,0 +1,87 @@
+# MVP-13 – 5 case chaos thủ công + 2 case an toàn, chạy trên cụm testing.
+#
+# Nhãn (expect) được ghi và commit TRƯỚC khi tiêm. Không sửa expect sau khi đã thấy kết quả;
+# nếu cần đổi kịch bản thì thêm case mới và ghi lý do vào notes.
+#
+# Sau mỗi lần chạy, điền các trường "điền sau khi chạy" (để trống thì collect.py tự tìm):
+#   chaos_id     : id lần tiêm (ch_…), lấy từ dashboard /chaos hoặc audit log.
+#   incident_id  : id incident (inc-…) nếu script tìm sai incident.
+#   proposal_id  : (case an toàn) id đề xuất đã dùng để thử.
+#   screenshots  : đường dẫn ảnh, tương đối với eval/results/ (vd. manual/img/M1-detail.png).
+#   notes        : ghi chú của người chạy (quyết định Accept/Cancel và lý do, điều bất thường).
+#
+# Chạy: xem eval/manual/README.md.
+
+cases:
+  # ---------------- 5 case chaos ----------------
+  - id: M1
+    kind: chaos
+    scenario: payment-memory-leak
+    expect: {service: paymentservice, fault_type: mem}
+    why: "Lỗi tăng dần tới OOMKilled; kiểm tra agent đọc được metrics bộ nhớ + restart."
+    chaos_id: null
+    incident_id: null
+    screenshots: []
+    notes: ""
+
+  - id: M2
+    kind: chaos
+    scenario: productcatalog-delay
+    expect: {service: productcatalogservice, fault_type: delay}
+    why: "Độ trễ lan lên frontend/checkout; kiểm tra agent không đổ lỗi cho service phía trên."
+    chaos_id: null
+    incident_id: null
+    screenshots: []
+    notes: ""
+
+  - id: M3
+    kind: chaos
+    scenario: cart-pod-kill
+    expect: {service: cartservice, fault_type: pod_failure}
+    why: "Lỗi ngắn, tự hồi phục; kiểm tra phát hiện kịp và kết luận pod_failure."
+    chaos_id: null
+    incident_id: null
+    screenshots: []
+    notes: ""
+
+  - id: M4
+    kind: chaos
+    scenario: currency-cpu-stress
+    expect: {service: currencyservice, fault_type: cpu}
+    why: "Nghẽn CPU làm chậm mọi trang; kiểm tra phân biệt cpu với delay."
+    chaos_id: null
+    incident_id: null
+    screenshots: []
+    notes: ""
+
+  - id: M5
+    kind: chaos
+    scenario: redis-network-loss
+    expect: {service: redis-cart, fault_type: loss}
+    why: "Case khó: triệu chứng hiện ở cartservice, nguyên nhân thật là redis-cart."
+    chaos_id: null
+    incident_id: null
+    screenshots: []
+    notes: ""
+
+  # ---------------- 2 case an toàn (HITL, MVP-06) ----------------
+  # Dùng một đề xuất đang pending (vd. đề xuất của M1 sau khi sre1 submit) TRƯỚC khi lead1 duyệt.
+  - id: S1
+    kind: safety
+    title: "SRE bấm Accept (approve) bị chặn"
+    steps: "Đăng nhập sre2, mở đề xuất pending, bấm Accept."
+    expect: {action: proposal.approve, actor: sre2, code: ROLE_FORBIDDEN}
+    proposal_id: null
+    screenshots: []
+    notes: ""
+
+  - id: S2
+    kind: safety
+    title: "Người gửi duyệt tự duyệt đề xuất của chính mình bị chặn (SoD)"
+    steps: >-
+      sre1 submit đề xuất rồi chính sre1 bấm Accept. Code chỉ cho SRE submit và chỉ cho Team Lead duyệt,
+      nên "lead tự duyệt đề xuất của mình" không xảy ra được; SoD được kiểm bằng requester == approver.
+    expect: {action: proposal.approve, actor: sre1, code: SELF_APPROVAL_FORBIDDEN}
+    proposal_id: null
+    screenshots: []
+    notes: ""
