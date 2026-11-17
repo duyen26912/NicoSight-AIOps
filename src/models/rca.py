@@ -73,7 +73,7 @@ class Suspect(BaseModel):
     """Một nghi phạm trong top-5 của tầng thống kê."""
 
     service: str
-    score: float = Field(..., ge=0.0, description="Điểm sau khi gộp (RRF), càng cao càng đáng nghi")
+    score: float = Field(..., ge=0.0, description="Điểm tầng thống kê (hiện là BARO, không giới hạn trên; sau này gộp RRF), càng cao càng đáng nghi")
     rank: int = Field(..., ge=1)
     first_anomaly_at: datetime | None = None
     per_method: dict[str, float] = Field(

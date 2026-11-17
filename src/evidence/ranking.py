@@ -1,25 +1,25 @@
-"""Tầng thống kê → top-5 nghi phạm (US02-S0, contract C2; hiện thực thật ở US02-S2).
+"""Tầng thống kê → top-5 nghi phạm (US02-S0, contract C2).
 
 Đích (PRD §8.1): BARO, MM-BARO, NSigma, PDiagnose, personalized PageRank trên
 topology, gộp bằng RRF → top-5. Xác định, không LLM; tham số fit trên Train.
 
-Hiện tại `rank_suspects` dùng `_placeholder_scores` (so mức tín hiệu cuối cửa sổ với
-đầu cửa sổ) để agent/bench chạy được đầu-cuối trong lúc S2 làm. S2 thay phần thân,
-GIỮ chữ ký và kiểu trả về.
+Hiện tại (MVP-08): chỉ BARO (`src/evidence/baro.py`). Điểm service = điểm RobustScorer
+của metric cao nhất; `per_method={"baro": score}`. Khi thêm phương pháp khác, gộp ở đây
+và GIỮ chữ ký, kiểu trả về.
 """
 
 from __future__ import annotations
 
-from collections import defaultdict
-from datetime import datetime
-from statistics import fmean, pstdev
+from datetime import datetime, timedelta
 
 from src.datasources.base import DataSource, MetricSeries, TimeWindow
+from src.evidence.baro import FIRST_AT_THRESHOLD, MetricScore, detect_change_point, robust_scores
 from src.evidence.topology import ServiceGraph
 from src.models.incident import Alert
 from src.models.rca import Suspect
 
 TOP_K = 5
+ALERT_LEAD = timedelta(minutes=2)  # alert firing trễ hơn lúc lỗi ~1–3 phút (for: 1m + rate 2m)
 
 
 def rank_suspects(
@@ -37,45 +37,50 @@ def rank_suspects(
       phụ, không bắt buộc.
     - Trả `[]` khi không thấy bất thường nào → `diagnose()` trả uncertain/no_suspects.
     - Thứ tự: điểm giảm dần; `rank` bắt đầu từ 1.
+
+    t̂_A: change point BOCPD trên Latency + Errors; không thấy thì lấy `starts_at` sớm nhất
+    của `alerts` (alert đã firing nghĩa là có bất thường); không có cả hai → `[]`.
     """
-    series = ds.metrics(window)
-    scores, first_at = _placeholder_scores(series)
-    ranked = sorted((s for s in scores.items() if s[1] > 0), key=lambda kv: (-kv[1], kv[0]))[:k]
+    series = _all_series(ds, window)
+    t_a = detect_change_point(series) or _earliest_alert(alerts, window)
+    if t_a is None:
+        return []
+    by_service: dict[str, list[MetricScore]] = {}
+    for m in robust_scores(series, t_a):
+        if m.score > 0:
+            by_service.setdefault(m.service, []).append(m)
+    best = {svc: max(ms, key=lambda m: m.score) for svc, ms in by_service.items()}
+    ranked = sorted(best.values(), key=lambda m: (-m.score, m.service))[:k]
     return [
         Suspect(
-            service=svc,
-            score=round(score, 6),
+            service=m.service,
+            score=round(m.score, 6),
             rank=i,
-            first_anomaly_at=first_at.get(svc),
-            per_method={"placeholder": round(score, 6)},
+            first_anomaly_at=_first_anomaly(by_service[m.service], m),
+            per_method={"baro": round(m.score, 6)},
         )
-        for i, (svc, score) in enumerate(ranked, start=1)
+        for i, m in enumerate(ranked, start=1)
     ]
 
 
-def _placeholder_scores(series: list[MetricSeries]) -> tuple[dict[str, float], dict[str, datetime]]:
-    """Điểm tạm: độ tăng tương đối của phần ba cuối so với phần ba đầu (baseline).
+def _first_anomaly(metrics: list[MetricScore], best: MetricScore) -> datetime | None:
+    """Mốc sớm nhất mà một metric của service vượt ngưỡng; không metric nào vượt thì lấy của metric cao nhất."""
+    crossed = [m.first_at for m in metrics if m.score >= FIRST_AT_THRESHOLD and m.first_at is not None]
+    return min(crossed) if crossed else best.first_at
 
-    Không phải BARO; chỉ để có thứ tự hợp lý trên dữ liệu có một bước nhảy rõ.
-    """
-    scores: dict[str, float] = defaultdict(float)
-    first_at: dict[str, datetime] = {}
-    for ms in series:
-        vals = [s.value for s in ms.samples]
-        if len(vals) < 6:
-            continue
-        third = len(vals) // 3
-        base, late = vals[:third], vals[-third:]
-        mu, sd = fmean(base), pstdev(base)
-        rel = (fmean(late) - mu) / (abs(mu) + 1e-9)
-        if ms.signal == "request_rate":
-            rel = abs(rel)  # traffic giảm cũng là dấu hiệu
-        scores[ms.service] = max(scores[ms.service], max(rel, 0.0))
-        threshold = mu + 3 * max(sd, abs(mu) * 0.05, 1e-9)
-        for s in ms.samples[third:]:
-            if s.value > threshold:
-                prev = first_at.get(ms.service)
-                if prev is None or s.ts < prev:
-                    first_at[ms.service] = s.ts
-                break
-    return dict(scores), first_at
+
+def _all_series(ds: DataSource, window: TimeWindow) -> list[MetricSeries]:
+    """Golden signals + tín hiệu tài nguyên (CPU / mem pod) nếu datasource có `resources()`."""
+    series = list(ds.metrics(window))
+    resources = getattr(ds, "resources", None)
+    if callable(resources):
+        series += resources(window)
+    return series
+
+
+def _earliest_alert(alerts: list[Alert] | None, window: TimeWindow) -> datetime | None:
+    """Alert sớm nhất, lùi `ALERT_LEAD` (alert firing trễ hơn lỗi do `for:` + cửa sổ rate), kẹp trong cửa sổ."""
+    starts = [a.starts_at for a in alerts or () if a.starts_at <= window.end]
+    if not starts:
+        return None
+    return max(min(starts) - ALERT_LEAD, window.start)

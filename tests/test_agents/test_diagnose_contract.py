@@ -75,7 +75,7 @@ def test_rank_suspects_contract():
     assert 1 <= len(top) <= 5
     assert [s.rank for s in top] == list(range(1, len(top) + 1))
     assert all(top[i].score >= top[i + 1].score for i in range(len(top) - 1))
-    assert top[0].service == ROOT_CAUSE  # placeholder đủ để bắt bước nhảy rõ
+    assert top[0].service == ROOT_CAUSE  # BARO bắt bước nhảy của root cause
     assert top[0].first_anomaly_at is not None
 
 
