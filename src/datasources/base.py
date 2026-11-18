@@ -129,3 +129,4 @@ class DataSource(Protocol):
     # Khả năng TÙY CHỌN (live có, replay không) — gọi qua getattr(ds, "...", None):
     #   resources(window, services) -> list[MetricSeries]   tín hiệu RESOURCE_SIGNALS
     #   pods(service) -> list[PodStatus]                      restart, OOMKilled, CrashLoopBackOff
+    #   edge_latency(window, services) -> list[MetricSeries]  p99 theo cạnh "client->server", đo phía client
