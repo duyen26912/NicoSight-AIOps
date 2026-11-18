@@ -96,7 +96,8 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
 }
 
 // div (không phải <label>): bấm nhãn không được mở / đóng Select lần nữa; mỗi ô tự có aria-label.
-function Field({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+// Dùng chung với màn Audit log (MVP-16).
+export function Field({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
@@ -105,7 +106,7 @@ function Field({ label, className, children }: { label: string; className?: stri
   );
 }
 
-function FilterSelect({
+export function FilterSelect({
   items,
   value,
   onChange,
@@ -134,7 +135,17 @@ function FilterSelect({
 }
 
 /** Ô tìm kiếm ở đầu thẻ: gõ thì lọc sau 250ms (không đẩy URL mỗi phím); phím "/" để nhảy vào ô. */
-export function IncidentSearch({ value, onChange }: { value: string; onChange: (q: string) => void }) {
+export function IncidentSearch({
+  value,
+  onChange,
+  ariaLabel = "Tìm incident",
+  placeholder = "Mã incident, service, tên alert…",
+}: {
+  value: string;
+  onChange: (q: string) => void;
+  ariaLabel?: string;
+  placeholder?: string;
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [text, setText] = useState(value);
   const [synced, setSynced] = useState(value);
@@ -190,8 +201,8 @@ export function IncidentSearch({ value, onChange }: { value: string; onChange: (
             push("");
           }
         }}
-        aria-label="Tìm incident"
-        placeholder="Mã incident, service, tên alert…"
+        aria-label={ariaLabel}
+        placeholder={placeholder}
         className="h-9 bg-card pr-8 pl-8"
       />
       <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
