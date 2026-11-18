@@ -82,8 +82,11 @@ apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata: { name: aiops-chaos-injector, namespace: boutique }
 rules:
+  # MVP-25: webhook auth của Chaos Mesh (pkg/webhook/validate_auth.go) kiểm SubjectAccessReview với
+  # resource = lower(kind): Schedule → "schedule" (số ít), khác tên plural "schedules" của CRD.
+  # `kubectl auth can-i` tự đổi sang plural nên không lộ lỗi; phải cấp cả hai tên.
   - apiGroups: [chaos-mesh.org]
-    resources: [podchaos, networkchaos, stresschaos, iochaos, httpchaos, timechaos, schedules]
+    resources: [podchaos, networkchaos, stresschaos, iochaos, httpchaos, timechaos, schedules, schedule]
     verbs: [get, list, watch, create, delete]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
