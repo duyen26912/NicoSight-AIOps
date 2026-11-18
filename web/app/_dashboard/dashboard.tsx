@@ -75,25 +75,20 @@ export function Dashboard() {
   const name = user?.display_name || user?.username;
 
   return (
-    <main className="flex-1 space-y-5 p-4 md:p-6">
+    <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
-        title={
-          <>
-            {greeting(updatedAt?.getHours())}
-            {name ? `, ${name}` : ""}{" "}
-            <span aria-hidden>👋</span>
-          </>
-        }
+        title={`${greeting(updatedAt?.getHours())}${name ? `, ${name}` : ""}`}
         description={
           <>
-            Tổng quan hệ thống và xử lý sự cố AI
-            {updatedAt ? ` · Cập nhật lần cuối: ${formatClock(updatedAt)}` : null}
+            Tổng quan hệ thống và xử lý sự cố AI · Tự làm mới mỗi {LIST_POLL_MS / 1000} giây
+            {updatedAt ? ` · cập nhật lúc ${formatClock(updatedAt)}` : ""}
+            {USE_MOCKS ? " · dữ liệu mock" : ""}
           </>
         }
         actions={
           <>
             <Select value={range} onValueChange={(v) => v && setRange(v as RangeKey)} items={RANGE_LABEL}>
-              <SelectTrigger className="h-9 min-w-40 bg-card" aria-label="Khoảng thời gian">
+              <SelectTrigger className="w-44 bg-card data-[size=default]:h-9" aria-label="Khoảng thời gian">
                 <CalendarIcon className="text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
@@ -105,13 +100,10 @@ export function Dashboard() {
                 ))}
               </SelectContent>
             </Select>
-            <Button variant="outline" size="icon-lg" className="bg-card" onClick={refresh} disabled={fetching} aria-label="Làm mới">
+            <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={fetching}>
               <RefreshCwIcon className={cn(fetching && "animate-spin")} aria-hidden />
+              Làm mới
             </Button>
-            <span className="inline-flex items-center gap-1.5 text-sm text-muted-foreground">
-              <span className={cn("size-2 rounded-full", USE_MOCKS ? "bg-muted-foreground/50" : "animate-pulse bg-success")} aria-hidden />
-              {USE_MOCKS ? "Dữ liệu mẫu (mock)" : `Tự động cập nhật (${LIST_POLL_MS / 1000}s)`}
-            </span>
           </>
         }
       />
@@ -134,7 +126,7 @@ export function Dashboard() {
       <section aria-label="Chỉ số chính" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           layout="leading"
-          label="Active Incidents"
+          label="Incident đang mở"
           icon={BellIcon}
           tone="primary"
           loading={loading}
@@ -146,7 +138,7 @@ export function Dashboard() {
         />
         <StatCard
           layout="leading"
-          label="Critical Incidents"
+          label="Incident nghiêm trọng"
           icon={TriangleAlertIcon}
           tone="critical"
           loading={loading}
@@ -157,7 +149,7 @@ export function Dashboard() {
         />
         <StatCard
           layout="leading"
-          label="Pending Approvals"
+          label="Chờ phê duyệt"
           icon={ShieldCheckIcon}
           tone="warning"
           loading={loading}
@@ -168,7 +160,7 @@ export function Dashboard() {
         />
         <StatCard
           layout="leading"
-          label={`Resolved (${RANGE_SHORT[range]})`}
+          label={`Đã xử lý (${RANGE_SHORT[range]})`}
           icon={CircleCheckIcon}
           tone="success"
           loading={loading}
@@ -237,8 +229,8 @@ export function Dashboard() {
             </Card>
           </div>
 
-          {/* items-start: mỗi khối cao theo đủ nội dung của nó (danh sách dài không kéo giãn khối bên cạnh). */}
-          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          {/* Hai khối phân trang 5 dòng nên cao tương đương: giãn bằng nhau để chân trang (phân trang) thẳng hàng. */}
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
             <TopServicesCard services={stats.topServices} rangeLabel={rangeLabel} />
             <ActivityCard items={stats.activity} now={stats.ref} rangeLabel={rangeLabel} />
           </div>

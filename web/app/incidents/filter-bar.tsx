@@ -119,7 +119,7 @@ export function FilterSelect({
 }) {
   return (
     <Select items={items} value={value} onValueChange={(v) => onChange((v as string | null) ?? ALL)}>
-      <SelectTrigger className="h-9 w-full bg-card" aria-label={ariaLabel}>
+      <SelectTrigger className="w-full bg-card data-[size=default]:h-9" aria-label={ariaLabel}>
         <SelectValue />
       </SelectTrigger>
       {/* Mở danh sách ngay dưới ô (mặc định base-ui đặt mục đang chọn đè lên ô). */}
