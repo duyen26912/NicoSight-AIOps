@@ -17,10 +17,13 @@ import { hasActiveFilters, RANGES, SEVERITY_ORDER, STATUS_ORDER, type Filters, t
 const ALL = "all";
 
 /**
- * Lưới cột dùng chung cho đầu thẻ và hàng bộ lọc (màn ≥ lg): 4 ô lọc + cột cuối giãn hết phần còn lại.
- * Ô tìm kiếm ở đầu thẻ nằm đúng cột cuối, nên mép trái thẳng với nút "Xoá bộ lọc" bên dưới.
+ * Lưới cột dùng chung cho đầu thẻ và hàng bộ lọc (màn ≥ xl, vì có sidebar):
+ *   Mức độ 10rem · Service 12.5rem · Thời gian 10rem · Trạng thái 12.5rem · khoảng trống giãn · cột cuối 20rem.
+ * Cột cuối chứa "Xoá bộ lọc" (hàng lọc) và ô tìm kiếm (đầu thẻ): mép trái ô tìm kiếm thẳng với dấu ✕.
+ * Màn hẹp hơn tổng chiều rộng: các cột co đều nhưng Mức độ = Thời gian, Service = Trạng thái vẫn bằng nhau.
  */
-export const FILTER_GRID = "lg:grid-cols-[9rem_12rem_9rem_11rem_minmax(0,1fr)]";
+export const FILTER_GRID =
+  "xl:grid-cols-[minmax(0,10rem)_minmax(0,12.5rem)_minmax(0,10rem)_minmax(0,12.5rem)_minmax(1.5rem,1fr)_minmax(14rem,20rem)]";
 const SEARCH_DEBOUNCE_MS = 250;
 
 interface FilterBarProps {
@@ -45,7 +48,7 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
   const statusItems = [{ value: ALL, label: "Tất cả" }, ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))];
 
   return (
-    <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4 lg:items-end", FILTER_GRID)}>
+    <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4 xl:items-end", FILTER_GRID)}>
       <Field label="Mức độ">
         <FilterSelect
           items={severityItems}
@@ -86,7 +89,7 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
         variant="ghost"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-4 lg:col-span-1"
+        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-4 xl:col-span-1 xl:col-start-6 xl:pl-0"
       >
         <XIcon />
         Xoá bộ lọc

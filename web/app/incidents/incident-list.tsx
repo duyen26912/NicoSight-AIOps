@@ -83,8 +83,8 @@ export function IncidentList() {
 
       <Card className="gap-0 py-0">
         {/* Tiêu đề + mô tả bên trái, tìm kiếm bên phải; hàng bộ lọc ở dưới đường kẻ. */}
-        <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 lg:grid", FILTER_GRID)}>
-          <div className="flex min-w-0 flex-col gap-1 lg:col-span-4">
+        <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", FILTER_GRID)}>
+          <div className="flex min-w-0 flex-col gap-1 xl:col-span-5">
             <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
               Incident
               {data ? (
@@ -95,7 +95,7 @@ export function IncidentList() {
             </CardTitle>
             <CardDescription>Mỗi dòng là một incident đã gom từ nhiều alert · mới nhất trước</CardDescription>
           </div>
-          <div className="w-full sm:w-80 lg:w-full">
+          <div className="w-full sm:w-80 xl:w-full">
             <IncidentSearch value={filters.q} onChange={(q) => setFilter("q", q)} />
           </div>
         </CardHeader>

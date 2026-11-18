@@ -23,10 +23,13 @@ import { hasActiveFilters, type AuditFilters } from "./filters";
 const ALL = "all";
 
 /**
- * Lưới cột dùng chung cho đầu thẻ và hàng bộ lọc (≥ xl, vì có sidebar): 5 ô lọc + cột cuối (tìm kiếm / Xoá bộ lọc),
- * cột cuối tối thiểu 10rem để ô tìm kiếm không bị bóp.
+ * Lưới cột dùng chung cho đầu thẻ và hàng bộ lọc (màn ≥ xl, vì có sidebar), cùng quy tắc với trang Incidents:
+ *   Thời gian 10rem · Actor 12.5rem · Hành động 12.5rem · Loại resource 12.5rem · Kết quả 10rem · khoảng trống giãn ·
+ *   cột cuối 20rem chứa "Xoá bộ lọc" (hàng lọc) và ô tìm kiếm (đầu thẻ): mép trái ô tìm kiếm thẳng với dấu ✕.
+ * Màn hẹp hơn tổng chiều rộng: các cột co đều, ô cùng cỡ vẫn bằng nhau; ô tìm kiếm tối thiểu 14rem.
  */
-export const AUDIT_FILTER_GRID = "xl:grid-cols-[8rem_8rem_9.5rem_8.5rem_8rem_minmax(10rem,1fr)]";
+export const AUDIT_FILTER_GRID =
+  "xl:grid-cols-[minmax(0,10rem)_minmax(0,12.5rem)_minmax(0,12.5rem)_minmax(0,12.5rem)_minmax(0,10rem)_minmax(1.5rem,1fr)_minmax(14rem,20rem)]";
 
 interface Props {
   filters: AuditFilters;
@@ -93,10 +96,9 @@ export function AuditFilterBar({ filters, actors, actions, setFilter, clearFilte
       </Field>
       <Button
         variant="ghost"
-        size="sm"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 justify-self-start md:col-span-3 xl:col-span-1 xl:mb-0.5"
+        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-3 xl:col-span-1 xl:col-start-7 xl:pl-0"
       >
         <XIcon />
         Xoá bộ lọc

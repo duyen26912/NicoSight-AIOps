@@ -84,7 +84,7 @@ export function AuditView() {
 
       <Card className="gap-0 py-0">
         <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", AUDIT_FILTER_GRID)}>
-          <div className="flex min-w-0 flex-col gap-1 xl:col-span-5">
+          <div className="flex min-w-0 flex-col gap-1 xl:col-span-6">
             <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
               Bản ghi
               {data ? (
