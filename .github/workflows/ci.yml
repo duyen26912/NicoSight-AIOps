@@ -73,6 +73,11 @@ jobs:
   image:
     needs: lint-and-test
     runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
+    # PR trên runner self-hosted team-60-pr (LXC chạy liên tục, mạng nhà, RTT ~250 ms tới kho cache GHA):
+    # dùng driver docker + cache layer local trên đĩa runner, không đọc/ghi cache GHA (ghi cache mode=max
+    # qua đường upload nhà mất vài phút). Push và GitHub-hosted giữ cache GHA.
+    env:
+      LOCAL_CACHE: ${{ vars.CI_RUNNER != 'github' && github.event_name == 'pull_request' }}
     permissions:
       contents: read
       packages: write
@@ -92,6 +97,8 @@ jobs:
             type=ref,event=branch
 
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver: ${{ env.LOCAL_CACHE == 'true' && 'docker' || 'docker-container' }}
 
       - name: Build (load vào docker để smoke test)
         uses: docker/build-push-action@v6
@@ -99,8 +106,8 @@ jobs:
           context: .
           load: true
           tags: aiops-backend:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: ${{ env.LOCAL_CACHE != 'true' && 'type=gha' || '' }}
+          cache-to: ${{ env.LOCAL_CACHE != 'true' && 'type=gha,mode=max' || '' }}
 
       # Chạy giống trong pod: user không phải root, root filesystem chỉ đọc.
       # Tên container theo run + cổng ngẫu nhiên trên 127.0.0.1: an toàn khi chạy trên server.
@@ -154,6 +161,11 @@ jobs:
   web-image:
     needs: web
     runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
+    # PR trên runner self-hosted team-60-pr (LXC chạy liên tục, mạng nhà, RTT ~250 ms tới kho cache GHA):
+    # dùng driver docker + cache layer local trên đĩa runner, không đọc/ghi cache GHA (ghi cache mode=max
+    # qua đường upload nhà mất vài phút). Push và GitHub-hosted giữ cache GHA.
+    env:
+      LOCAL_CACHE: ${{ vars.CI_RUNNER != 'github' && github.event_name == 'pull_request' }}
     permissions:
       contents: read
       packages: write
@@ -173,6 +185,8 @@ jobs:
             type=ref,event=branch
 
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver: ${{ env.LOCAL_CACHE == 'true' && 'docker' || 'docker-container' }}
 
       - name: Build (load vào docker để smoke test)
         uses: docker/build-push-action@v6
@@ -180,8 +194,8 @@ jobs:
           context: web
           load: true
           tags: aiops-web:ci
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
+          cache-from: ${{ env.LOCAL_CACHE != 'true' && 'type=gha,scope=web' || '' }}
+          cache-to: ${{ env.LOCAL_CACHE != 'true' && 'type=gha,mode=max,scope=web' || '' }}
 
       - name: Smoke test image
         run: |
