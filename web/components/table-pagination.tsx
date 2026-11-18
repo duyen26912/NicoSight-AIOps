@@ -37,7 +37,7 @@ export function TablePagination({
   goTo: (page: number) => void;
 }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 pt-3 text-sm text-muted-foreground">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 py-4 text-sm md:px-6 text-muted-foreground">
       <span className="tabular-nums">
         Hiển thị {start + 1}–{start + shown} trong {total} {unit}
       </span>

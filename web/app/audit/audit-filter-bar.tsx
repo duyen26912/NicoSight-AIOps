@@ -22,8 +22,11 @@ import { hasActiveFilters, type AuditFilters } from "./filters";
 
 const ALL = "all";
 
-/** Lưới cột dùng chung cho đầu thẻ và hàng bộ lọc (≥ lg): 5 ô lọc + cột cuối (tìm kiếm / Xoá bộ lọc). */
-export const AUDIT_FILTER_GRID = "lg:grid-cols-[8.5rem_9rem_11rem_9.5rem_8.5rem_minmax(0,1fr)]";
+/**
+ * Lưới cột dùng chung cho đầu thẻ và hàng bộ lọc (≥ xl, vì có sidebar): 5 ô lọc + cột cuối (tìm kiếm / Xoá bộ lọc),
+ * cột cuối tối thiểu 10rem để ô tìm kiếm không bị bóp.
+ */
+export const AUDIT_FILTER_GRID = "xl:grid-cols-[8rem_8rem_9.5rem_8.5rem_8rem_minmax(10rem,1fr)]";
 
 interface Props {
   filters: AuditFilters;
@@ -47,7 +50,7 @@ export function AuditFilterBar({ filters, actors, actions, setFilter, clearFilte
   const outcomeItems = [all, ...OUTCOME_ORDER.map((o) => ({ value: o, label: OUTCOME_LABEL[o] }))];
 
   return (
-    <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-5 lg:items-end", AUDIT_FILTER_GRID)}>
+    <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-3 xl:items-end", AUDIT_FILTER_GRID)}>
       <Field label="Thời gian">
         <FilterSelect
           items={rangeItems}
@@ -93,7 +96,7 @@ export function AuditFilterBar({ filters, actors, actions, setFilter, clearFilte
         size="sm"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 justify-self-start md:col-span-5 lg:col-span-1 lg:mb-0.5"
+        className="col-span-2 justify-self-start md:col-span-3 xl:col-span-1 xl:mb-0.5"
       >
         <XIcon />
         Xoá bộ lọc

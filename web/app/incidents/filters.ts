@@ -6,9 +6,8 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
+import { incidentSummary } from "@/components/incident-display";
 import type { Incident, IncidentStatus, Severity } from "@/lib/types";
-
-import { incidentSummary } from "./[id]/display";
 
 /** Thứ tự trạng thái trong bộ lọc, theo vòng đời incident. */
 export const STATUS_ORDER: IncidentStatus[] = [

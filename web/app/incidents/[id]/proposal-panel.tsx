@@ -5,30 +5,40 @@
 //
 // Phân quyền nằm ở BACKEND (src/hitl/policy.py). Nút sai vai trò vẫn hiện (kiểu phụ, có ghi chú) và vẫn gọi API để
 // backend chặn + ghi audit log — PRD F7: "SRE bấm Approve thì bị chặn và hiện lý do" (bước 3 kịch bản demo).
+//
+// Bố cục cột phải của màn chi tiết: phần chi tiết cuộn bên trong, khu Quyết định / Tiến trình ghim ở đáy card
+// để nút Accept / Cancel luôn thấy được trên desktop.
 import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleXIcon,
+  FilePlusIcon,
   LoaderCircleIcon,
   MinusIcon,
   SendIcon,
   ShieldAlertIcon,
   TimerIcon,
+  WrenchIcon,
   XIcon,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { ProposalStatusBadge } from "@/components/incident-badges";
+import { ACTION_LABEL, countdown, describeAction, formatDateTime, isActiveProposal } from "@/components/incident-display";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import type { ApiError, IncidentDetail, Proposal, ProposalAction, User } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
-import { ProposalStatusBadge } from "./badges";
 import { approveProposal, createProposal, rejectProposal, submitProposal, toApiError } from "./detail-api";
-import { ACTION_LABEL, countdown, describeAction, formatDateTime, isActiveProposal } from "./display";
+import { SectionTitle } from "./evidence-cards";
 import { useLoginRedirect, useNow } from "./hooks";
 
 // Deployment của Online Boutique trong namespace boutique — gợi ý cho ô nhập; backend vẫn kiểm allowlist.
@@ -62,7 +72,7 @@ function ActionError({ error }: { error: ApiError }) {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+      className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
     >
       <ShieldAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
       <div>
@@ -102,24 +112,26 @@ function useProposalAction(onChange: (p: Proposal) => void) {
   return { busy, error, run, clearError: () => setError(null) };
 }
 
-function Box({ title, children, tone }: { title: string; children: ReactNode; tone?: "ok" | "fail" }) {
+function CheckRow({ title, children, tone }: { title: string; children: ReactNode; tone?: "ok" | "fail" }) {
   return (
-    <section
-      className={cn(
-        "rounded-md border border-dashed p-3",
-        tone === "ok" && "border-emerald-300 dark:border-emerald-800",
-        tone === "fail" && "border-red-300 dark:border-red-800",
-      )}
-    >
-      <h4 className="mb-1.5 text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h4>
-      <div className="text-sm">{children}</div>
-    </section>
+    <div className="grid grid-cols-[6.5rem_1fr] gap-3 px-3 py-2 text-sm">
+      <dt
+        className={cn(
+          "text-xs font-semibold tracking-wide text-muted-foreground uppercase",
+          tone === "ok" && "text-success",
+          tone === "fail" && "text-critical",
+        )}
+      >
+        {title}
+      </dt>
+      <dd className="min-w-0 wrap-break-word">{children}</dd>
+    </div>
   );
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[7.5rem_1fr] gap-2 py-0.5">
+    <div className="grid grid-cols-[6.5rem_1fr] gap-3 py-1">
       <dt className="text-muted-foreground">{label}</dt>
       <dd className="min-w-0 wrap-break-word">{children}</dd>
     </div>
@@ -135,9 +147,9 @@ function RoleHint({ children }: { children: ReactNode }) {
 type StepState = "done" | "fail" | "running" | "skipped" | "waiting";
 
 function StepIcon({ state }: { state: StepState }) {
-  if (state === "done") return <CheckIcon className="size-4 text-emerald-600" aria-label="đạt" />;
-  if (state === "fail") return <XIcon className="size-4 text-red-600" aria-label="không đạt" />;
-  if (state === "running") return <LoaderCircleIcon className="size-4 animate-spin text-violet-600" aria-label="đang chạy" />;
+  if (state === "done") return <CheckIcon className="size-4 text-success" aria-label="đạt" />;
+  if (state === "fail") return <XIcon className="size-4 text-critical" aria-label="không đạt" />;
+  if (state === "running") return <LoaderCircleIcon className="size-4 animate-spin text-progress" aria-label="đang chạy" />;
   if (state === "skipped") return <MinusIcon className="size-4 text-muted-foreground" aria-label="bỏ qua" />;
   return <span className="size-4" aria-hidden />;
 }
@@ -175,10 +187,10 @@ function ExecutionSteps({ p }: { p: Proposal }) {
   ];
 
   return (
-    <div className="space-y-3">
-      <ol className="divide-y rounded-md border">
+    <div className="space-y-2.5">
+      <ol className="divide-y rounded-lg border bg-card">
         {steps.map((s, i) => (
-          <li key={s.label} className="flex items-center gap-3 px-3 py-2 text-sm">
+          <li key={s.label} className="flex items-center gap-2.5 px-3 py-1.5 text-sm">
             <span className="w-4 text-xs text-muted-foreground tabular-nums">{i + 1}.</span>
             <span className="flex-1">{s.label}</span>
             {s.note ? <span className="text-xs text-muted-foreground">{s.note}</span> : null}
@@ -187,10 +199,10 @@ function ExecutionSteps({ p }: { p: Proposal }) {
         ))}
       </ol>
       {p.execution_output ? (
-        <pre className="overflow-x-auto rounded-md bg-muted p-2.5 font-mono text-xs whitespace-pre-wrap">{p.execution_output}</pre>
+        <pre className="max-h-32 overflow-auto rounded-lg bg-muted p-2.5 font-mono text-xs whitespace-pre-wrap">{p.execution_output}</pre>
       ) : null}
       {p.error ? (
-        <pre className="overflow-x-auto rounded-md bg-red-50 p-2.5 font-mono text-xs whitespace-pre-wrap text-red-800 dark:bg-red-950 dark:text-red-200">
+        <pre className="max-h-32 overflow-auto rounded-lg bg-critical/10 p-2.5 font-mono text-xs whitespace-pre-wrap text-critical">
           {p.error}
         </pre>
       ) : null}
@@ -215,13 +227,15 @@ function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; o
 
   if (p.status === "draft" || p.status === "expired") {
     return (
-      <div className="space-y-3">
+      <div className="space-y-2.5">
         {p.status === "expired" ? (
           <p className="text-sm">Quá 15 phút chưa có quyết định nên đề xuất đã hết hạn. SRE cần gửi duyệt lại.</p>
         ) : (
           <p className="text-sm">Đề xuất đang ở bản nháp. SRE gửi duyệt thì trở thành requester; hết hạn sau 15 phút.</p>
         )}
         <Button
+          size="lg"
+          className="w-full sm:w-auto"
           variant={isSre ? "default" : "outline"}
           disabled={busy !== null}
           onClick={() => void run("submit", () => submitProposal(p.id))}
@@ -239,28 +253,29 @@ function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; o
     const left = countdown(p.expires_at, now);
     const reasonOk = reason.trim().length >= MIN_REASON;
     return (
-      <div className="space-y-3">
-        <p
-          className={cn(
-            "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm",
-            left ? "border-amber-300 text-amber-900 dark:border-amber-700 dark:text-amber-200" : "text-muted-foreground",
-          )}
-        >
-          <TimerIcon className="size-4" aria-hidden />
-          {left ? (
-            <>
-              Hết hạn sau <span className="font-mono font-semibold tabular-nums">{left}</span>
-            </>
-          ) : (
-            "Đã quá hạn — đang chờ backend chuyển sang Hết hạn"
-          )}
-        </p>
-        <p className="text-sm">
-          Requester: <span className="font-medium">{p.requester ?? "—"}</span>
-        </p>
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Badge
+            variant="outline"
+            className={cn("h-6 gap-1.5 px-2.5 text-sm", left ? "border-warning/40 bg-warning/10 text-warning" : "text-muted-foreground")}
+          >
+            <TimerIcon aria-hidden />
+            {left ? (
+              <>
+                Hết hạn sau <span className="font-mono font-semibold tabular-nums">{left}</span>
+              </>
+            ) : (
+              "Đã quá hạn — đang chờ backend chuyển sang Hết hạn"
+            )}
+          </Badge>
+          <p className="text-sm">
+            Requester: <span className="font-medium">{p.requester ?? "—"}</span>
+          </p>
+        </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-2">
           <Button
+            size="lg"
             variant={isLead ? "default" : "outline"}
             disabled={busy !== null}
             onClick={() => {
@@ -272,6 +287,7 @@ function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; o
             Accept
           </Button>
           <Button
+            size="lg"
             variant={isLead ? "destructive" : "outline"}
             disabled={busy !== null}
             aria-expanded={rejecting}
@@ -287,7 +303,7 @@ function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; o
 
         {rejecting ? (
           <form
-            className="space-y-2 rounded-md border p-3"
+            className="space-y-2 rounded-lg border bg-card p-3"
             onSubmit={(e) => {
               e.preventDefault();
               if (!reasonOk) return;
@@ -299,20 +315,20 @@ function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; o
               });
             }}
           >
-            <label htmlFor={`reason-${p.id}`} className="text-sm font-medium">
+            <Label htmlFor={`reason-${p.id}`}>
               Lý do từ chối <span className="text-destructive">*</span>
-            </label>
-            <textarea
+            </Label>
+            <Textarea
               id={`reason-${p.id}`}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               required
               minLength={MIN_REASON}
               maxLength={1000}
-              rows={3}
+              rows={2}
               autoFocus
               placeholder="Vd. restart lúc cao điểm quá rủi ro, scale trước"
-              className="w-full rounded-lg border border-input bg-transparent px-2.5 py-1.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 dark:bg-input/30"
+              className="min-h-14"
             />
             <p className="text-xs text-muted-foreground">
               Bắt buộc, ít nhất {MIN_REASON} ký tự. Lý do được lưu làm memory để agent tham khảo ở incident sau.
@@ -342,11 +358,11 @@ function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; o
 
   if (p.status === "rejected") {
     return (
-      <div className="space-y-1 text-sm">
+      <div className="space-y-1.5 text-sm">
         <p>
           <span className="font-medium">{p.approver ?? "Team Lead"}</span> từ chối lúc {formatDateTime(p.decided_at)}.
         </p>
-        <p className="rounded-md bg-muted p-2.5">
+        <p className="rounded-lg bg-card p-2.5 ring-1 ring-border">
           <span className="text-muted-foreground">Lý do: </span>
           {p.reject_reason ?? "—"}
         </p>
@@ -357,80 +373,67 @@ function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; o
   return <ExecutionSteps p={p} />; // executing / executed / rolled_back / escalated
 }
 
-// ---------------- một đề xuất ----------------
+// ---------------- chi tiết một đề xuất ----------------
 
-function ProposalCard({ p, user, onChange }: { p: Proposal; user: User | null; onChange: (p: Proposal) => void }) {
+function ProposalDetails({ p }: { p: Proposal }) {
   const dryOk = p.dry_run?.ok;
   return (
-    <Card>
-      <CardHeader className="border-b">
-        <CardTitle className="flex flex-wrap items-center gap-2">
-          Đề xuất <span className="font-mono">{p.id}</span>
-        </CardTitle>
-        <CardDescription>Tạo lúc {formatDateTime(p.created_at)}</CardDescription>
-        <CardAction>
-          <ProposalStatusBadge status={p.status} />
-        </CardAction>
-      </CardHeader>
-      <CardContent className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <div className="space-y-4">
-          <dl className="text-sm">
-            <Field label="Thao tác">
-              <span className="font-mono font-semibold">{describeAction(p)}</span>
-              <span className="ml-2 inline-flex rounded-full bg-foreground px-2 py-0.5 text-xs text-background">
-                Thay đổi hệ thống
-              </span>
-            </Field>
-            <Field label="Namespace">
-              <span className="font-mono">{p.namespace}</span>
-            </Field>
-            <Field label="Tạo bởi">{p.created_by === "agent" ? "Agent (từ kết luận RCA)" : p.created_by}</Field>
-            {p.rationale ? <Field label="Lý do">{p.rationale}</Field> : null}
-            {p.requester ? (
-              <Field label="Requester">
-                {p.requester} · gửi lúc {formatDateTime(p.submitted_at)}
-              </Field>
-            ) : null}
-          </dl>
-          <div className="grid gap-3 md:grid-cols-3">
-            <Box title="Dry-run" tone={dryOk === undefined ? undefined : dryOk ? "ok" : "fail"}>
-              {p.dry_run ? (
-                <>
-                  <p className="flex items-center gap-1.5 font-medium">
-                    {dryOk ? (
-                      <CircleCheckIcon className="size-4 text-emerald-600" aria-hidden />
-                    ) : (
-                      <CircleAlertIcon className="size-4 text-red-600" aria-hidden />
-                    )}
-                    {dryOk ? "server dry-run: OK" : "server dry-run: lỗi"}
-                  </p>
-                  {p.dry_run.output ? (
-                    <p className="mt-1 font-mono text-xs break-all text-muted-foreground">{p.dry_run.output}</p>
-                  ) : null}
-                </>
-              ) : (
-                <span className="text-muted-foreground">Chưa chạy</span>
-              )}
-            </Box>
-            <Box title="Blast radius">
-              {p.blast_radius ? (
-                <>
-                  {p.blast_radius.services.length ? p.blast_radius.services.join(", ") : "Không service nào khác"} ·{" "}
-                  {p.blast_radius.pods} pod
-                </>
-              ) : (
-                <span className="text-muted-foreground">Chưa ước lượng (P1)</span>
-              )}
-            </Box>
-            <Box title="Rollback">{p.rollback || <span className="text-muted-foreground">—</span>}</Box>
-          </div>
+    <div className="space-y-4">
+      <div className="rounded-lg border bg-muted/40 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Thao tác</span>
+          <Badge className="bg-foreground text-background">Thay đổi hệ thống</Badge>
         </div>
-        <section aria-label="Quyết định" className="rounded-lg border bg-muted/20 p-4">
-          <h3 className="mb-3 font-semibold">{p.status === "pending" ? "Quyết định" : "Tiến trình"}</h3>
-          <DecisionArea p={p} user={user} onChange={onChange} />
-        </section>
-      </CardContent>
-    </Card>
+        <p className="mt-1.5 font-mono text-sm font-semibold break-all">{describeAction(p)}</p>
+      </div>
+
+      <dl className="text-sm">
+        <Field label="Namespace">
+          <span className="font-mono">{p.namespace}</span>
+        </Field>
+        <Field label="Tạo bởi">{p.created_by === "agent" ? "Agent (từ kết luận RCA)" : p.created_by}</Field>
+        <Field label="Tạo lúc">{formatDateTime(p.created_at)}</Field>
+        {p.rationale ? <Field label="Lý do">{p.rationale}</Field> : null}
+        {p.requester ? (
+          <Field label="Requester">
+            {p.requester} · gửi lúc {formatDateTime(p.submitted_at)}
+          </Field>
+        ) : null}
+      </dl>
+
+      <section>
+        <SectionTitle>Kiểm tra an toàn</SectionTitle>
+        <dl className="divide-y rounded-lg border">
+          <CheckRow title="Dry-run" tone={dryOk === undefined ? undefined : dryOk ? "ok" : "fail"}>
+            {p.dry_run ? (
+              <>
+                <p className="flex items-center gap-1.5 font-medium">
+                  {dryOk ? (
+                    <CircleCheckIcon className="size-4 text-success" aria-hidden />
+                  ) : (
+                    <CircleAlertIcon className="size-4 text-critical" aria-hidden />
+                  )}
+                  {dryOk ? "server dry-run: OK" : "server dry-run: lỗi"}
+                </p>
+                {p.dry_run.output ? <p className="mt-1 font-mono text-xs break-all text-muted-foreground">{p.dry_run.output}</p> : null}
+              </>
+            ) : (
+              <span className="text-muted-foreground">Chưa chạy</span>
+            )}
+          </CheckRow>
+          <CheckRow title="Blast radius">
+            {p.blast_radius ? (
+              <>
+                {p.blast_radius.services.length ? p.blast_radius.services.join(", ") : "Không service nào khác"} · {p.blast_radius.pods} pod
+              </>
+            ) : (
+              <span className="text-muted-foreground">Chưa ước lượng (P1)</span>
+            )}
+          </CheckRow>
+          <CheckRow title="Rollback">{p.rollback || <span className="text-muted-foreground">—</span>}</CheckRow>
+        </dl>
+      </section>
+    </div>
   );
 }
 
@@ -455,8 +458,9 @@ function CreateProposalForm({
 
   if (!open) {
     return (
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-col items-start gap-2 rounded-lg border border-dashed p-3">
         <Button variant="outline" onClick={() => setOpen(true)}>
+          <FilePlusIcon aria-hidden />
           Tự tạo đề xuất
         </Button>
         <RoleHint>Chỉ có rollout restart · scale (1–3 replica), trong namespace boutique.</RoleHint>
@@ -466,7 +470,7 @@ function CreateProposalForm({
 
   return (
     <form
-      className="space-y-3 rounded-lg border p-4"
+      className="space-y-3 rounded-lg border p-3"
       onSubmit={(e) => {
         e.preventDefault();
         void run("create", () =>
@@ -478,36 +482,33 @@ function CreateProposalForm({
         ).then((ok) => ok && setOpen(false));
       }}
     >
-      <h3 className="font-semibold">
-        Tự tạo đề xuất <span className="text-sm font-normal text-muted-foreground">(dùng khi AI không chắc)</span>
+      <h3 className="text-sm font-semibold">
+        Tự tạo đề xuất <span className="font-normal text-muted-foreground">(dùng khi AI không chắc)</span>
       </h3>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <label className="space-y-1 text-sm">
-          <span className="text-muted-foreground">Thao tác</span>
-          <select
-            value={action}
-            onChange={(e) => setAction(e.target.value as ProposalAction)}
-            className="h-8 w-full rounded-lg border border-input bg-transparent px-2 text-sm dark:bg-input/30"
-          >
-            {(Object.keys(ACTION_LABEL) as ProposalAction[]).map((a) => (
-              <option key={a} value={a}>
-                {ACTION_LABEL[a]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="text-muted-foreground">Deployment</span>
-          <Input value={target} onChange={(e) => setTarget(e.target.value)} list={listId} required placeholder="paymentservice" />
-          <datalist id={listId}>
-            {BOUTIQUE_DEPLOYMENTS.map((d) => (
-              <option key={d} value={d} />
-            ))}
-          </datalist>
-        </label>
-        <label className="space-y-1 text-sm">
-          <span className="text-muted-foreground">Replicas (khi scale)</span>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor={`action-${incident.id}`} className="font-normal text-muted-foreground">
+            Thao tác
+          </Label>
+          <Select value={action} onValueChange={(v) => v && setAction(v as ProposalAction)} items={ACTION_LABEL}>
+            <SelectTrigger id={`action-${incident.id}`} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {(Object.keys(ACTION_LABEL) as ProposalAction[]).map((a) => (
+                <SelectItem key={a} value={a}>
+                  {ACTION_LABEL[a]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor={`replicas-${incident.id}`} className="font-normal text-muted-foreground">
+            Replicas (khi scale)
+          </Label>
           <Input
+            id={`replicas-${incident.id}`}
             type="number"
             min={1}
             max={3}
@@ -515,7 +516,25 @@ function CreateProposalForm({
             disabled={action !== "scale"}
             onChange={(e) => setReplicas(Number(e.target.value))}
           />
-        </label>
+        </div>
+        <div className="col-span-2 space-y-1.5">
+          <Label htmlFor={`target-${incident.id}`} className="font-normal text-muted-foreground">
+            Deployment
+          </Label>
+          <Input
+            id={`target-${incident.id}`}
+            value={target}
+            onChange={(e) => setTarget(e.target.value)}
+            list={listId}
+            required
+            placeholder="paymentservice"
+          />
+          <datalist id={listId}>
+            {BOUTIQUE_DEPLOYMENTS.map((d) => (
+              <option key={d} value={d} />
+            ))}
+          </datalist>
+        </div>
       </div>
       <p className="text-xs text-muted-foreground">
         Backend kiểm allowlist và chạy dry-run ngay khi tạo; đề xuất ở bản nháp cho tới khi SRE gửi duyệt.
@@ -535,14 +554,16 @@ function CreateProposalForm({
   );
 }
 
-// ---------------- toàn khối ----------------
+// ---------------- toàn khối (cột phải) ----------------
 
 export function ProposalSection({
   incident,
   onProposalChange,
+  className,
 }: {
   incident: IncidentDetail;
   onProposalChange: (p: Proposal) => void;
+  className?: string;
 }) {
   const { user } = useAuth();
   const proposals = incident.proposals; // mới nhất trước
@@ -551,41 +572,71 @@ export function ProposalSection({
   const canCreate = incident.status !== "resolved" && !proposals.some(isActiveProposal);
 
   return (
-    <section aria-labelledby="proposals-heading" className="space-y-4">
-      <h2 id="proposals-heading" className="text-xl font-semibold tracking-tight">
-        Đề xuất khắc phục
-      </h2>
+    <Card aria-labelledby="proposals-heading" className={cn("gap-0 py-0", className)}>
+      <CardHeader className="shrink-0 border-b py-3">
+        <CardTitle id="proposals-heading" className="flex items-center gap-2 font-semibold">
+          <WrenchIcon className="size-4 text-primary" aria-hidden />
+          Đề xuất khắc phục
+        </CardTitle>
+        <CardDescription className="truncate">
+          {main ? (
+            <>
+              <span className="font-mono">{main.id}</span>
+              {older.length ? ` · ${older.length} đề xuất trước` : null}
+            </>
+          ) : (
+            "Chưa có đề xuất"
+          )}
+        </CardDescription>
+        {main ? (
+          <CardAction>
+            <ProposalStatusBadge status={main.status} />
+          </CardAction>
+        ) : null}
+      </CardHeader>
+
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">
+        {main ? (
+          <ProposalDetails key={main.id} p={main} />
+        ) : (
+          <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+            {incident.rca?.confidence === "uncertain"
+              ? "AI không chắc nên không có đề xuất tự động. SRE có thể tự tạo đề xuất."
+              : incident.rca
+                ? "Chưa có đề xuất cho incident này."
+                : "Chưa có đề xuất. Agent sẽ tạo bản nháp sau khi chẩn đoán xong (MVP-04), hoặc SRE tự tạo."}
+          </p>
+        )}
+
+        {canCreate ? <CreateProposalForm incident={incident} user={user} onChange={onProposalChange} /> : null}
+
+        {older.length ? (
+          <section>
+            <SectionTitle>Đề xuất trước</SectionTitle>
+            <ul className="divide-y rounded-lg border text-sm">
+              {older.map((p) => (
+                <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
+                  <span className="font-mono text-xs">{p.id}</span>
+                  <span className="font-mono text-xs">{describeAction(p)}</span>
+                  <ProposalStatusBadge status={p.status} />
+                  <span className="text-xs text-muted-foreground">{formatDateTime(p.decided_at ?? p.created_at)}</span>
+                  {p.reject_reason ? <span className="text-xs text-muted-foreground">lý do: {p.reject_reason}</span> : null}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
+      </div>
 
       {main ? (
-        <ProposalCard key={main.id} p={main} user={user} onChange={onProposalChange} />
-      ) : (
-        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-          {incident.rca?.confidence === "uncertain"
-            ? "AI không chắc nên không có đề xuất tự động. SRE có thể tự tạo đề xuất."
-            : incident.rca
-              ? "Chưa có đề xuất cho incident này."
-              : "Chưa có đề xuất. Agent sẽ tạo bản nháp sau khi chẩn đoán xong (MVP-04), hoặc SRE tự tạo."}
-        </p>
-      )}
-
-      {canCreate ? <CreateProposalForm incident={incident} user={user} onChange={onProposalChange} /> : null}
-
-      {older.length ? (
-        <div>
-          <h3 className="mb-2 text-sm font-semibold">Đề xuất trước</h3>
-          <ul className="divide-y rounded-lg border text-sm">
-            {older.map((p) => (
-              <li key={p.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
-                <span className="font-mono text-xs">{p.id}</span>
-                <span className="font-mono text-xs">{describeAction(p)}</span>
-                <ProposalStatusBadge status={p.status} />
-                <span className="text-xs text-muted-foreground">{formatDateTime(p.decided_at ?? p.created_at)}</span>
-                {p.reject_reason ? <span className="text-xs text-muted-foreground">lý do: {p.reject_reason}</span> : null}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <section
+          aria-label="Quyết định"
+          className="shrink-0 border-t bg-muted/40 p-4 lg:max-h-[60%] lg:overflow-y-auto"
+        >
+          <h3 className="mb-2.5 text-sm font-semibold">{main.status === "pending" ? "Quyết định" : "Tiến trình"}</h3>
+          <DecisionArea key={main.id} p={main} user={user} onChange={onProposalChange} />
+        </section>
       ) : null}
-    </section>
+    </Card>
   );
 }

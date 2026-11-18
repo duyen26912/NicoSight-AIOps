@@ -2,9 +2,11 @@
 
 // Màn Audit log (MVP-16): trạng thái hash chain + bộ lọc (giữ trên URL) + bảng bản ghi mới nhất trước + drawer chi tiết.
 // Chỉ đọc: GET /audit, không có thao tác sửa / xoá. Bố cục, bộ lọc, phân trang dùng chung với danh sách incident (MVP-11).
-import { LockIcon, RefreshCwIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
+import { AlertTriangleIcon, LockIcon, RefreshCwIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { formatClock, formatDateTime } from "@/components/incident-display";
+import { PageHeader } from "@/components/page-header";
 import { TablePagination, usePagination } from "@/components/table-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -15,7 +17,6 @@ import { USE_MOCKS } from "@/lib/auth";
 import type { AuditLog, AuditRecord } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { formatClock, formatDateTime } from "../incidents/[id]/display";
 import { IncidentSearch } from "../incidents/filter-bar";
 import { AUDIT_LIMIT } from "./audit-api";
 import { AuditDetail } from "./audit-detail";
@@ -48,37 +49,42 @@ export function AuditView() {
   const { pageRows, ...pager } = usePagination(rows, PAGE_SIZE, JSON.stringify(filters));
 
   return (
-    <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Audit log</h1>
-          <p className="text-sm text-muted-foreground">
+    <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
+      <PageHeader
+        title="Audit log"
+        description={
+          <>
             Lịch sử thao tác đăng nhập, đề xuất, duyệt, thực thi và chaos · tự làm mới mỗi {AUDIT_POLL_MS / 1000} giây
             {updatedAt ? ` · cập nhật lúc ${formatClock(updatedAt)}` : ""}
             {USE_MOCKS ? " · dữ liệu mock" : ""}
-          </p>
-        </div>
-        <Button variant="outline" size="sm" onClick={refresh}>
-          <RefreshCwIcon />
-          Làm mới
-        </Button>
-      </div>
+          </>
+        }
+        actions={
+          <Button variant="outline" size="lg" className="bg-card" onClick={refresh}>
+            <RefreshCwIcon aria-hidden />
+            Làm mới
+          </Button>
+        }
+      />
 
       {error ? (
         <div
           role="alert"
-          className="rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200"
+          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
         >
-          Không tải được audit log: {error.message}
-          {data ? " — đang hiển thị dữ liệu lần tải trước." : ""}
+          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span>
+            Không tải được audit log: {error.message}
+            {data ? " — đang hiển thị dữ liệu lần tải trước." : ""}
+          </span>
         </div>
       ) : null}
 
       <ChainStatus data={data} />
 
-      <Card>
-        <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b lg:grid", AUDIT_FILTER_GRID)}>
-          <div className="flex min-w-0 flex-col gap-1 lg:col-span-5">
+      <Card className="gap-0 py-0">
+        <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", AUDIT_FILTER_GRID)}>
+          <div className="flex min-w-0 flex-col gap-1 xl:col-span-5">
             <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
               Bản ghi
               {data ? (
@@ -92,7 +98,7 @@ export function AuditView() {
               Chỉ đọc · mới nhất trước · bấm một dòng để xem chi tiết
             </CardDescription>
           </div>
-          <div className="w-full sm:w-80 lg:w-full">
+          <div className="w-full sm:w-80 xl:w-full">
             <IncidentSearch
               value={filters.q}
               onChange={(q) => setFilter("q", q)}
@@ -102,7 +108,7 @@ export function AuditView() {
           </div>
         </CardHeader>
 
-        <CardContent>
+        <CardContent className="border-b py-4 md:px-6">
           <AuditFilterBar
             filters={filters}
             actors={actors}
@@ -113,15 +119,15 @@ export function AuditView() {
         </CardContent>
 
         <Table>
-          <TableHeader className="bg-muted [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
+          <TableHeader className="bg-muted/60 [&_th]:h-11 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
             <TableRow className="hover:bg-transparent">
-              <TableHead className="w-14 pl-4">ID</TableHead>
+              <TableHead className="w-16 pl-4 md:pl-6">ID</TableHead>
               <TableHead>Thời gian</TableHead>
               <TableHead>Actor</TableHead>
               <TableHead>Hành động</TableHead>
               <TableHead>Resource</TableHead>
               <TableHead>Kết quả</TableHead>
-              <TableHead className="pr-4">Tóm tắt</TableHead>
+              <TableHead className="pr-4 md:pr-6">Tóm tắt</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -129,7 +135,7 @@ export function AuditView() {
               Array.from({ length: 5 }, (_, i) => (
                 <TableRow key={i}>
                   {Array.from({ length: COLUMNS }, (_, j) => (
-                    <TableCell key={j} className="first:pl-4 last:pr-4">
+                    <TableCell key={j} className="first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6">
                       <Skeleton className="h-5 w-full max-w-32" />
                     </TableCell>
                   ))}
@@ -219,7 +225,7 @@ function AuditRow({ r, broken, onOpen }: { r: AuditRecord; broken: boolean; onOp
       tabIndex={0}
       aria-label={`Xem chi tiết bản ghi ${r.id}`}
     >
-      <TableCell className="pl-4 font-mono text-xs text-muted-foreground tabular-nums">#{r.id}</TableCell>
+      <TableCell className="pl-4 font-mono text-xs md:pl-6 text-muted-foreground tabular-nums">#{r.id}</TableCell>
       <TableCell className="whitespace-nowrap tabular-nums">{formatDateTime(r.at)}</TableCell>
       <TableCell>
         <span className="font-mono text-sm">{r.actor}</span>
@@ -239,7 +245,7 @@ function AuditRow({ r, broken, onOpen }: { r: AuditRecord; broken: boolean; onOp
           {OUTCOME_LABEL[r.outcome]}
         </Badge>
       </TableCell>
-      <TableCell className="pr-4">
+      <TableCell className="pr-4 md:pr-6">
         {summary ? (
           <div className="max-w-64 truncate text-sm text-muted-foreground" title={summary}>
             {summary}
