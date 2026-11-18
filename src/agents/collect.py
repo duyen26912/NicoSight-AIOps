@@ -164,6 +164,9 @@ def _edge_latency_evidence(series: list[MetricSeries], split: dict[str, datetime
 
     Độ trễ mạng tiêm vào callee không có trong span server của callee (trace của nó vẫn ~0ms) mà hiện ở đây; callee
     không tracing cũng có số. Mốc nền / gần đây lấy theo callee nếu callee trong top-5, không thì theo caller.
+
+    Chỉ ghi cạnh bất thường: bucket histogram service_graph thô (p99 nền thường kẹt ở 5–10ms, cả khi callee đang
+    hỏng mà trả lỗi nhanh), nên cạnh "bình thường" không phải bằng chứng loại trừ callee (bench b1 c04, c06).
     """
     for ms in sorted(series, key=lambda m: m.service):
         client, _, server = ms.service.partition("->")
@@ -178,11 +181,13 @@ def _edge_latency_evidence(series: list[MetricSeries], split: dict[str, datetime
         peak = max(recent, key=lambda s: s.value)
         anomalous = _is_anomalous("latency_p99_seconds", b, r, peak.value) or _is_anomalous(
             "latency_p99_seconds", b, last, peak.value)
+        if not anomalous:
+            continue
         ms_ = lambda v: f"{v * 1000:.0f}ms"  # noqa: E731
         ledger.add(
             "traces",
             f"Lời gọi {client} → {server} (đo phía {client}) p99: nền {ms_(b)} → gần đây {ms_(r)}, "
-            f"hiện tại {ms_(last)}, đỉnh {ms_(peak.value)} lúc {peak.ts:%H:%M:%S}" + (" [bất thường]" if anomalous else ""),
+            f"hiện tại {ms_(last)}, đỉnh {ms_(peak.value)} lúc {peak.ts:%H:%M:%S} [bất thường]",
             service=server,
             observed_at=peak.ts,
             ref={"tool": "service_graph.client_latency", "client": client, "server": server, "split_at": cut.isoformat()},
