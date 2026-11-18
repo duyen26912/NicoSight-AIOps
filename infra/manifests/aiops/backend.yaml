@@ -53,6 +53,8 @@ spec:
             - { name: CHAOS_MODE, value: k8s }
             - { name: KUBECONFIG_CHAOS_INJECTOR, value: /var/run/aiops/kubeconfigs/chaos-injector.kubeconfig }
             - { name: CHAOS_LABELS_PATH, value: /app/data/chaos_labels.jsonl }
+            # MVP-22: ghi recording mỗi lần chẩn đoán (emptyDir, mất khi pod bị xoá: runner copy ra sau mỗi case)
+            - { name: RECORDINGS_DIR, value: /app/data/recordings }
           envFrom:
             - secretRef: { name: aiops-llm }   # OPENAI_API_KEY, MODEL_RCA, LLM_BASE_URL, LLM_PRICE_*
             - secretRef: { name: aiops-auth }  # AUTH_<USER>_PASSWORD_HASH, SESSION_SECRET

@@ -186,7 +186,13 @@ class DiagnosisPipeline:
         try:
             window = incident_window(inc, ds.window())
             timeout_s = diagnose_timeout(inc, now)
-            return self._diagnose(ds, incident_id=incident_id, window=window, alerts=alerts, timeout_s=timeout_s)
+            recorder = _recorder(ds)
+            rca = self._diagnose(
+                recorder or ds, incident_id=incident_id, window=window, alerts=alerts, timeout_s=timeout_s
+            )
+            if recorder is not None:
+                _save_recording(recorder, incident_id=incident_id, window=window, alerts=alerts, rca=rca, inc=inc)
+            return rca
         except Exception as e:  # diagnose() tự bắt lỗi nghiệp vụ; đây là lỗi lọt ra ngoài
             logger.exception("diagnose() lỗi với %s", incident_id)
             return RCAResult(
@@ -218,6 +224,35 @@ class DiagnosisPipeline:
         except Exception as e:  # policy chặn (đã ghi audit) / incident đã đóng
             logger.warning("Agent không tạo được đề xuất cho %s: %s", incident_id, e)
             return None
+
+
+# ---------------- recording (MVP-22) ----------------
+def _recorder(ds: DataSource):
+    """Bọc datasource để ghi lại khi `RECORDINGS_DIR` được đặt; không thì None (chạy như cũ)."""
+    from src.config import get_settings
+
+    if not get_settings().recordings_dir:
+        return None
+    from src.datasources.recording import RecordingDataSource
+
+    return RecordingDataSource(ds)
+
+
+def _save_recording(recorder, *, incident_id: str, window: TimeWindow, alerts: list[Alert], rca: RCAResult,
+                    inc: Incident) -> None:
+    """Ghi recording. Lỗi ghi không bao giờ làm hỏng kết quả chẩn đoán."""
+    from src.config import get_settings
+    from src.datasources.recording import save_recording
+
+    try:
+        path = save_recording(
+            get_settings().recordings_dir, incident_id=incident_id, window=window, alerts=alerts,
+            recorder=recorder, rca=rca,
+            meta={"opened_at": inc.opened_at.isoformat(), "recorded_at": utcnow().isoformat()},
+        )
+        logger.info("Đã ghi recording %s (%d lời gọi)", path, len(recorder.calls))
+    except Exception:
+        logger.exception("Không ghi được recording cho %s", incident_id)
 
 
 # ---------------- instance dùng chung ----------------

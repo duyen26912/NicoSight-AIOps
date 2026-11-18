@@ -205,6 +205,7 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td><code>CHAOS_MODE</code></td><td><code>fake</code></td><td><code>k8s</code>: tiêm thật bằng <code>KUBECONFIG_CHAOS_INJECTOR</code></td></tr>
 <tr><td><code>KUBECONFIG_RCA_READER</code><br><code>KUBECONFIG_REMEDIATION_EXECUTOR</code><br><code>KUBECONFIG_CHAOS_INJECTOR</code></td><td>rỗng</td><td><code>make -C infra kubeconfigs</code> → <code>infra/out/</code></td></tr>
 <tr><td rowspan="1" align="center"><b>Audit</b></td><td><code>AUDIT_LOG_PATH</code></td><td><code>data/audit.jsonl</code></td><td>Rỗng = chỉ trong bộ nhớ</td></tr>
+<tr><td rowspan="1" align="center"><b>Eval</b></td><td><code>RECORDINGS_DIR</code></td><td>rỗng</td><td>Ghi recording mỗi lần chẩn đoán để chạy lại offline (<code>eval/live/regress.py</code>, MVP-22)</td></tr>
 <tr><td rowspan="4" align="center"><b>App</b></td><td><code>APP_ENV</code></td><td><code>development</code></td><td></td></tr>
 <tr><td><code>APP_PORT</code></td><td><code>8000</code></td><td></td></tr>
 <tr><td><code>CORS_ORIGINS</code></td><td><code>http://localhost:3000</code></td><td>Origin của dashboard</td></tr>

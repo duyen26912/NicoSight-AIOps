@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     # Kiểm tra: python scripts/verify_audit_chain.py <path>
     audit_log_path: str = ""
 
+    # ---- Recording chẩn đoán (MVP-22) ----
+    # Thư mục ghi `<incident_id>.json.gz` (mọi lời gọi datasource + alert + RCA) để chạy lại offline bằng
+    # eval/live/regress.py. Rỗng = không ghi. Bật trong đợt benchmark (vd. data/recordings).
+    recordings_dir: str = ""
+
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)
     topology_cache_seconds: int = Field(default=60, ge=0)
