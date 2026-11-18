@@ -165,3 +165,33 @@ def test_logs_include_previous_container_after_restart():
     assert [(ln.line, ln.previous) for ln in lines] == [("line 1", False), ("line 2", False), ("old crash: OOM", True)]
     assert core.calls[0]["since_seconds"] == 300
     assert core.calls[1]["previous"] is True
+
+
+class FakePodsCore:
+    """Pod có container trước kết thúc vì OOM, container hiện tại đang chạy (MVP-27: cần mốc thời gian)."""
+
+    def list_namespaced_pod(self, ns, label_selector):
+        assert label_selector == "app=paymentservice"
+        created = datetime(2026, 11, 18, 4, 0, tzinfo=UTC)
+        cs = SimpleNamespace(
+            ready=True,
+            restart_count=13,
+            state=SimpleNamespace(waiting=None, running=SimpleNamespace(started_at=datetime(2026, 11, 18, 7, 48, 31))),
+            last_state=SimpleNamespace(terminated=SimpleNamespace(
+                reason="OOMKilled", finished_at=datetime(2026, 11, 18, 7, 48, 30, tzinfo=UTC))),
+        )
+        pod = SimpleNamespace(
+            metadata=SimpleNamespace(name="paymentservice-7f6dd7cd7f-rfv4n", creation_timestamp=created),
+            status=SimpleNamespace(phase="Running", container_statuses=[cs]),
+        )
+        return SimpleNamespace(items=[pod])
+
+
+def test_pods_carry_timestamps_for_window_filtering():
+    ds = LiveDataSource(settings=_settings(), http=httpx.Client(transport=httpx.MockTransport(FakeProm())),
+                        core_v1=FakePodsCore(), now=lambda: NOW)
+    (p,) = ds.pods("paymentservice")
+    assert p.restarts == 13 and p.last_terminated_reason == "OOMKilled"
+    assert p.last_terminated_at == datetime(2026, 11, 18, 7, 48, 30, tzinfo=UTC)
+    assert p.started_at == datetime(2026, 11, 18, 7, 48, 31, tzinfo=UTC)  # naive → UTC
+    assert p.created_at == datetime(2026, 11, 18, 4, 0, tzinfo=UTC)

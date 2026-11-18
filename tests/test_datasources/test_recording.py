@@ -151,3 +151,31 @@ def test_regress_script_scores_recordings(tmp_path):
     summary = json.loads(out.read_text(encoding="utf-8"))["summary"]
     assert summary["n_recordings"] == 1 and summary["top5_mismatch"] == []
     assert summary["baro.ac1_service"] == 1.0 and summary["rca.ac1_service"] == 0.0  # mock luôn uncertain
+
+
+def test_pod_timestamps_roundtrip_and_old_recordings_load(tmp_path):
+    from datetime import UTC, datetime
+
+    t = datetime(2026, 11, 18, 7, 48, 30, tzinfo=UTC)
+
+    class Inner(FakeDataSource):
+        def pods(self, service):
+            return [PodStatus(service, "p-abc-12345", ready=True, restarts=1, last_terminated_reason="OOMKilled",
+                              created_at=t, started_at=t, last_terminated_at=t)]
+
+    inner = Inner()
+    rec = RecordingDataSource(inner)
+    rec.pods("paymentservice")
+    path = save_recording(tmp_path, incident_id="inc-t", window=inner.window(), alerts=[], recorder=rec)
+    (p,) = RecordedDataSource.load(path).pods("paymentservice")
+    assert p.last_terminated_at == t and p.created_at == t
+
+    # recording trước MVP-27: không có các trường thời gian → None
+    with gzip.open(path, "rt", encoding="utf-8") as f:
+        doc = json.load(f)
+    for c in doc["calls"]:
+        for item in c["result"]:
+            for k in ("created_at", "started_at", "last_terminated_at"):
+                item.pop(k, None)
+    (old,) = RecordedDataSource(doc).pods("paymentservice")
+    assert old.created_at is None and old.last_terminated_reason == "OOMKilled"

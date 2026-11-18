@@ -32,6 +32,7 @@ _ERROR_LINE = re.compile(
     re.IGNORECASE,
 )
 _LEADING_TS = re.compile(r"^\S*\d{4}-\d{2}-\d{2}T\S+\s+")
+_LEADING_TS_VALUE = re.compile(r"^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(\.\d+)?Z\s")
 
 
 @dataclass
@@ -78,8 +79,8 @@ def collect_evidence(
     pods = getattr(ds, "pods", None)
     for svc in services:
         if pods is not None:
-            guarded(f"pods {svc}", lambda svc=svc: _pod_evidence(pods(svc), svc, ledger))
-        guarded(f"logs {svc}", lambda svc=svc: _log_evidence(ds.logs(svc, window, limit=200), svc, ledger))
+            guarded(f"pods {svc}", lambda svc=svc: _pod_evidence(pods(svc), svc, ledger, window))
+        guarded(f"logs {svc}", lambda svc=svc: _log_evidence(ds.logs(svc, window, limit=200), svc, ledger, window))
         if svc in UNINSTRUMENTED:
             report.notes.append(f"{svc} không phát span (không có tracing): chỉ thấy qua span client của caller.")
         else:
@@ -156,20 +157,60 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
 
 
 # ---------------- pods / logs ----------------
-def _pod_evidence(pods, svc: str, ledger: EvidenceLedger) -> None:
+def _pod_evidence(pods, svc: str, ledger: EvidenceLedger, window: TimeWindow) -> None:
+    """Trạng thái pod, chỉ nói sự kiện (pod mới, container kết thúc / khởi động lại) xảy ra từ đầu cửa sổ.
+
+    Không đưa số restart tích luỹ hay lý do kết thúc của lần trước cửa sổ (MVP-27): OOM của sự cố hôm qua, hay
+    restart do reboot node, không phải bằng chứng cho sự cố này. Thiếu mốc thời gian (datasource cũ) → không nói.
+    """
     if not pods:
         ledger.add("logs", f"{svc}: không có pod nào đang tồn tại", service=svc, ref={"tool": "k8s.pods"})
         return
+
+    def in_window(t: datetime | None) -> bool:
+        return t is not None and t >= window.start  # pods() đọc lúc chẩn đoán, có thể sau window.end
+
     for p in pods:
-        bits = [f"ready={'có' if p.ready else 'KHÔNG'}", f"restart tích luỹ {p.restarts}"]
+        bits = [f"ready={'có' if p.ready else 'KHÔNG'}"]
         if p.waiting_reason:
             bits.append(f"đang {p.waiting_reason}")
-        if p.last_terminated_reason:
-            bits.append(f"lần kết thúc gần nhất: {p.last_terminated_reason}")
-        ledger.add("logs", f"Pod {p.pod}: " + ", ".join(bits), service=svc, ref={"tool": "k8s.pods", "pod": p.pod})
+        events: list[datetime] = []
+        if in_window(p.created_at):
+            bits.append(f"pod MỚI được tạo lúc {p.created_at:%H:%M:%S} (pod trước đó đã bị xoá / thay thế)")
+            events.append(p.created_at)
+        if p.last_terminated_reason and in_window(p.last_terminated_at):
+            bits.append(f"container kết thúc lúc {p.last_terminated_at:%H:%M:%S}, lý do {p.last_terminated_reason}")
+            events.append(p.last_terminated_at)
+        elif p.restarts and in_window(p.started_at) and not in_window(p.created_at):
+            bits.append(f"container khởi động lại lúc {p.started_at:%H:%M:%S}")
+            events.append(p.started_at)
+        if not events:
+            bits.append("không có pod mới / restart / container kết thúc trong cửa sổ")
+        ledger.add(
+            "logs",
+            f"Pod {p.pod}: " + ", ".join(bits),
+            service=svc,
+            observed_at=min(events) if events else None,
+            ref={"tool": "k8s.pods", "pod": p.pod},
+        )
 
 
-def _log_evidence(lines: list[LogLine], svc: str, ledger: EvidenceLedger) -> None:
+def _line_time(line: str) -> datetime | None:
+    """Mốc thời gian đầu dòng (`timestamps=True` của K8s, RFC3339 nano). Không có → None."""
+    m = _LEADING_TS_VALUE.match(line)
+    if not m:
+        return None
+    frac = (m.group(2) or "")[:7]  # .123456789 → .123456
+    try:
+        return datetime.fromisoformat(m.group(1) + frac + "+00:00")
+    except ValueError:
+        return None
+
+
+def _log_evidence(lines: list[LogLine], svc: str, ledger: EvidenceLedger, window: TimeWindow) -> None:
+    # Log của container trước restart không lọc được ở API (previous=true bỏ qua since_seconds): bỏ dòng trước
+    # cửa sổ ở đây (MVP-27), không thì log của sự cố cũ thành bằng chứng cho sự cố này.
+    lines = [ln for ln in lines if (t := _line_time(ln.line)) is None or t >= window.start]
     errors = [ln for ln in lines if _ERROR_LINE.search(ln.line)]
     previous = [ln for ln in lines if ln.previous]
     if not errors:
