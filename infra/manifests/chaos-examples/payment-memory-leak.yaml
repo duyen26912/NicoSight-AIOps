@@ -1,7 +1,7 @@
-# Demo scenario 1: memory LEAK in paymentservice (limit 128Mi, baseline ~85Mi).
+# Demo scenario 1: memory LEAK in paymentservice (limit 192Mi since G3-03, baseline ~85-108Mi).
 # A one-shot StressChaos allocates everything at once (instant OOM, no ramp).
-# Instead, a Schedule adds a 10MB stressor every 20s (each lives 5m):
-#   memory climbs ~30MB/min -> MemoryNearLimit -> OOMKilled -> restart (cgroup
+# Instead, a Schedule adds a 10MB stressor every 20s (each lives 5m, so up to ~150MB alive):
+#   memory climbs ~30MB/min -> MemoryNearLimit (~2 min) -> OOMKilled (~3 min) -> restart (cgroup
 #   cleared) -> climbs again ...  = sawtooth with repeated OOMKilled, like a real leak.
 # Stop with: make chaos-clear
 apiVersion: chaos-mesh.org/v1alpha1

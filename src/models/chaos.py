@@ -38,7 +38,7 @@ class ChaosScenario(BaseModel):
 
 CHAOS_SCENARIOS: tuple[ChaosScenario, ...] = (
     ChaosScenario(id="payment-memory-leak", title="Payment rò rỉ bộ nhớ", target="paymentservice", fault_type="mem",
-                  description="Memory tăng dần tới limit 128Mi → OOMKilled, checkout lỗi"),
+                  description="Memory tăng dần tới limit 192Mi → OOMKilled, checkout lỗi"),
     ChaosScenario(id="productcatalog-delay", title="Product catalog chậm", target="productcatalogservice", fault_type="delay",
                   description="Thêm 400ms độ trễ mạng, frontend và checkout chậm theo"),
     ChaosScenario(id="cart-pod-kill", title="Cart pod bị kill", target="cartservice", fault_type="pod_failure",
