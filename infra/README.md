@@ -52,7 +52,7 @@ Fault scenarios (`manifests/chaos-examples/`):
 push/PR main|develop ─▶ CI (.github/workflows/ci.yml)
    backend: ruff + pytest ─▶ build ─▶ smoke test ─▶ push GHCR  .../aiops-backend:{sha-<commit>,<branch>}
    web:     pnpm lint + build ─▶ build image ─▶ smoke test ─▶ push GHCR  .../aiops-web:{sha-<commit>,<branch>}
-   (PR: chỉ build + test, không push, không deploy)
+   (PR: chỉ build + test, không push, không deploy; chạy trên runner [self-hosted, team-60-pr])
 push develop ─▶ deploy-testing    ─▶ deploy.yml, environment testing,    runner [self-hosted, team-60]
 push main    ─▶ deploy-production ─▶ deploy.yml, environment production, runner [self-hosted, $PRODUCTION_RUNNER_LABEL]
                 kubectl apply manifests/aiops/{backend,web}.yaml (tag sha-<commit>) bằng SA aiops-deployer
@@ -80,6 +80,11 @@ Cài đặt một lần trên server (không cần sudo):
    Để service sống qua logout và reboot, root bật linger một lần:
    `sudo loginctl enable-linger khuathieu`.
    Runner cần `kubectl` và `curl` trên PATH.
+   Runner này chỉ nhận job của push main/develop (CI + deploy). Job của PR chạy trên runner riêng
+   `team-60-KhuatHieu-pr` (nhãn `team-60-pr`, v2.336.0): LXC 108 `gh-runner-pr` trên
+   `khuathieu-proxmox` (Debian 13, unprivileged, nesting + keyctl, 4 vCPU, 4 GiB RAM + 2 GiB swap,
+   40 GB), Docker, user `runner`, service `actions.runner.*` (`./svc.sh`), cron dọn Docker > 72h lúc 4h.
+   LXC này không có kubeconfig hay secret.
 4. Package GHCR `aiops-backend`, `aiops-web` là **private** (team không có quyền đổi visibility
    trong org khóa học), nên pod kéo image bằng secret `aiops/ghcr-pull`. Tạo classic PAT chỉ có
    scope `read:packages` (Settings → Developer settings → Tokens (classic)), rồi trên server:
