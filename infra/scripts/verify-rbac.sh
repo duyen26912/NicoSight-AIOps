@@ -32,6 +32,25 @@ check yes chaos-injector create stresschaos.chaos-mesh.org boutique
 check no  chaos-injector create stresschaos.chaos-mesh.org monitoring
 check no  chaos-injector delete pods boutique
 check no  chaos-injector patch deployments.apps boutique
+# Chaos Mesh webhook kiểm SubjectAccessReview với resource = lower(kind) ("schedule", số ít), không qua discovery
+# như can-i: gửi SAR thô (MVP-25). Mọi kind trong chaos-examples phải qua được.
+sar() { # sa resource namespace
+  local sa=$1 res=$2 ns=$3 got
+  got=$(kubectl create -o jsonpath='{.status.allowed}' -f - <<SAR 2>/dev/null
+apiVersion: authorization.k8s.io/v1
+kind: SubjectAccessReview
+spec:
+  user: system:serviceaccount:aiops:$sa
+  groups: [system:serviceaccounts, "system:serviceaccounts:aiops", system:authenticated]
+  resourceAttributes: { namespace: $ns, verb: create, group: chaos-mesh.org, resource: $res }
+SAR
+)
+  if [[ "$got" == "true" ]]; then printf "  ok   %-22s SAR    %-26s %-10s -> allowed\n" "$sa" "$res" "$ns"
+  else printf "  FAIL %-22s SAR    %-26s %-10s -> %s (want true)\n" "$sa" "$res" "$ns" "${got:-error}"; fail=1; fi
+}
+for kind in $(grep -h '^kind:' "$(dirname "$0")/../manifests/chaos-examples/"*.yaml | awk '{print tolower($2)}' | sort -u); do
+  sar chaos-injector "$kind" boutique
+done
 
 echo "aiops-deployer (CD runner): only the backend Deployment/Service, only in aiops"
 check yes aiops-deployer patch deployments.apps aiops
