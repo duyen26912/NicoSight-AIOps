@@ -76,6 +76,9 @@ def collect_evidence(
     resources = getattr(ds, "resources", None)
     if resources is not None:
         guarded("resources", lambda: _series_evidence(resources(window, services), split, ledger, "metrics.resources"))
+    edge_latency = getattr(ds, "edge_latency", None)
+    if edge_latency is not None:
+        guarded("edges", lambda: _edge_latency_evidence(edge_latency(window, services), split, ledger))
     pods = getattr(ds, "pods", None)
     for svc in services:
         if pods is not None:
@@ -153,6 +156,36 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
             service=ms.service,
             observed_at=peak.ts,
             ref={"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()},
+        )
+
+
+def _edge_latency_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceLedger) -> None:
+    """p99 theo cạnh gọi, đo phía caller (G3-05). Gắn vào callee: đây là thời gian caller chờ callee trả lời.
+
+    Độ trễ mạng tiêm vào callee không có trong span server của callee (trace của nó vẫn ~0ms) mà hiện ở đây; callee
+    không tracing cũng có số. Mốc nền / gần đây lấy theo callee nếu callee trong top-5, không thì theo caller.
+    """
+    for ms in sorted(series, key=lambda m: m.service):
+        client, _, server = ms.service.partition("->")
+        cut = split.get(server) or split.get(client)
+        if cut is None:
+            continue
+        base = [s.value for s in ms.samples if s.ts < cut]
+        recent = [s for s in ms.samples if s.ts >= cut]
+        if len(base) < 2 or not recent:
+            continue
+        b, r, last = median(base), fmean(s.value for s in recent), recent[-1].value
+        peak = max(recent, key=lambda s: s.value)
+        anomalous = _is_anomalous("latency_p99_seconds", b, r, peak.value) or _is_anomalous(
+            "latency_p99_seconds", b, last, peak.value)
+        ms_ = lambda v: f"{v * 1000:.0f}ms"  # noqa: E731
+        ledger.add(
+            "traces",
+            f"Lời gọi {client} → {server} (đo phía {client}) p99: nền {ms_(b)} → gần đây {ms_(r)}, "
+            f"hiện tại {ms_(last)}, đỉnh {ms_(peak.value)} lúc {peak.ts:%H:%M:%S}" + (" [bất thường]" if anomalous else ""),
+            service=server,
+            observed_at=peak.ts,
+            ref={"tool": "service_graph.client_latency", "client": client, "server": server, "split_at": cut.isoformat()},
         )
 
 

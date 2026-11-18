@@ -40,6 +40,11 @@ GOLDEN_SIGNAL_QUERIES: dict[str, str] = {
 
 _EDGE_REQ = "sum by (client, server) (increase(traces_service_graph_request_total[{r}]))"
 _EDGE_FAIL = "sum by (client, server) (increase(traces_service_graph_request_failed_total[{r}]))"
+# p99 latency của từng cạnh, đo ở span CLIENT của caller (G3-05). Độ trễ mạng tiêm vào callee không có trong span
+# server của callee mà chỉ hiện ở đây; callee không tracing (cart) cũng có cạnh nhờ span client của caller.
+_EDGE_P99 = ("histogram_quantile(0.99, sum by (client, server, le) "
+             "(rate(traces_service_graph_request_client_seconds_bucket[2m])))")
+EDGE_LATENCY_SIGNAL = "edge_latency_p99_seconds"
 
 # Tài nguyên theo pod (cAdvisor + kube-state-metrics), gom về service theo tên pod.
 # Container của Online Boutique đều tên "server" (redis-cart: "redis"), nên không gom theo container.
@@ -167,6 +172,23 @@ class LiveDataSource:
                 continue
             edges.append(EdgeSample(client=c, server=s, requests=float(r["value"][1]), failed=fail.get((c, s), 0.0)))
         return edges
+
+    def edge_latency(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
+        """p99 latency theo cạnh client → server (đo phía client). `service` = "client->server".
+
+        Chỉ giữ cạnh có client hoặc server thuộc `services`; bỏ cạnh từ `user` (không phải service).
+        """
+        wanted = set(services or [])
+        out: list[MetricSeries] = []
+        for r in self.query_range(_EDGE_P99, window, _step_for(window)):
+            c, s = r["metric"].get("client"), r["metric"].get("server")
+            if not c or not s or c == "user" or (wanted and not ({c, s} & wanted)):
+                continue
+            samples = [Sample(datetime.fromtimestamp(float(t), UTC), float(v))
+                       for t, v in r.get("values", []) if v not in ("NaN", "+Inf", "-Inf")]
+            if samples:
+                out.append(MetricSeries(service=f"{c}->{s}", signal=EDGE_LATENCY_SIGNAL, samples=samples))
+        return out
 
     def resources(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
         """CPU / memory theo service (cộng các pod của service). Không có limit thì bỏ memory_limit_ratio."""

@@ -35,7 +35,8 @@ from src.datasources.base import (
 FORMAT_VERSION = 1
 
 # Phương thức được ghi. `resources` / `pods` là khả năng tùy chọn (chỉ live có).
-RECORDED_METHODS = ("metrics", "topology", "logs", "traces", "resources", "pods")
+RECORDED_METHODS = ("metrics", "topology", "logs", "traces", "resources", "pods", "edge_latency")
+_OPTIONAL = ("resources", "pods", "edge_latency")
 
 
 # ---------------- (de)serialize ----------------
@@ -72,6 +73,7 @@ _POD_TIMES = ("created_at", "started_at", "last_terminated_at")
 _DECODERS = {
     "metrics": lambda items: [_series(d) for d in items],
     "resources": lambda items: [_series(d) for d in items],
+    "edge_latency": lambda items: [_series(d) for d in items],
     "topology": lambda items: [EdgeSample(**d) for d in items],
     "logs": lambda items: [LogLine(**d) for d in items],
     "traces": lambda items: [TraceSummary(**{**d, "start": _dt(d["start"])}) for d in items],
@@ -102,7 +104,7 @@ class RecordingDataSource:
         self.calls: dict[str, dict] = {}
         self._lock = threading.Lock()
         # Chỉ lộ khả năng tùy chọn khi datasource bên trong có (bên gọi dùng getattr(ds, "pods", None)).
-        for opt in ("resources", "pods"):
+        for opt in _OPTIONAL:
             if getattr(inner, opt, None) is None:
                 setattr(self, opt, None)
 
@@ -134,6 +136,10 @@ class RecordingDataSource:
 
     def pods(self, service: str) -> list[PodStatus]:
         return self._record("pods", self.inner.pods(service), service=service)
+
+    def edge_latency(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
+        return self._record("edge_latency", self.inner.edge_latency(window, services), window=window,
+                            services=services)
 
 
 def save_recording(
@@ -186,7 +192,7 @@ class RecordedDataSource:
                 params["window"] = _window(params["window"])
             self._calls[call_key(c["method"], **params)] = _DECODERS[c["method"]](c["result"])
         methods = {c["method"] for c in doc["calls"]}
-        for opt in ("resources", "pods"):
+        for opt in _OPTIONAL:
             if opt not in methods:
                 setattr(self, opt, None)
         self.misses: list[str] = []
@@ -237,3 +243,6 @@ class RecordedDataSource:
 
     def pods(self, service: str) -> list[PodStatus]:
         return self._get("pods", service=service)
+
+    def edge_latency(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
+        return self._get("edge_latency", window=window, services=services)
