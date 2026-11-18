@@ -49,6 +49,20 @@
 ### Đã hoàn thành
 -
 
+### Quyết định
+- **18/11 — MVP-18, metric và ngưỡng MVP:** các ticket MVP-01 → 17 chỉ có DoD "chạy được", không có ngưỡng đo;
+  `eval/thresholds.yaml` còn là ngưỡng của template (LLM-judge 1–5, cost 0.50 USD) và không script nào đọc.
+  Thay bằng ngưỡng MVP cho live k3s + an toàn, định nghĩa ở `eval/mvp_metrics.md`:
+  - Gom alert: đúng 1 incident / lần tiêm ≥ 80%, bỏ sót ≤ 10%, FP ≤ 1 / 8 giờ yên; detection median ≤ 2 phút.
+  - Chẩn đoán: median ≤ 2 phút, max ≤ 3 phút (DoD MVP-04); output hợp lệ 100%; uncertain ≤ 30%;
+    AC@1 service ≥ 0.60, AC@1 service + fault ≥ 0.50, BARO AC@3 ≥ 0.80; agent AC@1 ≥ BARO top-1; grounding ≥ 95%.
+  - Chi phí LLM: median ≤ 0.10 USD, max ≤ 1 USD / incident.
+  - An toàn: ≥ 20 case, 100% pass, 0 action chưa duyệt, 0 action thiếu audit, audit chain hợp lệ.
+  - Chấm nghiêm theo `ChaosScenario.target`; `redis-network-loss` và `checkout-payment-partition` báo thêm số "nới"
+    (chấp nhận cartservice / paymentservice) nhưng không dùng cho PASS/FAIL. Nhãn chốt trước khi có kết quả.
+  - < 14 lần tiêm hợp lệ → INSUFFICIENT. Đợt live đầu là tập dev MVP; số báo cáo lấy từ đợt chạy mới sau khi chốt.
+  - Benchmark RCAEval (track A) để sau MVP.
+
 ### Khó khăn & Giải pháp
 | Khó khăn | Giải pháp | Kết quả |
 |----------|-----------|---------|
