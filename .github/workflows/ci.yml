@@ -9,15 +9,16 @@ on:
 permissions:
   contents: read
 
-# Runner: từ 15/11 GitHub-hosted runner của org bị chặn (billing/spending limit), nên job của
-# push main/develop chạy trên runner self-hosted team-60 (server testing). PR luôn chạy trên
-# ubuntu-latest: code chưa review không bao giờ chạm runner self-hosted (server có kubeconfig).
-# Khi billing được sửa: đặt repo variable CI_RUNNER=github (cần admin) để push quay về ubuntu-latest.
+# Runner: từ 15/11 GitHub-hosted runner của org bị chặn (billing/spending limit), nên:
+#   push main/develop -> self-hosted team-60 (server testing, có kubeconfig, làm cả deploy);
+#   pull_request      -> self-hosted team-60-pr (LXC riêng trên khuathieu-proxmox, không kubeconfig,
+#                        không secret; PR không push image, không deploy).
+# Khi billing được sửa: đặt repo variable CI_RUNNER=github (cần admin) để mọi job quay về ubuntu-latest.
 # Job trên self-hosted không được để lại container/port cố định (runner dùng chung, chạy lại nhiều lần).
 
 jobs:
   lint-and-test:
-    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
 
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +46,7 @@ jobs:
 
   # Dashboard Next.js (web/): lint + build.
   web:
-    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
     defaults:
       run:
         working-directory: web
@@ -71,7 +72,7 @@ jobs:
   # job deploy-* bên dưới gọi deploy.yml với tag sha-<commit>.
   image:
     needs: lint-and-test
-    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
     permissions:
       contents: read
       packages: write
@@ -152,7 +153,7 @@ jobs:
   # Image dashboard (web/Dockerfile). Cùng quy tắc tag với backend.
   web-image:
     needs: web
-    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
     permissions:
       contents: read
       packages: write
