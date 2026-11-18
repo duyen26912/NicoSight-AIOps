@@ -17,6 +17,8 @@ Dockerfile
 docker-compose.yml
 web/
 infra/
+# MVP-24: backend đọc manifest Chaos Mesh lúc chạy (src/services/chaos.py) — giữ lại thư mục này
+!infra/manifests/chaos-examples/
 data/
 tests/
 
