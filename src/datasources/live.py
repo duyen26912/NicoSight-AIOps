@@ -197,11 +197,12 @@ class LiveDataSource:
         out: list[PodStatus] = []
         for pod in self._core().list_namespaced_pod(ns, label_selector=f"app={service}").items:
             statuses = pod.status.container_statuses or []
-            last = next(
-                (cs.last_state.terminated.reason for cs in statuses
-                 if cs.last_state and cs.last_state.terminated and cs.last_state.terminated.reason),
-                None,
-            )
+            terminated = [cs.last_state.terminated for cs in statuses
+                          if cs.last_state and cs.last_state.terminated and cs.last_state.terminated.reason]
+            last_t = max(terminated, key=lambda t: _aware(t.finished_at) or datetime.min.replace(tzinfo=UTC),
+                         default=None)
+            started = [_aware(cs.state.running.started_at) for cs in statuses
+                       if cs.state and cs.state.running and cs.state.running.started_at]
             waiting = next(
                 (cs.state.waiting.reason for cs in statuses if cs.state and cs.state.waiting and cs.state.waiting.reason),
                 None,
@@ -213,8 +214,11 @@ class LiveDataSource:
                     ready=bool(statuses) and all(cs.ready for cs in statuses),
                     restarts=sum(cs.restart_count or 0 for cs in statuses),
                     phase=pod.status.phase or "",
-                    last_terminated_reason=last,
+                    last_terminated_reason=last_t.reason if last_t else None,
                     waiting_reason=waiting,
+                    created_at=_aware(pod.metadata.creation_timestamp),
+                    started_at=max(started, default=None),
+                    last_terminated_at=_aware(last_t.finished_at) if last_t else None,
                 )
             )
         return out
@@ -269,6 +273,13 @@ class LiveDataSource:
         except (httpx.HTTPError, ValueError) as e:
             raise DataSourceError(f"Jaeger lỗi: {e}") from e
         return summarize_otlp_traces(resource_spans, service)[:limit]
+
+
+def _aware(dt: datetime | None) -> datetime | None:
+    """Thời điểm từ K8s client (đã là datetime); thiếu tzinfo thì coi là UTC."""
+    if dt is None:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def _rfc3339(dt: datetime) -> str:

@@ -67,13 +67,16 @@ def _series(d: dict) -> MetricSeries:
     )
 
 
+_POD_TIMES = ("created_at", "started_at", "last_terminated_at")
+
 _DECODERS = {
     "metrics": lambda items: [_series(d) for d in items],
     "resources": lambda items: [_series(d) for d in items],
     "topology": lambda items: [EdgeSample(**d) for d in items],
     "logs": lambda items: [LogLine(**d) for d in items],
     "traces": lambda items: [TraceSummary(**{**d, "start": _dt(d["start"])}) for d in items],
-    "pods": lambda items: [PodStatus(**d) for d in items],
+    # Recording cũ (trước MVP-27) không có các mốc thời gian → None.
+    "pods": lambda items: [PodStatus(**{**d, **{k: _dt(d.get(k)) for k in _POD_TIMES}}) for d in items],
 }
 
 

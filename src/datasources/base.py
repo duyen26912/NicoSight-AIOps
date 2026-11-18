@@ -89,6 +89,11 @@ class PodStatus:
     phase: str = ""
     last_terminated_reason: str | None = None  # vd. OOMKilled, Error
     waiting_reason: str | None = None  # vd. CrashLoopBackOff
+    # MVP-27: mốc thời gian để chỉ nói restart / OOM / pod mới khi xảy ra TRONG cửa sổ chẩn đoán.
+    # `restarts` và `last_terminated_reason` là tích luỹ cả đời pod: một mình chúng không chứng minh gì về sự cố này.
+    created_at: datetime | None = None  # pod được tạo (pod bị kill → pod mới thay thế)
+    started_at: datetime | None = None  # container đang chạy khởi động lúc
+    last_terminated_at: datetime | None = None  # container trước kết thúc lúc (đi với last_terminated_reason)
 
 
 # Tín hiệu tài nguyên tùy chọn (`resources()`), cùng kiểu MetricSeries với golden signals.
