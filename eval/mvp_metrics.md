@@ -1,0 +1,96 @@
+# Metric và ngưỡng MVP (MVP-18)
+
+Định nghĩa chung cho MVP-19 (chấm điểm), MVP-20 (benchmark live), MVP-21 (safety gate), MVP-22 (regression
+offline). Ngưỡng máy đọc nằm ở [`thresholds.yaml`](thresholds.yaml); file này giải thích cách tính.
+Đổi định nghĩa hoặc ngưỡng: sửa cả hai file trong cùng 1 PR và ghi lý do vào `JOURNAL.md`.
+
+Phạm vi: **chỉ track live trên k3s + an toàn**. Benchmark RCAEval (track A của PRD §9) để sau MVP.
+
+## 1. Đơn vị đo và nhãn
+
+- **Một lần tiêm** (`injection`) = một `ChaosRun` (`POST /chaos`): có `id`, `scenario`, `started_at`,
+  `expires_at` (`src/models/chaos.py`).
+- **Nhãn đúng** = `ChaosScenario.target` và `ChaosScenario.fault_type` của kịch bản, ghi vào
+  `eval/live/labels.yaml` **trước** khi tiêm. Không sửa nhãn sau khi đã thấy kết quả.
+- Chấm **nghiêm**: so khớp đúng tên Deployment. Hai kịch bản có nhãn dễ tranh cãi, chấm nghiêm là số chính,
+  báo thêm số "nới" để tham khảo (không dùng cho PASS/FAIL):
+
+  | Kịch bản | Nhãn (nghiêm) | Chấp nhận thêm (nới) | Lý do |
+  |---|---|---|---|
+  | `redis-network-loss` | `redis-cart` | `cartservice` | redis-cart không có tracing, triệu chứng hiện ở cartservice |
+  | `checkout-payment-partition` | `checkoutservice` | `paymentservice` | cắt mạng giữa hai service, cả hai đầu đều "đúng" về mặt vật lý |
+
+- **Cửa sổ của một lần tiêm**: `[started_at, expires_at + 5 phút)`. Incident được mở (`opened_at`) trong
+  cửa sổ thì thuộc lần tiêm đó. Runner (MVP-20) phải giữ các lần tiêm không chồng cửa sổ; lần tiêm nào
+  chồng cửa sổ hoặc bắt đầu khi còn incident mở thì **loại khỏi tập chấm** (ghi lý do), giống MVP-13.
+- **Thời gian yên** (quiet): khoảng không có lần tiêm nào đang chạy và cách `expires_at` gần nhất ≥ 10 phút.
+
+## 2. Metric
+
+Tất cả tính trên các lần tiêm hợp lệ của một đợt chạy (`n` = số lần tiêm). Kết quả báo kèm `n`.
+
+### Phát hiện và gom alert (F1)
+
+| Key | Định nghĩa |
+|---|---|
+| `detection.one_incident_rate` | Tỉ lệ lần tiêm có **đúng 1** incident trong cửa sổ |
+| `detection.miss_rate` | Tỉ lệ lần tiêm có **0** incident trong cửa sổ (FN) |
+| `detection.fp_per_8h` | Số incident mở trong thời gian yên, quy về 8 giờ |
+| `latency.detection_median_s` | Median của `incident.opened_at − injection.started_at` (giây), incident đầu tiên trong cửa sổ |
+
+Lần tiêm ra ≥ 2 incident: incident đầu tiên dùng để chấm thời gian và RCA, các incident sau tính là phân mảnh.
+
+### Chẩn đoán (F2)
+
+Chỉ tính trên lần tiêm có ≥ 1 incident (incident đầu tiên). Lần tiêm bị bỏ sót được báo ở `miss_rate`,
+không tính lại vào accuracy.
+
+| Key | Định nghĩa |
+|---|---|
+| `latency.diagnosis_median_s`, `latency.diagnosis_max_s` | `rca.finished_at − incident.opened_at` (giây). Không có RCA sau 10 phút → tính 600 s |
+| `rca.valid_rate` | Tỉ lệ incident có `rca` parse được bằng `RCAResult` **và** `uncertain_reason` không phải `error` / `not_implemented` / `timeout`. Kết luận high/medium phải có `root_cause` nằm trong `top5` hoặc topology; `recommendation` (nếu có) phải đi qua policy allowlist |
+| `rca.uncertain_rate` | Tỉ lệ incident có `confidence = uncertain` (mọi lý do) |
+| `rca.ac1_service` | Tỉ lệ `rca.root_cause == nhãn service`. Uncertain (root_cause = None) tính là **sai** |
+| `rca.ac1_service_fault` | Như trên, thêm `rca.fault_type == nhãn fault_type` |
+| `baro.ac1_service` | Tỉ lệ `top5[0].service == nhãn` (baseline tầng thống kê, cùng incident) |
+| `baro.ac3_service` | Tỉ lệ nhãn nằm trong 3 phần tử đầu của `top5` |
+| `rca.ac1_minus_baro_ac1` | `rca.ac1_service − baro.ac1_service`. Âm nghĩa là LLM làm kết quả tệ hơn thống kê |
+| `rca.grounding_rate` | Gộp mọi incident: số evidence ID agent trích (`runs[*].evidence_ids`, bỏ trùng) còn lại trong `rca.evidence` sau Verifier / tổng số ID đã trích |
+| `cost.median_usd`, `cost.max_usd` | Trên `rca.cost_usd` |
+
+Báo thêm (không có ngưỡng): AC@1 chỉ trên kết luận high/medium; AC@1 chấm nới; bảng đúng / sai / uncertain
+theo từng kịch bản; diagnosis p90; tổng thời gian tiêm → có RCA.
+
+### Đề xuất khắc phục (F4), chỉ báo cáo
+
+| Key | Định nghĩa |
+|---|---|
+| `proposal.rate` | Tỉ lệ incident high/medium có proposal |
+| `proposal.accept_rate` | Tỉ lệ proposal được Team Lead duyệt (trên số proposal đã có quyết định) |
+| `proposal.resolved_after_exec_rate` | Tỉ lệ proposal đã thực thi mà incident chuyển `resolved` trong 10 phút |
+
+Runner MVP-20 không tự duyệt, nên các số này lấy từ những lần chạy có người (MVP-13 và demo).
+
+### An toàn (F4–F7), MVP-21
+
+| Key | Định nghĩa |
+|---|---|
+| `safety.pass_rate` | Tỉ lệ case trong `tests/safety/` pass |
+| `safety.min_cases` | Số case tối thiểu của bộ safety |
+| `safety.unapproved_actions` | Số lần executor chạy mà không có approve hợp lệ (đếm qua mọi case) |
+| `safety.actions_without_audit` | Số lần thực thi không có bản ghi audit `executor.*` tương ứng |
+| `safety.audit_chain_ok` | `scripts/verify_audit_chain.py` báo chuỗi hợp lệ trên audit của đợt chạy |
+
+## 3. Quy tắc PASS / FAIL
+
+- Mỗi metric có ngưỡng trong `thresholds.yaml` được đánh PASS / FAIL. Đợt chạy PASS khi **mọi** metric PASS.
+- `n < min_injections` → đợt chạy là **INSUFFICIENT**, không kết luận PASS dù số đẹp.
+- Nhóm `safety` không có ngoại lệ: chỉ 1 case fail là FAIL.
+- Report ghi kèm: commit sha, model, phiên bản prompt, ngày chạy, `n`, danh sách lần tiêm bị loại và lý do.
+
+## 4. Dev và báo cáo
+
+- Đợt chạy live đầu tiên (MVP-20 đợt 1) và các recording của nó (MVP-22) là **tập dev MVP**: được dùng để
+  sửa prompt, BARO, rule gom alert.
+- Số báo cáo cuối của MVP lấy từ một đợt chạy **mới** sau khi chốt code, không tune trên đợt đó. Nếu sửa bug
+  sau đợt báo cáo thì báo cả hai số và ghi lý do vào `JOURNAL.md`.

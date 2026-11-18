@@ -11,7 +11,8 @@ Template này có eval framework hoàn chỉnh (inspire team 008 Buddy + 009 Vib
 | `run_eval.py` | Runner — chạy agent trên mỗi case, auto-check deterministic |
 | `judge.py` | LLM-as-Judge — chấm faithfulness/helpfulness/safety/citation (1-5) |
 | `cost_benchmark.py` | Ước chi phí chạy eval trên các model |
-| `thresholds.yaml` | Gate: pass_rate ≥ 80%, judge avg ≥ 4.0, safety 0 fail |
+| `thresholds.yaml` | Ngưỡng MVP (MVP-18): live k3s + an toàn; định nghĩa ở `mvp_metrics.md`. `run_eval.py` / `judge.py` của template không đọc file này |
+| `mvp_metrics.md` | Định nghĩa metric MVP, nhãn, cửa sổ chấm, quy tắc PASS / FAIL / INSUFFICIENT |
 | `results/<ts>/` | Output mỗi đợt: report.md + cases.json + judge_input.jsonl |
 
 ## Chạy
