@@ -237,9 +237,10 @@ export function Dashboard() {
             </Card>
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          {/* items-start: mỗi khối cao theo đủ nội dung của nó (danh sách dài không kéo giãn khối bên cạnh). */}
+          <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
             <TopServicesCard services={stats.topServices} rangeLabel={rangeLabel} />
-            <ActivityCard items={stats.activity} now={stats.ref} />
+            <ActivityCard items={stats.activity} now={stats.ref} rangeLabel={rangeLabel} />
           </div>
         </>
       ) : loading ? (

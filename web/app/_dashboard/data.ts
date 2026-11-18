@@ -157,14 +157,14 @@ export function computeDashboard(incidents: Incident[], range: RangeKey, now: nu
     chart,
     pipeline: PIPELINE.map((p) => ({ ...p, count: inRange.filter((i) => p.statuses.includes(i.status)).length })),
     inRangeTotal: inRange.length,
-    topServices: [...svc.values()]
-      .sort((a, b) => b.incidents - a.incidents || b.bySeverity.critical - a.bySeverity.critical)
-      .slice(0, 5),
+    // Hiện đủ mọi service / sự kiện trong khoảng đã chọn (không cắt, không cuộn trong khối).
+    topServices: [...svc.values()].sort((a, b) => b.incidents - a.incidents || b.bySeverity.critical - a.bySeverity.critical),
     pendingApprovals: incidents
       .filter((i) => i.status === "awaiting_approval")
       .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || ts(b.opened_at) - ts(a.opened_at)),
     activity: incidents
       .flatMap((i) => i.timeline.map((event) => ({ incidentId: i.id, severity: i.severity, event })))
+      .filter((a) => ts(a.event.at) >= from)
       .sort((a, b) => ts(b.event.at) - ts(a.event.at)),
   };
 }

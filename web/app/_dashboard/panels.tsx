@@ -40,9 +40,6 @@ import { cn } from "@/lib/utils";
 
 import { SEVERITY_RANK, type ActivityItem, type ServiceStat } from "./data";
 
-/** Số sự kiện hiển thị trong "Hoạt động gần đây" (xem đủ ở màn chi tiết từng incident). */
-const ACTIVITY_LIMIT = 6;
-
 function ViewAll({ href = "/incidents" }: { href?: string }) {
   return (
     <Link href={href} className={cn(buttonVariants({ variant: "link", size: "sm" }), "h-auto gap-1 px-0")}>
@@ -246,13 +243,15 @@ const hhmm = (iso: string) => {
   return `${d.getHours().toString().padStart(2, "0")}:${d.getMinutes().toString().padStart(2, "0")}`;
 };
 
-export function ActivityCard({ items, now }: { items: ActivityItem[]; now: number }) {
-  const shown = items.slice(0, ACTIVITY_LIMIT);
+export function ActivityCard({ items, now, rangeLabel }: { items: ActivityItem[]; now: number; rangeLabel: string }) {
+  const shown = items; // hiện đủ mọi sự kiện trong khoảng đã chọn — khối cao theo nội dung, không cuộn trong
   return (
     <Card className="gap-3">
       <CardHeader>
         <CardTitle className="text-base font-semibold">Hoạt động gần đây</CardTitle>
-        <CardDescription>{shown.length} sự kiện mới nhất từ mọi incident</CardDescription>
+        <CardDescription>
+          {shown.length} sự kiện từ mọi incident · {rangeLabel.toLowerCase()}
+        </CardDescription>
         <CardAction>
           <ViewAll />
         </CardAction>
@@ -290,7 +289,7 @@ export function ActivityCard({ items, now }: { items: ActivityItem[]; now: numbe
             })}
           </ol>
         ) : (
-          <Empty icon={ActivityIcon}>Chưa có hoạt động nào.</Empty>
+          <Empty icon={ActivityIcon}>Chưa có hoạt động nào trong khoảng này.</Empty>
         )}
       </CardContent>
     </Card>
