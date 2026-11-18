@@ -630,6 +630,7 @@ export function ProposalSection({
 
       {main ? (
         <section
+          id="quyet-dinh" // đích của nút "Duyệt" ở trang Tổng quan
           aria-label="Quyết định"
           className="shrink-0 border-t bg-muted/40 p-4 lg:max-h-[60%] lg:overflow-y-auto"
         >

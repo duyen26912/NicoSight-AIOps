@@ -1,16 +1,19 @@
 "use client";
 
-// Khung ứng dụng: Sidebar + top bar (breadcrumb, tài khoản / vai trò, đăng xuất — MVP-05) + nội dung.
+// Khung ứng dụng: Sidebar + top bar (breadcrumb, chuông đề xuất chờ duyệt, tài khoản / vai trò, đăng xuất — MVP-05).
+// Số incident đang mở (badge sidebar) và số đề xuất chờ duyệt (chuông) lấy từ GET /incidents, poll thưa (15 s).
 // Trang /login không có khung. Chiều cao top bar = --app-header-height (globals.css) để trang con trừ ra khi cần
 // vừa khít một màn hình (chi tiết incident).
-import { ChevronRightIcon, LogOutIcon } from "lucide-react";
+import { BellIcon, ChevronDownIcon, ChevronRightIcon, LogOutIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 
-import { AppSidebar } from "@/components/app-sidebar";
+import { useIncidents } from "@/app/incidents/use-incidents";
 import { isNavActive, NAV } from "@/components/app-nav";
+import { AppSidebar } from "@/components/app-sidebar";
 import { BrandMark } from "@/components/brand-logo";
+import { isOpenIncident } from "@/components/incident-display";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -78,6 +81,7 @@ function UserMenu() {
         <Badge variant={user.role === "lead" ? "default" : "secondary"} className="sm:hidden">
           {ROLE_LABEL[user.role]}
         </Badge>
+        <ChevronDownIcon className="hidden size-4 text-muted-foreground sm:block" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>
@@ -97,21 +101,46 @@ function UserMenu() {
   );
 }
 
+/** Chuông: dẫn tới các incident có đề xuất chờ duyệt; chấm đỏ khi có ít nhất một. */
+function ApprovalsBell({ awaiting }: { awaiting: number | null }) {
+  const label = awaiting ? `${awaiting} đề xuất đang chờ duyệt` : "Không có đề xuất chờ duyệt";
+  return (
+    <Link
+      href="/incidents?status=awaiting_approval"
+      aria-label={label}
+      title={label}
+      className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "relative text-muted-foreground")}
+    >
+      <BellIcon className="size-5" aria-hidden />
+      {awaiting ? <span className="absolute top-2 right-2 size-2 rounded-full bg-critical ring-2 ring-background" aria-hidden /> : null}
+    </Link>
+  );
+}
+
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   if (pathname === LOGIN_PATH) return <>{children}</>;
+  return <Chrome pathname={pathname}>{children}</Chrome>;
+}
+
+/** Phần khung có sidebar (tách riêng để hook dữ liệu không chạy ở trang đăng nhập). */
+function Chrome({ pathname, children }: { pathname: string; children: ReactNode }) {
+  const { data } = useIncidents(15_000);
+  const openIncidents = data ? data.filter(isOpenIncident).length : null;
+  const awaiting = data ? data.filter((i) => i.status === "awaiting_approval").length : null;
 
   return (
     <TooltipProvider>
       <SidebarProvider>
-        <AppSidebar />
+        <AppSidebar openIncidents={openIncidents} />
         <SidebarInset className="min-w-0">
           <header className="sticky top-0 z-30 flex h-(--app-header-height) shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur supports-backdrop-filter:bg-background/75 md:px-6">
             <SidebarTrigger className="-ml-1.5" />
             <BrandMark className="size-7 md:hidden" />
             <Separator orientation="vertical" className="mx-1 hidden h-5 data-vertical:self-center md:block" />
             <Breadcrumb pathname={pathname} />
-            <div className="ml-auto flex items-center gap-2">
+            <div className="ml-auto flex items-center gap-1.5">
+              <ApprovalsBell awaiting={awaiting} />
               <UserMenu />
             </div>
           </header>

@@ -68,6 +68,16 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
   info: "Info",
 };
 
+/** Mức ưu tiên xử lý suy từ severity (P1 = khẩn nhất). */
+export const PRIORITY_LABEL: Record<Severity, string> = { critical: "P1", error: "P2", warning: "P3", info: "P4" };
+
+export const PRIORITY_CLASS: Record<Severity, string> = {
+  critical: "bg-critical/10 text-critical",
+  error: "bg-high/10 text-high",
+  warning: "bg-warning/10 text-warning",
+  info: "bg-info/10 text-info",
+};
+
 export const SEVERITY_CLASS: Record<Severity, string> = {
   critical: "bg-critical text-critical-foreground",
   error: "bg-high text-high-foreground",

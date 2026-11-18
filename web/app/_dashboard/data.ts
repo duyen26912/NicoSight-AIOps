@@ -1,5 +1,5 @@
 // Số liệu Tổng quan — tính hoàn toàn từ GET /incidents (không có số liệu giả).
-import { affectedServices, isOpenIncident } from "@/components/incident-display";
+import { isOpenIncident } from "@/components/incident-display";
 import type { Incident, IncidentStatus, Severity, TimelineEvent } from "@/lib/types";
 
 export type RangeKey = "24h" | "7d" | "30d" | "all";
@@ -11,11 +11,14 @@ export const RANGE_LABEL: Record<RangeKey, string> = {
   all: "Toàn bộ",
 };
 
+/** Nhãn ngắn cho tab biểu đồ / tiêu đề KPI, vd. "Resolved (7 ngày)". */
+export const RANGE_SHORT: Record<RangeKey, string> = { "24h": "24h", "7d": "7 ngày", "30d": "30 ngày", all: "toàn bộ" };
+
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 const RANGE_MS: Record<RangeKey, number> = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, all: Infinity };
 
-const SEVERITY_RANK: Record<Severity, number> = { critical: 0, error: 1, warning: 2, info: 3 };
+export const SEVERITY_RANK: Record<Severity, number> = { critical: 0, error: 1, warning: 2, info: 3 };
 const ts = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
 
 export interface ChartPoint {
@@ -23,6 +26,10 @@ export interface ChartPoint {
   label: string;
   opened: number;
   resolved: number;
+  /** Incident critical mở trong khoảng — sparkline KPI Critical. */
+  critical: number;
+  /** Incident mở trong khoảng hiện đang chờ duyệt — sparkline KPI Pending. */
+  awaiting: number;
 }
 
 export interface PipelineStage {
@@ -35,12 +42,12 @@ export interface PipelineStage {
 export interface ServiceStat {
   service: string;
   incidents: number;
-  rootCause: number;
-  critical: number;
+  bySeverity: Record<Severity, number>;
 }
 
 export interface ActivityItem {
   incidentId: string;
+  severity: Severity;
   event: TimelineEvent;
 }
 
@@ -49,17 +56,16 @@ export interface DashboardStats {
   ref: number;
   newCount: number;
   prevNewCount: number | null;
-  open: Incident[];
+  openCount: number;
   openCritical: number;
   awaiting: number;
   resolvedCount: number;
-  mttrMinutes: number | null;
-  affectedServices: string[];
+  prevResolvedCount: number | null;
   chart: ChartPoint[];
   pipeline: PipelineStage[];
   inRangeTotal: number;
   topServices: ServiceStat[];
-  actionItems: Incident[];
+  pendingApprovals: Incident[];
   activity: ActivityItem[];
 }
 
@@ -95,12 +101,12 @@ function buckets(range: RangeKey, start: number, end: number): { start: number; 
 }
 
 const PIPELINE: Omit<PipelineStage, "count">[] = [
-  { key: "triage", label: "Mới / đang chẩn đoán", statuses: ["new", "diagnosing"] },
-  { key: "uncertain", label: "AI không chắc", statuses: ["uncertain"] },
-  { key: "awaiting", label: "Chờ duyệt", statuses: ["awaiting_approval"] },
-  { key: "executing", label: "Đang thực thi", statuses: ["executing"] },
-  { key: "resolved", label: "Đã xử lý", statuses: ["resolved"] },
-  { key: "closed", label: "Thất bại / từ chối / hết hạn", statuses: ["failed", "rejected", "expired"] },
+  { key: "triage", label: "Investigating", statuses: ["new", "diagnosing"] },
+  { key: "uncertain", label: "Uncertain", statuses: ["uncertain"] },
+  { key: "awaiting", label: "Pending Approval", statuses: ["awaiting_approval"] },
+  { key: "executing", label: "Executing", statuses: ["executing"] },
+  { key: "resolved", label: "Resolved", statuses: ["resolved"] },
+  { key: "closed", label: "Failed / Closed", statuses: ["failed", "rejected", "expired"] },
 ];
 
 export function computeDashboard(incidents: Incident[], range: RangeKey, now: number): DashboardStats {
@@ -108,59 +114,57 @@ export function computeDashboard(incidents: Incident[], range: RangeKey, now: nu
   const ref = Math.max(now, latest);
   const span = RANGE_MS[range];
   const from = ref - span;
+  const finite = Number.isFinite(span);
   const inRange = incidents.filter((i) => ts(i.opened_at) >= from);
-  const prev = Number.isFinite(span) ? incidents.filter((i) => ts(i.opened_at) >= from - span && ts(i.opened_at) < from) : null;
+  const prev = finite ? incidents.filter((i) => ts(i.opened_at) >= from - span && ts(i.opened_at) < from) : null;
 
   const open = incidents.filter(isOpenIncident);
   const resolved = incidents.filter((i) => i.resolved_at && ts(i.resolved_at) >= from);
-  const durations = resolved.map((i) => ts(i.resolved_at) - ts(i.opened_at)).filter((d) => Number.isFinite(d) && d >= 0);
+  const prevResolved = finite ? incidents.filter((i) => ts(i.resolved_at) >= from - span && ts(i.resolved_at) < from) : null;
 
   const earliest = inRange.reduce((m, i) => Math.min(m, ts(i.opened_at)), ref);
-  const chart = buckets(range, earliest, ref).map((b) => ({
-    key: String(b.start),
-    label: b.label(b.start),
-    opened: incidents.filter((i) => ts(i.opened_at) >= b.start && ts(i.opened_at) < b.start + b.size).length,
-    resolved: incidents.filter((i) => ts(i.resolved_at) >= b.start && ts(i.resolved_at) < b.start + b.size).length,
-  }));
+  const chart = buckets(range, earliest, ref).map((b) => {
+    const opened = incidents.filter((i) => ts(i.opened_at) >= b.start && ts(i.opened_at) < b.start + b.size);
+    return {
+      key: String(b.start),
+      label: b.label(b.start),
+      opened: opened.length,
+      resolved: incidents.filter((i) => ts(i.resolved_at) >= b.start && ts(i.resolved_at) < b.start + b.size).length,
+      critical: opened.filter((i) => i.severity === "critical").length,
+      awaiting: opened.filter((i) => i.status === "awaiting_approval").length,
+    };
+  });
 
   const svc = new Map<string, ServiceStat>();
-  const bump = (name: string) => {
-    const s = svc.get(name) ?? { service: name, incidents: 0, rootCause: 0, critical: 0 };
-    svc.set(name, s);
-    return s;
-  };
   for (const i of inRange) {
     for (const name of new Set([...i.services, ...(i.root_cause ? [i.root_cause] : [])])) {
-      const s = bump(name);
+      const s = svc.get(name) ?? { service: name, incidents: 0, bySeverity: { critical: 0, error: 0, warning: 0, info: 0 } };
       s.incidents += 1;
-      if (i.severity === "critical") s.critical += 1;
+      s.bySeverity[i.severity] += 1;
+      svc.set(name, s);
     }
-    if (i.root_cause) bump(i.root_cause).rootCause += 1;
   }
-
-  const actionItems = incidents
-    .filter((i) => i.status === "awaiting_approval" || i.status === "uncertain" || i.status === "failed")
-    .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || ts(b.opened_at) - ts(a.opened_at));
-
-  const activity = incidents
-    .flatMap((i) => i.timeline.map((event) => ({ incidentId: i.id, event })))
-    .sort((a, b) => ts(b.event.at) - ts(a.event.at));
 
   return {
     ref,
     newCount: inRange.length,
     prevNewCount: prev ? prev.length : null,
-    open,
+    openCount: open.length,
     openCritical: open.filter((i) => i.severity === "critical").length,
     awaiting: incidents.filter((i) => i.status === "awaiting_approval").length,
     resolvedCount: resolved.length,
-    mttrMinutes: durations.length ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length / 60_000) : null,
-    affectedServices: affectedServices(open),
+    prevResolvedCount: prevResolved ? prevResolved.length : null,
     chart,
     pipeline: PIPELINE.map((p) => ({ ...p, count: inRange.filter((i) => p.statuses.includes(i.status)).length })),
     inRangeTotal: inRange.length,
-    topServices: [...svc.values()].sort((a, b) => b.incidents - a.incidents || b.rootCause - a.rootCause).slice(0, 5),
-    actionItems,
-    activity,
+    topServices: [...svc.values()]
+      .sort((a, b) => b.incidents - a.incidents || b.bySeverity.critical - a.bySeverity.critical)
+      .slice(0, 5),
+    pendingApprovals: incidents
+      .filter((i) => i.status === "awaiting_approval")
+      .sort((a, b) => SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || ts(b.opened_at) - ts(a.opened_at)),
+    activity: incidents
+      .flatMap((i) => i.timeline.map((event) => ({ incidentId: i.id, severity: i.severity, event })))
+      .sort((a, b) => ts(b.event.at) - ts(a.event.at)),
   };
 }
