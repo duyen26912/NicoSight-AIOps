@@ -1,16 +1,11 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Inter } from "next/font/google";
+import { Geist_Mono, Inter } from "next/font/google";
 import "./globals.css";
-import { AppHeader } from "@/components/app-header";
+import { AppShell } from "@/components/app-shell";
 import { AuthProvider } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
-const inter = Inter({subsets:['latin'],variable:'--font-sans'});
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+const inter = Inter({ subsets: ["latin", "vietnamese"], variable: "--font-sans" });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -20,18 +15,15 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "ITOPS-03 AIOps",
   description: "Dashboard xử lý sự cố cho SRE và Team Lead",
+  icons: { icon: "/brand/nicosight-mark.png", apple: "/brand/nicosight-mark.png" },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="vi"
-      className={cn("h-full", "antialiased", geistSans.variable, geistMono.variable, "font-sans", inter.variable)}
-    >
-      <body className="min-h-full flex flex-col">
+    <html lang="vi" className={cn("h-full", "antialiased", geistMono.variable, "font-sans", inter.variable)}>
+      <body className="flex min-h-full flex-col">
         <AuthProvider>
-          <AppHeader />
-          {children}
+          <AppShell>{children}</AppShell>
         </AuthProvider>
       </body>
     </html>

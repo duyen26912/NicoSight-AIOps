@@ -1,12 +1,9 @@
-import Link from "next/link";
+import type { Metadata } from "next";
+
+import { Dashboard } from "./_dashboard/dashboard";
+
+export const metadata: Metadata = { title: "Tổng quan · ITOPS-03" };
 
 export default function OverviewPage() {
-  return (
-    <main className="p-6">
-      <h1 className="text-2xl font-semibold">Tổng quan</h1>
-      <Link href="/incidents" className="text-blue-600 underline">
-        Xem danh sách incident
-      </Link>
-    </main>
-  );
+  return <Dashboard />;
 }

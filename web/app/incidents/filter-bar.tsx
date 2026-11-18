@@ -5,13 +5,13 @@
 import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
+import { SEVERITY_LABEL, STATUS_LABEL } from "@/components/incident-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import type { IncidentStatus, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { SEVERITY_LABEL, STATUS_LABEL } from "./[id]/display";
 import { hasActiveFilters, RANGES, SEVERITY_ORDER, STATUS_ORDER, type Filters, type RangeKey } from "./filters";
 
 const ALL = "all";
@@ -84,10 +84,9 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
 
       <Button
         variant="ghost"
-        size="sm"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 justify-self-start md:col-span-4 lg:col-span-1 lg:mb-0.5"
+        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-4 lg:col-span-1"
       >
         <XIcon />
         Xoá bộ lọc
@@ -119,7 +118,7 @@ function FilterSelect({
 }) {
   return (
     <Select items={items} value={value} onValueChange={(v) => onChange((v as string | null) ?? ALL)}>
-      <SelectTrigger className="w-full" aria-label={ariaLabel}>
+      <SelectTrigger className="h-9 w-full bg-card" aria-label={ariaLabel}>
         <SelectValue />
       </SelectTrigger>
       {/* Mở danh sách ngay dưới ô (mặc định base-ui đặt mục đang chọn đè lên ô). */}
@@ -193,7 +192,7 @@ export function IncidentSearch({ value, onChange }: { value: string; onChange: (
         }}
         aria-label="Tìm incident"
         placeholder="Mã incident, service, tên alert…"
-        className="pr-8 pl-8"
+        className="h-9 bg-card pr-8 pl-8"
       />
       <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
         /

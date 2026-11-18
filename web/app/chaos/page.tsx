@@ -3,11 +3,48 @@
 // Nút tạo sự cố cho giám khảo (F10, MVP-09). Backend: src/api/chaos.py.
 // Giới hạn nằm ở backend (1 sự cố / lúc, 1 lần / 5 phút / tài khoản, tự xoá 10 phút, reset chỉ Team Lead);
 // trang này chỉ hiển thị và chặn bấm cho đỡ lỗi. NEXT_PUBLIC_USE_MOCKS=1 → dùng web/lib/mocks.
-import { useCallback, useEffect, useState } from "react";
+import {
+  AlertTriangleIcon,
+  FlaskConicalIcon,
+  HourglassIcon,
+  LayersIcon,
+  LoaderCircleIcon,
+  RefreshCwIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  SearchXIcon,
+  TimerIcon,
+  XIcon,
+  ZapIcon,
+} from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { formatClock } from "@/components/incident-display";
+import { PageHeader } from "@/components/page-header";
+import { StatCard } from "@/components/stat-card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
 import { mocks } from "@/lib/mocks";
 import type { ChaosRun, ChaosScenario, ChaosStatus, ScenarioId, User } from "@/lib/types";
+import { cn } from "@/lib/utils";
 
 const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "1";
 const POLL_MS = 3000;
@@ -20,8 +57,12 @@ const FAULT_LABEL: Record<string, string> = {
   pod_failure: "Pod hỏng",
 };
 
+const ALL = "all";
+type StateFilter = typeof ALL | "running" | "ready";
+const STATE_LABEL: Record<StateFilter, string> = { all: "Tất cả", running: "Đang chạy", ready: "Sẵn sàng" };
+
 function secondsUntil(iso: string | null | undefined, now: number): number {
-  if (!iso) return 0;
+  if (!iso || !now) return 0;
   return Math.max(0, Math.ceil((new Date(iso).getTime() - now) / 1000));
 }
 
@@ -40,49 +81,154 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+type Confirm = { kind: "inject"; scenario: ChaosScenario } | { kind: "reset" } | null;
+
+function FilterSelect({
+  id,
+  label,
+  value,
+  onChange,
+  items,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  items: Record<string, string>;
+}) {
+  return (
+    <div className="flex min-w-40 flex-1 flex-col gap-1.5 sm:max-w-56">
+      <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">
+        {label}
+      </Label>
+      <Select value={value} onValueChange={(v) => v && onChange(v)} items={items}>
+        <SelectTrigger id={id} className="h-9 w-full bg-card">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {Object.entries(items).map(([k, v]) => (
+            <SelectItem key={k} value={k}>
+              {v}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
+  );
+}
+
 export default function ChaosPage() {
   const [scenarios, setScenarios] = useState<ChaosScenario[]>(USE_MOCKS ? mocks.chaosScenarios : []);
+  const [scenariosLoaded, setScenariosLoaded] = useState(USE_MOCKS);
   const [status, setStatus] = useState<ChaosStatus | null>(USE_MOCKS ? mocks.chaosStatus : null);
   const [me, setMe] = useState<User | null>(USE_MOCKS ? mocks.me.lead1 : null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<ScenarioId | "reset" | null>(null);
-  const [now, setNow] = useState(() => Date.now());
+  // 0 = chưa mount: SSR và lần render đầu ở client giống nhau (đồng hồ chỉ chạy ở client, tránh lệch hydration).
+  const [now, setNow] = useState(0);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [confirm, setConfirmState] = useState<Confirm>(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const [fault, setFault] = useState<string>(ALL);
+  const [target, setTarget] = useState<string>(ALL);
+  const [stateFilter, setStateFilter] = useState<StateFilter>(ALL);
+  const searchRef = useRef<HTMLInputElement>(null);
 
-  const refresh = useCallback(async () => {
+  const loadStatus = useCallback(async () => {
     try {
       setStatus(await api<ChaosStatus>("/chaos"));
+      setUpdatedAt(new Date());
     } catch (e) {
       setError(errorText(e));
     }
   }, []);
 
-  useEffect(() => {
-    if (USE_MOCKS) return; // state đã khởi tạo từ mock
-    api<ChaosScenario[]>("/chaos/scenarios").then(setScenarios).catch((e) => setError(errorText(e)));
-    api<User>("/auth/me").then(setMe).catch(() => setMe(null));
-    const load = () => api<ChaosStatus>("/chaos").then(setStatus).catch((e) => setError(errorText(e)));
-    load();
-    const poll = setInterval(load, POLL_MS);
-    return () => clearInterval(poll);
-  }, []);
+  const refresh = useCallback(async () => {
+    setRefreshing(true);
+    await loadStatus();
+    setRefreshing(false);
+  }, [loadStatus]);
 
   useEffect(() => {
+    if (USE_MOCKS) return; // state đã khởi tạo từ mock
+    api<ChaosScenario[]>("/chaos/scenarios")
+      .then(setScenarios)
+      .catch((e) => setError(errorText(e)))
+      .finally(() => setScenariosLoaded(true));
+    api<User>("/auth/me").then(setMe).catch(() => setMe(null));
+    const first = setTimeout(() => void loadStatus(), 0);
+    const poll = setInterval(() => void loadStatus(), POLL_MS);
+    return () => {
+      clearTimeout(first);
+      clearInterval(poll);
+    };
+  }, [loadStatus]);
+
+  useEffect(() => {
+    const first = setTimeout(() => setNow(Date.now()), 0);
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(tick);
+    return () => {
+      clearTimeout(first);
+      clearInterval(tick);
+    };
+  }, []);
+
+  // Phím "/" để tìm nhanh (như gợi ý trong ô tìm kiếm).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (e.key !== "/" || e.metaKey || e.ctrlKey || el?.closest("input, textarea, [contenteditable=true]")) return;
+      e.preventDefault();
+      searchRef.current?.focus();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
   }, []);
 
   const active = status?.active ?? null;
   const activeLeft = secondsUntil(active?.expires_at, now);
+  const running = active !== null && activeLeft > 0;
   const cooldownLeft = secondsUntil(status?.cooldown_until, now);
-  const blocked = (active !== null && activeLeft > 0) || cooldownLeft > 0;
+  const blocked = running || cooldownLeft > 0;
+  const activeTitle = active ? (scenarios.find((s) => s.id === active.scenario)?.title ?? active.scenario) : null;
+
+  const faultItems = useMemo(
+    () => ({
+      [ALL]: "Tất cả",
+      ...Object.fromEntries([...new Set(scenarios.map((s) => s.fault_type))].map((f) => [f, FAULT_LABEL[f] ?? f])),
+    }),
+    [scenarios],
+  );
+  const targetItems = useMemo(
+    () => ({ [ALL]: "Tất cả", ...Object.fromEntries([...new Set(scenarios.map((s) => s.target))].sort().map((t) => [t, t])) }),
+    [scenarios],
+  );
+
+  const isRunning = (s: ChaosScenario) => running && active?.scenario === s.id;
+  const q = query.trim().toLowerCase();
+  const filtered = scenarios.filter(
+    (s) =>
+      (fault === ALL || s.fault_type === fault) &&
+      (target === ALL || s.target === target) &&
+      (stateFilter === ALL || (stateFilter === "running") === isRunning(s)) &&
+      (!q || [s.id, s.title, s.target, s.description].some((v) => v.toLowerCase().includes(q))),
+  );
+  const hasFilter = q !== "" || fault !== ALL || target !== ALL || stateFilter !== ALL;
+  const clearFilters = () => {
+    setQuery("");
+    setFault(ALL);
+    setTarget(ALL);
+    setStateFilter(ALL);
+  };
 
   async function inject(s: ChaosScenario) {
-    if (!window.confirm(`Tạo sự cố "${s.title}" trên ${s.target}? Sự cố tự xoá sau 10 phút.`)) return;
     setBusy(s.id);
     setError(null);
     try {
       if (USE_MOCKS) {
-        const t = now;
+        const t = Date.now();
         const run: ChaosRun = {
           id: "ch_mock", scenario: s.id, target: s.target, fault_type: s.fault_type, started_by: me?.username ?? "?",
           started_at: new Date(t).toISOString(), expires_at: new Date(t + 600_000).toISOString(), status: "running",
@@ -90,7 +236,7 @@ export default function ChaosPage() {
         setStatus({ active: run, cooldown_until: new Date(t + 300_000).toISOString() });
       } else {
         await api<ChaosRun>("/chaos", { method: "POST", body: JSON.stringify({ scenario: s.id }) });
-        await refresh(); // chỉ gọi khi không dùng mock
+        await loadStatus(); // chỉ gọi khi không dùng mock
       }
     } catch (e) {
       setError(errorText(e));
@@ -100,7 +246,6 @@ export default function ChaosPage() {
   }
 
   async function reset() {
-    if (!window.confirm("Xoá mọi sự cố đang chạy trong namespace boutique?")) return;
     setBusy("reset");
     setError(null);
     try {
@@ -112,83 +257,272 @@ export default function ChaosPage() {
     }
   }
 
+  // Giữ nội dung hộp thoại trong lúc đóng (animation) — chỉ đổi cờ mở.
+  function setConfirm(c: Confirm) {
+    if (c) setConfirmState(c);
+    setConfirmOpen(c !== null);
+  }
+
+  function onConfirm() {
+    const c = confirm;
+    setConfirmOpen(false);
+    if (c?.kind === "inject") void inject(c.scenario);
+    if (c?.kind === "reset") void reset();
+  }
+
+  const loading = !scenariosLoaded;
+
   return (
-    <main className="mx-auto w-full max-w-5xl p-4 sm:p-6">
-      <header className="mb-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-semibold">Tạo sự cố</h1>
-          <p className="text-sm text-gray-500">
-            Tiêm 1 trong 7 kịch bản vào Online Boutique (namespace boutique). Mỗi lúc 1 sự cố, mỗi tài khoản 1 lần / 5
-            phút, tự xoá sau 10 phút.
-          </p>
-        </div>
-        {me?.role === "lead" && (
-          <button
-            onClick={reset}
-            disabled={busy !== null}
-            className="rounded-md border border-red-600 px-3 py-2 text-sm font-medium text-red-600 hover:bg-red-50 disabled:opacity-50 dark:hover:bg-red-950"
-          >
-            {busy === "reset" ? "Đang reset…" : "Reset môi trường"}
-          </button>
-        )}
-      </header>
+    <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
+      <PageHeader
+        title="Tạo sự cố"
+        description={
+          <>
+            {USE_MOCKS ? "Dữ liệu mẫu (mock)" : `Tự làm mới mỗi ${POLL_MS / 1000} giây`}
+            {updatedAt ? ` · cập nhật lúc ${formatClock(updatedAt)}` : null}
+          </>
+        }
+        actions={
+          <>
+            <Button variant="outline" size="lg" className="bg-card" onClick={() => void refresh()} disabled={USE_MOCKS || refreshing}>
+              <RefreshCwIcon className={cn(refreshing && "animate-spin")} aria-hidden />
+              Làm mới
+            </Button>
+            {me?.role === "lead" && (
+              <Button variant="destructive" size="lg" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
+                {busy === "reset" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <RotateCcwIcon aria-hidden />}
+                {busy === "reset" ? "Đang reset…" : "Reset môi trường"}
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {error && (
-        <div role="alert" className="mb-4 rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200">
-          {error}
+        <div
+          role="alert"
+          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+        >
+          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+          <span className="flex-1">{error}</span>
+          <Button variant="ghost" size="icon-xs" aria-label="Đóng thông báo" onClick={() => setError(null)}>
+            <XIcon />
+          </Button>
         </div>
       )}
 
-      <section className="mb-6 rounded-lg border border-gray-200 p-4 dark:border-gray-800">
-        {active && activeLeft > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="text-sm text-gray-500">Đang chạy</div>
-              <div className="font-medium">
-                {scenarios.find((s) => s.id === active.scenario)?.title ?? active.scenario} — {active.target}
-              </div>
-              <div className="text-sm text-gray-500">
-                bởi {active.started_by} lúc {new Date(active.started_at).toLocaleTimeString()}
-              </div>
-            </div>
-            <div className="text-right">
-              <div className="text-sm text-gray-500">Tự xoá sau</div>
-              <div className="font-mono text-2xl tabular-nums">{mmss(activeLeft)}</div>
-            </div>
-          </div>
-        ) : (
-          <div className="text-sm text-gray-500">Không có sự cố nào đang chạy.</div>
-        )}
-        {cooldownLeft > 0 && (
-          <div className="mt-2 text-sm text-amber-700 dark:text-amber-400">
-            Tài khoản của bạn được tạo sự cố tiếp sau <span className="font-mono tabular-nums">{mmss(cooldownLeft)}</span>.
-          </div>
-        )}
+      <section aria-label="Trạng thái chaos" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Sự cố đang chạy"
+          icon={ZapIcon}
+          tone={running ? "critical" : "neutral"}
+          loading={!status && !error}
+          value={running ? 1 : 0}
+          footnote={running ? `${activeTitle} — ${active?.target}` : "Không có sự cố nào đang chạy"}
+        />
+        <StatCard
+          label="Tự xoá sau"
+          icon={TimerIcon}
+          tone="progress"
+          loading={!status && !error}
+          value={<span className="font-mono">{running ? mmss(activeLeft) : "—"}</span>}
+          footnote={
+            running && active
+              ? `bởi ${active.started_by} lúc ${new Date(active.started_at).toLocaleTimeString()}`
+              : "Mỗi sự cố tự xoá sau 10 phút"
+          }
+        />
+        <StatCard
+          label="Lượt tạo tiếp theo"
+          icon={HourglassIcon}
+          tone={cooldownLeft > 0 ? "warning" : "success"}
+          loading={!status && !error}
+          value={cooldownLeft > 0 ? <span className="font-mono">{mmss(cooldownLeft)}</span> : "Sẵn sàng"}
+          footnote={cooldownLeft > 0 ? "Tài khoản của bạn được tạo sự cố tiếp sau" : "Mỗi tài khoản 1 lần / 5 phút"}
+        />
+        <StatCard
+          label="Kịch bản"
+          icon={LayersIcon}
+          tone="info"
+          loading={loading}
+          value={scenarios.length}
+          footnote={`${Object.keys(faultItems).length - 1} loại lỗi · namespace boutique`}
+        />
       </section>
 
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {scenarios.map((s) => (
-          <li key={s.id} className="flex flex-col justify-between gap-3 rounded-lg border border-gray-200 p-4 dark:border-gray-800">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-medium">{s.title}</h2>
-                <span className="rounded bg-gray-100 px-2 py-0.5 text-xs text-gray-700 dark:bg-gray-800 dark:text-gray-300">
-                  {FAULT_LABEL[s.fault_type] ?? s.fault_type}
-                </span>
-              </div>
-              <div className="mt-1 font-mono text-xs text-gray-500">{s.target}</div>
-              <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">{s.description}</p>
+      <Card className="gap-0 py-0">
+        <CardHeader className="border-b py-4 has-data-[slot=card-action]:grid-cols-1 sm:has-data-[slot=card-action]:grid-cols-[1fr_auto] md:px-6">
+          <CardTitle className="text-lg font-semibold">
+            Kịch bản{" "}
+            <span className="ml-1 text-sm font-normal text-muted-foreground tabular-nums">
+              {filtered.length} / {scenarios.length}
+            </span>
+          </CardTitle>
+          <CardDescription>
+            Tiêm 1 trong {scenarios.length || 7} kịch bản vào Online Boutique (namespace boutique). Mỗi lúc 1 sự cố, mỗi tài khoản 1
+            lần / 5 phút, tự xoá sau 10 phút.
+          </CardDescription>
+          <CardAction className="col-start-1 row-span-1 row-start-3 w-full justify-self-stretch sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:w-80">
+            <div className="relative">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+              <Input
+                ref={searchRef}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Tên kịch bản, service, mô tả…"
+                aria-label="Tìm kịch bản"
+                className="h-9 bg-card pr-9 pl-9"
+              />
+              <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+                /
+              </kbd>
             </div>
-            <button
-              onClick={() => inject(s)}
-              disabled={blocked || busy !== null}
-              className="self-start rounded-md bg-gray-900 px-3 py-2 text-sm font-medium text-white hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-40 dark:bg-gray-100 dark:text-gray-900 dark:hover:bg-gray-300"
-            >
-              {busy === s.id ? "Đang tạo…" : "Tạo sự cố"}
-            </button>
-          </li>
-        ))}
-      </ul>
+          </CardAction>
+        </CardHeader>
+
+        <div className="flex flex-wrap items-end gap-3 border-b px-4 py-4 md:px-6">
+          <FilterSelect id="filter-fault" label="Loại lỗi" value={fault} onChange={setFault} items={faultItems} />
+          <FilterSelect id="filter-target" label="Service" value={target} onChange={setTarget} items={targetItems} />
+          <FilterSelect
+            id="filter-state"
+            label="Trạng thái"
+            value={stateFilter}
+            onChange={(v) => setStateFilter(v as StateFilter)}
+            items={STATE_LABEL}
+          />
+          <Button variant="ghost" className="h-9 text-muted-foreground" onClick={clearFilters} disabled={!hasFilter}>
+            <XIcon aria-hidden />
+            Xoá bộ lọc
+          </Button>
+        </div>
+
+        <Table>
+          <TableHeader className="bg-muted/60">
+            <TableRow className="hover:bg-transparent">
+              {["Kịch bản", "Service đích", "Loại lỗi", "Mô tả", "Trạng thái", ""].map((h, i) => (
+                <TableHead
+                  key={h || i}
+                  className={cn(
+                    "h-11 text-xs font-semibold tracking-wide text-muted-foreground uppercase first:pl-4 last:pr-4 md:first:pl-6 md:last:pr-6",
+                    h === "Mô tả" && "hidden lg:table-cell",
+                    i === 5 && "text-right",
+                  )}
+                >
+                  {h || <span className="sr-only">Thao tác</span>}
+                </TableHead>
+              ))}
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {loading ? (
+              Array.from({ length: 4 }, (_, i) => (
+                <TableRow key={i} className="hover:bg-transparent">
+                  <TableCell colSpan={6} className="px-4 py-3 md:px-6">
+                    <Skeleton className="h-9 w-full" />
+                  </TableCell>
+                </TableRow>
+              ))
+            ) : filtered.length === 0 ? (
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={6} className="py-12 text-center whitespace-normal">
+                  <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
+                    {scenarios.length ? <SearchXIcon className="size-6" aria-hidden /> : <FlaskConicalIcon className="size-6" aria-hidden />}
+                    {scenarios.length
+                      ? "Không có kịch bản nào khớp bộ lọc."
+                      : error
+                        ? "Không tải được danh sách kịch bản."
+                        : "Chưa có kịch bản nào."}
+                    {hasFilter ? (
+                      <Button variant="outline" size="sm" onClick={clearFilters}>
+                        Xoá bộ lọc
+                      </Button>
+                    ) : null}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ) : (
+              filtered.map((s) => {
+                const isActive = isRunning(s);
+                return (
+                  <TableRow key={s.id} data-state={isActive ? "selected" : undefined} className="data-[state=selected]:bg-primary/5">
+                    <TableCell className="py-3 pl-4 md:pl-6">
+                      <div className="font-medium text-foreground">{s.title}</div>
+                      <div className="font-mono text-xs text-muted-foreground">{s.id}</div>
+                    </TableCell>
+                    <TableCell>
+                      <span className="rounded-md bg-muted px-2 py-1 font-mono text-xs">{s.target}</span>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline">{FAULT_LABEL[s.fault_type] ?? s.fault_type}</Badge>
+                    </TableCell>
+                    <TableCell className="hidden max-w-96 whitespace-normal text-muted-foreground lg:table-cell">{s.description}</TableCell>
+                    <TableCell>
+                      {isActive ? (
+                        <Badge variant="outline" className="border-progress/30 bg-progress/10 text-progress">
+                          <span className="size-1.5 animate-pulse rounded-full bg-progress" aria-hidden />
+                          Đang chạy · {mmss(activeLeft)}
+                        </Badge>
+                      ) : blocked ? (
+                        <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
+                          Tạm khoá
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="border-success/30 bg-success/10 text-success">
+                          Sẵn sàng
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="pr-4 text-right md:pr-6">
+                      <Button
+                        size="sm"
+                        variant={blocked ? "outline" : "default"}
+                        onClick={() => setConfirm({ kind: "inject", scenario: s })}
+                        disabled={blocked || busy !== null}
+                      >
+                        {busy === s.id ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <ZapIcon aria-hidden />}
+                        {busy === s.id ? "Đang tạo…" : "Tạo sự cố"}
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })
+            )}
+          </TableBody>
+        </Table>
+
+        <CardFooter className="justify-between gap-3 bg-transparent px-4 py-4 text-sm text-muted-foreground md:px-6">
+          <span>
+            Hiển thị {filtered.length ? `1–${filtered.length}` : "0"} trong {scenarios.length} kịch bản
+          </span>
+          {blocked ? (
+            <span className="text-xs">
+              {running ? "Đang có sự cố chạy — chờ tự xoá hoặc Team Lead reset." : "Đang trong thời gian chờ của tài khoản."}
+            </span>
+          ) : null}
+        </CardFooter>
+      </Card>
+
+      <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia className={confirm?.kind === "reset" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}>
+              {confirm?.kind === "reset" ? <RotateCcwIcon /> : <ZapIcon />}
+            </AlertDialogMedia>
+            <AlertDialogTitle>{confirm?.kind === "reset" ? "Reset môi trường?" : "Tạo sự cố?"}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm?.kind === "inject"
+                ? `Tạo sự cố "${confirm.scenario.title}" trên ${confirm.scenario.target}? Sự cố tự xoá sau 10 phút.`
+                : "Xoá mọi sự cố đang chạy trong namespace boutique?"}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Huỷ</AlertDialogCancel>
+            <AlertDialogAction variant={confirm?.kind === "reset" ? "destructive" : "default"} onClick={onConfirm}>
+              {confirm?.kind === "reset" ? "Reset" : "Tạo sự cố"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }

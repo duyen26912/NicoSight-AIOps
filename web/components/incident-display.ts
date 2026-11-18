@@ -1,6 +1,6 @@
 // Nhãn tiếng Việt + màu cho màn chi tiết incident (MVP-12), theo "Quy ước giao diện" (docs/g1/03_wireframe_ui_flow.md §3):
 // đỏ = critical / thất bại · cam = high · vàng = medium / chờ xử lý · xanh lá = thành công · xanh dương = thông tin.
-// Để riêng trong route này để MVP-12 không sửa file dùng chung của nhánh khác; gộp với lib/ khi các nhánh đã vào develop.
+// Dùng chung cho Dashboard, danh sách và chi tiết incident (chuyển từ app/incidents/[id]/display.ts).
 import type {
   Confidence,
   EvidenceSource,
@@ -26,19 +26,39 @@ export const STATUS_LABEL: Record<IncidentStatus, string> = {
   failed: "Thất bại",
 };
 
+// Màu lấy từ token semantic trong app/globals.css (info / warning / progress / success / critical) — không hardcode palette.
+const TONE = {
+  info: "border-info/30 bg-info/10 text-info",
+  warning: "border-warning/30 bg-warning/10 text-warning",
+  progress: "border-progress/30 bg-progress/10 text-progress",
+  success: "border-success/30 bg-success/10 text-success",
+  critical: "border-critical/30 bg-critical/10 text-critical",
+  neutral: "border-border bg-muted text-muted-foreground",
+} as const;
+
 export const STATUS_CLASS: Record<IncidentStatus, string> = {
-  new: "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  diagnosing: "border-sky-300 bg-sky-50 text-sky-800 dark:border-sky-800 dark:bg-sky-950 dark:text-sky-200",
-  uncertain: "border-dashed border-amber-400 text-amber-800 dark:border-amber-600 dark:text-amber-200",
-  awaiting_approval:
-    "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200",
-  executing: "border-violet-300 bg-violet-50 text-violet-800 dark:border-violet-800 dark:bg-violet-950 dark:text-violet-200",
-  resolved:
-    "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  rejected: "border-border bg-muted text-muted-foreground",
-  expired: "border-border bg-muted text-muted-foreground",
-  failed: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
+  new: TONE.info,
+  diagnosing: TONE.info,
+  uncertain: "border-dashed border-warning/60 bg-transparent text-warning",
+  awaiting_approval: TONE.warning,
+  executing: TONE.progress,
+  resolved: TONE.success,
+  rejected: TONE.neutral,
+  expired: TONE.neutral,
+  failed: TONE.critical,
 };
+
+/** Trạng thái kết thúc: incident không còn "đang mở" (dùng chung Tổng quan + danh sách để số liệu khớp nhau). */
+const CLOSED_STATUSES: readonly IncidentStatus[] = ["resolved", "rejected", "expired", "failed"];
+
+export function isOpenIncident(inc: Pick<Incident, "status">): boolean {
+  return !CLOSED_STATUSES.includes(inc.status);
+}
+
+/** Service bị ảnh hưởng của các incident: gồm cả root cause (có thể không phát alert), khớp bộ lọc Service. */
+export function affectedServices(incidents: Pick<Incident, "root_cause" | "services">[]): string[] {
+  return [...new Set(incidents.flatMap((i) => (i.root_cause ? [i.root_cause, ...i.services] : i.services)))];
+}
 
 /** Mức độ của incident = mức cao nhất trong các alert đã gom (backend tính). */
 export const SEVERITY_LABEL: Record<Severity, string> = {
@@ -49,10 +69,17 @@ export const SEVERITY_LABEL: Record<Severity, string> = {
 };
 
 export const SEVERITY_CLASS: Record<Severity, string> = {
-  critical: "bg-red-600 text-white dark:bg-red-500",
-  error: "bg-orange-500 text-white dark:bg-orange-500",
-  warning: "bg-amber-300 text-amber-950 dark:bg-amber-400",
-  info: "bg-sky-100 text-sky-900 dark:bg-sky-900 dark:text-sky-100",
+  critical: "bg-critical text-critical-foreground",
+  error: "bg-high text-high-foreground",
+  warning: "bg-warning text-warning-foreground",
+  info: "bg-info/10 text-info",
+};
+
+/** Màu confidence: xanh lá = chắc chắn · vàng = trung bình · viền đứt = không chắc. */
+export const CONFIDENCE_CLASS: Record<Confidence, string> = {
+  high: TONE.success,
+  medium: TONE.warning,
+  uncertain: "border-dashed border-warning/60 bg-transparent text-warning",
 };
 
 /** Confidence theo luật 3 lần chạy: 3/3 khớp = Cao · 2/3 = Trung bình · còn lại = Không chắc. */
@@ -159,4 +186,16 @@ export function countdown(iso: string | null | undefined, nowMs: number): string
   const h = Math.floor(left / 3600);
   const mmss = `${pad(Math.floor((left % 3600) / 60))}:${pad(left % 60)}`;
   return h > 0 ? `${h}:${mmss}` : mmss;
+}
+
+/** "vừa xong", "5 phút trước", "3 giờ trước", "2 ngày trước"; thời điểm tương lai (lệch đồng hồ) coi như vừa xong. */
+export function relativeTime(iso: string | null | undefined, nowMs: number): string {
+  if (!iso) return "—";
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return iso;
+  const s = Math.max(0, Math.round((nowMs - t) / 1000));
+  if (s < 60) return "vừa xong";
+  if (s < 3600) return `${Math.floor(s / 60)} phút trước`;
+  if (s < 86400) return `${Math.floor(s / 3600)} giờ trước`;
+  return `${Math.floor(s / 86400)} ngày trước`;
 }
