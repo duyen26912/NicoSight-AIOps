@@ -2,14 +2,15 @@
 
 // Màn danh sách incident (MVP-11): thẻ thống kê + bộ lọc (wireframe §2.3, giữ trên URL) + bảng incident
 // mới nhất trước, tự làm mới mỗi 3 giây. Badge / nhãn / định dạng giờ dùng chung với màn chi tiết (MVP-12, ./[id]/).
-import { ChevronLeftIcon, ChevronRightIcon, RefreshCwIcon } from "lucide-react";
+import { RefreshCwIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { TablePagination, usePagination } from "@/components/table-pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -49,14 +50,8 @@ export function IncidentList() {
   const rows = useMemo(() => applyFilters(data ?? [], filters), [data, filters]);
   const services = useMemo(() => serviceOptions(data ?? []), [data]);
 
-  // Phân trang ở client, 10 incident / trang. Đổi bộ lọc → về trang 1 (đặt lại lúc render, không qua effect).
-  const filterKey = JSON.stringify(filters);
-  const [pageState, setPageState] = useState({ key: filterKey, page: 1 });
-  if (pageState.key !== filterKey) setPageState({ key: filterKey, page: 1 });
-  const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  const page = Math.min(pageState.page, pageCount); // dữ liệu poll về ít đi thì không đứng ở trang rỗng
-  const pageRows = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const goTo = (p: number) => setPageState({ key: filterKey, page: Math.min(Math.max(p, 1), pageCount) });
+  // Phân trang ở client, 10 incident / trang. Đổi bộ lọc → về trang 1.
+  const { pageRows, ...pager } = usePagination(rows, PAGE_SIZE, JSON.stringify(filters));
 
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-4 px-4 py-6">
@@ -114,7 +109,7 @@ export function IncidentList() {
           {/* Nền xám + chữ in hoa để tách hàng tiêu đề cột khỏi các dòng dữ liệu nền trắng. */}
           <TableHeader className="bg-muted [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
             <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-4">Incident</TableHead>
+              <TableHead className="pl-4">Incident ID</TableHead>
               <TableHead>Service nghi phạm</TableHead>
               <TableHead>Severity</TableHead>
               <TableHead className="text-center">Số alert</TableHead>
@@ -157,30 +152,7 @@ export function IncidentList() {
           </TableBody>
         </Table>
 
-        {rows.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t px-4 pt-3 text-sm text-muted-foreground">
-            <span className="tabular-nums">
-              Hiển thị {(page - 1) * PAGE_SIZE + 1}–{(page - 1) * PAGE_SIZE + pageRows.length} trong {rows.length} incident
-            </span>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="icon-sm" onClick={() => goTo(page - 1)} disabled={page <= 1} aria-label="Trang trước">
-                <ChevronLeftIcon />
-              </Button>
-              <span className="tabular-nums">
-                Trang {page} / {pageCount}
-              </span>
-              <Button
-                variant="outline"
-                size="icon-sm"
-                onClick={() => goTo(page + 1)}
-                disabled={page >= pageCount}
-                aria-label="Trang sau"
-              >
-                <ChevronRightIcon />
-              </Button>
-            </div>
-          </div>
-        ) : null}
+        {rows.length > 0 ? <TablePagination {...pager} shown={pageRows.length} unit="incident" /> : null}
       </Card>
     </main>
   );
