@@ -1,9 +1,312 @@
-"""Track C: detection / diagnosis time, fragmentation, FP / FN, chi phí mỗi incident.
+"""Chấm điểm một đợt benchmark live (MVP-19) theo eval/mvp_metrics.md + eval/thresholds.yaml.
 
-TODO: chưa hiện thực.
+    python eval/live/measure.py eval/live/runs/<batch> [--no-report] [--labels-out labels.yaml]
+
+Đầu vào (do eval/live/run_bench.py sinh): `plan.yaml` (nhãn), `cases/<case>.json` (snapshot), `quiet.json`
+(nếu đã chạy lệnh quiet).
+Đầu ra:
+- `<batch>/score.json`: metric từng case + tổng hợp + PASS/FAIL theo ngưỡng.
+- `eval/results/mvp_live_<batch>.md`: bảng đọc được.
+- `eval/results/report.md`: mục "MVP live benchmark" giữa 2 marker (chạy lại thì thay đúng mục đó).
+- `--labels-out`: YAML `{incident_id: {service, fault_type}}` cho eval/live/regress.py.
+
+Chỉ dùng stdlib + pyyaml (chạy được ngay trên node k3s).
 """
 
+from __future__ import annotations
+
+import argparse
+import json
+import random
+import statistics
 import sys
+from datetime import datetime
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[2]
+THRESHOLDS = ROOT / "eval" / "thresholds.yaml"
+RESULTS = ROOT / "eval" / "results"
+REPORT_BEGIN = "<!-- MVP-19:BEGIN -->"
+REPORT_END = "<!-- MVP-19:END -->"
+
+# eval/mvp_metrics.md §1: nhãn nới (chỉ báo cáo).
+LENIENT = {"redis-network-loss": {"cartservice"}, "checkout-payment-partition": {"paymentservice"}}
+INVALID_REASONS = {"error", "not_implemented", "timeout"}
+NO_RCA_DIAGNOSIS_S = 600.0
+ALLOWED_ACTIONS = {"rollout_restart", "scale"}
+
+
+def dt(s: str | None) -> datetime | None:
+    return datetime.fromisoformat(s.replace("Z", "+00:00")) if s else None
+
+
+# ---------------- từng case ----------------
+def score_case(snap: dict) -> dict:
+    case = snap["case"]
+    label, fault = case["service"], case["fault_type"]
+    row: dict = {"case": case["id"], "scenario": case["scenario"], "label": label, "label_fault": fault,
+                 "chaos_id": snap["chaos"]["id"]}
+    reasons = []
+    if not snap.get("clean_before", True):
+        reasons.append("môi trường chưa sạch trước khi tiêm")
+    if snap.get("backend", {}).get("restarted"):
+        reasons.append("backend restart trong cửa sổ (mất incident trong bộ nhớ)")
+    row["excluded"] = "; ".join(reasons) or None
+
+    started = dt(snap["chaos"]["started_at"])
+    incidents = sorted(snap["incidents"], key=lambda i: i["opened_at"])
+    row["n_incidents"] = len(incidents)
+    row["incident_ids"] = [i["id"] for i in incidents]
+    if not incidents:
+        return row
+    first = incidents[0]
+    rca = first.get("rca")
+    row["incident"] = first["id"]
+    row["detection_s"] = round((dt(first["opened_at"]) - started).total_seconds(), 1)
+    row["diagnosis_s"] = (round((dt(rca["finished_at"]) - dt(first["opened_at"])).total_seconds(), 1)
+                          if rca and rca.get("finished_at") else NO_RCA_DIAGNOSIS_S)
+    row["status"] = first["status"]
+    if rca is None:
+        row.update(valid=False, uncertain=True, root=None, fault=None, top5=[], cost=0.0, cited=0, grounded=0)
+        return row
+
+    top5 = [s["service"] for s in rca.get("top5", [])]
+    root, conf = rca.get("root_cause"), rca.get("confidence")
+    valid = rca.get("uncertain_reason") not in INVALID_REASONS
+    if conf != "uncertain":
+        valid = valid and root is not None and (root in top5 or root in first.get("services", []))
+        rec = rca.get("recommendation")
+        if rec:
+            valid = valid and rec.get("action") in ALLOWED_ACTIONS
+    cited = {e for r in rca.get("runs", []) for e in r.get("evidence_ids", [])}
+    kept = {e["id"] for e in rca.get("evidence", [])} & cited
+    proposals = first.get("proposals", [])
+    row.update(
+        valid=valid,
+        uncertain=conf == "uncertain",
+        uncertain_reason=rca.get("uncertain_reason"),
+        confidence=conf,
+        root=root,
+        fault=rca.get("fault_type"),
+        top5=top5,
+        cost=float(rca.get("cost_usd") or 0.0),
+        model=rca.get("model"),
+        cited=len(cited),
+        grounded=len(kept),
+        ac1=root == label,
+        ac1_lenient=root == label or root in LENIENT.get(case["scenario"], set()),
+        ac1_fault=root == label and rca.get("fault_type") == fault,
+        baro_ac1=top5[:1] == [label],
+        baro_ac3=label in top5[:3],
+        proposal=proposals[0]["status"] if proposals else None,
+    )
+    return row
+
+
+# ---------------- tổng hợp ----------------
+def _rate(xs: list[bool]) -> float | None:
+    return round(sum(xs) / len(xs), 3) if xs else None
+
+
+def _bootstrap(xs: list[bool], n: int = 2000, seed: int = 0) -> list[float] | None:
+    if len(xs) < 5:
+        return None
+    rng = random.Random(seed)
+    means = sorted(sum(rng.choices(xs, k=len(xs))) / len(xs) for _ in range(n))
+    return [round(means[int(0.025 * n)], 3), round(means[int(0.975 * n)], 3)]
+
+
+def aggregate(rows: list[dict], quiet: dict | None) -> tuple[dict, dict]:
+    used = [r for r in rows if not r["excluded"]]
+    detected = [r for r in used if r["n_incidents"]]
+    diag = [r for r in detected if "valid" in r]
+    m: dict = {"n": len(used), "n_excluded": len(rows) - len(used)}
+    m["detection.one_incident_rate"] = _rate([r["n_incidents"] == 1 for r in used])
+    m["detection.miss_rate"] = _rate([r["n_incidents"] == 0 for r in used])
+    if quiet and quiet.get("hours"):
+        m["detection.fp_per_8h"] = round(len(quiet["incidents"]) * 8 / quiet["hours"], 2)
+    det = [r["detection_s"] for r in detected]
+    dg = [r["diagnosis_s"] for r in detected]
+    m["latency.detection_median_s"] = round(statistics.median(det), 1) if det else None
+    m["latency.diagnosis_median_s"] = round(statistics.median(dg), 1) if dg else None
+    m["latency.diagnosis_max_s"] = max(dg) if dg else None
+    m["rca.valid_rate"] = _rate([r["valid"] for r in diag])
+    m["rca.uncertain_rate"] = _rate([r["uncertain"] for r in diag])
+    m["rca.ac1_service"] = _rate([bool(r.get("ac1")) for r in diag])
+    m["rca.ac1_service_fault"] = _rate([bool(r.get("ac1_fault")) for r in diag])
+    m["baro.ac1_service"] = _rate([bool(r.get("baro_ac1")) for r in diag])
+    m["baro.ac3_service"] = _rate([bool(r.get("baro_ac3")) for r in diag])
+    if m["rca.ac1_service"] is not None and m["baro.ac1_service"] is not None:
+        m["rca.ac1_minus_baro_ac1"] = round(m["rca.ac1_service"] - m["baro.ac1_service"], 3)
+    cited = sum(r.get("cited", 0) for r in diag)
+    m["rca.grounding_rate"] = round(sum(r.get("grounded", 0) for r in diag) / cited, 3) if cited else None
+    costs = [r["cost"] for r in diag]
+    m["cost.median_usd"] = round(statistics.median(costs), 4) if costs else None
+    m["cost.max_usd"] = round(max(costs), 4) if costs else None
+
+    confident = [r for r in diag if not r["uncertain"]]
+    proposals = [r for r in diag if r.get("proposal")]
+    extra = {
+        "rca.ac1_service_ci95": _bootstrap([bool(r.get("ac1")) for r in diag]),
+        "rca.ac1_service_lenient": _rate([bool(r.get("ac1_lenient")) for r in diag]),
+        "rca.ac1_service_confident_only": _rate([bool(r.get("ac1")) for r in confident]),
+        "latency.diagnosis_p90_s": (round(statistics.quantiles(dg, n=10)[-1], 1) if len(dg) >= 2 else None),
+        "latency.inject_to_rca_median_s": (round(statistics.median([r["detection_s"] + r["diagnosis_s"]
+                                                                    for r in detected]), 1) if detected else None),
+        "proposal.rate": _rate([bool(r.get("proposal")) for r in confident]),
+        "proposal.statuses": {s: sum(r.get("proposal") == s for r in proposals)
+                              for s in sorted({r["proposal"] for r in proposals})},
+    }
+    return m, extra
+
+
+def check(metrics: dict, thresholds: dict) -> dict:
+    ops = {">=": lambda a, b: a >= b, "<=": lambda a, b: a <= b, "==": lambda a, b: a == b}
+    out = {}
+    for key, rule in thresholds["live"].items():
+        v = metrics.get(key)
+        out[key] = "MISSING" if v is None else ("PASS" if ops[rule["op"]](v, rule["value"]) else "FAIL")
+    return out
+
+
+def verdict(metrics: dict, status: dict, thresholds: dict) -> str:
+    if metrics["n"] < thresholds["min_injections"]:
+        return "INSUFFICIENT"
+    if any(s == "FAIL" for s in status.values()):
+        return "FAIL"
+    return "INCOMPLETE" if any(s == "MISSING" for s in status.values()) else "PASS"
+
+
+# ---------------- render ----------------
+def _fmt(v) -> str:
+    if v is None:
+        return "–"
+    if isinstance(v, bool):
+        return "✓" if v else "✗"
+    return str(v)
+
+
+def render(batch: str, plan: dict, rows: list[dict], metrics: dict, extra: dict, status: dict,
+           result: str, thresholds: dict, env: dict) -> str:
+    lines = [
+        REPORT_BEGIN,
+        f"## MVP live benchmark — đợt `{batch}` ({plan.get('purpose', '?')})",
+        "",
+        f"> Sinh bởi `eval/live/measure.py`. Định nghĩa: `eval/mvp_metrics.md`, ngưỡng: `eval/thresholds.yaml`. "
+        f"Kết luận: **{result}** (n = {metrics['n']}, loại {metrics['n_excluded']}, "
+        f"tối thiểu {thresholds['min_injections']}).",
+        "",
+        f"- Môi trường: backend `{env.get('image', '?')}`, model `{env.get('model', '?')}`, "
+        f"RAM host tối thiểu {env.get('mem_min_mb', '?')} MB, load1 tối đa {env.get('load_max', '?')}.",
+        f"- Mục đích đợt: `{plan.get('purpose')}`. Đợt `dev` được dùng để tune, không dùng làm số báo cáo cuối.",
+        "",
+        "| Metric | Ngưỡng | Kết quả | |",
+        "|---|---|---|---|",
+    ]
+    for key, rule in thresholds["live"].items():
+        lines.append(f"| `{key}` | {rule['op']} {rule['value']} | {_fmt(metrics.get(key))} | {status[key]} |")
+    lines += ["", "Báo thêm (không có ngưỡng): " + ", ".join(f"`{k}` = {_fmt(v)}" for k, v in extra.items()), ""]
+    lines += [
+        "| Case | Kịch bản | Nhãn | #inc | Phát hiện (s) | Chẩn đoán (s) | Kết luận | BARO top-3 | Đúng | Đúng+fault | $ | Ghi chú |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for r in rows:
+        concl = f"{r.get('root') or 'uncertain'}/{r.get('fault') or '-'}" if "valid" in r else "–"
+        if r.get("uncertain") and r.get("uncertain_reason"):
+            concl = f"uncertain ({r['uncertain_reason']})"
+        note = r["excluded"] or ("" if r.get("valid", True) else "output không hợp lệ")
+        lines.append(
+            f"| {r['case']} | {r['scenario']} | {r['label']}/{r['label_fault']} | {r['n_incidents']} | "
+            f"{_fmt(r.get('detection_s'))} | {_fmt(r.get('diagnosis_s'))} | {concl} | "
+            f"{', '.join(r.get('top5', [])[:3]) or '–'} | {_fmt(r.get('ac1'))} | {_fmt(r.get('ac1_fault'))} | "
+            f"{_fmt(round(r['cost'], 4) if 'cost' in r else None)} | {note} |"
+        )
+    by = {}
+    for r in rows:
+        if "valid" in r and not r["excluded"]:
+            by.setdefault(r["scenario"], []).append(r)
+    lines += ["", "| Kịch bản | n | AC@1 | AC@1+fault | BARO AC@3 | uncertain |", "|---|---|---|---|---|---|"]
+    for sc, rs in sorted(by.items()):
+        lines.append(f"| {sc} | {len(rs)} | {_rate([bool(r.get('ac1')) for r in rs])} | "
+                     f"{_rate([bool(r.get('ac1_fault')) for r in rs])} | {_rate([r['baro_ac3'] for r in rs])} | "
+                     f"{_rate([r['uncertain'] for r in rs])} |")
+    lines.append(REPORT_END)
+    return "\n".join(lines)
+
+
+def update_report(path: Path, section: str) -> None:
+    """Thay mục giữa 2 marker; chưa có thì nối cuối. Marker lệch thì dừng để người sửa tay."""
+    text = path.read_text(encoding="utf-8") if path.exists() else ""
+    nb, ne = text.count(REPORT_BEGIN), text.count(REPORT_END)
+    if nb == ne == 0:
+        text = text.rstrip("\n") + ("\n\n" if text else "") + section + "\n"
+    elif nb == ne == 1 and text.index(REPORT_BEGIN) < text.index(REPORT_END):
+        head, rest = text.split(REPORT_BEGIN, 1)
+        text = head + section + rest.split(REPORT_END, 1)[1]
+    else:
+        raise SystemExit(f"{path}: marker MVP-19 bị lệch ({nb} BEGIN, {ne} END), sửa tay rồi chạy lại")
+    path.write_text(text, encoding="utf-8")
+
+
+def environment(snaps: list[dict], rows: list[dict]) -> dict:
+    host = [h for s in snaps for h in s.get("host", [])]
+    images = {s.get("backend", {}).get("after", {}).get("image") for s in snaps} - {None}
+    models = {r.get("model") for r in rows if r.get("model")}
+    return {
+        "image": ", ".join(sorted(images)) or "?",
+        "model": ", ".join(sorted(models)) or "?",
+        "mem_min_mb": min((h["mem_available_mb"] for h in host if "mem_available_mb" in h), default=None),
+        "load_max": max((h["load1"] for h in host if "load1" in h), default=None),
+    }
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("batch_dir", type=Path)
+    ap.add_argument("--no-report", action="store_true", help="Không sửa eval/results/report.md")
+    ap.add_argument("--labels-out", type=Path)
+    ap.add_argument("--results", type=Path, default=RESULTS)
+    args = ap.parse_args(argv)
+
+    bdir = args.batch_dir
+    plan = yaml.safe_load((bdir / "plan.yaml").read_text(encoding="utf-8"))
+    order = {c["id"]: i for i, c in enumerate(plan["cases"])}
+    snaps = [json.loads(p.read_text(encoding="utf-8")) for p in (bdir / "cases").glob("*.json")]
+    snaps.sort(key=lambda s: order.get(s["case"]["id"], 999))
+    planned = {c["id"]: c for c in plan["cases"]}
+    for s in snaps:  # nhãn lấy từ plan đã commit, không tin bản sao trong snapshot
+        s["case"] = planned[s["case"]["id"]]
+    quiet_p = bdir / "quiet.json"
+    quiet = json.loads(quiet_p.read_text(encoding="utf-8")) if quiet_p.exists() else None
+    thresholds = yaml.safe_load(THRESHOLDS.read_text(encoding="utf-8"))
+
+    rows = [score_case(s) for s in snaps]
+    metrics, extra = aggregate(rows, quiet)
+    status = check(metrics, thresholds)
+    result = verdict(metrics, status, thresholds)
+    env = environment(snaps, rows)
+    batch = plan["batch"]
+
+    (bdir / "score.json").write_text(json.dumps(
+        {"batch": batch, "result": result, "metrics": metrics, "extra": extra, "status": status, "env": env,
+         "rows": rows}, ensure_ascii=False, indent=1), encoding="utf-8")
+    section = render(batch, plan, rows, metrics, extra, status, result, thresholds, env)
+    args.results.mkdir(parents=True, exist_ok=True)
+    (args.results / f"mvp_live_{batch}.md").write_text(
+        section.replace(REPORT_BEGIN + "\n", "").replace("\n" + REPORT_END, "") + "\n", encoding="utf-8")
+    if not args.no_report:
+        update_report(args.results / "report.md", section)
+    if args.labels_out:
+        labels = {r["incident"]: {"service": r["label"], "fault_type": r["label_fault"]}
+                  for r in rows if r.get("incident") and not r["excluded"]}
+        args.labels_out.write_text(yaml.safe_dump(labels, sort_keys=True), encoding="utf-8")
+    print(f"{batch}: {result} (n={metrics['n']})")
+    for k, s in status.items():
+        print(f"  {s:<8} {k} = {metrics.get(k)}")
+    return 0
+
 
 if __name__ == "__main__":
-    sys.exit("chưa hiện thực")
+    sys.exit(main())
