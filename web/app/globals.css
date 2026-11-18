@@ -167,4 +167,12 @@
   html {
     @apply font-sans;
   }
+  /* Khoảng cách chữ thống nhất toàn app (theo tiêu đề màn Danh sách incident): tiêu đề siết nhẹ, chữ thường giữ mặc định. */
+  h1,
+  h2,
+  h3,
+  [data-slot="card-title"],
+  [data-slot="alert-dialog-title"] {
+    @apply tracking-tight;
+  }
 }

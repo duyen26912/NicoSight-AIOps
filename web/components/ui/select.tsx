@@ -60,9 +60,11 @@ function SelectContent({
   children,
   side = "bottom",
   sideOffset = 4,
-  align = "center",
+  // Mặc định của app: mở danh sách ngay dưới ô, căn trái, rộng bằng ô (như bộ lọc màn Incidents) —
+  // không đè danh sách lên ô chọn như mặc định của base-ui.
+  align = "start",
   alignOffset = 0,
-  alignItemWithTrigger = true,
+  alignItemWithTrigger = false,
   ...props
 }: SelectPrimitive.Popup.Props &
   Pick<
