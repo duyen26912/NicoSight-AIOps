@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.1 | Ngày cập nhật | 15/11/2026 |
+| Phiên bản | v2.3 | Ngày cập nhật | 19/11/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -411,7 +411,7 @@ Các yêu cầu về độ chính xác, thời gian, chi phí và an toàn có s
 
 | Tiêu chí | Yêu cầu | Đo bằng |
 |---|---|---|
-| Cập nhật giao diện | Incident mới và thay đổi trạng thái hiện trên dashboard trong ≤ 5 giây, không tải lại trang (WebSocket) | Đo trong ~10 sự cố live |
+| Cập nhật giao diện | Incident mới và thay đổi trạng thái hiện trên dashboard trong ≤ 5 giây, không tải lại trang (WebSocket; nếu W2 không kịp thì tạm dùng polling, xem [10.3](#muc-10-3)) | Đo trong ~10 sự cố live |
 | Độ sẵn sàng | Không cam kết SLA; chạy liên tục trong cửa sổ 8 giờ đo false positive và suốt buổi demo | Theo dõi khi đo và khi chạy thử demo |
 | Ổn định khi demo | Demo trên k3s thật với 2 kịch bản payment-memory-leak và productcatalog-delay; có nút reset và video dự phòng | Chạy thử kịch bản trước Demo Day |
 | Dễ đổi model AI | Đổi model chỉ bằng config (LiteLLM) | File kết quả ghi model ID, git hash của prompt và config |
@@ -516,6 +516,7 @@ flowchart LR
 ### 7.3 Chống data leakage
 
 - Agent chỉ đọc bản export đã ẩn đáp án (case ẩn danh, đáp án để ngoài thư mục agent đọc).
+- Mốc thời gian agent được thấy chỉ có tên `alert_time`; bản export không chứa trường `inject_time`, root cause, fault type hay tên thư mục lộ đáp án (xem [7.4](#muc-7-4)).
 - Kho RAG chỉ chứa runbook và tập Train.
 - Prompt không nhắc tên service hay fault type rút ra từ Dev.
 - Tham số thống kê chỉ fit trên Train và chọn trên Dev.
@@ -527,7 +528,7 @@ flowchart LR
 
 | Vấn đề | Ảnh hưởng | Hướng xử lý |
 |---|---|---|
-| Bản export của RCAEval có sẵn inject_time (thời điểm inject lỗi), trong khi quy định ghi agent không được thấy | Hai cách hiểu cho ra hai con số Test khác nhau; BARO và reference agent đều được dùng inject_time | Chốt trước CP1, ghi vào JOURNAL.md |
+| Bản export của RCAEval có sẵn inject_time (thời điểm inject lỗi), trong khi quy định ghi agent không được thấy | Hai cách hiểu cho ra hai con số Test khác nhau; BARO và reference agent đều được dùng inject_time | **Đã chốt 19/11:** agent được thấy mốc này dưới tên `alert_time`. Replay: `alert_time` = inject_time của case. Live: `alert_time` = thời điểm alert sớm nhất của incident. BARO, MM-BARO dùng cùng mốc thời gian nên so sánh công bằng. Ghi trong JOURNAL.md |
 | Khi chấm fault type, RCAEval gộp delay và loss thành latency | Không phân biệt được delay với loss | Chấm theo cột fault trong cases.parquet; kiểm tra lại con số 63/90 đã đo theo cách nào |
 | Test chính chỉ có 60 case và chung 30 cặp (service, lỗi) với Dev | Khoảng tin cậy rộng; Test chính đo độ ổn định nhiều hơn khả năng tổng quát hóa | Báo cáo khoảng tin cậy; tổng quát hóa đo riêng trên Generalization Test và Live |
 | RCAEval công khai từ 12/2024, model có thể đã thấy dữ liệu khi huấn luyện (data contamination) | Kết quả benchmark có thể bị thổi phồng | So AC@1 trên Live với Test chính |
@@ -546,7 +547,7 @@ Hệ thống gồm 6 lớp, đọc Hình 4 từ trên xuống, giống Hình 3 c
 - **Evidence & Statistical Layer** (`src/evidence/`) gom alert thành incident, chạy BARO, MM-BARO, NSigma, PDiagnose, PageRank trên topology, rồi gộp các bảng xếp hạng bằng RRF để chọn top-5 suspects. Lớp này viết bằng code, không dùng LLM.
 - **AI Agent Layer** (`src/agents/`): LangGraph, gọi gpt-6-luna qua LiteLLM, dùng read-only tools, RAG trên pgvector. **Verifier** kiểm tra lại evidence trước khi trả kết quả.
 - **HITL / Policy Layer** (`src/hitl/`, không dùng LLM): RBAC, SoD, allowlist, dry-run, rollback, hết hạn 15 phút. Chỉ **Executor** mới được thay đổi cluster.
-- **Application & Observability:** backend FastAPI (REST + WebSocket), dashboard Next.js 16, PostgreSQL (incident, audit log có hash chain), Langfuse.
+- **Application & Observability:** backend FastAPI (REST + WebSocket), dashboard Next.js 16, PostgreSQL (incident, audit log có hash chain), Langfuse Cloud (không self-host trên k3s).
 
 <a id="hinh-4"></a>
 
@@ -590,7 +591,7 @@ flowchart TB
         UI["Dashboard (Next.js)<br/>2 vai: SRE · Team Lead"]
         BE["Backend (FastAPI + WebSocket)<br/>post-mortem · mock PagerDuty · nút chaos"]
         DB["PostgreSQL<br/>incident · audit log (hash chain)"]
-        LF["Langfuse<br/>bước · token · chi phí"]
+        LF["Langfuse Cloud<br/>bước · token · chi phí"]
     end
 
     LIVE --> PROM & JG & K8S
@@ -812,7 +813,7 @@ Mỗi sự kiện có dạng `{ "type": "...", "data": { ... }, "ts": "..." }`, 
 | Dịch vụ | Dùng để |
 |---|---|
 | gpt-6-luna qua LiteLLM | Chẩn đoán, viết post-mortem; khóa version trong config |
-| Langfuse | Theo dõi các bước, token, chi phí của agent |
+| Langfuse Cloud | Theo dõi các bước, token, chi phí của agent; dùng bản Cloud, không self-host trên k3s |
 | Prometheus + Alertmanager | Metrics, rule sinh alert, webhook tới backend |
 | Jaeger v2 (OTel Collector) | Traces, topology |
 | Kubernetes API | Đọc logs, thực thi, inject chaos bằng 3 ServiceAccount riêng |
@@ -919,7 +920,7 @@ gantt
 | Cluster k3s, giám sát, Chaos Mesh, RBAC | DevOps | Đã có; RBAC 18 kiểm tra pass; một số service thiếu tracing | Benchmark chạy không cần cluster; video demo |
 | Dữ liệu RCAEval và file chia tập | AI Engineer | Chưa tải; **chặn CP1** | Số case khác dự kiến thì cập nhật PRD và ghi lý do |
 | LLM gpt-6-luna và ngân sách | AI Engineer + PO | Đã chọn model, code đang dùng mock LLM; chưa chốt ngân sách | Diễn tập trên Dev trước ~05/12 |
-| Langfuse | DevOps | Chưa tích hợp | Tự ghi token và chi phí vào database |
+| Langfuse | DevOps | Chưa tích hợp; 19/11 chốt dùng Langfuse Cloud, không self-host trên k3s | Tự ghi token và chi phí vào database |
 | PostgreSQL + pgvector; mock PagerDuty | Fullstack | Chưa làm | Post-mortem được phép chưa xong ở CP1 |
 | Prometheus → backend | DevOps + Fullstack | Đã dựng; backend chưa nối webhook | — |
 | URL công khai có TLS | DevOps | Cần xác nhận | Video dự phòng |
@@ -939,6 +940,7 @@ gantt
 | Một số service live thiếu tracing, topology thiếu cạnh | Trung bình | Bổ sung cạnh từ call graph công khai của Online Boutique; báo cáo path validity riêng cho Live |
 | URL công khai bị lạm dụng | Trung bình | Chỉ 1 URL; nút inject giới hạn kịch bản và tần suất |
 | Demo trực tiếp lỗi; chi phí LLM vượt; scope rộng trong 5 tuần | Trung bình | Nút reset + video; hard cap 1 USD; làm xong MVP rồi mới sang Mở rộng |
+| Sprint W2 không kịp | Trung bình | Thứ tự cắt (chốt 19/11): giữ Langfuse (thuộc tiêu chí [F2](#f2)); cắt WebSocket ([F3](#f3)) trước, dashboard tạm dùng polling |
 
 [↑ Về mục lục](#muc-luc)
 
@@ -969,6 +971,7 @@ gantt
 | Grounding, Verifier | Kiểm tra evidence AI trích dẫn có thật trong dữ liệu · thành phần (viết bằng code) làm việc kiểm tra đó |
 | Self-consistency | Chạy chẩn đoán 3 lần rồi bỏ phiếu để tính confidence |
 | Blind injection | Tạo sự cố mà agent không biết trước thời điểm và loại lỗi |
+| alert_time | Mốc thời gian agent được thấy. Replay: bằng inject_time của case RCAEval. Live: thời điểm alert sớm nhất của incident |
 | Data leakage / contamination | Agent thấy được đáp án khi đánh giá / model đã thấy dữ liệu benchmark khi huấn luyện |
 
 <a id="cau-hoi"></a>
@@ -977,7 +980,7 @@ gantt
 
 | Câu hỏi | Ai trả lời | Cần trước | Nếu chưa có câu trả lời |
 |---|---|---|---|
-| Agent có được dùng inject_time trong bản export RCAEval không? ([7.4](#muc-7-4)) | Nhóm (AI Engineer + PO) | CP1 ~27/11 | Agent không thấy inject_time |
+| ~~Agent có được dùng inject_time trong bản export RCAEval không?~~ ([7.4](#muc-7-4)) | Nhóm (AI Engineer + PO) | CP1 ~27/11 | **Đã đóng 19/11:** được thấy, dưới tên `alert_time` |
 | Chấm fault type theo cột fault (6 loại) hay theo cách RCAEval gộp delay và loss? | Nhóm (AI Engineer) | CP1 ~27/11 | Báo cáo cả hai cách |
 | Dùng AC@1 service + fault type làm chỉ số chính thứ hai có phù hợp tiêu chí chấm không? | Mentor / ban tổ chức | CP1 ~27/11 | Giữ cả hai chỉ số chính |
 | Test chỉ 60 case: giữ và nêu rõ giới hạn, hay thêm dữ liệu test? | Nhóm (PO) | Freeze ~09/12 | Giữ 60 case, báo cáo CI |
@@ -1008,6 +1011,7 @@ gantt
 | 15/11/2026 | 1.4 | Thêm mục lục, mục "Dữ liệu và đánh giá"; vẽ lại sơ đồ pipeline bằng Mermaid | Nguyễn Đức Huân |
 | 15/11/2026 | 1.5 | Sửa theo góp ý chấm thử: sơ đồ khớp 8 bước, gộp thang ưu tiên, định nghĩa detection time và FP / FN | Nguyễn Đức Huân |
 | 15/11/2026 | 2.0 | Sắp xếp lại theo 10 mục (Phạm vi MVP / Mở rộng / Ngoài phạm vi, Ràng buộc cứng, Dataset riêng, API contract); đồng bộ thuật ngữ với brief; mục lục có link và backlink; 6 sơ đồ Mermaid | Nguyễn Thị Duyên |
-| 15/11/2026 | 2.2 | Đồng bộ với brief v1.2 và scope.md v1.1: Langfuse + mock PagerDuty vào W2 để đạt điều kiện CP1; allowlist ghi rõ delete pod ở P1; mock PagerDuty là nguồn alert vào; thêm mức tự chủ theo hành động vào P2 | Khuất Duy Hiếu |
 | 15/11/2026 | 2.1 | Sửa sau khi rà soát: thêm Hình 6 (Gantt); gắn mã chức năng scope.md cho danh sách MVP và điều kiện CP1; sửa ví dụ rollback theo scope.md §8.1; điền số metrics từng bộ RCAEval; đồng bộ Hình 2, Hình 4; ghi rõ nguồn số ITBench-AA | Nguyễn Đức Huân |
+| 15/11/2026 | 2.2 | Đồng bộ với brief v1.2 và scope.md v1.1: Langfuse + mock PagerDuty vào W2 để đạt điều kiện CP1; allowlist ghi rõ delete pod ở P1; mock PagerDuty là nguồn alert vào; thêm mức tự chủ theo hành động vào P2 | Khuất Duy Hiếu |
+| 19/11/2026 | 2.3 | Ghi quyết định nhóm 19/11 (G3-12): Langfuse dùng bản Cloud (8.1, 8.4, 10.2); đóng câu hỏi inject_time, agent thấy mốc này dưới tên `alert_time` (7.3, 7.4, Phụ lục); thứ tự cắt scope khi W2 không kịp: giữ Langfuse, cắt WebSocket trước (5, 10.3); sửa số phiên bản ở đầu tài liệu | Nguyễn Thị Duyên |
 
