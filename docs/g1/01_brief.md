@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v1.2 | Ngày nộp | 15/11/2026 |
+| Phiên bản | v1.3 (cập nhật 19/11/2026) | Ngày nộp | 15/11/2026 |
 | GitHub | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 | | |
 
 | Thành viên | Vai trò | Student ID |
@@ -134,7 +134,7 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 - Agent tìm root cause: chọn 5 service đáng ngờ nhất rồi điều tra bằng read-only tools. Kết quả có evidence và confidence; nếu thiếu căn cứ thì báo Uncertain.
 - **Cổng HITL:** đề xuất khắc phục kèm dry-run và rollback; chỉ Team Lead được duyệt, người duyệt khác người gửi (SoD), chỉ hành động trong allowlist; thực thi trên k3s sau khi duyệt; audit log không sửa được.
 - Dashboard realtime cho 2 vai SRE và Team Lead; post-mortem tự sinh.
-- RAG với runbook, sự cố tập Train và lý do bị từ chối; theo dõi bước, token, chi phí bằng Langfuse.
+- RAG với runbook, sự cố tập Train và lý do bị từ chối; theo dõi bước, token, chi phí bằng Langfuse Cloud.
 - Nút tạo sự cố (7 kịch bản Chaos Mesh) cho giám khảo.
 - Benchmark RCAEval (Test chính và Generalization Test sau khi chốt agent) và đo ~10 sự cố live.
 
@@ -179,7 +179,7 @@ Cách chia giống việc ôn thi: **Train** là tài liệu học, **Dev** là 
 | Test chính | RE2-OB, lần lặp 2–3 | 60 | Đánh giá cuối, chỉ chạy 1 lần sau khi freeze |
 | Generalization Test | RE2-TT + RE3-OB | 120 | Kiểm tra agent có dùng được trên hệ thống khác |
 
-**Chống data leakage:** agent không được thấy inject_time hay đáp án; RAG không chứa case Dev/Test. (OB = Online Boutique, SS = Sock Shop, TT = Train Ticket.)
+**Chống data leakage:** agent không được thấy đáp án; mốc thời gian chỉ đưa vào dưới tên `alert_time` (Replay: bằng inject_time của case; Live: alert sớm nhất của incident), không lộ trường inject_time; RAG không chứa case Dev/Test. (OB = Online Boutique, SS = Sock Shop, TT = Train Ticket.)
 
 ### 6.3. Đo lường thành công
 
@@ -250,7 +250,7 @@ flowchart TB
         UI["Dashboard (Next.js)<br/>2 vai: SRE · Team Lead"]
         BE["Backend (FastAPI + WebSocket)<br/>post-mortem · mock PagerDuty · nút chaos"]
         DB["PostgreSQL<br/>incident · audit log (hash chain)"]
-        LF["Langfuse<br/>bước · token · chi phí"]
+        LF["Langfuse Cloud<br/>bước · token · chi phí"]
     end
 
     LIVE --> PROM & JG & K8S
@@ -340,7 +340,7 @@ flowchart TB
 | Nhóm | Công nghệ |
 |---|---|
 | Frontend / Backend | Next.js 16 · FastAPI, Python 3.11, Pydantic v2, WebSocket |
-| AI Agent / LLM | LangGraph 1.x, LangChain 1.x, LLM qua LiteLLM, Langfuse (LLM observability) |
+| AI Agent / LLM | LangGraph 1.x, LangChain 1.x, LLM qua LiteLLM, Langfuse Cloud (LLM observability) |
 | Database | PostgreSQL + pgvector |
 | Monitoring | Prometheus, Alertmanager, OpenTelemetry Collector, Jaeger v2, Grafana |
 | Infra / Testing | k3s, helmfile, Docker, GitHub Actions, Chaos Mesh, pytest, hypothesis |
@@ -349,7 +349,7 @@ flowchart TB
 
 | Rủi ro | Tác động | Cách kiểm soát |
 |---|---|---|
-| Data leakage | Kết quả benchmark không còn khách quan | Tách Train/Dev/Test; ẩn inject_time và đáp án; RAG không chứa Dev/Test |
+| Data leakage | Kết quả benchmark không còn khách quan | Tách Train/Dev/Test; ẩn đáp án, chỉ đưa mốc thời gian dưới tên `alert_time`; RAG không chứa Dev/Test |
 | Hallucination trong RCA | Kết luận sai hoặc bịa evidence | Bắt buộc evidence từ nhiều nguồn; kiểm tra với topology; trả Uncertain khi thiếu căn cứ |
 | Prompt injection | Lệnh độc hại giấu trong log hoặc alert annotation khiến agent đề xuất thao tác nguy hiểm | Cổng policy bằng code chặn bất kể LLM đề xuất gì; test bằng mock LLM độc hại; đo tỷ lệ agent làm theo với LLM thật |
 | Unauthorized action | Thay đổi hệ thống khi chưa được phép | Policy bằng code: RBAC, SoD, allowlist, dry-run, kiểm tra lại trước khi thực thi |
