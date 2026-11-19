@@ -3,8 +3,8 @@ name: Release
 # Release production = đẩy một annotated tag vX.Y.Z lên commit thuộc main (dùng `make release VERSION=vX.Y.Z`).
 #
 #   1. Kiểm tra: tag đúng semver vX.Y.Z, là annotated tag, commit nằm trên origin/main.
-#   2. Build một lần, release bằng đổi tên: chờ CI của commit đó đẩy sha-<commit> lên GHCR (CI chỉ đẩy
-#      sau khi lint/test/smoke test qua), rồi gắn thêm tag vX.Y.Z cho chính image đó (không build lại).
+#   2. Build một lần, release bằng đổi tên: gắn thêm tag vX.Y.Z cho image sha-<commit> mà CI của commit đó
+#      đã đẩy lên GHCR (CI chỉ đẩy sau khi lint/test/smoke test qua). Không build lại, không chờ CI.
 #   3. Tạo GitHub Release với release notes tự sinh từ các PR đã merge.
 #   4. Gọi deploy.yml environment=production, tag=vX.Y.Z (tự bỏ qua khi chưa đặt PRODUCTION_RUNNER_LABEL).
 #
@@ -26,7 +26,7 @@ jobs:
   promote:
     # Cùng quy tắc runner với ci.yml (push -> self-hosted team-60 khi GitHub-hosted bị chặn billing).
     runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted","team-60"]') }}
-    timeout-minutes: 40
+    timeout-minutes: 10
     permissions:
       contents: write   # tạo GitHub Release
       packages: write   # gắn tag image trên GHCR
@@ -60,8 +60,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # Tag thường được đẩy ngay sau khi merge vào main, lúc CI của commit đó còn chạy: chờ tối đa 30 phút.
-      - name: Chờ image sha-<commit> của CI rồi gắn tag release
+      # KHÔNG chờ CI lâu trong job: runner self-hosted chỉ có một, job này chiếm runner thì job image của CI
+      # không chạy được (kẹt tới timeout). scripts/release.sh chỉ tạo tag khi CI của commit đã xanh;
+      # ở đây chỉ thử lại ngắn (độ trễ registry). Thiếu image -> đỏ, re-run workflow này khi CI xong.
+      - name: Gắn tag release cho image sha-<commit> của CI
         env:
           SHA: ${{ steps.check.outputs.sha }}
         run: |
@@ -69,11 +71,10 @@ jobs:
           registry="ghcr.io/${GITHUB_REPOSITORY,,}"
           for app in backend web; do
             src="${registry}/aiops-${app}:sha-${SHA}"
-            for i in $(seq 1 60); do
+            for i in 1 2 3 4 5; do
               docker buildx imagetools inspect "$src" > /dev/null 2>&1 && break
-              [ "$i" = 60 ] && { echo "::error::Không thấy $src sau 30 phút (CI của commit này đỏ hoặc chưa chạy?)"; exit 1; }
-              echo "Chưa có $src, chờ CI ($i/60)..."
-              sleep 30
+              [ "$i" = 5 ] && { echo "::error::Chưa có $src: CI của commit này chưa xong hoặc đỏ. Chờ CI xanh rồi re-run workflow Release."; exit 1; }
+              sleep 10
             done
             docker buildx imagetools create --tag "${registry}/aiops-${app}:${TAG}" "$src"
             echo "${registry}/aiops-${app}:${TAG} = $src"
