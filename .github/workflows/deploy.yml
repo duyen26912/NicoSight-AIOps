@@ -6,15 +6,17 @@ name: Deploy
 # Môi trường (GitHub Environments):
 #   testing     <- push develop (ci.yml gọi workflow này). Runner team-60-KhuatHieu, nhãn team-60
 #                  (do khóa học cấp: giữ nguyên tên, nhãn và phiên bản runner).
-#   production  <- push main. Chỉ chạy khi repo variable PRODUCTION_RUNNER_LABEL đã được đặt
+#   production  <- tag vX.Y.Z (release.yml gọi workflow này). Chỉ chạy khi repo variable
+#                  PRODUCTION_RUNNER_LABEL đã được đặt
 #                  (nhãn runner của server production); chưa đặt thì job bị bỏ qua.
 #
 # Danh tính: SA aiops-deployer (infra/manifests/rbac/deployer.yaml) trên từng server, chỉ sửa
 # được Deployment/Service trong aiops; admission policy buộc pod chạy bằng rca-reader.
 # Cài đặt một lần: infra/README.md, mục "CD".
 #
-# Gọi từ ci.yml (workflow_call, cùng commit nên không phụ thuộc nhánh mặc định) hoặc chạy tay
-# (Actions -> Deploy -> Run workflow). KHÔNG bao giờ chạy cho pull_request.
+# Gọi từ ci.yml / release.yml (workflow_call, cùng commit nên không phụ thuộc nhánh mặc định) hoặc
+# chạy tay (Actions -> Deploy -> Run workflow), vd. rollback production về một tag release cũ.
+# KHÔNG bao giờ chạy cho pull_request. production chỉ nhận tag release vX.Y.Z.
 
 on:
   workflow_call:
@@ -29,7 +31,7 @@ on:
         options: [testing, production]
         default: testing
       tag:
-        description: "Tag image trên GHCR (sha-<commit>, develop, main)"
+        description: "Tag image trên GHCR (testing: sha-<commit>, develop, main; production: vX.Y.Z)"
         required: true
         default: develop
 
@@ -50,6 +52,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: production chỉ nhận tag release
+        if: inputs.environment == 'production'
+        run: |
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] \
+            || { echo "::error::production chỉ deploy tag release vX.Y.Z (nhận: $TAG)"; exit 1; }
+
       # Ghi bởi `make -C infra deployer-kubeconfig` trên server (token 30 ngày).
       - name: Kubeconfig aiops-deployer
         run: |
@@ -63,7 +71,8 @@ jobs:
           registry="ghcr.io/${GITHUB_REPOSITORY,,}"
           echo "Deploying ${registry}/{aiops-backend,aiops-web}:${TAG} -> ${{ inputs.environment }}"
           for app in backend web; do
-            sed "s|image: ghcr.io/.*/aiops-${app}:.*|image: ${registry}/aiops-${app}:${TAG}|" \
+            sed -e "s|image: ghcr.io/.*/aiops-${app}:.*|image: ${registry}/aiops-${app}:${TAG}|" \
+                -e "s|{ name: APP_VERSION, value: .* }|{ name: APP_VERSION, value: \"${TAG}\" }|" \
               "infra/manifests/aiops/${app}.yaml" | kubectl apply -f -
           done
           kubectl -n aiops rollout status deploy/aiops-backend --timeout=180s
@@ -77,6 +86,14 @@ jobs:
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "http://${be}:8000/healthz"
           echo
           curl -fsS "http://${be}:8000/api/v1/incidents" > /dev/null
+          # đúng bản vừa deploy đang trả lời (thử lại vài lần phòng pod cũ chưa rời endpoint)
+          for i in 1 2 3 4 5; do
+            v=$(curl -fsS "http://${be}:8000/api/v1/version" || true)
+            echo "$v"
+            echo "$v" | grep -q "\"version\":\"${TAG}\"" && break
+            [ "$i" = 5 ] && { echo "::error::/api/v1/version không trả ${TAG}"; exit 1; }
+            sleep 3
+          done
           # 7 kịch bản chaos đọc từ manifest trong image (MVP-09/10)
           test "$(curl -fsS "http://${be}:8000/api/v1/chaos/scenarios" | grep -o '"id"' | wc -l)" = 7
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "http://${web}:3000/login"

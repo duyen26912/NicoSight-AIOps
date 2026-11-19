@@ -32,10 +32,12 @@ import http.cookiejar
 import json
 import os
 import random
+import re
 import subprocess
 import sys
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -44,11 +46,20 @@ import yaml
 
 HERE = Path(__file__).resolve().parent
 RUNS = HERE / "runs"
+_POD_SUFFIX = re.compile(r"-[a-z0-9]{6,10}-[a-z0-9]{5}$")
 NS = "aiops"
 POLL_S = 10
 WINDOW_TAIL = timedelta(minutes=5)  # cửa sổ = [started_at, expires_at + 5')
 SETTLE = timedelta(minutes=5)  # yên tối thiểu giữa hai case (sau khi mọi incident resolved)
 MAX_WAIT_CLEAN = timedelta(minutes=30)
+# Can thiệp môi trường (findings F3): container dùng > ngưỡng này của memory limit trước khi tiêm thì rollout restart
+# deployment đó. Ghi event `env_reset` + vào snapshot; report phải nêu. 0 = tắt.
+MEM_RESET_RATIO = 0.80
+BOUTIQUE = "boutique"
+_MEM_RATIO_Q = (
+    'max by (pod) (container_memory_working_set_bytes{namespace="boutique",container!="",container!="POD"}'
+    ' / on (pod, container) kube_pod_container_resource_limits{namespace="boutique",resource="memory"})'
+)
 
 
 def now() -> datetime:
@@ -207,6 +218,49 @@ def open_incidents(api: Api) -> list[dict]:
     return [i for i in api.get("/incidents") if i["status"] != "resolved"]
 
 
+def prometheus_url() -> str:
+    ip = kubectl("-n", "monitoring", "get", "svc", "kps-prometheus", "-o", "jsonpath={.spec.clusterIP}").strip()
+    return f"http://{ip}:9090"
+
+
+def memory_ratios() -> dict[str, float]:
+    """pod → working set / memory limit (Prometheus). Lỗi thì trả rỗng (không chặn đợt chạy)."""
+    try:
+        url = prometheus_url() + "/api/v1/query?" + urllib.parse.urlencode({"query": _MEM_RATIO_Q})
+        with urllib.request.urlopen(url, timeout=15) as r:
+            res = json.loads(r.read())["data"]["result"]
+        return {x["metric"]["pod"]: float(x["value"][1]) for x in res}
+    except Exception as e:  # noqa: BLE001
+        log(f"không đọc được memory ratio: {e}")
+        return {}
+
+
+def reset_high_memory(batch: Batch, case_id: str, threshold: float) -> list[dict]:
+    """Rollout restart deployment có container vượt ngưỡng memory/limit; chờ rollout xong. Trả danh sách đã reset."""
+    if threshold <= 0:
+        return []
+    done, resets = set(), []
+    for pod, ratio in sorted(memory_ratios().items()):
+        if ratio <= threshold:
+            continue
+        deploy = _POD_SUFFIX.sub("", pod)
+        if deploy in done:
+            continue
+        done.add(deploy)
+        log(f"{case_id}: {pod} dùng {ratio:.0%} memory limit > {threshold:.0%} → rollout restart deploy/{deploy}")
+        try:
+            kubectl("-n", BOUTIQUE, "rollout", "restart", f"deploy/{deploy}")
+            kubectl("-n", BOUTIQUE, "rollout", "status", f"deploy/{deploy}", "--timeout=180s")
+            ok = True
+        except RuntimeError as e:
+            log(f"{case_id}: restart {deploy} lỗi: {e}")
+            ok = False
+        rec = {"deployment": deploy, "pod": pod, "memory_limit_ratio": round(ratio, 3), "ok": ok}
+        resets.append(rec)
+        batch.event("env_reset", case=case_id, **rec)
+    return resets
+
+
 def wait_clean(api: Api, batch: Batch, case_id: str) -> bool:
     """Chờ: không có chaos đang chạy, mọi incident resolved, đã yên ≥ SETTLE, hết cooldown của tài khoản."""
     deadline = now() + MAX_WAIT_CLEAN
@@ -257,6 +311,7 @@ def copy_recordings(batch: Batch, incident_ids: list[str]) -> list[str]:
 
 def run_case(api: Api, batch: Batch, case: dict) -> None:
     cid = case["id"]
+    resets = reset_high_memory(batch, cid, MEM_RESET_RATIO)
     clean = wait_clean(api, batch, cid)
     pod_before = backend_pod()
     batch.event("case_start", case=cid, scenario=case["scenario"], clean=clean, backend=pod_before)
@@ -288,6 +343,7 @@ def run_case(api: Api, batch: Batch, case: dict) -> None:
         "chaos": run,
         "window": {"start": started.isoformat(), "end": window_end.isoformat()},
         "clean_before": clean,
+        "env_resets": resets,
         "backend": {"before": pod_before, "after": pod_after,
                     "restarted": pod_before.get("uid") != pod_after.get("uid")
                     or pod_before.get("restarts") != pod_after.get("restarts")},
@@ -304,10 +360,18 @@ def cmd_run(args) -> int:
     batch = Batch(args.batch)
     api = Api(args.api or backend_url(), args.user, password_for(args.user))
     api.login()
-    done = batch.done_cases()
+    redo = set(args.redo or [])
+    for cid in redo:  # giữ snapshot cũ (tên không khớp *.json nên measure.py không đọc)
+        old = batch.dir / "cases" / f"{cid}.json"
+        if old.exists():
+            old.rename(old.with_name(f"{cid}.json.prev-{now():%Y%m%dT%H%M%S}"))
+            batch.event("redo", case=cid)
+    done = batch.done_cases() - redo
     cases = [c for c in batch.plan["cases"] if (not args.only or c["id"] in args.only) and c["id"] not in done]
     log(f"batch {args.batch}: {len(cases)} case cần chạy (đã xong {len(done)})")
     batch.event("run_start", user=args.user, cases=[c["id"] for c in cases], backend=backend_pod())
+    global MEM_RESET_RATIO
+    MEM_RESET_RATIO = args.mem_reset
     for case in cases:
         try:
             run_case(api, batch, case)
@@ -364,6 +428,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--user", default="sre2")
         if name == "run":
             p.add_argument("--only", nargs="*", help="Chỉ chạy các case này")
+            p.add_argument("--redo", nargs="*", help="Chạy lại các case này dù đã xong (snapshot cũ đổi tên .prev-*)")
+            p.add_argument("--mem-reset", type=float, default=MEM_RESET_RATIO,
+                           help="Ngưỡng memory/limit để restart deployment trước case (0 = tắt)")
         else:
             p.add_argument("--hours", type=float, default=8)
     args = ap.parse_args(argv)

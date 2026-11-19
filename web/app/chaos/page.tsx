@@ -35,7 +35,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { TablePagination, usePagination } from "@/components/table-pagination";
+import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -48,6 +49,8 @@ import { cn } from "@/lib/utils";
 
 const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "1";
 const POLL_MS = 3000;
+/** Số kịch bản mỗi trang (như màn Incidents). */
+const PAGE_SIZE = 10;
 
 const FAULT_LABEL: Record<string, string> = {
   mem: "Bộ nhớ",
@@ -102,7 +105,7 @@ function FilterSelect({
         {label}
       </Label>
       <Select value={value} onValueChange={(v) => v && onChange(v)} items={items}>
-        <SelectTrigger id={id} className="h-9 w-full bg-card">
+        <SelectTrigger id={id} className="w-full bg-card data-[size=default]:h-9">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -216,6 +219,8 @@ export default function ChaosPage() {
       (!q || [s.id, s.title, s.target, s.description].some((v) => v.toLowerCase().includes(q))),
   );
   const hasFilter = q !== "" || fault !== ALL || target !== ALL || stateFilter !== ALL;
+  // Đổi bộ lọc → về trang 1 (usePagination đặt lại lúc render).
+  const { pageRows, ...pager } = usePagination(filtered, PAGE_SIZE, JSON.stringify([q, fault, target, stateFilter]));
   const clearFilters = () => {
     setQuery("");
     setFault(ALL);
@@ -441,7 +446,7 @@ export default function ChaosPage() {
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((s) => {
+              pageRows.map((s) => {
                 const isActive = isRunning(s);
                 return (
                   <TableRow key={s.id} data-state={isActive ? "selected" : undefined} className="data-[state=selected]:bg-primary/5">
@@ -490,16 +495,15 @@ export default function ChaosPage() {
           </TableBody>
         </Table>
 
-        <CardFooter className="justify-between gap-3 bg-transparent px-4 py-4 text-sm text-muted-foreground md:px-6">
-          <span>
-            Hiển thị {filtered.length ? `1–${filtered.length}` : "0"} trong {scenarios.length} kịch bản
-          </span>
-          {blocked ? (
-            <span className="text-xs">
-              {running ? "Đang có sự cố chạy — chờ tự xoá hoặc Team Lead reset." : "Đang trong thời gian chờ của tài khoản."}
-            </span>
-          ) : null}
-        </CardFooter>
+        {filtered.length > 0 ? (
+          <TablePagination {...pager} shown={pageRows.length} unit="kịch bản">
+            {blocked ? (
+              <span className="ml-2 text-xs">
+                · {running ? "Đang có sự cố chạy — chờ tự xoá hoặc Team Lead reset." : "Đang trong thời gian chờ của tài khoản."}
+              </span>
+            ) : null}
+          </TablePagination>
+        ) : null}
       </Card>
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

@@ -1,5 +1,6 @@
 // Các khối của Tổng quan theo template: "Cần Team Lead xử lý", bảng service bị ảnh hưởng, dòng thời gian hoạt động.
 // Dữ liệu thật từ GET /incidents; P1–P4 suy từ severity (PRIORITY_LABEL).
+// Hai khối danh sách phân trang 5 dòng / trang bằng TablePagination chung (như Incidents / Audit / Chaos).
 import {
   ActivityIcon,
   ArrowRightIcon,
@@ -10,6 +11,7 @@ import {
   CheckIcon,
   CircleCheckIcon,
   CircleXIcon,
+  ClockIcon,
   EyeIcon,
   PartyPopperIcon,
   PlayIcon,
@@ -31,6 +33,7 @@ import {
   SEVERITY_LABEL,
 } from "@/components/incident-display";
 import { IconTile, type Tone } from "@/components/stat-card";
+import { TablePagination, usePagination } from "@/components/table-pagination";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -46,6 +49,27 @@ function ViewAll({ href = "/incidents" }: { href?: string }) {
       Xem tất cả
       <ArrowRightIcon className="size-3.5" aria-hidden />
     </Link>
+  );
+}
+
+/** Số dòng mỗi trang của 2 khối danh sách. */
+const LIST_PAGE_SIZE = 5;
+
+/** Header khối danh sách: icon + tiêu đề + mô tả, "Xem tất cả" bên phải. */
+function ListHeader({ icon: Icon, title, description }: { icon: LucideIcon; title: string; description: ReactNode }) {
+  return (
+    <CardHeader>
+      <div className="flex items-start gap-3">
+        <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+        <div className="min-w-0">
+          <CardTitle className="text-base font-semibold">{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </div>
+      </div>
+      <CardAction>
+        <ViewAll />
+      </CardAction>
+    </CardHeader>
   );
 }
 
@@ -142,7 +166,7 @@ const IMPACT_CLASS: Record<Severity, string> = {
   info: "bg-info/10 text-info",
 };
 
-/** Mức ảnh hưởng = severity cao nhất của service, kèm số incident ở mức đó (vd. "2 Critical"). */
+/** Mức ảnh hưởng = severity cao nhất trong các incident của service (kèm số incident ở mức đó cho tooltip). */
 function impact(s: ServiceStat): { severity: Severity; count: number } {
   const severity = (Object.keys(s.bySeverity) as Severity[])
     .filter((k) => s.bySeverity[k] > 0)
@@ -151,16 +175,12 @@ function impact(s: ServiceStat): { severity: Severity; count: number } {
 }
 
 export function TopServicesCard({ services, rangeLabel }: { services: ServiceStat[]; rangeLabel: string }) {
+  // Đổi khoảng thời gian → về trang 1; dữ liệu poll về giữ nguyên trang (tự lùi nếu trang không còn).
+  const { pageRows, ...pager } = usePagination(services, LIST_PAGE_SIZE, rangeLabel);
   return (
-    <Card className="gap-3">
-      <CardHeader>
-        <CardTitle className="text-base font-semibold">Service bị ảnh hưởng nhiều nhất</CardTitle>
-        <CardDescription>Theo số incident · {rangeLabel.toLowerCase()}</CardDescription>
-        <CardAction>
-          <ViewAll />
-        </CardAction>
-      </CardHeader>
-      <CardContent>
+    <Card className={cn("gap-3", services.length && "pb-0")}>
+      <ListHeader icon={BoxIcon} title="Service bị ảnh hưởng" description={`Theo số incident · ${rangeLabel.toLowerCase()}`} />
+      <CardContent className="flex-1">
         {services.length ? (
           <Table>
             <TableHeader className="bg-muted/60">
@@ -168,11 +188,12 @@ export function TopServicesCard({ services, rangeLabel }: { services: ServiceSta
                 <TableHead className="w-10 pl-3 text-xs text-muted-foreground">#</TableHead>
                 <TableHead className="w-full text-xs text-muted-foreground">Service</TableHead>
                 <TableHead className="text-center text-xs text-muted-foreground">Incidents</TableHead>
-                <TableHead className="pr-3 text-xs text-muted-foreground">Mức độ ảnh hưởng</TableHead>
+                <TableHead className="pr-3 text-center text-xs text-muted-foreground">Mức độ ảnh hưởng</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {services.map((s, i) => {
+              {pageRows.map((s, i) => {
+                const rank = pager.start + i; // xếp hạng liên tục qua các trang
                 const imp = impact(s);
                 return (
                   <TableRow key={s.service}>
@@ -180,10 +201,10 @@ export function TopServicesCard({ services, rangeLabel }: { services: ServiceSta
                       <span
                         className={cn(
                           "flex size-6 items-center justify-center rounded-full text-xs font-semibold tabular-nums",
-                          RANK_CLASS[i] ?? "text-muted-foreground",
+                          RANK_CLASS[rank] ?? "bg-muted/60 text-muted-foreground",
                         )}
                       >
-                        {i + 1}
+                        {rank + 1}
                       </span>
                     </TableCell>
                     {/* max-w-0 + w-full ở header: cột Service co theo chỗ trống, tên dài cắt "…" thay vì tràn ngang. */}
@@ -193,14 +214,17 @@ export function TopServicesCard({ services, rangeLabel }: { services: ServiceSta
                         className="flex min-w-0 items-center gap-2.5 font-medium underline-offset-4 hover:underline"
                         title={s.service}
                       >
-                        <IconTile icon={BoxIcon} tone="primary" className="size-7 rounded-full [&_svg]:size-3.5" />
-                        <span className="truncate font-mono text-sm">{s.service}</span>
+                        <BoxIcon className="size-4 shrink-0 text-primary" aria-hidden />
+                        <span className="truncate text-sm">{s.service}</span>
                       </Link>
                     </TableCell>
                     <TableCell className="text-center font-semibold tabular-nums">{s.incidents}</TableCell>
-                    <TableCell className="pr-3">
-                      <Badge className={cn("rounded-md font-semibold", IMPACT_CLASS[imp.severity])}>
-                        {imp.count} {SEVERITY_LABEL[imp.severity]}
+                    <TableCell className="pr-3 text-center">
+                      <Badge
+                        className={cn("rounded-md px-2.5 font-semibold", IMPACT_CLASS[imp.severity])}
+                        title={`${imp.count} incident mức ${SEVERITY_LABEL[imp.severity]}`}
+                      >
+                        {SEVERITY_LABEL[imp.severity]}
                       </Badge>
                     </TableCell>
                   </TableRow>
@@ -212,6 +236,7 @@ export function TopServicesCard({ services, rangeLabel }: { services: ServiceSta
           <Empty icon={BoxIcon}>Chưa có service nào bị ảnh hưởng trong khoảng này.</Empty>
         )}
       </CardContent>
+      {services.length ? <TablePagination {...pager} shown={pageRows.length} unit="service" className="md:px-4" /> : null}
     </Card>
   );
 }
@@ -244,26 +269,22 @@ const hhmm = (iso: string) => {
 };
 
 export function ActivityCard({ items, now, rangeLabel }: { items: ActivityItem[]; now: number; rangeLabel: string }) {
-  const shown = items; // hiện đủ mọi sự kiện trong khoảng đã chọn — khối cao theo nội dung, không cuộn trong
+  const { pageRows, ...pager } = usePagination(items, LIST_PAGE_SIZE, rangeLabel);
   return (
-    <Card className="gap-3">
-      <CardHeader>
-        <CardTitle className="text-base font-semibold">Hoạt động gần đây</CardTitle>
-        <CardDescription>
-          {shown.length} sự kiện từ mọi incident · {rangeLabel.toLowerCase()}
-        </CardDescription>
-        <CardAction>
-          <ViewAll />
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        {shown.length ? (
+    <Card className={cn("gap-3", items.length && "pb-0")}>
+      <ListHeader
+        icon={ClockIcon}
+        title="Hoạt động gần đây"
+        description={`Các sự kiện mới nhất trong hệ thống · ${rangeLabel.toLowerCase()}`}
+      />
+      <CardContent className="flex-1">
+        {items.length ? (
           // Trục thời gian: một đường dọc liền (before:) chạy qua cột chấm; cột giờ 2.5rem + gap 0.5rem + nửa cột chấm 0.75rem → tâm 3.75rem.
           <ol className="relative space-y-1 before:absolute before:top-4 before:bottom-4 before:left-[3.75rem] before:w-px before:bg-border">
-            {shown.map((it, i) => {
+            {pageRows.map((it, i) => {
               const { icon, tone } = eventMeta(it.event.kind);
               return (
-                <li key={`${it.incidentId}-${it.event.at}-${i}`} className="grid grid-cols-[2.5rem_1.5rem_auto_minmax(0,1fr)] items-start gap-x-2">
+                <li key={`${it.incidentId}-${it.event.at}-${pager.start + i}`} className="grid grid-cols-[2.5rem_1.5rem_auto_minmax(0,1fr)] items-start gap-x-2">
                   <time dateTime={it.event.at} className="pt-2.5 text-xs text-muted-foreground tabular-nums">
                     {hhmm(it.event.at)}
                   </time>
@@ -278,10 +299,8 @@ export function ActivityCard({ items, now, rangeLabel }: { items: ActivityItem[]
                     </p>
                     <p className="truncate text-xs text-muted-foreground">
                       <span className="font-mono">{it.incidentId}</span> ·{" "}
-                      <span className={cn("font-semibold", PRIORITY_TEXT[it.severity])}>
-                        {PRIORITY_LABEL[it.severity]}
-                      </span>{" "}
-                      · {relativeTime(it.event.at, now)}
+                      <span className={cn("font-semibold", PRIORITY_TEXT[it.severity])}>{PRIORITY_LABEL[it.severity]}</span> ·{" "}
+                      {relativeTime(it.event.at, now)}
                     </p>
                   </Link>
                 </li>
@@ -292,6 +311,7 @@ export function ActivityCard({ items, now, rangeLabel }: { items: ActivityItem[]
           <Empty icon={ActivityIcon}>Chưa có hoạt động nào trong khoảng này.</Empty>
         )}
       </CardContent>
+      {items.length ? <TablePagination {...pager} shown={pageRows.length} unit="sự kiện" className="md:px-4" /> : null}
     </Card>
   );
 }

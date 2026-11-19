@@ -19,6 +19,10 @@ class Settings(BaseSettings):
     app_host: str = "0.0.0.0"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     cors_origins: str = "http://localhost:3000"
+    # Phiên bản đang chạy. APP_VERSION do deploy.yml đặt (vX.Y.Z trên production, sha-<commit> trên testing);
+    # GIT_SHA nướng vào image lúc build (Dockerfile ARG). Máy dev: "dev" / "unknown".
+    app_version: str = "dev"
+    git_sha: str = "unknown"
 
     # LLM — cascade router: mỗi task type một model (bài học cost-management:
     # không đốt model mạnh cho việc classify). Judge PHẢI khác model generator

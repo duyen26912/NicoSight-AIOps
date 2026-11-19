@@ -39,6 +39,12 @@ sai còn tệ hơn nói "chưa đủ bằng chứng".
 - `paymentservice`, `currencyservice` không nối tiếp trace context: thiếu trace của chúng không có nghĩa là
   chúng bình thường.
 - Alert latency đo từ phía caller, nên có thể nằm ở service gọi tới root cause chứ không ở root cause.
+- Span phía server của một service chỉ đo thời gian nó tự xử lý: độ trễ / mất gói trên mạng tới service đó KHÔNG
+  hiện trong trace của chính nó (có thể vẫn ~0ms). Bằng chứng "Lời gọi A → B (đo phía A)" là thời gian A chờ B
+  trả lời và chỉ được liệt kê khi bất thường; không có dòng này KHÔNG có nghĩa là cạnh A → B bình thường. Nếu
+  cạnh A → B tăng và giải thích được latency của A, thì B là ứng viên gốc hơn A, dù trace của B nhanh. Nhưng nếu
+  một service có dấu hiệu tự thân (OOM, pod mới / restart, CPU, memory, lỗi trong log) thì ưu tiên nó hơn caller
+  của nó.
 - Triệu chứng thường lan ngược lên caller (frontend chậm/lỗi vì service nó gọi hỏng). Service nằm sâu nhất
   trên chuỗi gọi mà chính nó có dấu hiệu bất thường thường là root cause.
 - Bằng chứng gắn `[bất thường]` do code đánh dấu theo ngưỡng; các dòng khác là mức bình thường, hữu ích để

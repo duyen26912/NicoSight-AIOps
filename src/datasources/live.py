@@ -40,6 +40,11 @@ GOLDEN_SIGNAL_QUERIES: dict[str, str] = {
 
 _EDGE_REQ = "sum by (client, server) (increase(traces_service_graph_request_total[{r}]))"
 _EDGE_FAIL = "sum by (client, server) (increase(traces_service_graph_request_failed_total[{r}]))"
+# p99 latency của từng cạnh, đo ở span CLIENT của caller (G3-05). Độ trễ mạng tiêm vào callee không có trong span
+# server của callee mà chỉ hiện ở đây; callee không tracing (cart) cũng có cạnh nhờ span client của caller.
+_EDGE_P99 = ("histogram_quantile(0.99, sum by (client, server, le) "
+             "(rate(traces_service_graph_request_client_seconds_bucket[2m])))")
+EDGE_LATENCY_SIGNAL = "edge_latency_p99_seconds"
 
 # Tài nguyên theo pod (cAdvisor + kube-state-metrics), gom về service theo tên pod.
 # Container của Online Boutique đều tên "server" (redis-cart: "redis"), nên không gom theo container.
@@ -168,6 +173,23 @@ class LiveDataSource:
             edges.append(EdgeSample(client=c, server=s, requests=float(r["value"][1]), failed=fail.get((c, s), 0.0)))
         return edges
 
+    def edge_latency(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
+        """p99 latency theo cạnh client → server (đo phía client). `service` = "client->server".
+
+        Chỉ giữ cạnh có client hoặc server thuộc `services`; bỏ cạnh từ `user` (không phải service).
+        """
+        wanted = set(services or [])
+        out: list[MetricSeries] = []
+        for r in self.query_range(_EDGE_P99, window, _step_for(window)):
+            c, s = r["metric"].get("client"), r["metric"].get("server")
+            if not c or not s or c == "user" or (wanted and not ({c, s} & wanted)):
+                continue
+            samples = [Sample(datetime.fromtimestamp(float(t), UTC), float(v))
+                       for t, v in r.get("values", []) if v not in ("NaN", "+Inf", "-Inf")]
+            if samples:
+                out.append(MetricSeries(service=f"{c}->{s}", signal=EDGE_LATENCY_SIGNAL, samples=samples))
+        return out
+
     def resources(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
         """CPU / memory theo service (cộng các pod của service). Không có limit thì bỏ memory_limit_ratio."""
         ns = self.settings.boutique_namespace
@@ -197,11 +219,12 @@ class LiveDataSource:
         out: list[PodStatus] = []
         for pod in self._core().list_namespaced_pod(ns, label_selector=f"app={service}").items:
             statuses = pod.status.container_statuses or []
-            last = next(
-                (cs.last_state.terminated.reason for cs in statuses
-                 if cs.last_state and cs.last_state.terminated and cs.last_state.terminated.reason),
-                None,
-            )
+            terminated = [cs.last_state.terminated for cs in statuses
+                          if cs.last_state and cs.last_state.terminated and cs.last_state.terminated.reason]
+            last_t = max(terminated, key=lambda t: _aware(t.finished_at) or datetime.min.replace(tzinfo=UTC),
+                         default=None)
+            started = [_aware(cs.state.running.started_at) for cs in statuses
+                       if cs.state and cs.state.running and cs.state.running.started_at]
             waiting = next(
                 (cs.state.waiting.reason for cs in statuses if cs.state and cs.state.waiting and cs.state.waiting.reason),
                 None,
@@ -213,8 +236,11 @@ class LiveDataSource:
                     ready=bool(statuses) and all(cs.ready for cs in statuses),
                     restarts=sum(cs.restart_count or 0 for cs in statuses),
                     phase=pod.status.phase or "",
-                    last_terminated_reason=last,
+                    last_terminated_reason=last_t.reason if last_t else None,
                     waiting_reason=waiting,
+                    created_at=_aware(pod.metadata.creation_timestamp),
+                    started_at=max(started, default=None),
+                    last_terminated_at=_aware(last_t.finished_at) if last_t else None,
                 )
             )
         return out
@@ -269,6 +295,13 @@ class LiveDataSource:
         except (httpx.HTTPError, ValueError) as e:
             raise DataSourceError(f"Jaeger lỗi: {e}") from e
         return summarize_otlp_traces(resource_spans, service)[:limit]
+
+
+def _aware(dt: datetime | None) -> datetime | None:
+    """Thời điểm từ K8s client (đã là datetime); thiếu tzinfo thì coi là UTC."""
+    if dt is None:
+        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=UTC)
 
 
 def _rfc3339(dt: datetime) -> str:

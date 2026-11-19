@@ -37,3 +37,12 @@ patches:
       - op: add
         path: /spec/ports/0/nodePort
         value: 30080
+
+  # G3-03 (bench b1, finding F3): paymentservice (Node.js) nằm ở 100–108Mi sau vài lần restart, tức 83–85% của
+  # limit gốc 128Mi, đúng ngưỡng ContainerMemoryNearLimit (85%) → alert bật/tắt ở trạng thái nền, incident thừa,
+  # agent bị kéo về payment. Nâng limit lên 192Mi (nền ~55%); kịch bản payment-memory-leak vẫn ra OOM.
+  - target: { kind: Deployment, name: paymentservice }
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/resources/limits/memory
+        value: 192Mi

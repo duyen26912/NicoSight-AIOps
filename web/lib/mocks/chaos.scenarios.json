@@ -4,7 +4,7 @@
     "title": "Payment rò rỉ bộ nhớ",
     "target": "paymentservice",
     "fault_type": "mem",
-    "description": "Memory tăng dần tới limit 128Mi → OOMKilled, checkout lỗi"
+    "description": "Memory tăng dần tới limit 192Mi → OOMKilled, checkout lỗi"
   },
   {
     "id": "productcatalog-delay",

@@ -9,15 +9,16 @@ on:
 permissions:
   contents: read
 
-# Runner: từ 15/11 GitHub-hosted runner của org bị chặn (billing/spending limit), nên job của
-# push main/develop chạy trên runner self-hosted team-60 (server testing). PR luôn chạy trên
-# ubuntu-latest: code chưa review không bao giờ chạm runner self-hosted (server có kubeconfig).
-# Khi billing được sửa: đặt repo variable CI_RUNNER=github (cần admin) để push quay về ubuntu-latest.
+# Runner: từ 15/11 GitHub-hosted runner của org bị chặn (billing/spending limit), nên:
+#   push main/develop -> self-hosted team-60 (server testing, có kubeconfig, làm cả deploy);
+#   pull_request      -> self-hosted team-60-pr (LXC riêng trên khuathieu-proxmox, không kubeconfig,
+#                        không secret; PR không push image, không deploy).
+# Khi billing được sửa: đặt repo variable CI_RUNNER=github (cần admin) để mọi job quay về ubuntu-latest.
 # Job trên self-hosted không được để lại container/port cố định (runner dùng chung, chạy lại nhiều lần).
 
 jobs:
   lint-and-test:
-    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
 
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +46,7 @@ jobs:
 
   # Dashboard Next.js (web/): lint + build.
   web:
-    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
     defaults:
       run:
         working-directory: web
@@ -67,11 +68,17 @@ jobs:
       - run: pnpm build
 
   # Image backend (Dockerfile) cho k3s. PR: chỉ build + smoke test.
-  # Push lên main/develop: đẩy lên GHCR với tag sha-<commit> và tên nhánh;
-  # job deploy-* bên dưới gọi deploy.yml với tag sha-<commit>.
+  # Push lên main/develop: đẩy lên GHCR với tag sha-<commit> và tên nhánh.
+  # develop: job deploy-testing gọi deploy.yml với tag sha-<commit>.
+  # main: chỉ build + push; production deploy khi tạo tag vX.Y.Z (release.yml đổi tên đúng image này).
   image:
     needs: lint-and-test
-    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
+    # PR trên runner self-hosted team-60-pr (LXC chạy liên tục, mạng nhà, RTT ~250 ms tới kho cache GHA):
+    # dùng driver docker + cache layer local trên đĩa runner, không đọc/ghi cache GHA (ghi cache mode=max
+    # qua đường upload nhà mất vài phút). Push và GitHub-hosted giữ cache GHA.
+    env:
+      LOCAL_CACHE: ${{ vars.CI_RUNNER != 'github' && github.event_name == 'pull_request' }}
     permissions:
       contents: read
       packages: write
@@ -91,6 +98,8 @@ jobs:
             type=ref,event=branch
 
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver: ${{ env.LOCAL_CACHE == 'true' && 'docker' || 'docker-container' }}
 
       - name: Build (load vào docker để smoke test)
         uses: docker/build-push-action@v6
@@ -98,8 +107,9 @@ jobs:
           context: .
           load: true
           tags: aiops-backend:ci
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          build-args: GIT_SHA=${{ github.sha }}
+          cache-from: ${{ env.LOCAL_CACHE != 'true' && 'type=gha' || '' }}
+          cache-to: ${{ env.LOCAL_CACHE != 'true' && 'type=gha,mode=max' || '' }}
 
       # Chạy giống trong pod: user không phải root, root filesystem chỉ đọc.
       # Tên container theo run + cổng ngẫu nhiên trên 127.0.0.1: an toàn khi chạy trên server.
@@ -145,6 +155,7 @@ jobs:
         with:
           context: .
           push: true
+          build-args: GIT_SHA=${{ github.sha }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -152,7 +163,12 @@ jobs:
   # Image dashboard (web/Dockerfile). Cùng quy tắc tag với backend.
   web-image:
     needs: web
-    runs-on: ${{ github.event_name == 'push' && vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
+    # PR trên runner self-hosted team-60-pr (LXC chạy liên tục, mạng nhà, RTT ~250 ms tới kho cache GHA):
+    # dùng driver docker + cache layer local trên đĩa runner, không đọc/ghi cache GHA (ghi cache mode=max
+    # qua đường upload nhà mất vài phút). Push và GitHub-hosted giữ cache GHA.
+    env:
+      LOCAL_CACHE: ${{ vars.CI_RUNNER != 'github' && github.event_name == 'pull_request' }}
     permissions:
       contents: read
       packages: write
@@ -172,6 +188,8 @@ jobs:
             type=ref,event=branch
 
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver: ${{ env.LOCAL_CACHE == 'true' && 'docker' || 'docker-container' }}
 
       - name: Build (load vào docker để smoke test)
         uses: docker/build-push-action@v6
@@ -179,8 +197,8 @@ jobs:
           context: web
           load: true
           tags: aiops-web:ci
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
+          cache-from: ${{ env.LOCAL_CACHE != 'true' && 'type=gha,scope=web' || '' }}
+          cache-to: ${{ env.LOCAL_CACHE != 'true' && 'type=gha,mode=max,scope=web' || '' }}
 
       - name: Smoke test image
         run: |
@@ -215,20 +233,12 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=web
 
-  # CD (chỉ push, không bao giờ cho pull_request): develop -> testing, main -> production.
-  # production tự bỏ qua cho tới khi đặt repo variable PRODUCTION_RUNNER_LABEL (deploy.yml).
+  # CD (chỉ push, không bao giờ cho pull_request): develop -> testing.
+  # main KHÔNG tự deploy: production chỉ nhận bản release (tag vX.Y.Z -> .github/workflows/release.yml).
   deploy-testing:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
     needs: [image, web-image]
     uses: ./.github/workflows/deploy.yml
     with:
       environment: testing
-      tag: sha-${{ github.sha }}
-
-  deploy-production:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [image, web-image]
-    uses: ./.github/workflows/deploy.yml
-    with:
-      environment: production
       tag: sha-${{ github.sha }}

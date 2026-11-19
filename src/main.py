@@ -13,20 +13,20 @@ from src.services import auth as auth_service
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    print(f"Starting {settings.app_name} in {settings.app_env} mode")
+    print(f"Starting {settings.app_name} {settings.app_version} ({settings.git_sha[:12]}) in {settings.app_env} mode")
     auth_service.warn_locked_accounts(settings)  # MVP-05: tài khoản chưa đặt mật khẩu, SESSION_SECRET rỗng
     yield
     print("Shutting down...")
 
 
+settings = get_settings()
+
 app = FastAPI(
     title="AI20K Agent",
     description="AI Agent built with LangGraph",
-    version="1.0.0",
+    version=settings.app_version,
     lifespan=lifespan,
 )
-
-settings = get_settings()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins.split(","),
@@ -45,7 +45,13 @@ for module in (auth, alerts, incidents, proposals, audit, chaos):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "env": settings.app_env}
+    return {"status": "ok", "env": settings.app_env, "version": settings.app_version}
+
+
+@app.get("/api/v1/version")
+async def version():
+    """Bản đang chạy: tag release (vX.Y.Z) hoặc sha-<commit>, kèm commit nướng trong image."""
+    return {"version": settings.app_version, "git_sha": settings.git_sha, "env": settings.app_env}
 
 
 @app.get("/healthz")

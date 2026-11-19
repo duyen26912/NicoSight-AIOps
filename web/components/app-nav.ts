@@ -1,5 +1,5 @@
 // Menu chính của dashboard — dùng chung cho sidebar (theo nhóm, như template) và breadcrumb ở top bar.
-import { FlaskConicalIcon, HouseIcon, ScrollTextIcon, SirenIcon, type LucideIcon } from "lucide-react";
+import { FlaskConicalIcon, LayoutDashboardIcon, ScrollTextIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -14,24 +14,28 @@ export interface NavGroup {
   items: NavItem[];
 }
 
+// Nhóm theo ảnh mẫu sidebar (Overview / Operations); chỉ gồm các trang có thật.
 export const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Workspace",
+    label: "Overview",
     items: [
-      { href: "/", label: "Tổng quan", icon: HouseIcon },
-      { href: "/incidents", label: "Incidents", icon: SirenIcon, badge: "openIncidents" },
+      { href: "/", label: "Tổng quan", icon: LayoutDashboardIcon },
+      { href: "/audit", label: "Audit Logs", icon: ScrollTextIcon },
     ],
   },
   {
     label: "Operations",
     items: [
+      { href: "/incidents", label: "Incidents", icon: TriangleAlertIcon, badge: "openIncidents" },
       { href: "/chaos", label: "Chaos Experiments", icon: FlaskConicalIcon },
-      { href: "/audit", label: "Audit Logs", icon: ScrollTextIcon },
     ],
   },
 ];
 
 export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
+
+/** Hướng dẫn sử dụng + liên hệ nhóm (README dự án — MVP-14: thông tin nhóm, luồng demo, chạy local). */
+export const HELP_URL = "https://github.com/AI20K-Build-Phase-Cohort-5/P-060#readme";
 
 export function isNavActive(href: string, pathname: string): boolean {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
