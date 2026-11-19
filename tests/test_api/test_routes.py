@@ -62,3 +62,12 @@ async def test_resume_surfaces_second_interrupt(client, monkeypatch):
 
     assert resumed.status_code == 200
     assert resumed.json()["response"].startswith("[CẦN PHÊ DUYỆT]")
+
+
+@pytest.mark.asyncio
+async def test_version(client):
+    response = await client.get("/api/v1/version")
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"version", "git_sha", "env"}
+    assert data["version"]

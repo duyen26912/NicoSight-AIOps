@@ -26,6 +26,10 @@ RUN mkdir -p /app/data && chown -R appuser:appuser /app
 
 USER 10001
 
+# Commit của image (CI truyền --build-arg GIT_SHA). Đặt sau COPY để không làm hỏng cache layer cài package.
+ARG GIT_SHA=unknown
+ENV GIT_SHA=$GIT_SHA
+
 EXPOSE 8000
 
 HEALTHCHECK --interval=30s --timeout=10s --retries=3 \

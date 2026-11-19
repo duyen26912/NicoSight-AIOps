@@ -53,10 +53,31 @@ push/PR main|develop ─▶ CI (.github/workflows/ci.yml)
    backend: ruff + pytest ─▶ build ─▶ smoke test ─▶ push GHCR  .../aiops-backend:{sha-<commit>,<branch>}
    web:     pnpm lint + build ─▶ build image ─▶ smoke test ─▶ push GHCR  .../aiops-web:{sha-<commit>,<branch>}
    (PR: chỉ build + test, không push, không deploy; chạy trên runner [self-hosted, team-60-pr])
-push develop ─▶ deploy-testing    ─▶ deploy.yml, environment testing,    runner [self-hosted, team-60]
-push main    ─▶ deploy-production ─▶ deploy.yml, environment production, runner [self-hosted, $PRODUCTION_RUNNER_LABEL]
-                kubectl apply manifests/aiops/{backend,web}.yaml (tag sha-<commit>) bằng SA aiops-deployer
+push develop ─▶ deploy-testing ─▶ deploy.yml, environment testing, runner [self-hosted, team-60], tag sha-<commit>
+push main    ─▶ chỉ build + push image (sha-<commit>, main), KHÔNG deploy
+tag vX.Y.Z   ─▶ release.yml: kiểm tra tag (semver, annotated, trên main)
+                 ─▶ chờ image sha-<commit> của CI ─▶ gắn thêm tag vX.Y.Z (không build lại)
+                 ─▶ GitHub Release (notes tự sinh) ─▶ deploy.yml, environment production,
+                    runner [self-hosted, $PRODUCTION_RUNNER_LABEL], tag vX.Y.Z
+deploy.yml: kubectl apply manifests/aiops/{backend,web}.yaml (image + APP_VERSION = tag) bằng SA aiops-deployer,
+            smoke test gồm GET /api/v1/version phải trả đúng tag vừa deploy
 ```
+
+### Release và versioning
+
+- Phiên bản theo semver `vX.Y.Z`: tăng Z khi chỉ sửa lỗi, Y khi thêm tính năng; `v0.*` tới Demo Day,
+  Demo Day là `v1.0.0`. Mốc dự kiến: CP1 `v0.1.0`, agent freeze (bản chạy Test một lần) `v0.9.0`,
+  sửa lỗi sau Test `v0.9.x` (ghi cả hai kết quả vào `JOURNAL.md`), Demo Day `v1.0.0`.
+- Ra bản: merge develop → main qua PR, rồi `make release VERSION=v0.1.0` (từ `repo/`). Script tạo
+  annotated tag trên `origin/main`, liệt kê commit kể từ bản trước, hỏi xác nhận rồi đẩy tag.
+  Có thể đẩy tag ngay sau khi merge: release.yml chờ CI của commit đó (tối đa 30 phút).
+- Bản nào đang chạy: `GET /api/v1/version` → `{"version": "v0.1.0", "git_sha": "<commit>", "env": ...}`
+  (`version` do deploy.yml đặt, `git_sha` nướng vào image lúc build).
+- Rollback: Actions → Deploy → Run workflow, `environment: production`, `tag` = bản release cũ.
+  production chỉ nhận tag `vX.Y.Z` (deploy.yml từ chối `main`, `sha-*`).
+- Tag release không xoá, không dời; bản lỗi thì ra bản mới. Repo private gói Free không có tag
+  ruleset, nên quy ước này giữ bằng `scripts/release.sh` (từ chối tag đã tồn tại) và release.yml
+  (từ chối tag sai dạng, lightweight hoặc không nằm trên main).
 
 - Server hiện tại (`khuathieu-server`) là **testing**. Dashboard: `http://<tailscale-ip>:30030`
   (NodePort, chỉ loopback + Tailscale), hoặc URL TLS qua nginx của host (bước 6 bên dưới).
@@ -64,7 +85,7 @@ push main    ─▶ deploy-production ─▶ deploy.yml, environment production,
   (Settings → Secrets and variables → Actions → Variables) = nhãn runner của server production.
   Server production làm lại các bước cài đặt bên dưới (rbac, deployer-kubeconfig, runner với nhãn đó).
 - Không deploy qua SSH từ laptop. Deploy tay: Actions → Deploy → Run workflow (`environment`,
-  `tag` = `develop` | `main` | `sha-<commit>`).
+  `tag` = `develop` | `main` | `sha-<commit>` cho testing, `vX.Y.Z` cho production).
 
 Cài đặt một lần trên server (không cần sudo):
 
@@ -79,7 +100,7 @@ Cài đặt một lần trên server (không cần sudo):
    `systemctl --user status github-runner` / `journalctl --user -u github-runner`.
    Để service sống qua logout và reboot, root bật linger một lần:
    `sudo loginctl enable-linger khuathieu`.
-   Runner cần `kubectl` và `curl` trên PATH.
+   Runner cần `kubectl`, `curl`, `docker` (buildx) và `gh` trên PATH (`gh`, buildx cho release.yml).
    Runner này chỉ nhận job của push main/develop (CI + deploy). Job của PR chạy trên runner riêng
    `team-60-KhuatHieu-pr` (nhãn `team-60-pr`, v2.336.0): LXC 108 `gh-runner-pr` trên
    `khuathieu-proxmox` (Debian 13, unprivileged, nesting + keyctl, 4 vCPU, 4 GiB RAM + 2 GiB swap,

@@ -4,11 +4,10 @@
 #   POST /api/v1/alerts/pagerduty      <- mock PagerDuty Events API v2
 #   GET  /api/v1/alerts, /api/v1/incidents
 #
-# CI/CD: .github/workflows/ci.yml build + push image lên GHCR rồi gọi deploy.yml (push develop -> testing,
-# main -> production) chạy trên
-# self-hosted runner ở server, apply file này với tag sha-<commit> bằng SA
-# aiops-deployer (infra/manifests/rbac/deployer.yaml). Áp tay (`make aiops`) dùng tag
-# :main, tức bản mới nhất của nhánh main.
+# CI/CD: .github/workflows/ci.yml build + push image lên GHCR; deploy.yml chạy trên self-hosted runner ở
+# server, apply file này bằng SA aiops-deployer (infra/manifests/rbac/deployer.yaml), thay image và
+# APP_VERSION bằng tag đang deploy: push develop -> testing (sha-<commit>), tag vX.Y.Z -> production
+# (release.yml). Áp tay (`make aiops`) dùng tag :main, tức bản mới nhất của nhánh main.
 #
 # Package GHCR private (team không có quyền đổi visibility trong org khóa học): pod kéo image
 # bằng secret ghcr-pull, tạo một lần trên mỗi server bằng `make ghcr-pull-secret`.
@@ -43,6 +42,8 @@ spec:
           ports: [{ name: http, containerPort: 8000 }]
           env:
             - { name: APP_ENV, value: production }
+            # deploy.yml thay bằng tag đang deploy (vX.Y.Z | sha-<commit>); áp tay (make aiops) giữ "main"
+            - { name: APP_VERSION, value: main }
             - { name: DATASOURCE_MODE, value: live }
             - { name: PROMETHEUS_URL, value: "http://kps-prometheus.monitoring.svc.cluster.local:9090" }
             - { name: JAEGER_URL, value: "http://jaeger.monitoring.svc.cluster.local:16686" }
