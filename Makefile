@@ -1,4 +1,4 @@
-.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-migrate web-dev web-build
+.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-migrate web-dev web-build release
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -54,6 +54,10 @@ web-dev:
 
 web-build:
 	cd web && pnpm build
+
+# Release production: annotated tag vX.Y.Z trên origin/main -> .github/workflows/release.yml
+release:
+	./scripts/release.sh $(VERSION)
 
 # Chuyển tiếp sang infra/Makefile, ví dụ: make infra-up, make infra-chaos-list
 infra-%:

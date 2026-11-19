@@ -50,6 +50,13 @@
 -
 
 ### Quyết định
+- **19/11 — Release và versioning:** push main không còn tự deploy production. Production chỉ nhận
+  bản release: annotated tag semver `vX.Y.Z` trên main (`make release VERSION=...`), `release.yml` gắn
+  thêm tag đó cho đúng image `sha-<commit>` CI đã build và smoke test (build một lần, không build lại),
+  tạo GitHub Release rồi deploy. Lý do: hard rule "Test chạy một lần sau agent freeze" cần trỏ đúng
+  commit + image đã dùng (`v0.9.0`), và rollback chỉ là deploy lại tag cũ. Không dùng release-please /
+  semantic-release vì commit của nhóm không theo Conventional Commits. `GET /api/v1/version` cho biết bản
+  đang chạy. Chi tiết: `infra/README.md`, mục "Release và versioning".
 - **18/11 — MVP-18, metric và ngưỡng MVP:** các ticket MVP-01 → 17 chỉ có DoD "chạy được", không có ngưỡng đo;
   `eval/thresholds.yaml` còn là ngưỡng của template (LLM-judge 1–5, cost 0.50 USD) và không script nào đọc.
   Thay bằng ngưỡng MVP cho live k3s + an toàn, định nghĩa ở `eval/mvp_metrics.md`:

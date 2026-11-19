@@ -1,0 +1,98 @@
+name: Release
+
+# Release production = đẩy một annotated tag vX.Y.Z lên commit thuộc main (dùng `make release VERSION=vX.Y.Z`).
+#
+#   1. Kiểm tra: tag đúng semver vX.Y.Z, là annotated tag, commit nằm trên origin/main.
+#   2. Build một lần, release bằng đổi tên: chờ CI của commit đó đẩy sha-<commit> lên GHCR (CI chỉ đẩy
+#      sau khi lint/test/smoke test qua), rồi gắn thêm tag vX.Y.Z cho chính image đó (không build lại).
+#   3. Tạo GitHub Release với release notes tự sinh từ các PR đã merge.
+#   4. Gọi deploy.yml environment=production, tag=vX.Y.Z (tự bỏ qua khi chưa đặt PRODUCTION_RUNNER_LABEL).
+#
+# Rollback: Actions -> Deploy -> Run workflow, environment production, tag = bản release cũ.
+# Tag release không được xoá hay dời: sửa lỗi thì ra bản mới (vX.Y.Z+1).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    # Cùng quy tắc runner với ci.yml (push -> self-hosted team-60 khi GitHub-hosted bị chặn billing).
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted","team-60"]') }}
+    timeout-minutes: 40
+    permissions:
+      contents: write   # tạo GitHub Release
+      packages: write   # gắn tag image trên GHCR
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Kiểm tra tag (semver, annotated, nằm trên main)
+        id: check
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] \
+            || { echo "::error::Tag release phải có dạng vX.Y.Z (nhận: $TAG)"; exit 1; }
+          # actions/checkout có thể ghi đè annotated tag thành lightweight: lấy lại bản gốc.
+          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}" "+refs/heads/main:refs/remotes/origin/main"
+          [ "$(git cat-file -t "refs/tags/${TAG}")" = tag ] \
+            || { echo "::error::$TAG là lightweight tag; dùng annotated tag (make release VERSION=$TAG)"; exit 1; }
+          sha=$(git rev-parse "${TAG}^{commit}")
+          git merge-base --is-ancestor "$sha" origin/main \
+            || { echo "::error::Commit $sha của $TAG không nằm trên main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "$TAG -> $sha"
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Tag thường được đẩy ngay sau khi merge vào main, lúc CI của commit đó còn chạy: chờ tối đa 30 phút.
+      - name: Chờ image sha-<commit> của CI rồi gắn tag release
+        env:
+          SHA: ${{ steps.check.outputs.sha }}
+        run: |
+          set -euo pipefail
+          registry="ghcr.io/${GITHUB_REPOSITORY,,}"
+          for app in backend web; do
+            src="${registry}/aiops-${app}:sha-${SHA}"
+            for i in $(seq 1 60); do
+              docker buildx imagetools inspect "$src" > /dev/null 2>&1 && break
+              [ "$i" = 60 ] && { echo "::error::Không thấy $src sau 30 phút (CI của commit này đỏ hoặc chưa chạy?)"; exit 1; }
+              echo "Chưa có $src, chờ CI ($i/60)..."
+              sleep 30
+            done
+            docker buildx imagetools create --tag "${registry}/aiops-${app}:${TAG}" "$src"
+            echo "${registry}/aiops-${app}:${TAG} = $src"
+          done
+
+      - name: GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "Release $TAG đã có (chạy lại workflow), bỏ qua."
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+          fi
+
+  deploy-production:
+    needs: promote
+    uses: ./.github/workflows/deploy.yml
+    with:
+      environment: production
+      tag: ${{ github.ref_name }}
