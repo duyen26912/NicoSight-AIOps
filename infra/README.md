@@ -56,7 +56,7 @@ push/PR main|develop ─▶ CI (.github/workflows/ci.yml)
 push develop ─▶ deploy-testing ─▶ deploy.yml, environment testing, runner [self-hosted, team-60], tag sha-<commit>
 push main    ─▶ chỉ build + push image (sha-<commit>, main), KHÔNG deploy
 tag vX.Y.Z   ─▶ release.yml: kiểm tra tag (semver, annotated, trên main)
-                 ─▶ chờ image sha-<commit> của CI ─▶ gắn thêm tag vX.Y.Z (không build lại)
+                 ─▶ image sha-<commit> CI đã đẩy ─▶ gắn thêm tag vX.Y.Z (không build lại)
                  ─▶ GitHub Release (notes tự sinh) ─▶ deploy.yml, environment production,
                     runner [self-hosted, $PRODUCTION_RUNNER_LABEL], tag vX.Y.Z
 deploy.yml: kubectl apply manifests/aiops/{backend,web}.yaml (image + APP_VERSION = tag) bằng SA aiops-deployer,
@@ -70,7 +70,9 @@ deploy.yml: kubectl apply manifests/aiops/{backend,web}.yaml (image + APP_VERSIO
   sửa lỗi sau Test `v0.9.x` (ghi cả hai kết quả vào `JOURNAL.md`), Demo Day `v1.0.0`.
 - Ra bản: merge develop → main qua PR, rồi `make release VERSION=v0.1.0` (từ `repo/`). Script tạo
   annotated tag trên `origin/main`, liệt kê commit kể từ bản trước, hỏi xác nhận rồi đẩy tag.
-  Có thể đẩy tag ngay sau khi merge: release.yml chờ CI của commit đó (tối đa 30 phút).
+  Script chờ CI (push main) của commit đó xanh rồi mới tạo tag: release.yml không chờ CI, vì runner
+  self-hosted chỉ có một, job release chiếm runner thì job build image của CI bị kẹt. Thiếu image thì
+  Release đỏ; chờ CI xanh rồi re-run.
 - Bản nào đang chạy: `GET /api/v1/version` → `{"version": "v0.1.0", "git_sha": "<commit>", "env": ...}`
   (`version` do deploy.yml đặt, `git_sha` nướng vào image lúc build).
 - Rollback: Actions → Deploy → Run workflow, `environment: production`, `tag` = bản release cũ.
@@ -100,7 +102,8 @@ Cài đặt một lần trên server (không cần sudo):
    `systemctl --user status github-runner` / `journalctl --user -u github-runner`.
    Để service sống qua logout và reboot, root bật linger một lần:
    `sudo loginctl enable-linger khuathieu`.
-   Runner cần `kubectl`, `curl`, `docker` (buildx) và `gh` trên PATH (`gh`, buildx cho release.yml).
+   Runner cần `kubectl`, `curl`, `docker` (buildx) và `gh` trên PATH (`gh`, buildx cho release.yml;
+   `gh` cài không sudo vào `~/.local/bin`).
    Runner này chỉ nhận job của push main/develop (CI + deploy). Job của PR chạy trên runner riêng
    `team-60-KhuatHieu-pr` (nhãn `team-60-pr`, v2.336.0): LXC 108 `gh-runner-pr` trên
    `khuathieu-proxmox` (Debian 13, unprivileged, nesting + keyctl, 4 vCPU, 4 GiB RAM + 2 GiB swap,
