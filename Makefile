@@ -1,4 +1,4 @@
-.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-migrate web-dev web-build release
+.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-bootstrap db-psql test-db db-migrate web-dev web-build release
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -43,8 +43,22 @@ bench-test:
 track-b:
 	pytest tests/test_hitl -v
 
+# PostgreSQL 16 + pgvector local (G3-09), 127.0.0.1:5432
 db-up:
-	docker compose up -d postgres
+	docker compose up -d --wait postgres
+
+# Chạy lại infra/db/bootstrap.sql (role, quyền, extension vector) trên volume đã có
+db-bootstrap:
+	docker compose exec -T postgres psql -X -q -U postgres -d aiops -f - < infra/db/bootstrap.sql
+
+db-psql:
+	docker compose exec postgres psql -U postgres -d aiops
+
+# Test tích hợp DB (tests/test_services/test_db.py) với Postgres của docker compose
+test-db:
+	TEST_DATABASE_URL=postgresql://aiops_runtime:$${AIOPS_RUNTIME_PASSWORD:-aiops_runtime}@127.0.0.1:5432/aiops \
+	TEST_DATABASE_URL_APP=postgresql://aiops_app:$${AIOPS_APP_PASSWORD:-aiops_app}@127.0.0.1:5432/aiops \
+	REQUIRE_DB_TESTS=1 pytest tests/test_services/test_db.py -v
 
 db-migrate:
 	@echo "TODO: áp db/migrations/*.sql" && exit 1

@@ -1,4 +1,7 @@
-version: "3.8"
+# Local dev. Postgres 16 + pgvector giống k3s (infra/manifests/aiops-db/), cùng bootstrap role (infra/db/bootstrap.sql):
+#   make db-up        chỉ Postgres, nghe 127.0.0.1:5432 (backend chạy bằng make run, DATABASE_URL trong .env)
+#   docker compose up backend + Postgres trong cùng network
+# Mật khẩu mặc định chỉ dùng cho máy dev; bootstrap chỉ tự chạy lần đầu (volume trống), sau đó: make db-bootstrap.
 
 services:
   backend:
@@ -9,6 +12,11 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      DATABASE_URL: postgresql://aiops_runtime:${AIOPS_RUNTIME_PASSWORD:-aiops_runtime}@postgres:5432/aiops
+    depends_on:
+      postgres:
+        condition: service_healthy
     volumes:
       - ./data:/app/data
     restart: unless-stopped
@@ -17,3 +25,25 @@ services:
       interval: 30s
       timeout: 10s
       retries: 3
+
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg16   # cùng tag với infra/manifests/aiops-db/ và ci.yml
+    environment:
+      POSTGRES_DB: aiops
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      AIOPS_APP_PASSWORD: ${AIOPS_APP_PASSWORD:-aiops_app}
+      AIOPS_RUNTIME_PASSWORD: ${AIOPS_RUNTIME_PASSWORD:-aiops_runtime}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/db/bootstrap.sql:/docker-entrypoint-initdb.d/10-aiops.sql:ro
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "aiops"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:

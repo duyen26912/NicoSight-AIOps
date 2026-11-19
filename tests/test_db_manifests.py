@@ -1,0 +1,80 @@
+"""G3-09: manifest Postgres (infra/manifests/aiops-db/) khớp với backend, CD và môi trường local / CI."""
+
+import re
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+DB_DIR = ROOT / "infra/manifests/aiops-db"
+
+
+def _docs(path: Path) -> list[dict]:
+    return [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d]
+
+
+def _find(docs: list[dict], kind: str, name: str) -> dict:
+    return next(d for d in docs if d["kind"] == kind and d["metadata"]["name"] == name)
+
+
+DB_DOCS = [d for p in sorted(DB_DIR.glob("*.yaml")) for d in _docs(p)]
+BACKEND = _find(_docs(ROOT / "infra/manifests/aiops/backend.yaml"), "Deployment", "aiops-backend")
+
+
+def test_postgres_service_is_internal_only():
+    svc = _find(DB_DOCS, "Service", "aiops-postgres")
+    assert svc["spec"].get("type", "ClusterIP") == "ClusterIP"
+    assert all("nodePort" not in p for p in svc["spec"]["ports"])
+
+
+def test_networkpolicy_admits_backend_and_backup_only_by_label():
+    np = _find(DB_DOCS, "NetworkPolicy", "aiops-postgres")
+    assert np["spec"]["podSelector"]["matchLabels"] == {"app": "aiops-postgres"}
+    assert np["spec"]["policyTypes"] == ["Ingress"]
+    (rule,) = np["spec"]["ingress"]
+    (peer,) = rule["from"]
+    assert set(peer) == {"podSelector"}  # không namespaceSelector / ipBlock
+    allowed = peer["podSelector"]["matchLabels"]
+    assert rule["ports"] == [{"protocol": "TCP", "port": 5432}]
+
+    def admitted(labels: dict) -> bool:
+        return all(labels.get(k) == v for k, v in allowed.items())
+
+    assert admitted(BACKEND["spec"]["template"]["metadata"]["labels"])
+    backup = _find(DB_DOCS, "CronJob", "aiops-postgres-backup")
+    assert admitted(backup["spec"]["jobTemplate"]["spec"]["template"]["metadata"]["labels"])
+    web = _find(_docs(ROOT / "infra/manifests/aiops/web.yaml"), "Deployment", "aiops-web")
+    assert not admitted(web["spec"]["template"]["metadata"]["labels"])
+
+
+def test_backend_loads_runtime_secret_only():
+    refs = [e["secretRef"]["name"] for e in BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]]
+    assert "aiops-db" in refs
+    assert "aiops-db-app" not in refs and "aiops-postgres" not in refs
+
+
+def test_postgres_pod_has_no_sa_token_and_runs_non_root():
+    sts = _find(DB_DOCS, "StatefulSet", "aiops-postgres")
+    spec = sts["spec"]["template"]["spec"]
+    assert spec["automountServiceAccountToken"] is False
+    assert spec["securityContext"]["runAsNonRoot"] is True
+    assert spec["containers"][0]["securityContext"]["readOnlyRootFilesystem"] is True
+
+
+def test_same_pgvector_image_everywhere():
+    sts = _find(DB_DOCS, "StatefulSet", "aiops-postgres")
+    image = sts["spec"]["template"]["spec"]["containers"][0]["image"]
+    assert re.fullmatch(r"pgvector/pgvector:\d+\.\d+\.\d+-pg16", image)
+    for path in ("infra/manifests/aiops-db/backup.yaml", "docker-compose.yml", ".github/workflows/ci.yml"):
+        found = set(re.findall(r"pgvector/pgvector:[\w.-]+", (ROOT / path).read_text(encoding="utf-8")))
+        assert found == {image}, f"{path}: {found} khác {image}"
+
+
+def test_cd_cannot_manage_postgres():
+    """Postgres không đi qua CD: aiops-deployer không có quyền StatefulSet / NetworkPolicy / PVC / CronJob."""
+    role = _find(_docs(ROOT / "infra/manifests/rbac/deployer.yaml"), "Role", "aiops-deployer")
+    resources = {r for rule in role["rules"] for r in rule["resources"]}
+    assert not resources & {"statefulsets", "networkpolicies", "persistentvolumeclaims", "cronjobs", "secrets"}
+    # deploy.yml chỉ áp manifests/aiops/{backend,web}.yaml
+    deploy = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
+    assert "manifests/aiops-db" not in deploy

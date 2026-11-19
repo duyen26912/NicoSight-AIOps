@@ -1,0 +1,83 @@
+# G3-09: PostgreSQL 16 + pgvector cho aiops-backend (incident, proposal, audit, RAG).
+#
+# KHÔNG đi qua CD: aiops-deployer chỉ được sửa Deployment/Service (rbac/deployer.yaml), nên thư mục này
+# nằm ngoài manifests/aiops/ và được áp bằng `make aiops-db` (cũng chạy trong `make up`), xem infra/README.md.
+#
+# Secret (tạo bởi `make aiops-db-secret`, scripts/aiops-secrets.sh db; không nằm trong repo):
+#   aiops-postgres  mật khẩu superuser + 2 role, CHỈ pod postgres nạp
+#   aiops-db        DATABASE_URL của role aiops_runtime -> aiops-backend (envFrom)
+#   aiops-db-app    DATABASE_URL của role aiops_app (owner schema) -> job migration (G3-13), CronJob backup
+# Role + extension vector: infra/db/bootstrap.sql, `make aiops-db` chạy lại mỗi lần (idempotent).
+#
+# Mạng: Service ClusterIP, không NodePort; NetworkPolicy chỉ cho pod có nhãn aiops.io/db-client=true
+# (aiops-backend, job migration, CronJob backup) vào cổng 5432.
+apiVersion: v1
+kind: Service
+metadata: { name: aiops-postgres, namespace: aiops, labels: { app: aiops-postgres } }
+spec:
+  type: ClusterIP
+  selector: { app: aiops-postgres }
+  ports: [{ name: postgres, port: 5432, targetPort: postgres }]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: { name: aiops-postgres, namespace: aiops, labels: { app: aiops-postgres } }
+spec:
+  serviceName: aiops-postgres
+  replicas: 1
+  selector: { matchLabels: { app: aiops-postgres } }
+  template:
+    metadata: { labels: { app: aiops-postgres } }
+    spec:
+      automountServiceAccountToken: false
+      terminationGracePeriodSeconds: 60          # để postgres checkpoint xong khi tắt
+      securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: postgres
+          image: pgvector/pgvector:0.8.7-pg16    # cùng tag với docker-compose.yml và ci.yml
+          ports: [{ name: postgres, containerPort: 5432 }]
+          env:
+            - { name: POSTGRES_DB, value: aiops }
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }   # thư mục con: gốc volume không phải của postgres
+          envFrom:
+            - secretRef: { name: aiops-postgres }   # POSTGRES_PASSWORD, AIOPS_APP_PASSWORD, AIOPS_RUNTIME_PASSWORD
+          readinessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, postgres, -d, aiops] }
+            periodSeconds: 10
+          livenessProbe:
+            exec: { command: [pg_isready, -h, 127.0.0.1, -U, postgres, -d, aiops] }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 6
+          resources:
+            requests: { cpu: 50m, memory: 256Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: run, mountPath: /var/run/postgresql }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: run, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+  # PVC giữ lại khi xoá StatefulSet (make down không xoá dữ liệu); xoá hẳn: kubectl -n aiops delete pvc data-aiops-postgres-0
+  volumeClaimTemplates:
+    - metadata: { name: data }
+      spec:
+        storageClassName: local-path
+        accessModes: [ReadWriteOnce]
+        resources: { requests: { storage: 5Gi } }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: aiops-postgres, namespace: aiops }
+spec:
+  podSelector: { matchLabels: { app: aiops-postgres } }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: { matchLabels: { aiops.io/db-client: "true" } }
+      ports: [{ protocol: TCP, port: 5432 }]

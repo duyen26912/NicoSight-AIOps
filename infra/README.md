@@ -9,6 +9,7 @@ khuathieu-server (Debian 13, 6 vCPU, 10 GiB) — k3s v1.37.2
   monitoring  Prometheus · Alertmanager · Grafana · OTel Collector · Jaeger v2
   chaos-mesh  Chaos Mesh 2.8.6 (may only target `boutique`)
   aiops       aiops-backend (FastAPI, SA rca-reader; deployed by CD, see below) · 4 ServiceAccounts
+              aiops-postgres (PostgreSQL 16 + pgvector; `make aiops-db`, not CD, see "PostgreSQL")
 
   OB --OTLP--> OTel Collector --> Jaeger                (traces, API /api/v3)
                               \-> span_metrics          (golden signals per service)
@@ -22,8 +23,8 @@ khuathieu-server (Debian 13, 6 vCPU, 10 GiB) — k3s v1.37.2
 # once, as root on the server
 sudo ./bootstrap/install-k3s.sh $USER
 # everything else, no sudo (on the server), idempotent
-make up        # tools + charts + manifests
-make verify    # RBAC matrix (26 checks) + telemetry smoke test
+make up        # tools + charts + manifests + Postgres
+make verify    # RBAC matrix + Postgres (verify-db.sh) + telemetry smoke test
 make urls      # endpoints + Grafana password
 make status
 # from a laptop
@@ -126,6 +127,8 @@ Cài đặt một lần trên server (không cần sudo):
      (hash argon2 + `SESSION_SECRET`, nạp bằng envFrom) và `aiops/aiops-auth-passwords` (mật khẩu gốc, pod
      không nạp). `make urls` in mật khẩu. Đã có thì giữ nguyên; đổi mật khẩu: `kubectl -n aiops delete secret
      aiops-auth aiops-auth-passwords`, chạy lại, rồi `kubectl -n aiops rollout restart deploy/aiops-backend`.
+   - `make aiops-db`: Postgres + Secret `aiops/aiops-db` (`DATABASE_URL` của backend). Đã nằm trong `make up`;
+     xem mục "PostgreSQL" bên dưới.
    - Backend chạy `EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s` (manifests/aiops/backend.yaml); mặc định của code
      là `fake` nên máy dev không bao giờ chạm cluster.
 6. Một URL dashboard có TLS: `infra/nginx/aiops-dashboard.conf` (hướng dẫn cài bằng sudo + certbot ở
@@ -135,6 +138,55 @@ Cài đặt một lần trên server (không cần sudo):
    deploy production phải có người duyệt. `testing` để tự động.
 
 `make aiops` (áp tay) dùng tag `:main`, tức bản mới nhất trên main.
+
+## PostgreSQL (G3-09)
+
+PostgreSQL 16 + pgvector (`pgvector/pgvector:0.8.7-pg16`, cùng tag với `docker-compose.yml` và CI) cho incident,
+proposal, audit (G3-13) và RAG (W3). Manifest ở `manifests/aiops-db/`, **không đi qua CD**: `aiops-deployer` chỉ
+sửa được Deployment/Service, không tạo được StatefulSet / PVC / NetworkPolicy / Secret.
+
+```
+make aiops-db          # = make aiops-db-secret + apply manifests/aiops-db/ + chờ Ready + db/bootstrap.sql
+                       #   idempotent, nằm trong `make up` (trước `aiops`); chạy lại bất cứ lúc nào
+make aiops-db-psql     # psql superuser trong pod (socket local, không mật khẩu)
+make aiops-db-backup   # chạy CronJob backup ngay
+make aiops-db-backups  # job backup gần đây + log (danh sách file dump)
+make aiops-db-restore FILE=aiops-<UTC>.dump   # khôi phục, ghi đè dữ liệu hiện tại
+make verify            # gồm scripts/verify-db.sh
+```
+
+- **StatefulSet `aiops-postgres`** (1 replica, PVC `data-aiops-postgres-0` 5Gi local-path), chạy uid 999, root FS
+  chỉ đọc, không token SA. **Service `aiops-postgres:5432` ClusterIP**, không NodePort, không mở ra `eth0`.
+- **NetworkPolicy `aiops-postgres`**: chỉ pod có nhãn `aiops.io/db-client=true` vào được 5432 — `aiops-backend`,
+  CronJob backup, job migration (G3-13 phải gắn nhãn này). Pod khác trong cluster bị chặn (`verify-db.sh` thử
+  bằng pod tạm có / không có nhãn). k3s dùng network policy controller có sẵn (không tắt trong `install-k3s.sh`).
+- **Role** (`db/bootstrap.sql`, chạy lại ở mỗi `make aiops-db`):
+
+  | role | dùng bởi | quyền |
+  |---|---|---|
+  | `postgres` | chỉ `kubectl exec` (socket local) | superuser; mật khẩu chỉ trong Secret `aiops-postgres` |
+  | `aiops_app` | migration (G3-13), backup | owner database `aiops` + schema `public`, không superuser |
+  | `aiops_runtime` | `aiops-backend` | SELECT/INSERT/UPDATE/DELETE trên bảng `aiops_app` tạo (default privileges); không CREATE; `audit_log` chỉ SELECT/INSERT |
+
+  `audit_log`: migration G3-13 tạo bảng và trigger chặn UPDATE/DELETE; bootstrap REVOKE thêm UPDATE/DELETE/TRUNCATE
+  của `aiops_runtime` mỗi lần chạy (lớp quyền, phòng cấp nhầm). Extension `vector` do bootstrap bật (cần superuser).
+- **Secret** (`make aiops-db-secret` = `scripts/aiops-secrets.sh db`, mật khẩu ngẫu nhiên, không qua argv):
+  `aiops-postgres` (mật khẩu 3 role, chỉ pod postgres nạp) → sinh ra `aiops-db` (`DATABASE_URL` của
+  `aiops_runtime`, backend nạp bằng envFrom) và `aiops-db-app` (`DATABASE_URL` của `aiops_app`: migration, backup).
+  `rca-reader`, `aiops-deployer` không đọc được Secret (`verify-rbac.sh`). Đổi mật khẩu: `kubectl -n aiops delete
+  secret aiops-postgres && make aiops-db && kubectl -n aiops rollout restart deploy/aiops-backend`.
+- **Backend**: `GET /health` có trường `db` (`ok`, `user`, `server_version`, `vector`); log khởi động in dòng `DB: ...`.
+  Probe k8s vẫn là `/healthz` (không chạm DB). Smoke test của `deploy.yml` đòi `db.ok` với role `aiops_runtime`,
+  nên server mới phải `make aiops-db` **trước** lần deploy đầu tiên.
+- **Backup**: CronJob `aiops-postgres-backup` 02:30 (Asia/Ho_Chi_Minh) hằng ngày, `pg_dump --format=custom` ra PVC
+  `aiops-postgres-backup` (5Gi), giữ 14 ngày. Khôi phục (ghi đè DB hiện tại):
+  `make aiops-db-restore FILE=aiops-<YYYYMMDDTHHMMSSZ>.dump` (`scripts/aiops-db-restore.sh`: dừng backend, pod tạm
+  `pg_restore --clean` bằng `aiops_app`, bỏ mục EXTENSION, chạy lại `make aiops-db`, bật lại backend).
+- `make down` xoá StatefulSet / Service / NetworkPolicy / CronJob nhưng **giữ PVC** (dữ liệu và backup). Xoá hẳn:
+  `kubectl -n aiops delete pvc data-aiops-postgres-0 aiops-postgres-backup`.
+- Local: `make db-up` ở `repo/` (docker compose, `127.0.0.1:5432`, cùng `bootstrap.sql`), `make test-db`.
+  CI: job `lint-and-test` chạy container Postgres cùng image (chỉ `127.0.0.1`, cổng ngẫu nhiên) với
+  `REQUIRE_DB_TESTS=1`.
 
 ## Dashboards (Grafana, folder General, generated by `dashboards/gen.py`)
 
@@ -162,6 +214,8 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
   time-limited kubeconfigs for each to `out/`.
 - `aiops-deployer` (CD runner): update Deployment/Service in `aiops` only; an admission
   policy rejects any Deployment it writes that does not run as `rca-reader`.
+- PostgreSQL `aiops-postgres:5432`: ClusterIP only, NetworkPolicy admits pods labelled
+  `aiops.io/db-client=true`; backend uses role `aiops_runtime` (no DDL, no UPDATE/DELETE on audit).
 
 ## Known limitations (affect the agent's design)
 - **payment/currency (Node.js) do not continue incoming trace context**: their server spans

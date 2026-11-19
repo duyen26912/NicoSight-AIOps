@@ -1,0 +1,67 @@
+# G3-09: backup hằng ngày của DB aiops (pg_dump định dạng custom) ra PVC aiops-postgres-backup, giữ 14 ngày.
+# Chạy bằng role aiops_app (owner mọi bảng; Secret aiops-db-app). Nhãn aiops.io/db-client để qua NetworkPolicy.
+#
+#   backup ngay:  make aiops-db-backup
+#   xem file:     make aiops-db-backups
+#   khôi phục:    infra/README.md, mục "PostgreSQL"
+#
+# PVC local-path chỉ được cấp (Bound) khi job đầu tiên chạy (WaitForFirstConsumer).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata: { name: aiops-postgres-backup, namespace: aiops }
+spec:
+  storageClassName: local-path
+  accessModes: [ReadWriteOnce]
+  resources: { requests: { storage: 5Gi } }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata: { name: aiops-postgres-backup, namespace: aiops, labels: { app: aiops-postgres-backup } }
+spec:
+  schedule: "30 2 * * *"
+  timeZone: Asia/Ho_Chi_Minh
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata: { labels: { app: aiops-postgres-backup, aiops.io/db-client: "true" } }
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext: { runAsNonRoot: true, runAsUser: 999, runAsGroup: 999, fsGroup: 999, seccompProfile: { type: RuntimeDefault } }
+          containers:
+            - name: pg-dump
+              image: pgvector/pgvector:0.8.7-pg16   # cùng bản pg_dump với server
+              env:
+                - { name: KEEP_DAYS, value: "14" }
+              envFrom:
+                - secretRef: { name: aiops-db-app }   # DATABASE_URL (aiops_app)
+              command:
+                - sh
+                - -ec
+                - |
+                  # NetworkPolicy có thể chưa nhận IP của pod mới trong vài giây đầu: chờ DB trả lời trước
+                  for i in $(seq 1 15); do pg_isready -q -t 2 -d "$DATABASE_URL" && break; sleep 2; done
+                  f="/backup/aiops-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                  pg_dump --format=custom --no-password --dbname="$DATABASE_URL" --file="$f.part" || { rm -f "$f.part"; exit 1; }
+                  mv "$f.part" "$f"
+                  find /backup -name 'aiops-*.dump' -mtime +"$KEEP_DAYS" -delete
+                  find /backup -name 'aiops-*.dump.part' -mmin +60 -delete
+                  ls -l /backup
+              resources:
+                requests: { cpu: 10m, memory: 64Mi }
+                limits: { memory: 256Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: backup, mountPath: /backup }
+          volumes:
+            - name: backup
+              persistentVolumeClaim: { claimName: aiops-postgres-backup }

@@ -20,7 +20,10 @@
 # file chủ được nạp kubeconfig (tests/test_sa_isolation.py). Mọi thao tác ghi đi qua HITL / giới hạn chaos.
 # LLM: Secret aiops-llm (`make aiops-llm-secret`), nạp bằng envFrom.
 # Đăng nhập dashboard: Secret aiops-auth (`make aiops-auth-secret`: hash argon2 của sre1/sre2/lead1 + SESSION_SECRET).
-# Ba Secret là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
+# DB (G3-09): Secret aiops-db (`make aiops-db`): DATABASE_URL của role aiops_runtime (không sửa/xoá audit) tới
+# Postgres aiops-postgres:5432 (infra/manifests/aiops-db/, không qua CD). Nhãn aiops.io/db-client=true để qua
+# NetworkPolicy aiops-postgres. Trạng thái kết nối: GET /health -> "db".
+# Bốn Secret là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: aiops-backend, namespace: aiops, labels: { app: aiops-backend } }
@@ -29,7 +32,7 @@ spec:
   strategy: { type: Recreate }
   selector: { matchLabels: { app: aiops-backend } }
   template:
-    metadata: { labels: { app: aiops-backend } }
+    metadata: { labels: { app: aiops-backend, aiops.io/db-client: "true" } }   # NetworkPolicy aiops-postgres
     spec:
       serviceAccountName: rca-reader   # ValidatingAdmissionPolicy buộc giữ nguyên khi CD deploy
       imagePullSecrets: [{ name: ghcr-pull }]   # GHCR private: make ghcr-pull-secret (infra/README.md, mục CD)
@@ -59,6 +62,7 @@ spec:
           envFrom:
             - secretRef: { name: aiops-llm }   # OPENAI_API_KEY, MODEL_RCA, LLM_BASE_URL, LLM_PRICE_*
             - secretRef: { name: aiops-auth }  # AUTH_<USER>_PASSWORD_HASH, SESSION_SECRET
+            - secretRef: { name: aiops-db }    # DATABASE_URL (role aiops_runtime)
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 20, periodSeconds: 20 }
           resources:

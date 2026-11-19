@@ -50,6 +50,13 @@
 -
 
 ### Quyết định
+- **19/11 — G3-09, PostgreSQL 16 + pgvector:** StatefulSet `aiops-postgres` trong `aiops`, áp bằng `make aiops-db`
+  (trong `make up`), **không qua CD**: giữ `aiops-deployer` chỉ có quyền Deployment/Service. Hai role DB:
+  `aiops_app` (owner schema, migration) và `aiops_runtime` (backend; không DDL, không UPDATE/DELETE `audit_log`) để
+  audit append-only có thêm lớp quyền ngoài trigger (PRD F6). NetworkPolicy chỉ cho pod nhãn `aiops.io/db-client=true`.
+  Driver psycopg 3. CI chạy Postgres thật (`REQUIRE_DB_TESTS=1`) bằng `docker run` bind `127.0.0.1` thay vì
+  `services:` (publish cổng trên mọi interface của runner = server testing). Backup `pg_dump` hằng ngày ra PVC.
+  Chi tiết: `infra/README.md`, mục "PostgreSQL".
 - **19/11 — Release và versioning:** push main không còn tự deploy production. Production chỉ nhận
   bản release: annotated tag semver `vX.Y.Z` trên main (`make release VERSION=...`), `release.yml` gắn
   thêm tag đó cho đúng image `sha-<commit>` CI đã build và smoke test (build một lần, không build lại),
