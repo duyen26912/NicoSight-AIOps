@@ -12,9 +12,9 @@ export KUBECONFIG ?= $(HOME)/.kube/config
 KUBECTL ?= kubectl
 
 .PHONY: alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops aiops-secrets aiops-llm-secret aiops-auth-secret kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-secrets aiops-llm-secret aiops-auth-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
-up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops wait status
+up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops-db aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
 
 tools:
@@ -59,6 +59,7 @@ status:
 
 verify:
 	./scripts/verify-rbac.sh
+	./scripts/verify-db.sh
 	./scripts/smoke-test.sh
 
 urls:
@@ -101,6 +102,34 @@ aiops-llm-secret:
 aiops-auth-secret:
 	@./scripts/aiops-secrets.sh auth
 
+# PostgreSQL 16 + pgvector (G3-09): manifests/aiops-db/, NOT via CD (aiops-deployer cannot create StatefulSets).
+# aiops-db-secret: random passwords -> Secrets aiops-postgres / aiops-db (backend) / aiops-db-app (migration, backup).
+# aiops-db:        secrets + apply + wait Ready + infra/db/bootstrap.sql (roles, grants, extension vector).
+# Idempotent, part of `make up`. Data lives in PVC data-aiops-postgres-0 (kept by `make down`).
+aiops-db-secret:
+	@./scripts/aiops-secrets.sh db
+
+aiops-db: aiops-db-secret
+	$(KUBECTL) apply -f manifests/aiops-db/
+	$(KUBECTL) -n aiops rollout status statefulset/aiops-postgres --timeout=300s
+	@for i in $$(seq 1 30); do $(KUBECTL) -n aiops exec aiops-postgres-0 -c postgres -- pg_isready -q -h 127.0.0.1 -U postgres -d aiops && break; sleep 2; done
+	$(KUBECTL) -n aiops exec -i aiops-postgres-0 -c postgres -- psql -X -q -U postgres -d aiops -f - < db/bootstrap.sql
+
+aiops-db-backup:   ## run the backup CronJob now
+	$(KUBECTL) -n aiops create job --from=cronjob/aiops-postgres-backup aiops-postgres-backup-manual-$$(date +%s)
+
+aiops-db-backups:  ## list dump files (log of the latest backup job)
+	@$(KUBECTL) -n aiops get jobs -l app=aiops-postgres-backup --sort-by=.metadata.creationTimestamp
+	@j=$$($(KUBECTL) -n aiops get jobs -l app=aiops-postgres-backup --sort-by=.metadata.creationTimestamp -o name | tail -1); \
+	  [ -n "$$j" ] && $(KUBECTL) -n aiops logs "$$j" --tail=30 || echo "(chưa có job backup nào)"
+
+# Restore a dump from the backup PVC (overwrites current data; backend stopped meanwhile): scripts/aiops-db-restore.sh
+aiops-db-restore:  ## make aiops-db-restore FILE=aiops-<UTC>.dump  (names: make aiops-db-backups)
+	@./scripts/aiops-db-restore.sh "$(FILE)"
+
+aiops-db-psql:     ## psql as superuser inside the postgres pod (local socket, no password)
+	$(KUBECTL) -n aiops exec -it aiops-postgres-0 -c postgres -- psql -U postgres -d aiops
+
 # Pull secret for the private GHCR images (aiops-backend, aiops-web). Prompts for a classic
 # PAT with read:packages only. Re-run when the token expires (pods show ImagePullBackOff).
 ghcr-pull-secret:
@@ -130,6 +159,7 @@ down:
 	-$(KUBECTL) delete -k manifests/boutique/ --ignore-not-found
 	-cd helm && helmfile destroy
 	-$(KUBECTL) delete -f manifests/aiops/ --ignore-not-found
+	-$(KUBECTL) delete -f manifests/aiops-db/ --ignore-not-found   # PVC data-aiops-postgres-0 is kept
 	-$(KUBECTL) delete -f manifests/rbac/ --ignore-not-found
 	-$(KUBECTL) delete -f manifests/namespaces/ --ignore-not-found
 

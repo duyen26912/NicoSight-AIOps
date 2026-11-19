@@ -22,11 +22,21 @@
 #       Đã có aiops-auth thì không làm gì. Đổi mật khẩu:
 #         kubectl -n aiops delete secret aiops-auth aiops-auth-passwords && chạy lại && restart aiops-backend
 #
+#   aiops-secrets.sh db
+#       PostgreSQL (G3-09, manifests/aiops-db/): sinh mật khẩu ngẫu nhiên cho superuser postgres và hai role
+#       aiops_app (owner schema, migration) / aiops_runtime (backend).
+#       - Secret aiops/aiops-postgres (CHỈ pod postgres nạp): POSTGRES_PASSWORD, AIOPS_APP_PASSWORD, AIOPS_RUNTIME_PASSWORD.
+#       - Secret aiops/aiops-db (aiops-backend nạp bằng envFrom): DATABASE_URL của aiops_runtime.
+#       - Secret aiops/aiops-db-app (job migration, CronJob backup): DATABASE_URL của aiops_app.
+#       Đã có aiops-postgres thì giữ mật khẩu, chỉ ghi lại aiops-db / aiops-db-app từ đó. Đổi mật khẩu:
+#         kubectl -n aiops delete secret aiops-postgres && chạy lại && make aiops-db (đồng bộ role)
+#         && restart aiops-postgres (POSTGRES_PASSWORD chỉ dùng lúc initdb) và aiops-backend
+#
 # Không secret nào nằm trong argv, history hay file trong repo. rca-reader và aiops-deployer không đọc
 # được secret (infra/manifests/rbac/).
 set -euo pipefail
 ns="${NAMESPACE:-aiops}"
-cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm | auth}"
+cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm | auth | db}"
 users=(sre1 sre2 lead1)   # khớp ACCOUNTS trong src/services/auth.py
 tmp=""  # toàn cục: trap EXIT chạy sau khi hàm đã trả về
 trap 'rm -rf "${tmp}"' EXIT
@@ -120,9 +130,37 @@ for line in sys.stdin:
   echo "Pod đang chạy chỉ nhận secret mới sau khi restart: kubectl -n $ns rollout restart deploy/aiops-backend"
 }
 
+db() {
+  local host="aiops-postgres.${ns}.svc.cluster.local:5432" dbname=aiops
+  tmp=$(mktemp -d); chmod 700 "$tmp"
+  if ! kubectl -n "$ns" get secret aiops-postgres >/dev/null 2>&1; then
+    { for k in POSTGRES_PASSWORD AIOPS_APP_PASSWORD AIOPS_RUNTIME_PASSWORD; do
+        printf '%s=%s\n' "$k" "$(python3 -c 'import secrets; print(secrets.token_urlsafe(24))')"
+      done; } > "$tmp/postgres.env"
+    kubectl -n "$ns" create secret generic aiops-postgres --from-env-file="$tmp/postgres.env" \
+      --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+    echo "OK: secret $ns/aiops-postgres (mật khẩu mới)"
+  else
+    echo "secret $ns/aiops-postgres đã có, giữ mật khẩu"
+  fi
+  # token_urlsafe chỉ có [A-Za-z0-9_-]: đặt thẳng vào URL không cần mã hoá
+  local app_pw rt_pw
+  app_pw=$(kubectl -n "$ns" get secret aiops-postgres -o jsonpath='{.data.AIOPS_APP_PASSWORD}' | base64 -d)
+  rt_pw=$(kubectl -n "$ns" get secret aiops-postgres -o jsonpath='{.data.AIOPS_RUNTIME_PASSWORD}' | base64 -d)
+  [ -n "$app_pw" ] && [ -n "$rt_pw" ] || { echo "secret $ns/aiops-postgres thiếu AIOPS_APP_PASSWORD / AIOPS_RUNTIME_PASSWORD" >&2; exit 1; }
+  printf 'DATABASE_URL=postgresql://aiops_runtime:%s@%s/%s\n' "$rt_pw" "$host" "$dbname" > "$tmp/db.env"
+  printf 'DATABASE_URL=postgresql://aiops_app:%s@%s/%s\n' "$app_pw" "$host" "$dbname" > "$tmp/db-app.env"
+  kubectl -n "$ns" create secret generic aiops-db --from-env-file="$tmp/db.env" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n "$ns" create secret generic aiops-db-app --from-env-file="$tmp/db-app.env" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  echo "OK: secret $ns/aiops-db (aiops_runtime -> backend), $ns/aiops-db-app (aiops_app -> migration, backup)"
+}
+
 case "$cmd" in
   sa-kubeconfigs) sa_kubeconfigs ;;
   llm) llm ;;
   auth) auth ;;
+  db) db ;;
   *) echo "lệnh không hợp lệ: $cmd" >&2; exit 2 ;;
 esac

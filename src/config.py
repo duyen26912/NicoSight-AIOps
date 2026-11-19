@@ -47,8 +47,9 @@ class Settings(BaseSettings):
     # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
     agent_max_iterations: int = Field(default=8, ge=1, le=50)
 
-    # Database
-    database_url: str = "sqlite:///./data/app.db"
+    # Database (G3-09): PostgreSQL 16 + pgvector, postgresql://<role>@<host>:5432/aiops. Rỗng = không dùng DB.
+    # Backend chạy bằng role aiops_runtime (k3s: Secret aiops-db; local: docker compose, make db-up).
+    database_url: str = ""
 
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"

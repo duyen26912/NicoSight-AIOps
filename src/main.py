@@ -8,6 +8,7 @@ from src.api.errors import install_error_handlers
 from src.api.routes import router
 from src.config import get_settings
 from src.services import auth as auth_service
+from src.services import db
 
 
 @asynccontextmanager
@@ -15,6 +16,7 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     print(f"Starting {settings.app_name} {settings.app_version} ({settings.git_sha[:12]}) in {settings.app_env} mode")
     auth_service.warn_locked_accounts(settings)  # MVP-05: tài khoản chưa đặt mật khẩu, SESSION_SECRET rỗng
+    print(f"DB: {await db.check(settings)}")  # G3-09: không chặn khởi động; trạng thái hiện tại ở GET /health
     yield
     print("Shutting down...")
 
@@ -45,7 +47,8 @@ for module in (auth, alerts, incidents, proposals, audit, chaos):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "env": settings.app_env, "version": settings.app_version}
+    """Trạng thái app + kết nối DB (G3-09). Probe của k8s dùng /healthz (không chạm DB)."""
+    return {"status": "ok", "env": settings.app_env, "version": settings.app_version, "db": await db.check(settings)}
 
 
 @app.get("/api/v1/version")
