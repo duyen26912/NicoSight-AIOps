@@ -45,8 +45,10 @@ spec:
                 - sh
                 - -ec
                 - |
+                  # NetworkPolicy có thể chưa nhận IP của pod mới trong vài giây đầu: chờ DB trả lời trước
+                  for i in $(seq 1 15); do pg_isready -q -t 2 -d "$DATABASE_URL" && break; sleep 2; done
                   f="/backup/aiops-$(date -u +%Y%m%dT%H%M%SZ).dump"
-                  pg_dump --format=custom --no-password --dbname="$DATABASE_URL" --file="$f.part"
+                  pg_dump --format=custom --no-password --dbname="$DATABASE_URL" --file="$f.part" || { rm -f "$f.part"; exit 1; }
                   mv "$f.part" "$f"
                   find /backup -name 'aiops-*.dump' -mtime +"$KEEP_DAYS" -delete
                   find /backup -name 'aiops-*.dump.part' -mmin +60 -delete

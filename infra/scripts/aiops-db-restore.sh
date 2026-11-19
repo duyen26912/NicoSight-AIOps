@@ -14,6 +14,8 @@ overrides=$(FILE="$file" IMAGE="$image" python3 - <<'PY'
 import json, os
 script = (
     'test -f "/backup/$FILE" || { echo "không có /backup/$FILE" >&2; exit 1; }\n'
+    # NetworkPolicy có thể chưa nhận IP của pod mới trong vài giây đầu
+    'for i in $(seq 1 15); do pg_isready -q -t 2 -d "$DATABASE_URL" && break; sleep 2; done\n'
     'pg_restore -l "/backup/$FILE" | grep -v " EXTENSION " > /tmp/restore.list\n'
     'pg_restore --clean --if-exists --no-owner -L /tmp/restore.list -d "$DATABASE_URL" "/backup/$FILE"\n'
     'echo "restored $FILE"\n'

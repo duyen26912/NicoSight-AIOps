@@ -49,13 +49,16 @@ envfrom=$(kubectl -n "$ns" get deploy aiops-backend -o jsonpath='{.spec.template
 
 echo "NetworkPolicy (pod tạm, không token SA)"
 kubectl -n "$ns" get networkpolicy aiops-postgres >/dev/null 2>&1 && ok "NetworkPolicy aiops-postgres" || bad "thiếu NetworkPolicy aiops-postgres"
-# probe <nhãn db-client: true|false>: in exit code của pg_isready (0 = nhận kết nối, 2 = không trả lời)
+# probe <nhãn db-client: true|false>: in exit code của pg_isready (0 = nhận kết nối, 2 = không trả lời).
+# Không dùng `kubectl run -i`: attach có thể lỡ output của pod chạy nhanh; đọc logs sau khi pod xong.
 probe() {
   local label=$1 run="aiops-dbprobe-$1-$$"
-  kubectl -n "$ns" run "$run" --rm -i --quiet --restart=Never --image="$image" --labels="aiops.io/db-client=$label" \
+  kubectl -n "$ns" run "$run" --restart=Never --image="$image" --labels="aiops.io/db-client=$label" \
     --overrides='{"spec":{"automountServiceAccountToken":false,"securityContext":{"runAsNonRoot":true,"runAsUser":999,"seccompProfile":{"type":"RuntimeDefault"}}}}' \
-    --command -- sh -c 'rc=2; for i in 1 2 3 4 5; do pg_isready -q -h aiops-postgres -p 5432 -t 3; rc=$?; [ "$rc" = 0 ] && break; [ "$0" = false ] && break; sleep 2; done; echo "rc=$rc"' "$label" 2>/dev/null \
-    | sed -n 's/^rc=//p'
+    --command -- sh -c 'rc=2; for i in 1 2 3 4 5; do pg_isready -q -h aiops-postgres -p 5432 -t 3; rc=$?; [ "$rc" = 0 ] && break; [ "$0" = false ] && break; sleep 2; done; echo "rc=$rc"' "$label" >/dev/null 2>&1
+  kubectl -n "$ns" wait --for=jsonpath='{.status.phase}'=Succeeded "pod/$run" --timeout=90s >/dev/null 2>&1
+  kubectl -n "$ns" logs "$run" 2>/dev/null | sed -n 's/^rc=//p'
+  kubectl -n "$ns" delete pod "$run" --wait=false >/dev/null 2>&1
 }
 r=$(probe true);  [[ "$r" == 0 ]] && ok "pod có aiops.io/db-client=true vào được 5432" || bad "pod có nhãn db-client không vào được 5432 (rc=${r:-?})"
 r=$(probe false); [[ "$r" == 2 ]] && ok "pod không có nhãn bị chặn ở 5432" || bad "pod không có nhãn vẫn vào được / lỗi khác (rc=${r:-?}, muốn 2)"
