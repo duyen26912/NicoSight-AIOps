@@ -214,6 +214,12 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
   time-limited kubeconfigs for each to `out/`.
 - `aiops-deployer` (CD runner): update Deployment/Service in `aiops` only; an admission
   policy rejects any Deployment it writes that does not run as `rca-reader`.
+- Alertmanager -> backend webhook carries `Authorization: Bearer <token>` (G3-22). The same random token
+  lives in Secret `aiops/aiops-webhook` (backend envFrom) and `monitoring/alertmanager-aiops-webhook`
+  (mounted via `alertmanagerSpec.secrets`). Created by `make aiops-webhook-secret` (part of `make secrets`,
+  before charts); on a running cluster `make aiops-webhook` also re-syncs the `kps` release. Backend
+  without a token rejects every webhook (fail closed). `make verify` checks 401 / 401 / 200 from inside
+  the backend pod and that Alertmanager has no failed webhook notifications.
 - PostgreSQL `aiops-postgres:5432`: ClusterIP only, NetworkPolicy admits pods labelled
   `aiops.io/db-client=true`; backend uses role `aiops_runtime` (no DDL, no UPDATE/DELETE on audit).
 

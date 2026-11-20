@@ -4,12 +4,16 @@ Cả hai chuẩn hóa về `models.incident.Alert` rồi đi qua cùng `Incident
 Endpoint là `def` (không async): FastAPI chạy trong threadpool, nên việc lấy
 topology lúc gom incident không chặn event loop.
 
-Bản tối thiểu (US01). S3 bổ sung: xác thực webhook, ghi DB, đẩy WebSocket.
+Webhook Alertmanager xác thực bằng `Authorization: Bearer <ALERTMANAGER_WEBHOOK_TOKEN>` (G3-22, PRD §8.3):
+thiếu / sai token → 401 UNAUTHENTICATED, không ghi nhận alert, có bản ghi audit `alert.webhook` blocked.
+Chưa cấu hình token thì từ chối mọi request (fail closed). Mock PagerDuty xác thực bằng `routing_key`
+(`PAGERDUTY_ROUTING_KEYS`), đúng như Events API v2.
 """
 
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import logging
 from datetime import UTC, datetime
@@ -20,7 +24,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from src.api.errors import ApiError
 from src.config import get_settings
+from src.hitl.audit import get_audit_log
 from src.models.incident import Alert
 from src.services import pagerduty
 from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
@@ -88,7 +94,33 @@ def alert_from_alertmanager(a: AMAlert) -> Alert:
     )
 
 
-@router.post("/alertmanager")
+def require_alertmanager_token(request: Request) -> None:
+    """Dependency của webhook Alertmanager: so token bằng `hmac.compare_digest` (không lộ qua thời gian so)."""
+    expected = get_settings().alertmanager_webhook_token
+    scheme, _, token = (request.headers.get("authorization") or "").partition(" ")
+    if not expected:
+        reason = "not_configured"
+    elif scheme.lower() != "bearer" or not token:
+        reason = "missing"
+    elif not hmac.compare_digest(token.strip().encode(), expected.encode()):
+        reason = "invalid"
+    else:
+        return
+    if reason == "not_configured":
+        logger.error("Từ chối webhook Alertmanager: chưa đặt ALERTMANAGER_WEBHOOK_TOKEN")
+    get_audit_log().append(
+        "anonymous",
+        "alert.webhook",
+        "alertmanager",
+        "blocked",
+        {"code": "UNAUTHENTICATED", "reason": reason, "client": request.client.host if request.client else None},
+    )
+    err = ApiError(401, "UNAUTHENTICATED", "Webhook cần header Authorization: Bearer <token> hợp lệ")
+    err.headers = {"WWW-Authenticate": "Bearer"}
+    raise err
+
+
+@router.post("/alertmanager", dependencies=[Depends(require_alertmanager_token)])
 def receive_alertmanager(
     body: AMWebhook,
     svc: IncidentService = Depends(get_incident_service),

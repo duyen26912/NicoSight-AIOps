@@ -84,6 +84,11 @@ class Settings(BaseSettings):
     chaos_mode: Literal["fake", "k8s"] = "fake"
     chaos_labels_path: str = "data/chaos_labels.jsonl"
 
+    # Webhook Alertmanager (G3-22, PRD §8.3): header `Authorization: Bearer <token>` phải khớp.
+    # Rỗng = từ chối MỌI request (fail closed); dev / test tự đặt giá trị. Trên k3s: Secret aiops-webhook
+    # (`make -C infra aiops-webhook-secret`), Alertmanager đọc cùng token từ Secret monitoring/alertmanager-aiops-webhook.
+    alertmanager_webhook_token: str = ""
+
     # Mock PagerDuty: routing key (32 ký tự) được chấp nhận, phân cách bằng dấu phẩy.
     # Rỗng = chấp nhận mọi routing key đúng định dạng.
     pagerduty_routing_keys: str = ""

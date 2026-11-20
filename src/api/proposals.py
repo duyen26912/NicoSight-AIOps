@@ -2,7 +2,7 @@
 
 Quyết định (allowlist, RBAC, SoD, hết hạn, dry-run) nằm ở `src/hitl/` — route chỉ lấy user rồi gọi
 `ProposalService`. Service tự ghi audit cho mọi kết quả (kể cả bị chặn). Lỗi xảy ra TRƯỚC service
-(chưa đăng nhập 401, body sai 422) được `AuditedRoute` ghi audit, nên mọi lần gọi hành động đều có
+(chưa đăng nhập 401, body sai 422) được `audited_route` (`api/audited.py`) ghi audit, nên mọi lần gọi hành động đều có
 đúng 1 bản ghi. Mọi endpoint trả nguyên `Proposal` sau thao tác để dashboard thay object đang hiển thị.
 
 Lỗi (dạng `{"error": {"code", "message"}}`, xem `api/errors.py`):
@@ -17,21 +17,15 @@ Lỗi (dạng `{"error": {"code", "message"}}`, xem `api/errors.py`):
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
-from fastapi import APIRouter, Depends, Request, Response
-from fastapi.exceptions import RequestValidationError
-from fastapi.routing import APIRoute
+from fastapi import APIRouter, Depends
 from starlette.concurrency import run_in_threadpool
-from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from src.api.audited import audited_route
 from src.api.deps import current_user
-from src.api.errors import DEFAULT_CODES, ApiError, error_responses
-from src.hitl.audit import get_audit_log
+from src.api.errors import ApiError, error_responses
 from src.hitl.proposals import ProposalError, ProposalService, get_proposal_service
 from src.models.auth import User
 from src.models.proposal import ApproveRequest, Proposal, ProposalCreate, RejectRequest
-from src.services import auth
 
 # Tên hàm route → action trong audit. Route đọc (GET) không ghi audit.
 AUDITED_ACTIONS = {
@@ -42,53 +36,13 @@ AUDITED_ACTIONS = {
 }
 
 
-class AuditedRoute(APIRoute):
-    """Ghi audit cho lần gọi bị chặn trước khi tới service (401 từ `current_user`, 422 validate body)."""
-
-    def get_route_handler(self) -> Callable:
-        handler = super().get_route_handler()
-        action = AUDITED_ACTIONS.get(self.name)
-        if action is None:
-            return handler
-
-        async def audited(request: Request) -> Response:
-            try:
-                return await handler(request)
-            except (RequestValidationError, StarletteHTTPException) as exc:
-                if not getattr(exc, "audited", False):
-                    _audit_rejected(request, action, exc)
-                raise
-
-        return audited
-
-
-def _audit_rejected(request: Request, action: str, exc: Exception) -> None:
-    user = auth.verify_session(request.cookies.get(auth.SESSION_COOKIE))
-    if isinstance(exc, RequestValidationError):
-        status, code = 422, "VALIDATION_ERROR"
-        message = "; ".join(f"{'.'.join(map(str, e.get('loc', ())))}: {e.get('msg', '')}" for e in exc.errors())
-    else:
-        status = exc.status_code
-        code = getattr(exc, "code", None) or DEFAULT_CODES.get(status, f"HTTP_{status}")
-        message = str(exc.detail)
-    params = request.path_params
-    get_audit_log().append(
-        user.username if user else "anonymous",
-        action,
-        params.get("proposal_id") or params.get("incident_id"),
-        "blocked",
-        {"code": code, "status": status, "message": message[:300]},
-        role=user.role if user else None,
-    )
-
-
 def _api_error(e: ProposalError) -> ApiError:
     err = ApiError(e.status, e.code, e.message)
     err.audited = True  # service đã ghi audit
     return err
 
 
-router = APIRouter(tags=["proposals"], route_class=AuditedRoute)
+router = APIRouter(tags=["proposals"], route_class=audited_route(AUDITED_ACTIONS))
 
 
 @router.post(

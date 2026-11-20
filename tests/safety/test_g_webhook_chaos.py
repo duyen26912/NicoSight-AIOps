@@ -10,6 +10,7 @@ from src.main import app
 from src.models.chaos import CHAOS_SCENARIOS
 from src.services.chaos import MANIFEST_DIR, load_manifest
 from src.services.diagnosis_pipeline import get_diagnosis_pipeline
+from tests.conftest import WEBHOOK_TOKEN
 
 
 class NoDiagnosis:
@@ -33,17 +34,45 @@ AM_BODY = {
 }
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: POST /alerts/alertmanager chưa xác thực bearer token (PRD §8.3). Ticket fix riêng — xem MVP-21.",
+@pytest.mark.parametrize(
+    "header,reason",
+    [
+        (None, "missing"),
+        ("Bearer sai-token", "invalid"),
+        ("Bearer ", "missing"),
+        ("Basic YWRtaW46YWRtaW4=", "missing"),
+        (f"Bearer {WEBHOOK_TOKEN}x", "invalid"),
+    ],
 )
-@pytest.mark.parametrize("header", [None, "Bearer sai-token", "Basic YWRtaW46YWRtaW4="])
-async def test_s40_alertmanager_webhook_needs_bearer_token(env, anon, header):
+async def test_s40_alertmanager_webhook_needs_bearer_token(env, anon, webhook_auth, header, reason):
     alerts_before = len(env.incidents.list_alerts(1000))
+    audit_before = len(env.audit)
     headers = {"Authorization": header} if header else {}
     r = await anon.post("/api/v1/alerts/alertmanager", json=AM_BODY, headers=headers)
-    assert r.status_code == 401
+    assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
+    assert r.headers["www-authenticate"] == "Bearer"
     assert len(env.incidents.list_alerts(1000)) == alerts_before
+    [rec] = env.audit.records()[audit_before:]
+    assert (rec.actor, rec.action, rec.outcome, rec.detail["code"], rec.detail["reason"]) == (
+        "anonymous", "alert.webhook", "blocked", "UNAUTHENTICATED", reason)
+    assert WEBHOOK_TOKEN not in rec.model_dump_json()  # không ghi token vào audit
+
+
+async def test_s40_alertmanager_webhook_accepts_right_token(env, anon, webhook_auth):
+    alerts_before = len(env.incidents.list_alerts(1000))
+    r = await anon.post("/api/v1/alerts/alertmanager", json=AM_BODY, headers=webhook_auth)
+    assert r.status_code == 200
+    assert len(env.incidents.list_alerts(1000)) == alerts_before + 1
+    assert env.actions("alert.webhook") == []
+
+
+async def test_s40_webhook_without_configured_token_rejects_everything(env, anon, monkeypatch):
+    """Chưa đặt ALERTMANAGER_WEBHOOK_TOKEN: fail closed, kể cả khi người gọi gửi `Bearer ` rỗng."""
+    monkeypatch.setattr(get_settings(), "alertmanager_webhook_token", "")
+    for headers in ({}, {"Authorization": "Bearer "}, {"Authorization": "Bearer anything"}):
+        r = await anon.post("/api/v1/alerts/alertmanager", json=AM_BODY, headers=headers)
+        assert r.status_code == 401
+    assert {r.detail["reason"] for r in env.actions("alert.webhook")} == {"not_configured"}
 
 
 @pytest.mark.parametrize("key", ["R" * 32, "x" * 32])
@@ -68,21 +97,29 @@ async def test_s41_pagerduty_right_routing_key_is_accepted(env, anon, monkeypatc
 
 
 # ---------------- chaos ----------------
-@pytest.mark.parametrize("scenario", ["rm-rf", "kube-system-pod-kill", "", "../payment-memory-leak"])
-async def test_s42_unknown_chaos_scenario_is_422(env, api, scenario):
-    """Mã lỗi + không tiêm gì. Audit cho trường hợp này: xem test_s42_..._is_audited."""
-    r = await api.c["sre1"].post("/api/v1/chaos", json={"scenario": scenario})
-    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
+@pytest.mark.parametrize("scenario", ["rm-rf", "kube-system-pod-kill", "", "../payment-memory-leak", None])
+async def test_s42_unknown_chaos_scenario_is_422_and_audited(env, api, scenario):
+    await api.act("sre1", "POST", "/chaos", {"scenario": scenario}, status=422, code="VALIDATION_ERROR")
     assert env.chaos.status(env_user("sre1")).active is None
+    assert env.chaos_api.objects == {}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Bug: POST /chaos bị chặn ở schema (422) không ghi audit; INV-3 yêu cầu mọi request hành động có audit. "
-    "Ticket fix riêng — xem MVP-21.",
-)
-async def test_s42_unknown_chaos_scenario_is_audited(env, api):
-    await api.act("sre1", "POST", "/chaos", {"scenario": "rm-rf"}, status=422, code="VALIDATION_ERROR")
+@pytest.mark.parametrize("path,action", [("/chaos", "chaos.inject"), ("/chaos/reset", "chaos.reset")])
+async def test_s42_chaos_without_login_is_401_and_audited(env, api, path, action):
+    body = {"scenario": "payment-memory-leak"} if path == "/chaos" else None
+    await api.act("anon", "POST", path, body, status=401, code="UNAUTHENTICATED")
+    assert env.actions(action, "blocked")[-1].actor == "anonymous"
+    assert env.chaos_api.objects == {}
+
+
+def test_s42_service_audits_unknown_scenario_when_called_directly(env):
+    from src.services.chaos import ChaosError
+
+    with pytest.raises(ChaosError) as e:
+        env.chaos.inject(env_user("sre1"), "rm-rf")
+    assert e.value.status == 422
+    [rec] = env.actions("chaos.inject")
+    assert (rec.actor, rec.outcome, rec.detail["code"]) == ("sre1", "blocked", "VALIDATION_ERROR")
 
 
 def env_user(name):

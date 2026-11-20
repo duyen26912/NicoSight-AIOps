@@ -32,11 +32,20 @@
 #         kubectl -n aiops delete secret aiops-postgres && chạy lại && make aiops-db (đồng bộ role)
 #         && restart aiops-postgres (POSTGRES_PASSWORD chỉ dùng lúc initdb) và aiops-backend
 #
+#   aiops-secrets.sh webhook
+#       Token webhook Alertmanager → backend (G3-22, PRD §8.3): sinh ngẫu nhiên một lần, ghi CÙNG giá trị vào
+#       - Secret aiops/aiops-webhook (aiops-backend nạp bằng envFrom): ALERTMANAGER_WEBHOOK_TOKEN.
+#       - Secret monitoring/alertmanager-aiops-webhook (Alertmanager mount qua alertmanagerSpec.secrets): token.
+#       Đã có aiops-webhook thì giữ token, chỉ ghi lại bản ở monitoring. Phải có TRƯỚC `helmfile sync` (pod
+#       Alertmanager mount Secret này). Đổi token:
+#         kubectl -n aiops delete secret aiops-webhook && chạy lại && restart aiops-backend
+#         (Alertmanager tự đọc lại file credentials, không cần restart)
+#
 # Không secret nào nằm trong argv, history hay file trong repo. rca-reader và aiops-deployer không đọc
 # được secret (infra/manifests/rbac/).
 set -euo pipefail
 ns="${NAMESPACE:-aiops}"
-cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm | auth | db}"
+cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm | auth | db | webhook}"
 users=(sre1 sre2 lead1)   # khớp ACCOUNTS trong src/services/auth.py
 tmp=""  # toàn cục: trap EXIT chạy sau khi hàm đã trả về
 trap 'rm -rf "${tmp}"' EXIT
@@ -157,10 +166,30 @@ db() {
   echo "OK: secret $ns/aiops-db (aiops_runtime -> backend), $ns/aiops-db-app (aiops_app -> migration, backup)"
 }
 
+webhook() {
+  local token
+  if kubectl -n "$ns" get secret aiops-webhook >/dev/null 2>&1; then
+    token=$(kubectl -n "$ns" get secret aiops-webhook -o jsonpath='{.data.ALERTMANAGER_WEBHOOK_TOKEN}' | base64 -d)
+    [ -n "$token" ] || { echo "secret $ns/aiops-webhook thiếu ALERTMANAGER_WEBHOOK_TOKEN" >&2; exit 1; }
+    echo "secret $ns/aiops-webhook đã có, giữ token"
+  else
+    token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+  fi
+  tmp=$(mktemp -d); chmod 700 "$tmp"
+  printf 'ALERTMANAGER_WEBHOOK_TOKEN=%s\n' "$token" > "$tmp/backend.env"
+  printf '%s' "$token" > "$tmp/token"   # không xuống dòng: Alertmanager đọc nguyên file làm credentials
+  kubectl -n "$ns" create secret generic aiops-webhook --from-env-file="$tmp/backend.env" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n monitoring create secret generic alertmanager-aiops-webhook --from-file=token="$tmp/token" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  echo "OK: secret $ns/aiops-webhook (backend), monitoring/alertmanager-aiops-webhook (Alertmanager), cùng token"
+}
+
 case "$cmd" in
   sa-kubeconfigs) sa_kubeconfigs ;;
   llm) llm ;;
   auth) auth ;;
   db) db ;;
+  webhook) webhook ;;
   *) echo "lệnh không hợp lệ: $cmd" >&2; exit 2 ;;
 esac
