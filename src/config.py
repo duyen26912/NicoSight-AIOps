@@ -38,10 +38,19 @@ class Settings(BaseSettings):
     # (vd. http://litellm:4000); rỗng = gọi thẳng OpenAI. Không có OPENAI_API_KEY → agent dùng stub.
     llm_base_url: str = ""
     model_rca: str = "gpt-6-luna"
-    # Giá USD / 1M token, dùng khi proxy không trả header chi phí. Mặc định cố ý cao hơn giá thật
-    # (ước lượng dư) để hard cap 1 USD / incident không bị vượt ngầm; điền giá thật khi chốt.
-    llm_price_input_per_mtok: float = Field(default=5.0, ge=0)
-    llm_price_output_per_mtok: float = Field(default=20.0, ge=0)
+    # Giá USD / 1M token của gpt-6-luna (chốt 20/11, G3-10), dùng khi proxy không trả header chi phí.
+    # Input = token input KHÔNG cache; token đọc từ cache tính theo giá cached. Cùng bảng giá được khai báo
+    # vào Langfuse (`python -m src.services.tracing sync-price`) để cost trên Langfuse = cost backend.
+    llm_price_input_per_mtok: float = Field(default=0.05, ge=0)
+    llm_price_cached_input_per_mtok: float = Field(default=0.005, ge=0)
+    llm_price_output_per_mtok: float = Field(default=0.25, ge=0)
+
+    # Langfuse Cloud (G3-10): thiếu một trong hai key → tắt tracing, agent vẫn chạy. Mỗi môi trường một
+    # project: ncs-bench (eval offline, .env), ncs-staging / ncs-prod (k3s, Secret aiops-langfuse).
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_base_url: str = "https://jp.cloud.langfuse.com"
+    langfuse_tracing_environment: str = "development"
 
     # Agent loop — escape hatch chống loop vô hạn (bài học team 011:
     # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
