@@ -33,9 +33,9 @@ def test_get_langfuse_none_without_keys(monkeypatch: pytest.MonkeyPatch) -> None
 def test_default_prices_are_gpt6_luna() -> None:
     s = _settings()
     assert (s.llm_price_input_per_mtok, s.llm_price_cached_input_per_mtok, s.llm_price_output_per_mtok) == (
-        0.05,
-        0.005,
-        0.25,
+        0.10,
+        0.01,
+        0.50,
     )
 
 
@@ -51,8 +51,8 @@ def test_langfuse_price_matches_backend_cost() -> None:
 
 def test_cached_tokens_clamped() -> None:
     s = _settings()
-    assert cost_from_usage(s, 100, 0, 500) == pytest.approx(100 * 0.005 / 1e6)
-    assert cost_from_usage(s, 100, 0, -5) == pytest.approx(100 * 0.05 / 1e6)
+    assert cost_from_usage(s, 100, 0, 500) == pytest.approx(100 * 0.01 / 1e6)
+    assert cost_from_usage(s, 100, 0, -5) == pytest.approx(100 * 0.10 / 1e6)
 
 
 def test_redact_removes_secrets() -> None:

@@ -172,9 +172,19 @@ Script trên server chưa có lệnh `langfuse` (bản infra cũ) thì tạo th�
 Kiểm (DoD): `kubectl -n aiops exec deploy/aiops-backend -- python -m src.services.tracing ping` in URL trace thử.
 
 Giá model: `python -m src.services.tracing sync-price` upsert model `gpt-6-luna` (khớp
-`(?i)^(openai/)?gpt-6-luna$`) vào project của key đang dùng, giá lấy từ `LLM_PRICE_*` (USD / 1M token: input 0.05,
-cached input 0.005, output 0.25). Chạy một lần cho mỗi project, và lại mỗi khi đổi giá; cost trên Langfuse khi đó
-bằng `cost_usd` backend tự tính (`tests/test_services/test_tracing.py`). Giá write vào prompt cache chưa khai báo.
+`(?i)^(openai/)?gpt-6-luna$`) vào project của key đang dùng, giá lấy từ `LLM_PRICE_*` (USD / 1M token: input 0.10,
+cached input 0.01, output 0.50; G3-24). Chạy một lần cho mỗi project, và lại mỗi khi đổi giá; cost trên Langfuse khi
+đó bằng `cost_usd` backend tự tính (`tests/test_services/test_tracing.py`). Giá ghi vào prompt cache (0.125 / 30 phút,
+0.25 / 12 giờ) chưa khai báo: API không trả số token ghi cache riêng (G3-25).
+
+Đổi giá: sửa mặc định trong `src/config.py` + `.env.example`, rồi trên **cả hai server** sửa Secret `aiops-llm`
+(chỉ 3 khoá giá, không đụng key) và `sync-price` cho 3 project:
+
+```bash
+kubectl -n aiops patch secret aiops-llm --type=merge \
+  -p '{"stringData":{"LLM_PRICE_INPUT_PER_MTOK":"0.10","LLM_PRICE_CACHED_INPUT_PER_MTOK":"0.01","LLM_PRICE_OUTPUT_PER_MTOK":"0.50"}}'
+kubectl -n aiops rollout restart deploy/aiops-backend   # pod chỉ nạp env lúc khởi động
+```
 
 Mạng: namespace `aiops` không có NetworkPolicy egress, pod ra thẳng `jp.cloud.langfuse.com:443`. Nếu sau này thêm
 egress deny thì mở đúng host này.
