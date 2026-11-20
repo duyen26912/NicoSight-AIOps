@@ -166,7 +166,8 @@ ssh doan-prod "su - khuathieu -c 'make -C ~/doan/infra aiops-langfuse-secret'" <
 ```
 
 Script trên server chưa có lệnh `langfuse` (bản infra cũ) thì tạo thẳng bằng kubectl, dotenv vẫn qua stdin:
-`kubectl -n aiops create secret generic aiops-langfuse --from-env-file=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -`.
+`cat | kubectl -n aiops create secret generic aiops-langfuse --from-env-file=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -`
+(`cat |` cần trên `doan-prod`: qua `su - khuathieu`, `/dev/stdin` vẫn là pipe của root nên kubectl không mở được).
 
 Kiểm (DoD): `kubectl -n aiops exec deploy/aiops-backend -- python -m src.services.tracing ping` in URL trace thử.
 
