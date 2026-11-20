@@ -8,7 +8,7 @@ from src.api.errors import install_error_handlers
 from src.api.routes import router
 from src.config import get_settings
 from src.services import auth as auth_service
-from src.services import db
+from src.services import db, tracing
 
 
 @asynccontextmanager
@@ -19,6 +19,7 @@ async def lifespan(app: FastAPI):
     if not settings.alertmanager_webhook_token:  # G3-22: fail closed, mọi alert từ Alertmanager bị 401
         print("WARNING: ALERTMANAGER_WEBHOOK_TOKEN rỗng: webhook /api/v1/alerts/alertmanager từ chối mọi request")
     print(f"DB: {await db.check(settings)}")  # G3-09: không chặn khởi động; trạng thái hiện tại ở GET /health
+    print(f"Langfuse: {_langfuse_status()}")  # G3-10: thiếu Secret aiops-langfuse → tracing tắt
     yield
     print("Shutting down...")
 
@@ -47,10 +48,21 @@ for module in (auth, alerts, incidents, proposals, audit, chaos):
     app.include_router(module.router, prefix="/api/v1")
 
 
+def _langfuse_status() -> str:
+    """'on (<environment>)' hoặc 'off'. Chỉ đọc cấu hình, không gọi mạng."""
+    return f"on ({settings.langfuse_tracing_environment})" if tracing.langfuse_enabled(settings) else "off"
+
+
 @app.get("/health")
 async def health():
-    """Trạng thái app + kết nối DB (G3-09). Probe của k8s dùng /healthz (không chạm DB)."""
-    return {"status": "ok", "env": settings.app_env, "version": settings.app_version, "db": await db.check(settings)}
+    """Trạng thái app + kết nối DB (G3-09) + Langfuse (G3-10). Probe của k8s dùng /healthz (không chạm DB)."""
+    return {
+        "status": "ok",
+        "env": settings.app_env,
+        "version": settings.app_version,
+        "db": await db.check(settings),
+        "langfuse": _langfuse_status(),
+    }
 
 
 @app.get("/api/v1/version")
