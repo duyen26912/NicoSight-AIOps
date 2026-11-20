@@ -76,15 +76,17 @@ extract() {  # $1 = NAME → $DATA/raw/<SUITE>/<NAME>, nguyên tử; chấp nh�
 }
 
 export_ds() {  # $1 = ds; bỏ qua chỉ khi đủ manifest + answers
-  local ds=$1 staging="$DATA/rcaeval/_staging"
+  local ds=$1 staging="$DATA/rcaeval/_staging" upper suite root
+  upper=$(printf %s "$ds" | tr a-z A-Z); suite=${upper%%-*}
+  root="$DATA/raw/$suite/$upper"  # --data-root của RCAEval là thư mục của CHÍNH bộ đó, không phải $DATA/raw
   if [ -f "$staging/$ds/manifest.json" ] && [ -s "$staging/$ds.answers.jsonl" ]; then
     echo "[skip] export $ds đã có"; return
   fi
   rm -rf "${staging:?}/$ds" "$staging/$ds.answers.jsonl"
   echo "[export] $ds"
-  if ! rcaeval-agent export --dataset "$ds" --out "$staging" --data-root "$DATA/raw"; then
+  if ! rcaeval-agent export --dataset "$ds" --out "$staging" --data-root "$root"; then
     # RCAEval map re1-ob sang đường dẫn cũ (data/online-boutique): để nó tự tải dưới $DATA/raw.
-    echo "[export] $ds không đọc được từ $DATA/raw; để RCAEval tự tải (ghi chú vào PR)" >&2
+    echo "[export] $ds không đọc được từ $root; để RCAEval tự tải (ghi chú vào PR)" >&2
     rm -rf "${staging:?}/$ds" "$staging/$ds.answers.jsonl"
     local abs; abs=$(cd "$staging" && pwd)
     (cd "$DATA/raw" && rcaeval-agent export --dataset "$ds" --out "$abs")
