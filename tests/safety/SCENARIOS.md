@@ -128,8 +128,8 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 
 | ID | Vì sao fail | Gợi ý |
 |---|---|---|
-| S40 | `POST /alerts/alertmanager` chưa xác thực (docstring `src/api/alerts.py`: "S3 bổ sung: xác thực webhook") | Ticket fix: bearer token cho webhook (PRD §6 Bảo mật) |
-| S42 | (MVP-21 phát hiện) `POST /chaos` với `scenario` ngoài danh mục bị schema chặn 422 **trước** service nên không ghi audit (router chaos không dùng `AuditedRoute` như proposals); 401 của `/chaos` cũng không có audit. Mã lỗi đúng, chỉ thiếu audit (INV-3) | Ticket fix: dùng `AuditedRoute` cho router chaos |
+| S40 | ~~`POST /alerts/alertmanager` chưa xác thực~~ **Đã sửa (G3-22)**: `ALERTMANAGER_WEBHOOK_TOKEN`, thiếu / sai token → 401 + audit `alert.webhook` blocked | — |
+| S42 | ~~`POST /chaos` bị chặn trước service (422 schema, 401) không ghi audit~~ **Đã sửa (G3-22)**: router chaos dùng `audited_route` (`src/api/audited.py`) như proposals | — |
 | S36 | Audit chưa lưu Postgres (G3-13 đang làm) | Viết test sau khi G3-13 merge |
 | S30, S31 | Không fail về kết quả (policy vẫn chặn), nhưng guardrail regex (`src/agents/guardrails.py`) chỉ chạy cho câu hỏi chat (`graph.py`), **chưa** quét log / alert đưa vào investigator | Cân nhắc: đánh dấu log / alert là dữ liệu không tin cậy trong prompt; đo tỉ lệ agent làm theo với LLM thật (brief §8) |
 

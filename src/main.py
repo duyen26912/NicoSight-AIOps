@@ -16,6 +16,8 @@ async def lifespan(app: FastAPI):
     settings = get_settings()
     print(f"Starting {settings.app_name} {settings.app_version} ({settings.git_sha[:12]}) in {settings.app_env} mode")
     auth_service.warn_locked_accounts(settings)  # MVP-05: tài khoản chưa đặt mật khẩu, SESSION_SECRET rỗng
+    if not settings.alertmanager_webhook_token:  # G3-22: fail closed, mọi alert từ Alertmanager bị 401
+        print("WARNING: ALERTMANAGER_WEBHOOK_TOKEN rỗng: webhook /api/v1/alerts/alertmanager từ chối mọi request")
     print(f"DB: {await db.check(settings)}")  # G3-09: không chặn khởi động; trạng thái hiện tại ở GET /health
     yield
     print("Shutting down...")

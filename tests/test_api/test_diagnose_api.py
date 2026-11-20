@@ -29,8 +29,8 @@ def env():
 
 
 @pytest.fixture
-async def api(env):
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+async def api(env, webhook_auth):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=webhook_auth) as ac:
         yield ac
 
 

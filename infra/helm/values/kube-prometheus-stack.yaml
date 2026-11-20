@@ -62,6 +62,9 @@ alertmanager:
     type: NodePort
     nodePort: 30093
   alertmanagerSpec:
+    # G3-22: token webhook -> /etc/alertmanager/secrets/alertmanager-aiops-webhook/token
+    # (Secret tạo bởi `make aiops-webhook-secret`, nằm trong `make secrets`, trước helmfile sync).
+    secrets: [alertmanager-aiops-webhook]
     resources:
       requests: { cpu: 10m, memory: 48Mi }
       limits: { memory: 128Mi }
@@ -85,6 +88,11 @@ alertmanager:
         webhook_configs:
           # "Mock PagerDuty": the FastAPI backend (deployed in P4).
           - url: http://aiops-backend.aiops.svc.cluster.local:8000/api/v1/alerts/alertmanager
+            # G3-22: backend từ chối webhook thiếu / sai token (401). Header: Authorization: Bearer <token>.
+            http_config:
+              authorization:
+                type: Bearer
+                credentials_file: /etc/alertmanager/secrets/alertmanager-aiops-webhook/token
             send_resolved: true
             max_alerts: 0
     templates: []

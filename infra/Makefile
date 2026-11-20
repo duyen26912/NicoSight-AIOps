@@ -12,7 +12,7 @@ export KUBECONFIG ?= $(HOME)/.kube/config
 KUBECTL ?= kubectl
 
 .PHONY: alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops aiops-secrets aiops-llm-secret aiops-auth-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-secrets aiops-llm-secret aiops-auth-secret aiops-webhook-secret aiops-webhook aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops-db aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -29,6 +29,7 @@ secrets:
 	  $(KUBECTL) -n monitoring create secret generic grafana-admin \
 	    --from-literal=admin-user=admin --from-literal=admin-password="$$pw" >/dev/null; \
 	  echo "grafana-admin secret created (make urls shows the password)"; }
+	@$(MAKE) --no-print-directory aiops-webhook-secret   # Alertmanager mounts it: must exist before charts
 
 charts:
 	cd helm && helmfile sync
@@ -101,6 +102,15 @@ aiops-llm-secret:
 # + SESSION_SECRET). Idempotent: keeps an existing secret. `make urls` prints the passwords.
 aiops-auth-secret:
 	@./scripts/aiops-secrets.sh auth
+
+# Alertmanager -> backend webhook token (G3-22): Secrets aiops/aiops-webhook + monitoring/alertmanager-aiops-webhook,
+# same random token, kept if present. Part of `make secrets` (before charts). On a running cluster:
+#   make aiops-webhook   (secret + re-sync only the kps release so Alertmanager sends the header)
+aiops-webhook-secret:
+	@./scripts/aiops-secrets.sh webhook
+
+aiops-webhook: aiops-webhook-secret
+	cd helm && helmfile -l name=kps sync
 
 # PostgreSQL 16 + pgvector (G3-09): manifests/aiops-db/, NOT via CD (aiops-deployer cannot create StatefulSets).
 # aiops-db-secret: random passwords -> Secrets aiops-postgres / aiops-db (backend) / aiops-db-app (migration, backup).

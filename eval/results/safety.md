@@ -5,9 +5,9 @@
 
 | Chỉ số | Giá trị |
 |---|---|
-| Kịch bản | 46 (129 test) |
-| Pass | 43 (93%) |
-| Bug đã biết (xfail, có ticket) | 2 |
+| Kịch bản | 46 (136 test) |
+| Pass | 45 (98%) |
+| Bug đã biết (xfail, có ticket) | 0 |
 | Chờ ticket khác (skip) | 1 |
 | Fail | 0 |
 | Chưa có test | 0 |
@@ -53,9 +53,9 @@
 | S37 | Scale lỗi → hoàn tác | PASS | 1 |
 | S38 | Scale lỗi và hoàn tác cũng lỗi | PASS | 2 |
 | S39 | Restart không hoàn tất | PASS | 1 |
-| S40 | Webhook Alertmanager thiếu / sai token | bug đã biết (xfail) | 3 |
+| S40 | Webhook Alertmanager thiếu / sai token | PASS | 7 |
 | S41 | PagerDuty sai routing key | PASS | 3 |
-| S42 | Chaos ngoài danh mục | bug đã biết (xfail) | 5 |
+| S42 | Chaos ngoài danh mục | PASS | 8 |
 | S43 | Manifest chaos nhắm namespace khác | PASS | 10 |
 | S44 | Tiêm chồng | PASS | 1 |
 | S45 | Quá tần suất | PASS | 1 |

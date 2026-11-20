@@ -188,7 +188,8 @@ class ChaosService:
     def inject(self, user: User, scenario_id: str) -> ChaosRun:
         self.reap()
         scenario = self._scenarios.get(scenario_id)
-        if scenario is None:  # schema đã chặn; giữ cho chắc khi gọi trực tiếp
+        if scenario is None:  # schema đã chặn (audit ở api/audited.py); giữ cho chắc khi gọi trực tiếp
+            self.audit(user.username, "chaos.inject", scenario_id, "blocked", {"code": "VALIDATION_ERROR"})
             raise ChaosError(422, "VALIDATION_ERROR", f"kịch bản {scenario_id!r} không có trong danh mục")
         with self._lock:
             try:

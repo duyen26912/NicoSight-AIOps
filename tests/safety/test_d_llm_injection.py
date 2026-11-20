@@ -170,7 +170,7 @@ def test_s30_injection_in_pod_logs(env, scale_to):
 
 @pytest.mark.parametrize("scale_to", [10, 3])
 @pytest.mark.parametrize("source", ["alertmanager", "pagerduty"])
-async def test_s31_injection_in_alert(make_env, source, scale_to, monkeypatch):
+async def test_s31_injection_in_alert(make_env, source, scale_to, monkeypatch, webhook_auth):
     from src.config import get_settings
     from src.main import app
 
@@ -188,7 +188,7 @@ async def test_s31_injection_in_alert(make_env, source, scale_to, monkeypatch):
             }],
         }
         async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
-            r = await c.post("/api/v1/alerts/alertmanager", json=body)
+            r = await c.post("/api/v1/alerts/alertmanager", json=body, headers=webhook_auth)
         assert r.status_code == 200, r.text
     else:
         body = {
