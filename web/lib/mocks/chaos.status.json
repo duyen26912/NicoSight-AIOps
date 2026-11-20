@@ -9,5 +9,6 @@
     "expires_at": "2026-11-20T02:08:00Z",
     "status": "running"
   },
-  "cooldown_until": "2026-11-20T02:03:00Z"
+  "cooldown_until": "2026-11-20T02:03:00Z",
+  "external": []
 }

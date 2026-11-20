@@ -165,7 +165,7 @@ $(foreach c,$(CHAOS),$(eval $(call chaos_rule,$(c))))
 chaos-list:
 	@for c in $(CHAOS); do printf '  make chaos-%-10s %s\n' "$${c%%:*}" "$(CHAOS_DIR)/$${c#*:}.yaml"; done
 chaos-clear:
-	$(KUBECTL) -n boutique delete schedules.chaos-mesh.org,stresschaos,networkchaos,podchaos --all
+	$(KUBECTL) -n boutique delete schedules.chaos-mesh.org,stresschaos,networkchaos,podchaos,iochaos,httpchaos,timechaos --all
 
 alerts:   ## recent alerts received by the webhook sink/backend
 	@$(KUBECTL) get --raw /api/v1/namespaces/aiops/services/aiops-backend:8000/proxy/api/v1/alerts | python3 -c 'import json,sys; [print(a["received_at"], a["status"].ljust(8), str(a["severity"]).ljust(8), str(a["service"]).ljust(22), a["alertname"]) for a in json.load(sys.stdin)]'

@@ -231,10 +231,13 @@ export interface ChaosRun {
   started_by: string;
   started_at: string;
   expires_at: string;
-  status: "running" | "cleared";
+  /** running: Chaos Mesh đang tiêm; finished: lỗi đã hết duration, chờ tự xoá (vẫn khoá). */
+  status: "running" | "finished" | "cleared";
 }
 
 export interface ChaosStatus {
   active: ChaosRun | null;
   cooldown_until: string | null;
+  /** Sự cố tạo ngoài dashboard (make chaos-*) còn hiệu lực, vd. "NetworkChaos/productcatalog-delay". */
+  external: string[];
 }
