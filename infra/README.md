@@ -179,6 +179,26 @@ bằng `cost_usd` backend tự tính (`tests/test_services/test_tracing.py`). Gi
 Mạng: namespace `aiops` không có NetworkPolicy egress, pod ra thẳng `jp.cloud.langfuse.com:443`. Nếu sau này thêm
 egress deny thì mở đúng host này.
 
+**Trace của agent (G3-14).** Mỗi lần chẩn đoán là một trace, **session = incident id** (replay: case id), nên mọi
+lần chẩn đoán lại của một incident nằm chung một session. Cây observation:
+
+```
+incident (chain, chỉ live)              ← DiagnosisPipeline._run: bao cả chẩn đoán lẫn tạo đề xuất
+└─ diagnose (agent)                      ← agents/diagnose.py; gọi riêng (bench) thì đây là gốc
+   ├─ topology · ranking                 ← service graph, top-5 (BARO + RRF, điểm từng phương pháp)
+   ├─ investigate (chain)
+   │  ├─ collect (tool)                  ← số evidence theo nguồn, nguồn đọc lỗi
+   │  └─ attempt-N (chain) └─ llm (generation)   ← prompt, output, usage, cost; JSON hỏng → WARNING
+   └─ grounding (guardrail)              ← evidence bị loại, cạnh sai, confidence, chạm hard cap → WARNING
+└─ propose (tool, chỉ live)              ← đề xuất draft + dry-run, hoặc bị policy chặn
+```
+
+Tag `[mode, split]`, metadata `mode`, `split`, `release` (APP_VERSION), `commit` (GIT_SHA), `model`, `generation`.
+Cost của generation là đúng `cost_usd` backend tính (`cost_details.total`), nên tổng cost của trace = `rca.cost_usd`.
+Hard cap 1 USD / incident vẫn chỉ tính trong backend (`DiagnoseConfig.budget_usd`). Id + URL trace lưu vào
+`rca.trace_id` / `rca.trace_url`; trang chi tiết incident có link "Xem trace trên Langfuse". Langfuse lỗi hay chậm
+không làm hỏng chẩn đoán (mọi lời gọi SDK được bọc). Test: `tests/test_services/test_tracing_agent.py`.
+
 **Chính sách dữ liệu.** Trace chỉ chứa prompt, output của LLM, kết quả tool đọc (metric, trace, topology) và
 token / cost. Không được chứa API key, kubeconfig, token SA, hash mật khẩu, `DATABASE_URL`, cookie session.
 Client Langfuse (`src/services/tracing.py`) chạy `redact()` trên mọi input/output/metadata trước khi gửi, che

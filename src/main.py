@@ -22,6 +22,7 @@ async def lifespan(app: FastAPI):
     print(f"Langfuse: {_langfuse_status()}")  # G3-10: thiếu Secret aiops-langfuse → tracing tắt
     yield
     print("Shutting down...")
+    tracing.flush()  # G3-14: đẩy nốt trace chẩn đoán còn trong hàng đợi
 
 
 settings = get_settings()

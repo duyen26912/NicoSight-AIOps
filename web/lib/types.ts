@@ -142,6 +142,8 @@ export interface RCAResult {
   model: string;
   started_at: string;
   finished_at: string | null;
+  trace_id: string | null; // trace Langfuse của lần chẩn đoán (G3-14); null khi tracing tắt
+  trace_url: string | null;
 }
 
 // ---------- proposal ----------

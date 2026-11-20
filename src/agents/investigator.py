@@ -23,6 +23,7 @@ from src.agents.llm_client import ChatFn
 from src.agents.prompts import load_prompt
 from src.evidence.topology import ServiceGraph
 from src.models.rca import Recommendation, RunResult
+from src.services import tracing
 
 logger = logging.getLogger("itops.agents.investigator")
 
@@ -42,22 +43,31 @@ class InvestigationError(RuntimeError):
 
 def make_llm_investigator(chat: ChatFn, *, max_attempts: int = 2) -> Investigator:
     async def investigate(ctx: InvestigationContext) -> RunResult:
-        report = await asyncio.to_thread(
-            collect_evidence, ctx.ds, ctx.window, ctx.graph, ctx.top5, ctx.alerts, ctx.ledger
-        )
+        traced = tracing.traced_chat(chat)  # mỗi lần chạy một bộ đếm lời gọi riêng (G3-14)
+        with tracing.observe("collect", as_type="tool", input={"suspects": [s.service for s in ctx.top5]}) as sp:
+            report = await asyncio.to_thread(
+                collect_evidence, ctx.ds, ctx.window, ctx.graph, ctx.top5, ctx.alerts, ctx.ledger
+            )
+            sp.update(output={"counts": report.counts, "notes": report.notes, "evidence": len(ctx.ledger)})
         messages = [
             {"role": "system", "content": load_prompt("rca_mvp.md")},
             {"role": "user", "content": render_context(ctx, report)},
         ]
         cost, tokens, last_error = 0.0, 0, ""
         for attempt in range(1, max_attempts + 1):
-            reply = await chat(messages)
-            cost += reply.cost_usd
-            tokens += reply.input_tokens + reply.output_tokens
-            try:
-                run = parse_run(reply.content)
-            except (ValueError, ValidationError) as e:
-                last_error = _short_error(e)
+            with tracing.observe(f"attempt-{attempt}", as_type="chain") as sp:
+                reply = await traced(messages)
+                cost += reply.cost_usd
+                tokens += reply.input_tokens + reply.output_tokens
+                try:
+                    run = parse_run(reply.content)
+                    sp.update(output={"valid": True, "cost_usd": round(cost, 6)})
+                except (ValueError, ValidationError) as e:
+                    run = None
+                    last_error = _short_error(e)
+                    sp.update(output={"valid": False, "error": last_error, "cost_usd": round(cost, 6)},
+                              level="WARNING")
+            if run is None:
                 logger.warning("LLM trả JSON không hợp lệ (lần %d): %s", attempt, last_error)
                 if cost >= ctx.config.budget_usd:
                     break
