@@ -30,8 +30,6 @@ if TYPE_CHECKING:
 
 # Khớp model_rca; regex của Langfuse (Postgres) — không phân biệt hoa thường, khớp nguyên tên.
 MODEL_MATCH_PATTERN = r"(?i)^(openai/)?gpt-6-luna$"
-# id cố định → sync-price chạy lại chỉ ghi đè, không tạo bản trùng
-MODEL_ID = "ncs-gpt-6-luna"
 
 _SECRET_PATTERNS = [
     re.compile(r"\b(sk|pk)-lf-[A-Za-z0-9-]{8,}"),  # key Langfuse
@@ -87,20 +85,40 @@ def price_per_unit(settings: Settings) -> dict[str, float]:
     }
 
 
-def sync_model_price(client: Langfuse, settings: Settings) -> None:
+def _custom_model_ids(client: Langfuse, model_name: str) -> list[str]:
+    """Id các model do project tự khai báo (không phải model dựng sẵn của Langfuse) có tên `model_name`."""
+    ids: list[str] = []
+    page = 1
+    while True:
+        res = client.api.models.list(page=page, limit=100)
+        ids += [m.id for m in res.data if m.model_name == model_name and not m.is_langfuse_managed]
+        if page >= (res.meta.total_pages or 1):
+            return ids
+        page += 1
+
+
+def sync_model_price(client: Langfuse, settings: Settings) -> str:
+    """Khai báo giá model_rca vào project của key đang dùng; chạy lại chỉ ghi đè, không tạo bản trùng.
+
+    Id model là duy nhất trên toàn Langfuse (không theo project) nên không đặt id cố định: tìm bản custom
+    cùng tên trong project, có thì ghi đè (upsert), chưa có thì tạo (server sinh id). Trả về id.
+    """
     from langfuse.api import PricingTierInput
 
-    client.api.models.upsert(
-        MODEL_ID,
-        model_name=settings.model_rca,
-        match_pattern=MODEL_MATCH_PATTERN,
-        unit="TOKENS",
-        pricing_tiers=[
+    spec = {
+        "model_name": settings.model_rca,
+        "match_pattern": MODEL_MATCH_PATTERN,
+        "unit": "TOKENS",
+        "pricing_tiers": [
             PricingTierInput(
                 name="Standard", is_default=True, priority=0, conditions=[], prices=price_per_unit(settings)
             )
         ],
-    )
+    }
+    existing = _custom_model_ids(client, settings.model_rca)
+    if existing:
+        return client.api.models.upsert(existing[0], **spec).id
+    return client.api.models.create(**spec).id
 
 
 def ping(client: Langfuse, settings: Settings) -> str:
@@ -135,8 +153,8 @@ def _main(argv: list[str]) -> int:
         print(f"key không hợp lệ với {s.langfuse_base_url}", file=sys.stderr)
         return 1
     if cmd == "sync-price":
-        sync_model_price(client, s)
-        print(f"OK: model {s.model_rca} ({MODEL_MATCH_PATTERN}) giá/token {price_per_unit(s)}")
+        model_id = sync_model_price(client, s)
+        print(f"OK: model {s.model_rca} (id {model_id}, {MODEL_MATCH_PATTERN}) giá/token {price_per_unit(s)}")
     else:
         print(f"OK: trace thử ({s.langfuse_tracing_environment}) {ping(client, s)}")
     return 0

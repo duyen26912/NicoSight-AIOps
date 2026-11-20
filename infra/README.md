@@ -170,7 +170,7 @@ Script trên server chưa có lệnh `langfuse` (bản infra cũ) thì tạo th�
 
 Kiểm (DoD): `kubectl -n aiops exec deploy/aiops-backend -- python -m src.services.tracing ping` in URL trace thử.
 
-Giá model: `python -m src.services.tracing sync-price` upsert model `gpt-6-luna` (id `ncs-gpt-6-luna`, khớp
+Giá model: `python -m src.services.tracing sync-price` upsert model `gpt-6-luna` (khớp
 `(?i)^(openai/)?gpt-6-luna$`) vào project của key đang dùng, giá lấy từ `LLM_PRICE_*` (USD / 1M token: input 0.05,
 cached input 0.005, output 0.25). Chạy một lần cho mỗi project, và lại mỗi khi đổi giá; cost trên Langfuse khi đó
 bằng `cost_usd` backend tự tính (`tests/test_services/test_tracing.py`). Giá write vào prompt cache chưa khai báo.
