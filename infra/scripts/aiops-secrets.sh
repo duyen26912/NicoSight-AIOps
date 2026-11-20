@@ -9,7 +9,7 @@
 #
 #   aiops-secrets.sh llm  < .env
 #       Secret aiops/aiops-llm, nạp vào pod bằng envFrom. Đọc định dạng dotenv từ stdin và CHỈ giữ
-#       OPENAI_API_KEY, LLM_BASE_URL, MODEL_RCA, LLM_PRICE_INPUT_PER_MTOK, LLM_PRICE_OUTPUT_PER_MTOK;
+#       OPENAI_API_KEY, LLM_BASE_URL, MODEL_RCA, LLM_PRICE_{INPUT,CACHED_INPUT,OUTPUT}_PER_MTOK;
 #       các biến khác bị bỏ, không ghi đi đâu.
 #       Từ laptop:  ssh khuathieu-server '~/doan/infra/scripts/aiops-secrets.sh llm' < .env
 #
@@ -95,7 +95,7 @@ EOF
 llm() {
   [ -t 0 ] && { echo "đưa .env qua stdin: $0 llm < .env" >&2; exit 1; }
   tmp=$(mktemp); chmod 600 "$tmp"
-  grep -E '^(OPENAI_API_KEY|LLM_BASE_URL|MODEL_RCA|LLM_PRICE_INPUT_PER_MTOK|LLM_PRICE_OUTPUT_PER_MTOK)=' \
+  grep -E '^(OPENAI_API_KEY|LLM_BASE_URL|MODEL_RCA|LLM_PRICE_INPUT_PER_MTOK|LLM_PRICE_CACHED_INPUT_PER_MTOK|LLM_PRICE_OUTPUT_PER_MTOK)=' \
     | sed -E 's/[[:space:]]+#.*$//; s/^([A-Z_]+)="(.*)"$/\1=\2/' | grep -vE '=$' > "$tmp" || true
   grep -q '^OPENAI_API_KEY=sk-' "$tmp" && ! grep -q '^OPENAI_API_KEY=sk-your' "$tmp" \
     || { echo "thiếu OPENAI_API_KEY thật trong stdin" >&2; exit 1; }

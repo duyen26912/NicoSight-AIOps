@@ -5,7 +5,7 @@ gọi thẳng. Model mặc định `gpt-6-luna` (khóa cho bản nộp, PRD §6)
 `ChatFn`, nên test và ablation thay bằng hàm giả, không cần mạng.
 
 Chi phí: ưu tiên header `x-litellm-response-cost` của LiteLLM proxy; không có thì tính theo
-`LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK`.
+`LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_CACHED_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK`.
 """
 
 from __future__ import annotations
@@ -22,6 +22,7 @@ class LLMReply:
     input_tokens: int = 0
     output_tokens: int = 0
     cost_usd: float = 0.0
+    cached_input_tokens: int = 0  # phần của input_tokens đọc từ prompt cache
     model: str = ""
 
 
@@ -29,9 +30,13 @@ class LLMReply:
 ChatFn = Callable[[list[dict[str, str]]], Awaitable[LLMReply]]
 
 
-def cost_from_usage(settings: Settings, input_tokens: int, output_tokens: int) -> float:
+def cost_from_usage(settings: Settings, input_tokens: int, output_tokens: int, cached_input_tokens: int = 0) -> float:
+    """`input_tokens` là tổng prompt_tokens (đã gồm phần cache, như OpenAI trả về)."""
+    cached = min(max(cached_input_tokens, 0), input_tokens)
     return (
-        input_tokens * settings.llm_price_input_per_mtok + output_tokens * settings.llm_price_output_per_mtok
+        (input_tokens - cached) * settings.llm_price_input_per_mtok
+        + cached * settings.llm_price_cached_input_per_mtok
+        + output_tokens * settings.llm_price_output_per_mtok
     ) / 1_000_000
 
 
@@ -57,15 +62,18 @@ def openai_chat(settings: Settings | None = None, *, timeout_s: float = 120.0) -
         usage = resp.usage
         tin = usage.prompt_tokens if usage else 0
         tout = usage.completion_tokens if usage else 0
+        details = getattr(usage, "prompt_tokens_details", None) if usage else None
+        tcached = (getattr(details, "cached_tokens", 0) or 0) if details else 0
         header_cost = raw.headers.get("x-litellm-response-cost")
         try:
-            cost = float(header_cost) if header_cost else cost_from_usage(s, tin, tout)
+            cost = float(header_cost) if header_cost else cost_from_usage(s, tin, tout, tcached)
         except ValueError:
-            cost = cost_from_usage(s, tin, tout)
+            cost = cost_from_usage(s, tin, tout, tcached)
         return LLMReply(
             content=resp.choices[0].message.content or "",
             input_tokens=tin,
             output_tokens=tout,
+            cached_input_tokens=tcached,
             cost_usd=cost,
             model=resp.model or s.model_rca,
         )
