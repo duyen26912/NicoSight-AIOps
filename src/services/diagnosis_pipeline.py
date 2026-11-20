@@ -30,6 +30,7 @@ from src.datasources.base import DataSource, TimeWindow
 from src.models.incident import Alert, Incident, utcnow
 from src.models.proposal import ProposalCreate
 from src.models.rca import RCAResult
+from src.services import tracing
 from src.services.incident_service import IncidentService
 
 logger = logging.getLogger("itops.diagnosis")
@@ -159,19 +160,33 @@ class DiagnosisPipeline:
 
     # ---------------- nền ----------------
     def _run(self, incident_id: str, gen: int, inc: Incident, alerts: list[Alert], ds: DataSource | None) -> None:
-        try:
-            rca = self._diagnose_safe(incident_id, inc, alerts, ds)
-            if self.incidents.finish_diagnosis(incident_id, gen, rca) != "diagnosing":
-                return  # kết quả cũ, hoặc incident đã đổi trạng thái trong lúc chẩn đoán
-            proposal = self._propose(incident_id, rca)
-            if proposal is not None:
-                self.incidents.set_diagnosis_status(incident_id, gen, "awaiting_approval")
-            else:
-                why = "kết luận uncertain" if rca.is_uncertain else "không có hành động khắc phục hợp lệ"
-                self.incidents.set_diagnosis_status(incident_id, gen, "uncertain", f"Giao SRE: {why}")
-        except Exception:  # không bao giờ để incident kẹt ở diagnosing
-            logger.exception("Pipeline chẩn đoán %s lỗi", incident_id)
-            self.incidents.set_diagnosis_status(incident_id, gen, "uncertain", "Giao SRE: pipeline chẩn đoán lỗi")
+        # Langfuse (G3-14): một trace bao cả chẩn đoán lẫn tạo đề xuất, session = incident id. `diagnose()` chạy
+        # trong event loop riêng của thread này; task của loop copy context hiện tại nên span của nó nằm trong trace.
+        with tracing.diagnosis_trace(
+            incident_id, mode="live", name="incident", as_type="chain",
+            metadata={"generation": gen, "alerts": len(alerts)},
+            input={"incident_id": incident_id, "generation": gen, "alerts": [a.name for a in alerts][:20]},
+        ) as trace:
+            try:
+                rca = self._diagnose_safe(incident_id, inc, alerts, ds)
+                if rca.trace_id is None:  # không qua diagnose() (thiếu datasource / lỗi lọt ra): vẫn link trace
+                    rca = rca.model_copy(update=tracing.current_trace_ref())
+                if self.incidents.finish_diagnosis(incident_id, gen, rca) != "diagnosing":
+                    trace.update(output={"outcome": "stale"})
+                    return  # kết quả cũ, hoặc incident đã đổi trạng thái trong lúc chẩn đoán
+                proposal = self._propose(incident_id, rca)
+                if proposal is not None:
+                    self.incidents.set_diagnosis_status(incident_id, gen, "awaiting_approval")
+                    trace.update(output={"outcome": "awaiting_approval", "proposal": proposal.id,
+                                         "cost_usd": rca.cost_usd})
+                else:
+                    why = "kết luận uncertain" if rca.is_uncertain else "không có hành động khắc phục hợp lệ"
+                    self.incidents.set_diagnosis_status(incident_id, gen, "uncertain", f"Giao SRE: {why}")
+                    trace.update(output={"outcome": "uncertain", "why": why, "cost_usd": rca.cost_usd})
+            except Exception:  # không bao giờ để incident kẹt ở diagnosing
+                logger.exception("Pipeline chẩn đoán %s lỗi", incident_id)
+                self.incidents.set_diagnosis_status(incident_id, gen, "uncertain", "Giao SRE: pipeline chẩn đoán lỗi")
+                trace.update(output={"outcome": "error"}, level="ERROR")
 
     def _diagnose_safe(self, incident_id: str, inc: Incident, alerts: list[Alert], ds: DataSource | None) -> RCAResult:
         now = utcnow()
@@ -207,6 +222,16 @@ class DiagnosisPipeline:
         rec = rca.recommendation
         if rca.is_uncertain or rec is None:
             return None
+        with tracing.observe("propose", as_type="tool", input=rec.model_dump()) as sp:
+            proposal, outcome = self._propose_inner(incident_id, rca, rec)
+            out = {"outcome": outcome}
+            if proposal is not None:
+                out |= {"proposal": proposal.id, "status": proposal.status,
+                        "dry_run": proposal.dry_run.model_dump() if proposal.dry_run else None}
+            sp.update(output=out, level="WARNING" if outcome == "blocked" else "DEFAULT")
+            return proposal
+
+    def _propose_inner(self, incident_id: str, rca: RCAResult, rec):
         body = ProposalCreate(action=rec.action, target=rec.target, replicas=rec.replicas)
         # Chẩn đoán lại ra cùng hành động: dùng lại đề xuất còn sống, không tạo bản trùng.
         for p in self.proposals.list_for_incident(incident_id):
@@ -214,16 +239,16 @@ class DiagnosisPipeline:
                 "draft",
                 "pending",
             ):
-                return p
+                return p, "reused"
         rationale = f"[{rca.confidence}] root cause {rca.root_cause}"
         if rca.fault_type:
             rationale += f" ({rca.fault_type})"
         rationale += f". {rec.rationale or rca.summary}"
         try:
-            return self.proposals.create(incident_id, body, actor=AGENT_ACTOR, role=None, rationale=rationale)
+            return self.proposals.create(incident_id, body, actor=AGENT_ACTOR, role=None, rationale=rationale), "created"
         except Exception as e:  # policy chặn (đã ghi audit) / incident đã đóng
             logger.warning("Agent không tạo được đề xuất cho %s: %s", incident_id, e)
-            return None
+            return None, "blocked"
 
 
 # ---------------- recording (MVP-22) ----------------

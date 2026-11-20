@@ -1,16 +1,30 @@
-"""Langfuse Cloud: client dùng chung, trace thử, khai báo giá model (G3-10).
+"""Langfuse Cloud: client dùng chung (G3-10) + trace mỗi lần chẩn đoán (G3-14).
 
-Gắn callback vào agent (bước, token, chi phí theo incident) là việc của G3-14; file này chỉ lo phần hạ tầng:
+Hạ tầng (G3-10):
 
 - `get_langfuse()`: client từ Settings, `None` khi thiếu key → tracing tắt, agent vẫn chạy bình thường.
 - `python -m src.services.tracing ping`      : kiểm key + gửi một trace thử (một generation có usage), in URL.
 - `python -m src.services.tracing sync-price`: upsert model `gpt-6-luna` vào project Langfuse của key đang dùng,
   giá lấy đúng từ `LLM_PRICE_*` của backend → cost trên Langfuse = cost backend tự tính.
 
-Quy ước usage khi ghi generation (G3-14 phải theo, khớp `cost_from_usage`):
+Trace của agent (G3-14), đều no-op khi tracing tắt (mock-first: test và CI không cần mạng / key):
+
+- `diagnosis_trace(incident_id, mode=…)`: một trace cho mỗi lần chẩn đoán, session = incident id, metadata
+  mode / split / release / commit / model. Gọi lồng nhau thì lớp trong chỉ là span con (pipeline live mở
+  trace bao cả chẩn đoán + tạo đề xuất; `diagnose()` tự mở trace khi được gọi riêng, vd. bench).
+- `observe(name)`: span cho một bước bằng code (topology, ranking, collect, grounding, propose).
+- `traced_chat(chat)`: bọc `ChatFn`, mỗi lời gọi LLM là một generation có usage + cost.
+- `current_trace_ref()`: `{"trace_id", "trace_url"}` của trace đang mở, để lưu vào `RCAResult` (link dashboard).
+
+Lỗi của Langfuse (SDK, mạng) không bao giờ làm hỏng chẩn đoán: mọi lời gọi SDK đều được bọc, chỉ log warning.
+Hard cap chi phí / incident tính trong backend (`DiagnoseConfig.budget_usd`), không phụ thuộc Langfuse.
+
+Quy ước usage khi ghi generation (khớp `cost_from_usage`):
   input              = prompt_tokens − cached_tokens  (giá LLM_PRICE_INPUT_PER_MTOK)
   input_cached_tokens = cached_tokens                 (giá LLM_PRICE_CACHED_INPUT_PER_MTOK)
   output             = completion_tokens              (giá LLM_PRICE_OUTPUT_PER_MTOK)
+Cost gửi kèm generation (`cost_details.total`) là đúng số backend đã tính (`LLMReply.cost_usd`, có thể lấy
+từ header của LiteLLM), nên cost trên Langfuse luôn bằng cost backend; giá model đã sync chỉ để đối chiếu.
 
 Chính sách dữ liệu (infra/README.md, mục Langfuse): trace không được chứa API key, kubeconfig, token,
 hash mật khẩu hay DATABASE_URL. `redact()` là lớp chặn cuối, áp lên mọi input/output gửi đi.
@@ -18,8 +32,11 @@ hash mật khẩu hay DATABASE_URL. `redact()` là lớp chặn cuối, áp lên
 
 from __future__ import annotations
 
+import logging
 import re
 import sys
+from collections.abc import Iterator
+from contextlib import contextmanager
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
@@ -27,6 +44,10 @@ from src.config import Settings, get_settings
 
 if TYPE_CHECKING:
     from langfuse import Langfuse
+
+    from src.agents.llm_client import ChatFn
+
+logger = logging.getLogger("itops.tracing")
 
 # Khớp model_rca; regex của Langfuse (Postgres) — không phân biệt hoa thường, khớp nguyên tên.
 MODEL_MATCH_PATTERN = r"(?i)^(openai/)?gpt-6-luna$"
@@ -74,6 +95,198 @@ def redact(data: Any) -> Any:
     if isinstance(data, list | tuple):
         return type(data)(redact(v) for v in data)
     return data
+
+
+# ---------------- trace của agent (G3-14) ----------------
+class Observation:
+    """Handle của một span / generation. Bản no-op (`_obs is None`) khi tracing tắt hoặc SDK lỗi."""
+
+    __slots__ = ("_obs",)
+
+    def __init__(self, obs: Any = None):
+        self._obs = obs
+
+    def __bool__(self) -> bool:
+        return self._obs is not None
+
+    def update(self, **fields: Any) -> None:
+        if self._obs is None:
+            return
+        try:
+            self._obs.update(**fields)
+        except Exception as e:  # tracing không được làm hỏng chẩn đoán
+            logger.warning("Langfuse update lỗi: %s", e)
+
+
+NOOP = Observation()
+
+
+def _client() -> Langfuse | None:
+    try:
+        return get_langfuse()
+    except Exception as e:  # SDK / cấu hình hỏng: coi như tắt
+        logger.warning("Không dựng được client Langfuse: %s", e)
+        return None
+
+
+@contextmanager
+def observe(name: str, *, as_type: str = "span", **fields: Any) -> Iterator[Observation]:
+    """Span con của observation đang mở (hoặc trace gốc nếu chưa có). Exception của thân `with` được ghi
+    level ERROR rồi ném lại nguyên vẹn; lỗi của chính Langfuse thì bị nuốt."""
+    client = _client()
+    if client is None:
+        yield NOOP
+        return
+    try:
+        cm = client.start_as_current_observation(name=name, as_type=as_type, **fields)
+        obs = Observation(cm.__enter__())
+    except Exception as e:
+        logger.warning("Langfuse mở span %s lỗi: %s", name, e)
+        yield NOOP
+        return
+    exc: tuple = (None, None, None)
+    try:
+        yield obs
+    except BaseException as e:  # gồm CancelledError khi chẩn đoán quá thời gian
+        exc = sys.exc_info()
+        obs.update(level="ERROR", status_message=f"{type(e).__name__}: {e}"[:500])
+        raise
+    finally:
+        try:
+            cm.__exit__(*exc)
+        except Exception as e:
+            logger.warning("Langfuse đóng span %s lỗi: %s", name, e)
+
+
+def _propagate(**attrs: Any):
+    """Tách riêng để test thay được."""
+    from langfuse import propagate_attributes
+
+    return propagate_attributes(**attrs)
+
+
+def _active_trace_id(client: Langfuse) -> str | None:
+    """Đọc thẳng context OpenTelemetry (Langfuse dựng trên OTel); `client.get_current_trace_id()` log warning
+    mỗi lần gọi ngoài span, mà ở đây gọi ngoài span là chuyện bình thường (kiểm có trace bao ngoài chưa)."""
+    try:
+        from opentelemetry import trace as otel_trace
+
+        ctx = otel_trace.get_current_span().get_span_context()
+        return format(ctx.trace_id, "032x") if ctx.is_valid else None
+    except Exception:
+        return None
+
+
+@contextmanager
+def diagnosis_trace(
+    incident_id: str,
+    *,
+    mode: str,
+    split: str | None = None,
+    name: str = "diagnose",
+    as_type: str = "agent",
+    metadata: dict[str, Any] | None = None,
+    **fields: Any,
+) -> Iterator[Observation]:
+    """Trace cho một lần chẩn đoán: session = incident id (live) / case id (replay).
+
+    Đã có trace đang mở (pipeline live bao ngoài) thì chỉ mở span con `name`, không đổi session / metadata.
+    Metadata: mode, split, release (APP_VERSION), commit (GIT_SHA) + `metadata` của caller; environment và
+    release của trace do client đặt (`LANGFUSE_TRACING_ENVIRONMENT`, `APP_VERSION`).
+    """
+    client = _client()
+    if client is None:
+        yield NOOP
+        return
+    if _active_trace_id(client):
+        with observe(name, as_type=as_type, metadata=metadata, **fields) as obs:
+            yield obs
+        return
+    s = get_settings()
+    meta = {"mode": mode, "split": split or mode, "release": s.app_version, "commit": s.git_sha} | (metadata or {})
+    meta = {k: str(v)[:200] for k, v in meta.items() if v is not None}
+    with observe(name, as_type=as_type, metadata=meta, **fields) as obs:
+        if not obs:
+            yield obs
+            return
+        try:
+            prop = _propagate(
+                session_id=incident_id[:200], trace_name=name, tags=[mode, split or mode], metadata=meta
+            )
+            prop.__enter__()
+        except Exception as e:
+            logger.warning("Langfuse propagate_attributes lỗi: %s", e)
+            prop = None
+        try:
+            yield obs
+        finally:
+            if prop is not None:
+                try:
+                    prop.__exit__(None, None, None)
+                except Exception as e:
+                    logger.warning("Langfuse thoát propagate_attributes lỗi: %s", e)
+
+
+def current_trace_ref() -> dict[str, str | None]:
+    """Id + URL của trace đang mở; `None` khi tracing tắt. URL cần project id (một lời gọi API, có cache)."""
+    client = _client()
+    if client is None:
+        return {"trace_id": None, "trace_url": None}
+    trace_id = _active_trace_id(client)
+    url = None
+    if trace_id:
+        try:
+            url = client.get_trace_url(trace_id=trace_id)
+        except Exception as e:
+            logger.warning("Không lấy được URL trace Langfuse: %s", e)
+    return {"trace_id": trace_id, "trace_url": url}
+
+
+def usage_details(input_tokens: int, output_tokens: int, cached_input_tokens: int = 0) -> dict[str, int]:
+    """Usage theo quy ước ở đầu file (input không gồm phần cached), khớp `cost_from_usage`."""
+    cached = min(max(cached_input_tokens, 0), input_tokens)
+    return {"input": input_tokens - cached, "input_cached_tokens": cached, "output": output_tokens}
+
+
+def traced_chat(chat: ChatFn, *, name: str = "llm", model: str = "") -> ChatFn:
+    """Bọc `ChatFn`: mỗi lời gọi là một generation (input = messages đã redact qua mask, usage, cost backend).
+    Tracing tắt thì trả nguyên `chat`."""
+    if _client() is None:
+        return chat
+    s = get_settings()
+    calls = 0
+
+    async def chat_traced(messages: list[dict[str, str]]):
+        nonlocal calls
+        calls += 1
+        with observe(
+            name, as_type="generation", model=model or s.model_rca, input=messages, metadata={"call": calls}
+        ) as gen:
+            reply = await chat(messages)
+            gen.update(
+                output=reply.content,
+                model=reply.model or model or s.model_rca,
+                usage_details=usage_details(reply.input_tokens, reply.output_tokens, reply.cached_input_tokens),
+                cost_details={"total": reply.cost_usd},
+                metadata={"call": calls, "backend_cost_usd": reply.cost_usd},
+            )
+            return reply
+
+    return chat_traced
+
+
+def flush() -> None:
+    """Đẩy nốt trace còn trong hàng đợi (tắt app, cuối lệnh bench). Không có client thì thôi."""
+    info = getattr(get_langfuse, "cache_info", None)
+    if info is not None and info().currsize == 0:  # chưa dựng client: không có gì để đẩy
+        return
+    client = _client()
+    if client is None:
+        return
+    try:
+        client.flush()
+    except Exception as e:
+        logger.warning("Langfuse flush lỗi: %s", e)
 
 
 def price_per_unit(settings: Settings) -> dict[str, float]:
