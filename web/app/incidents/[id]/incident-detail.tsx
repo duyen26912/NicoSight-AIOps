@@ -4,9 +4,9 @@
 // Đọc GET /api/v1/incidents/{id} và poll 3 giây để thấy executing → executed / failed. NEXT_PUBLIC_USE_MOCKS=1 → mock.
 //
 // Bố cục một màn hình (desktop ≥ lg): chiều cao = 100dvh − top bar (--app-header-height), trang không cuộn.
-//   [Tiêu đề + badge + meta + làm mới]
+//   [Tiêu đề + badge + meta | làm mới + nút thao tác đề xuất (Gửi duyệt / Accept / Cancel) ở góc trên phải]
 //   [4 KPI chẩn đoán]
-//   [Tabs: Phân tích AI · Alert · Evidence · Timeline (cuộn trong)] | [Đề xuất khắc phục (cuộn trong, Quyết định ghim đáy)]
+//   [Tabs: Phân tích AI · Alert · Evidence · Timeline (cuộn trong)] | [Đề xuất khắc phục (cuộn trong, Tiến trình ghim đáy)]
 // Tablet / mobile: xếp dọc tự nhiên, cho phép cuộn trang.
 import {
   AlertTriangleIcon,
@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { AlertsTable, EvidenceGrid, TimelineList } from "./evidence-cards";
 import { DETAIL_POLL_MS, useIncidentDetail } from "./hooks";
 import { setMockActor } from "./mock-backend";
-import { ProposalSection } from "./proposal-panel";
+import { ActionError, ProposalActions, ProposalSection, useProposalAction, type ProposalActionState } from "./proposal-panel";
 import { RcaAnalysis, RcaStats } from "./rca-panel";
 
 /** Khung trang: vừa khít viewport trên desktop, cuộn tự nhiên trên màn nhỏ. */
@@ -63,11 +63,13 @@ function Header({
   updatedAt,
   loading,
   onRefresh,
+  action,
 }: {
   incident: IncidentDetail;
   updatedAt: Date | null;
   loading: boolean;
   onRefresh: () => void;
+  action: ProposalActionState;
 }) {
   const summary = incidentSummary(incident);
   const sources = [...new Set(incident.alerts.map((a) => a.source))];
@@ -90,14 +92,18 @@ function Header({
           {incident.resolved_at ? ` · xử lý xong ${formatDateTime(incident.resolved_at)}` : ""}
         </p>
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <span className="hidden text-xs text-muted-foreground sm:inline">
           {USE_MOCKS ? "Dữ liệu mẫu (mock)" : `Tự cập nhật mỗi ${DETAIL_POLL_MS / 1000} giây`}
           {updatedAt ? ` · lần cuối ${formatClock(updatedAt)}` : null}
         </span>
-        <Button variant="outline" size="icon" className="bg-card" onClick={onRefresh} aria-label="Làm mới" disabled={loading}>
+        <Button variant="outline" size="icon-lg" className="bg-card" onClick={onRefresh} aria-label="Làm mới" disabled={loading}>
           <RefreshCwIcon aria-hidden />
         </Button>
+        {/* đích của nút "Duyệt" ở trang Tổng quan (#quyet-dinh); rỗng khi đề xuất không còn việc để làm */}
+        <div id="quyet-dinh" className="flex items-center gap-2 empty:hidden">
+          <ProposalActions incident={incident} action={action} />
+        </div>
       </div>
     </div>
   );
@@ -145,7 +151,7 @@ function DetailTabs({ incident, className }: { incident: IncidentDetail; classNa
           <AlertsTable alerts={incident.alerts} />
         </TabsContent>
         <TabsContent value="evidence" className={panel}>
-          <EvidenceGrid evidence={evidence} />
+          <EvidenceGrid evidence={evidence} ruledOut={incident.rca?.ruled_out ?? []} />
         </TabsContent>
         <TabsContent value="timeline" className={panel}>
           <TimelineList events={incident.timeline} />
@@ -171,6 +177,8 @@ export function IncidentDetailView({ id }: { id: string }) {
     },
     [mutate, refresh],
   );
+  // Trạng thái bận / lỗi của nút thao tác ở header (Gửi duyệt / Accept / Cancel).
+  const proposalAction = useProposalAction(onProposalChange);
 
   if (!data) {
     return (
@@ -223,7 +231,11 @@ export function IncidentDetailView({ id }: { id: string }) {
 
   return (
     <main className={PAGE}>
-      <Header incident={data} updatedAt={updatedAt} loading={loading} onRefresh={refresh} />
+      <Header incident={data} updatedAt={updatedAt} loading={loading} onRefresh={refresh} action={proposalAction} />
+
+      {proposalAction.error ? (
+        <ActionError error={proposalAction.error} onDismiss={proposalAction.clearError} className="shrink-0" />
+      ) : null}
 
       {error ? (
         <div

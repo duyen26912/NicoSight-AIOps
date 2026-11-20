@@ -6,14 +6,19 @@
 // Phân quyền nằm ở BACKEND (src/hitl/policy.py). Nút sai vai trò vẫn hiện (kiểu phụ, có ghi chú) và vẫn gọi API để
 // backend chặn + ghi audit log — PRD F7: "SRE bấm Approve thì bị chặn và hiện lý do" (bước 3 kịch bản demo).
 //
-// Bố cục cột phải của màn chi tiết: phần chi tiết cuộn bên trong, khu Quyết định / Tiến trình ghim ở đáy card
-// để nút Accept / Cancel luôn thấy được trên desktop.
+// Bố cục: nút hành động (Gửi duyệt / Accept / Cancel) nằm ở góc trên phải header trang (ProposalActions) — luôn thấy
+// được, kể cả trên mobile. Cột phải chỉ còn chi tiết đề xuất (cuộn bên trong) + khu Quyết định / Tiến trình ghim đáy
+// card (đếm ngược, requester, ghi chú vai trò, các bước thực thi).
+//
+// Incident đã xử lý (mọi alert resolved) mà đề xuất còn nháp / hết hạn: không hiện Gửi duyệt nữa (backend cũng trả 409
+// INVALID_STATE "Incident đã đóng"), badge đổi thành "Không còn hiệu lực".
 import {
   CheckIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleXIcon,
   FilePlusIcon,
+  InfoIcon,
   LoaderCircleIcon,
   MinusIcon,
   SendIcon,
@@ -26,6 +31,16 @@ import { useState, type ReactNode } from "react";
 
 import { ProposalStatusBadge } from "@/components/incident-badges";
 import { ACTION_LABEL, countdown, describeAction, formatDateTime, isActiveProposal } from "@/components/incident-display";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -67,28 +82,48 @@ const ERROR_TITLE: Record<number, string> = {
   422: "Thiếu hoặc sai thông tin",
 };
 
-function ActionError({ error }: { error: ApiError }) {
+export function ActionError({ error, onDismiss, className }: { error: ApiError; onDismiss?: () => void; className?: string }) {
   const title = ERROR_TITLE[error.status] ?? (error.status ? `Lỗi ${error.status}` : "Không kết nối được backend");
   return (
     <div
       role="alert"
-      className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive"
+      className={cn(
+        "flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive",
+        className,
+      )}
     >
       <ShieldAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-      <div>
+      <div className="min-w-0 flex-1">
         <p className="font-semibold">
           {title}
           {error.status ? <span className="ml-1.5 font-mono text-xs font-normal">{error.status} {error.code}</span> : null}
         </p>
-        <p>{error.message}</p>
+        <p className="wrap-break-word">{error.message}</p>
         {error.status === 403 ? <p className="mt-1 text-xs opacity-80">Lần thử này đã được ghi vào audit log.</p> : null}
       </div>
+      {onDismiss ? (
+        <Button variant="ghost" size="icon-xs" className="-mt-0.5 -mr-1 text-destructive" onClick={onDismiss} aria-label="Đóng thông báo lỗi">
+          <XIcon aria-hidden />
+        </Button>
+      ) : null}
     </div>
   );
 }
 
+export type ProposalActionState = ReturnType<typeof useProposalAction>;
+
+/** Đề xuất hiển thị chính: đề xuất đang hoạt động (nháp / chờ duyệt / đang chạy), không có thì cái mới nhất. */
+export function mainProposal(incident: IncidentDetail): Proposal | null {
+  return incident.proposals.find(isActiveProposal) ?? incident.proposals[0] ?? null;
+}
+
+/** Nháp / hết hạn nhưng incident đã xử lý xong → không còn gì để gửi duyệt (backend chặn 409 "Incident đã đóng"). */
+function isStaleDraft(p: Proposal, incident: IncidentDetail): boolean {
+  return incident.status === "resolved" && (p.status === "draft" || p.status === "expired");
+}
+
 /** Gọi một thao tác của MVP-06: giữ trạng thái bận + lỗi; thành công thì đẩy Proposal mới lên trang. */
-function useProposalAction(onChange: (p: Proposal) => void) {
+export function useProposalAction(onChange: (p: Proposal) => void) {
   const toLogin = useLoginRedirect();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -217,41 +252,62 @@ function ExecutionSteps({ p }: { p: Proposal }) {
 
 // ---------------- khu quyết định ----------------
 
-function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; onChange: (p: Proposal) => void }) {
+function Note({ children, tone = "info" }: { children: ReactNode; tone?: "info" | "warning" }) {
+  return (
+    <div
+      className={cn(
+        "flex items-start gap-2 rounded-lg border p-3 text-sm",
+        tone === "warning" ? "border-warning/40 bg-warning/10" : "bg-card",
+      )}
+    >
+      <InfoIcon className={cn("mt-0.5 size-4 shrink-0", tone === "warning" ? "text-warning" : "text-muted-foreground")} aria-hidden />
+      <div className="min-w-0 space-y-1">{children}</div>
+    </div>
+  );
+}
+
+/** Khu đáy cột phải: chỉ hiện trạng thái / thông tin. Nút thao tác nằm ở header trang (ProposalActions). */
+function DecisionArea({ p, incident, user }: { p: Proposal; incident: IncidentDetail; user: User | null }) {
   const now = useNow();
-  const { busy, error, run, clearError } = useProposalAction(onChange);
-  const [rejecting, setRejecting] = useState(false);
-  const [reason, setReason] = useState("");
   const isLead = user?.role === "lead";
   const isSre = user?.role === "sre";
 
+  if (isStaleDraft(p, incident)) {
+    return (
+      <Note>
+        <p>
+          Incident đã xử lý xong
+          {incident.resolved_at ? <> lúc {formatDateTime(incident.resolved_at)}</> : null} (mọi alert đã resolved) trước khi đề
+          xuất được gửi duyệt, nên đề xuất này không còn hiệu lực và không cần thao tác gì thêm.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Nếu sự cố quay lại, hệ thống mở incident mới và agent tạo đề xuất mới cho incident đó.
+        </p>
+      </Note>
+    );
+  }
+
   if (p.status === "draft" || p.status === "expired") {
     return (
-      <div className="space-y-2.5">
+      <div className="space-y-1.5">
         {p.status === "expired" ? (
-          <p className="text-sm">Quá 15 phút chưa có quyết định nên đề xuất đã hết hạn. SRE cần gửi duyệt lại.</p>
+          <p className="text-sm">
+            Quá 15 phút chưa có quyết định nên đề xuất đã hết hạn. SRE cần bấm <span className="font-medium">Gửi duyệt lại</span> ở
+            góc trên phải.
+          </p>
         ) : (
-          <p className="text-sm">Đề xuất đang ở bản nháp. SRE gửi duyệt thì trở thành requester; hết hạn sau 15 phút.</p>
+          <p className="text-sm">
+            Đề xuất đang ở bản nháp. SRE bấm <span className="font-medium">Gửi duyệt</span> ở góc trên phải thì trở thành requester;
+            hết hạn sau 15 phút.
+          </p>
         )}
-        <Button
-          size="lg"
-          className="w-full sm:w-auto"
-          variant={isSre ? "default" : "outline"}
-          disabled={busy !== null}
-          onClick={() => void run("submit", () => submitProposal(p.id))}
-        >
-          {busy === "submit" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}
-          {p.status === "expired" ? "Gửi duyệt lại" : "Gửi duyệt"}
-        </Button>
         {!isSre ? <RoleHint>Chỉ SRE gửi duyệt; bấm vẫn gửi lên backend để kiểm tra.</RoleHint> : null}
-        {error ? <ActionError error={error} /> : null}
       </div>
     );
   }
 
   if (p.status === "pending") {
     const left = countdown(p.expires_at, now);
-    const reasonOk = reason.trim().length >= MIN_REASON;
     return (
       <div className="space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -273,84 +329,19 @@ function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; o
           </p>
         </div>
 
-        <div className="grid grid-cols-2 gap-2">
-          <Button
-            size="lg"
-            variant={isLead ? "default" : "outline"}
-            disabled={busy !== null}
-            onClick={() => {
-              setRejecting(false);
-              void run("approve", () => approveProposal(p.id));
-            }}
-          >
-            {busy === "approve" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <CircleCheckIcon aria-hidden />}
-            Accept
-          </Button>
-          <Button
-            size="lg"
-            variant={isLead ? "destructive" : "outline"}
-            disabled={busy !== null}
-            aria-expanded={rejecting}
-            onClick={() => {
-              clearError();
-              setRejecting((v) => !v);
-            }}
-          >
-            <CircleXIcon aria-hidden />
-            Cancel
-          </Button>
-        </div>
-
-        {rejecting ? (
-          <form
-            className="space-y-2 rounded-lg border bg-card p-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!reasonOk) return;
-              void run("reject", () => rejectProposal(p.id, reason.trim())).then((ok) => {
-                if (ok) {
-                  setRejecting(false);
-                  setReason("");
-                }
-              });
-            }}
-          >
-            <Label htmlFor={`reason-${p.id}`}>
-              Lý do từ chối <span className="text-destructive">*</span>
-            </Label>
-            <Textarea
-              id={`reason-${p.id}`}
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              required
-              minLength={MIN_REASON}
-              maxLength={1000}
-              rows={2}
-              autoFocus
-              placeholder="Vd. restart lúc cao điểm quá rủi ro, scale trước"
-              className="min-h-14"
-            />
-            <p className="text-xs text-muted-foreground">
-              Bắt buộc, ít nhất {MIN_REASON} ký tự. Lý do được lưu làm memory để agent tham khảo ở incident sau.
+        {incident.status === "resolved" ? (
+          <Note tone="warning">
+            <p>
+              Incident đã tự xử lý xong (mọi alert đã resolved) trong lúc chờ duyệt. Cân nhắc{" "}
+              <span className="font-medium">Cancel</span> nếu thao tác không còn cần thiết.
             </p>
-            <div className="flex gap-2">
-              <Button type="submit" variant="destructive" size="sm" disabled={!reasonOk || busy !== null}>
-                {busy === "reject" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : null}
-                Xác nhận từ chối
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setRejecting(false)}>
-                Thôi
-              </Button>
-            </div>
-          </form>
+          </Note>
         ) : null}
-
-        {error ? <ActionError error={error} /> : null}
 
         <RoleHint>
           {isLead
-            ? "Người duyệt phải khác requester (SoD). Duyệt xong hệ thống tự kiểm tra lại policy, chạy lại dry-run rồi thực thi."
-            : "Chỉ Team Lead được Accept / Cancel, và phải khác người gửi duyệt (SoD). Bấm vẫn gửi lên backend để kiểm tra; lần bị chặn được ghi audit log."}
+            ? "Accept / Cancel ở góc trên phải. Người duyệt phải khác requester (SoD). Duyệt xong hệ thống tự kiểm tra lại policy, chạy lại dry-run rồi thực thi."
+            : "Chỉ Team Lead được Accept / Cancel (góc trên phải), và phải khác người gửi duyệt (SoD). Bấm vẫn gửi lên backend để kiểm tra; lần bị chặn được ghi audit log."}
         </RoleHint>
       </div>
     );
@@ -371,6 +362,147 @@ function DecisionArea({ p, user, onChange }: { p: Proposal; user: User | null; o
   }
 
   return <ExecutionSteps p={p} />; // executing / executed / rolled_back / escalated
+}
+
+// ---------------- nút thao tác ở header trang ----------------
+
+function RejectDialog({
+  p,
+  open,
+  onOpenChange,
+  action,
+}: {
+  p: Proposal;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  action: ProposalActionState;
+}) {
+  const [reason, setReason] = useState("");
+  const reasonOk = reason.trim().length >= MIN_REASON;
+  const { busy, error, run } = action;
+  return (
+    <AlertDialog open={open} onOpenChange={onOpenChange}>
+      <AlertDialogContent className="data-[size=default]:sm:max-w-md">
+        <form
+          className="grid gap-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!reasonOk) return;
+            void run("reject", () => rejectProposal(p.id, reason.trim())).then((ok) => {
+              if (ok) {
+                setReason("");
+                onOpenChange(false);
+              }
+            });
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <CircleXIcon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>Từ chối đề xuất?</AlertDialogTitle>
+            <AlertDialogDescription>
+              <span className="font-mono">{describeAction(p)}</span> sẽ không được thực thi.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor={`reason-${p.id}`}>
+              Lý do từ chối <span className="text-destructive">*</span>
+            </Label>
+            <Textarea
+              id={`reason-${p.id}`}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              required
+              minLength={MIN_REASON}
+              maxLength={1000}
+              rows={3}
+              autoFocus
+              placeholder="Vd. restart lúc cao điểm quá rủi ro, scale trước"
+            />
+            <p className="text-xs text-muted-foreground">
+              Bắt buộc, ít nhất {MIN_REASON} ký tự. Lý do được lưu làm memory để agent tham khảo ở incident sau.
+            </p>
+          </div>
+          {error ? <ActionError error={error} /> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button">Thôi</AlertDialogCancel>
+            <Button type="submit" variant="destructive" disabled={!reasonOk || busy !== null}>
+              {busy === "reject" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : null}
+              Xác nhận từ chối
+            </Button>
+          </AlertDialogFooter>
+        </form>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+/**
+ * Nút thao tác của đề xuất chính, đặt ở góc trên phải header trang. Chỉ hiện khi còn việc để làm:
+ * nháp / hết hạn (incident chưa xử lý) → Gửi duyệt; chờ duyệt → Accept + Cancel. Trạng thái khác → không có nút.
+ */
+export function ProposalActions({ incident, action }: { incident: IncidentDetail; action: ProposalActionState }) {
+  const { user } = useAuth();
+  const [rejecting, setRejecting] = useState(false);
+  const p = mainProposal(incident);
+  if (!p) return null;
+  const isLead = user?.role === "lead";
+  const isSre = user?.role === "sre";
+  const { busy, run, clearError } = action;
+
+  if ((p.status === "draft" || p.status === "expired") && !isStaleDraft(p, incident)) {
+    return (
+      <Button
+        size="lg"
+        className="px-3"
+        variant={isSre ? "default" : "outline"}
+        disabled={busy !== null}
+        title={isSre ? undefined : "Chỉ SRE gửi duyệt; bấm vẫn gửi lên backend để kiểm tra."}
+        onClick={() => void run("submit", () => submitProposal(p.id))}
+      >
+        {busy === "submit" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}
+        {p.status === "expired" ? "Gửi duyệt lại" : "Gửi duyệt"}
+      </Button>
+    );
+  }
+
+  if (p.status === "pending") {
+    const leadHint = isLead ? undefined : "Chỉ Team Lead được Accept / Cancel; bấm vẫn gửi lên backend để kiểm tra.";
+    return (
+      <>
+        <Button
+          size="lg"
+          className="px-3"
+          variant={isLead ? "destructive" : "outline"}
+          disabled={busy !== null}
+          title={leadHint}
+          aria-haspopup="dialog"
+          onClick={() => {
+            clearError();
+            setRejecting(true);
+          }}
+        >
+          <CircleXIcon aria-hidden />
+          Cancel
+        </Button>
+        <Button
+          size="lg"
+          className="px-3"
+          variant={isLead ? "default" : "outline"}
+          disabled={busy !== null}
+          title={leadHint}
+          onClick={() => void run("approve", () => approveProposal(p.id))}
+        >
+          {busy === "approve" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <CircleCheckIcon aria-hidden />}
+          Accept
+        </Button>
+        <RejectDialog key={p.id} p={p} open={rejecting} onOpenChange={setRejecting} action={action} />
+      </>
+    );
+  }
+
+  return null;
 }
 
 // ---------------- chi tiết một đề xuất ----------------
@@ -567,7 +699,8 @@ export function ProposalSection({
 }) {
   const { user } = useAuth();
   const proposals = incident.proposals; // mới nhất trước
-  const main = proposals.find(isActiveProposal) ?? proposals[0] ?? null;
+  const main = mainProposal(incident);
+  const stale = main ? isStaleDraft(main, incident) : false;
   const older = proposals.filter((p) => p !== main);
   const canCreate = incident.status !== "resolved" && !proposals.some(isActiveProposal);
 
@@ -590,7 +723,13 @@ export function ProposalSection({
         </CardDescription>
         {main ? (
           <CardAction>
-            <ProposalStatusBadge status={main.status} />
+            {stale ? (
+              <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
+                Không còn hiệu lực
+              </Badge>
+            ) : (
+              <ProposalStatusBadge status={main.status} />
+            )}
           </CardAction>
         ) : null}
       </CardHeader>
@@ -630,12 +769,11 @@ export function ProposalSection({
 
       {main ? (
         <section
-          id="quyet-dinh" // đích của nút "Duyệt" ở trang Tổng quan
-          aria-label="Quyết định"
+          aria-label={main.status === "pending" ? "Quyết định" : "Tiến trình"}
           className="shrink-0 border-t bg-muted/40 p-4 lg:max-h-[60%] lg:overflow-y-auto"
         >
           <h3 className="mb-2.5 text-sm font-semibold">{main.status === "pending" ? "Quyết định" : "Tiến trình"}</h3>
-          <DecisionArea key={main.id} p={main} user={user} onChange={onProposalChange} />
+          <DecisionArea key={main.id} p={main} incident={incident} user={user} />
         </section>
       ) : null}
     </Card>
