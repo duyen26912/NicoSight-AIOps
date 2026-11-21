@@ -85,8 +85,11 @@ export_ds() {  # $1 = ds; bỏ qua chỉ khi đủ manifest + answers
   rm -rf "${staging:?}/$ds" "$staging/$ds.answers.jsonl"
   echo "[export] $ds"
   if ! rcaeval-agent export --dataset "$ds" --out "$staging" --data-root "$root"; then
-    # RCAEval map re1-ob sang đường dẫn cũ (data/online-boutique): để nó tự tải dưới $DATA/raw.
-    echo "[export] $ds không đọc được từ $root; để RCAEval tự tải (ghi chú vào PR)" >&2
+    # Chỉ re1-ob có lý do đã biết (RCAEval map re1-ob sang đường dẫn cũ data/online-boutique). Bộ khác lỗi
+    # là lỗi thật (thiếu pyarrow, sai đường dẫn...): dừng, không để RCAEval tải bản không qua MANIFEST.
+    [ "$ds" = re1-ob ] || { echo "export $ds lỗi khi đọc $root: dừng (sửa lỗi rồi chạy lại)" >&2; exit 1; }
+    echo "[export] $ds không đọc được từ $root; để RCAEval tự tải: dữ liệu này KHÔNG qua sha256 trong" \
+      "MANIFEST (ghi chú vào PR)" >&2
     rm -rf "${staging:?}/$ds" "$staging/$ds.answers.jsonl"
     local abs; abs=$(cd "$staging" && pwd)
     (cd "$DATA/raw" && rcaeval-agent export --dataset "$ds" --out "$abs")
