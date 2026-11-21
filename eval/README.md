@@ -72,8 +72,10 @@ Chạy lại an toàn.
 `alert_time` = `inject_time` của case (quyết định nhóm 19/11, G3-12); BARO / MM-BARO dùng cùng mốc.
 
 Chỗ lưu:
-- khuathieu-server: `⟨điền đường dẫn⟩/P-060/data` (bản chuẩn để chạy bench)
-- máy dev: `data/` trong repo, chạy lại script là có cùng id case (id của RCAEval cố định)
+- k3s-docker (VM bench trên Proxmox, vào qua Tailscale của nhóm; xin quyền truy cập từ Khuat Hieu):
+  `~/doan/repo/data` (`DATA=data`, ~38 GB) — bản chuẩn để chạy bench.
+- Không đặt trên khuathieu-server (staging): không đủ đĩa; đầy đĩa thì k3s evict pod, hỏng CD của develop.
+- máy dev: `data/` trong repo, chạy lại script là có cùng id case (id của RCAEval cố định).
 
 ## Mở rộng
 
