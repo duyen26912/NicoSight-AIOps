@@ -59,6 +59,34 @@ def test_blind_task_drops_forbidden_keys():
     assert not be.FORBIDDEN_KEYS & set(out)
 
 
+REAL_TASK_1_12 = {  # bộ khóa task.json thật của rcaeval-agent export 1.12.0 (inspect trên k3s-docker, 20/11)
+    "answer_format": {"ranks": "list"}, "candidate_indicators": ["cartservice_cpu"],
+    "candidate_services": ["cartservice", "frontend"], "case_id": "re2-ob-0001", "dataset": "re2-ob",
+    "files": ["metrics.csv"], "inject_time": 1705312345, "schema_version": 1,
+    "standard_window": {"before": 600, "after": 300}, "system": "online-boutique",
+}
+
+
+def test_blind_task_keeps_real_keys_except_inject_time():
+    out = be.blind_task(REAL_TASK_1_12)
+    assert set(out) == (set(REAL_TASK_1_12) - {"inject_time"}) | {"alert_time"}
+
+
+def test_blind_task_drops_unknown_key():
+    out = be.blind_task(REAL_TASK_1_12 | {"ground_truth": "cartservice_cpu", "root_cause_hint": "cart"})
+    assert "ground_truth" not in out and "root_cause_hint" not in out
+
+
+def test_export_drops_unknown_manifest_key(tmp_path, capsys):
+    staging = make_staging(tmp_path)
+    (staging / "re2-ob/manifest.json").write_text(json.dumps({"system": "online-boutique", "n_by_fault": {"cpu": 1}}),
+                                                  encoding="utf-8")
+    be.export_dataset(staging / "re2-ob", staging / "re2-ob.answers.jsonl", tmp_path / "out")
+    manifest = json.loads((tmp_path / "out/blind/re2-ob/manifest.json").read_text())
+    assert "n_by_fault" not in manifest and manifest["system"] == "online-boutique"
+    assert "manifest.n_by_fault" in capsys.readouterr().err
+
+
 def test_blind_task_without_inject_time_fails():
     import pytest
 

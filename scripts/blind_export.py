@@ -7,8 +7,9 @@ và `<staging>/<ds>.answers.jsonl`.
 
 Ra:
 - `<out>/blind/<ds>/manifest.json`, `<out>/blind/<ds>/cases/<id>/task.json` + telemetry (hardlink).
-  task.json giữ `alert_time` (= inject_time của case, quyết định nhóm 19/11, G3-12), bỏ tên `inject_time`
-  và mọi khóa đáp án. Đây là thứ DUY NHẤT `src/datasources/replay.py` đọc.
+  task.json giữ `alert_time` (= inject_time của case, quyết định nhóm 19/11, G3-12) và chỉ các khóa trong
+  danh sách trắng `TASK_KEYS` (bỏ `inject_time`, khóa đáp án và mọi khóa lạ). Đây là thứ DUY NHẤT
+  `src/datasources/replay.py` đọc.
 - `<out>/answers/<ds>.jsonl`: {case_id, dataset, service, fault, repetition}, ngoài đường đọc của agent,
   chỉ eval/bench và scripts/make_splits.py đọc.
 
@@ -33,6 +34,11 @@ FORBIDDEN_KEYS = frozenset(
 )
 # Danh sách ứng viên chứa MỌI service / indicator của hệ (nên chứa cả đáp án một cách tự nhiên): không tính lộ.
 _CANDIDATE_KEYS = ("candidate_services", "candidate_indicators")
+# Danh sách TRẮNG: task.json / manifest.json của đề mù chỉ giữ các khóa này (khóa lạ ở bản RCAEval khác bị bỏ,
+# kể cả khi không nằm trong FORBIDDEN_KEYS). task.json của RCAEval 1.12.0 = các khóa dưới + inject_time.
+TASK_KEYS = frozenset({"case_id", "dataset", "system", "files", "candidate_services", "candidate_indicators",
+                       "standard_window", "answer_format", "schema_version"})
+MANIFEST_KEYS = frozenset({"dataset", "system", "schema_version"})
 
 _spec = importlib.util.spec_from_file_location("inspect_rcaeval", Path(__file__).with_name("inspect_rcaeval.py"))
 _inspect = importlib.util.module_from_spec(_spec)
@@ -41,12 +47,17 @@ normalize_answer = _inspect.normalize_answer
 
 
 def blind_task(task: dict) -> dict:
-    """task.json của RCAEval → bản cho agent: inject_time đổi tên thành alert_time, bỏ khóa đáp án."""
+    """task.json của RCAEval → bản cho agent: inject_time đổi tên thành alert_time, chỉ giữ khóa trong TASK_KEYS."""
     if "inject_time" not in task:
         raise ValueError(f"task.json của {task.get('case_id')} thiếu inject_time")
-    out = {k: v for k, v in task.items() if k not in FORBIDDEN_KEYS}
+    out = {k: v for k, v in task.items() if k in TASK_KEYS}
     out["alert_time"] = task["inject_time"]
     return out
+
+
+def _dropped(doc: dict, allowed: frozenset[str]) -> set[str]:
+    """Khóa bị bỏ mà không phải inject_time / khóa đáp án đã biết: báo ra để người chạy biết RCAEval đổi định dạng."""
+    return set(doc) - allowed - FORBIDDEN_KEYS
 
 
 def _write_json(path: Path, doc: dict) -> None:
@@ -84,12 +95,15 @@ def export_dataset(staging_ds: Path, answers_src: Path, out_root: Path) -> int:
     if tmp.exists():
         shutil.rmtree(tmp)
     (tmp / "cases").mkdir(parents=True)
+    dropped: set[str] = set()
     for case in case_dirs:
         dst = tmp / "cases" / case.name
         dst.mkdir()
         for f in case.iterdir():
             if f.name == "task.json":
-                _write_json(dst / "task.json", blind_task(json.loads(f.read_text(encoding="utf-8"))))
+                task = json.loads(f.read_text(encoding="utf-8"))
+                dropped |= _dropped(task, TASK_KEYS)
+                _write_json(dst / "task.json", blind_task(task))
             elif f.is_file() and not f.is_symlink():
                 _link(f, dst / f.name)
             else:  # thư mục con / symlink: không lặng lẽ bỏ telemetry
@@ -97,9 +111,12 @@ def export_dataset(staging_ds: Path, answers_src: Path, out_root: Path) -> int:
                 raise ValueError(f"{ds}/{case.name}: mục không phải file thường: {f.name}")
     manifest_src = staging_ds / "manifest.json"
     manifest = json.loads(manifest_src.read_text(encoding="utf-8")) if manifest_src.exists() else {}
-    manifest = {k: v for k, v in manifest.items() if k not in FORBIDDEN_KEYS}
+    dropped |= {f"manifest.{k}" for k in _dropped(manifest, MANIFEST_KEYS)}
+    manifest = {k: v for k, v in manifest.items() if k in MANIFEST_KEYS}
     manifest.update({"dataset": ds, "case_ids": [p.name for p in case_dirs], "rcaeval": RCAEVAL_VERSION})
     _write_json(tmp / "manifest.json", manifest)
+    if dropped:
+        print(f"[chú ý] {ds}: bỏ khóa ngoài danh sách trắng: {sorted(dropped)}", file=sys.stderr)
 
     problems = leak_problems(tmp, answers)
     if problems:
