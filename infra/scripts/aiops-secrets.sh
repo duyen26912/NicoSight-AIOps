@@ -9,7 +9,7 @@
 #
 #   aiops-secrets.sh llm  < .env
 #       Secret aiops/aiops-llm, nạp vào pod bằng envFrom. Đọc định dạng dotenv từ stdin và CHỈ giữ
-#       OPENAI_API_KEY, LLM_BASE_URL, MODEL_RCA, LLM_PRICE_INPUT_PER_MTOK, LLM_PRICE_OUTPUT_PER_MTOK;
+#       OPENAI_API_KEY, LLM_BASE_URL, MODEL_RCA, LLM_PRICE_{INPUT,CACHED_INPUT,OUTPUT}_PER_MTOK;
 #       các biến khác bị bỏ, không ghi đi đâu.
 #       Từ laptop:  ssh khuathieu-server '~/doan/infra/scripts/aiops-secrets.sh llm' < .env
 #
@@ -32,11 +32,27 @@
 #         kubectl -n aiops delete secret aiops-postgres && chạy lại && make aiops-db (đồng bộ role)
 #         && restart aiops-postgres (POSTGRES_PASSWORD chỉ dùng lúc initdb) và aiops-backend
 #
+#   aiops-secrets.sh webhook
+#       Token webhook Alertmanager → backend (G3-22, PRD §8.3): sinh ngẫu nhiên một lần, ghi CÙNG giá trị vào
+#       - Secret aiops/aiops-webhook (aiops-backend nạp bằng envFrom): ALERTMANAGER_WEBHOOK_TOKEN.
+#       - Secret monitoring/alertmanager-aiops-webhook (Alertmanager mount qua alertmanagerSpec.secrets): token.
+#       Đã có aiops-webhook thì giữ token, chỉ ghi lại bản ở monitoring. Phải có TRƯỚC `helmfile sync` (pod
+#       Alertmanager mount Secret này). Đổi token:
+#         kubectl -n aiops delete secret aiops-webhook && chạy lại && restart aiops-backend
+#         (Alertmanager tự đọc lại file credentials, không cần restart)
+#
+#   aiops-secrets.sh langfuse  < file-dotenv
+#       Langfuse Cloud (G3-10), CHỈ staging (project ncs-staging) và production (ncs-prod); testing không đặt.
+#       Secret aiops/aiops-langfuse (aiops-backend nạp bằng envFrom, optional). Đọc dotenv từ stdin, CHỈ giữ
+#       LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL, LANGFUSE_TRACING_ENVIRONMENT.
+#       Từ laptop:  ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env
+#       Pod chỉ nhận sau khi restart aiops-backend. Xoay key: tạo key mới trên Langfuse, chạy lại, restart, xoá key cũ.
+#
 # Không secret nào nằm trong argv, history hay file trong repo. rca-reader và aiops-deployer không đọc
 # được secret (infra/manifests/rbac/).
 set -euo pipefail
 ns="${NAMESPACE:-aiops}"
-cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm | auth | db}"
+cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm | auth | db | webhook | langfuse}"
 users=(sre1 sre2 lead1)   # khớp ACCOUNTS trong src/services/auth.py
 tmp=""  # toàn cục: trap EXIT chạy sau khi hàm đã trả về
 trap 'rm -rf "${tmp}"' EXIT
@@ -86,7 +102,7 @@ EOF
 llm() {
   [ -t 0 ] && { echo "đưa .env qua stdin: $0 llm < .env" >&2; exit 1; }
   tmp=$(mktemp); chmod 600 "$tmp"
-  grep -E '^(OPENAI_API_KEY|LLM_BASE_URL|MODEL_RCA|LLM_PRICE_INPUT_PER_MTOK|LLM_PRICE_OUTPUT_PER_MTOK)=' \
+  grep -E '^(OPENAI_API_KEY|LLM_BASE_URL|MODEL_RCA|LLM_PRICE_INPUT_PER_MTOK|LLM_PRICE_CACHED_INPUT_PER_MTOK|LLM_PRICE_OUTPUT_PER_MTOK)=' \
     | sed -E 's/[[:space:]]+#.*$//; s/^([A-Z_]+)="(.*)"$/\1=\2/' | grep -vE '=$' > "$tmp" || true
   grep -q '^OPENAI_API_KEY=sk-' "$tmp" && ! grep -q '^OPENAI_API_KEY=sk-your' "$tmp" \
     || { echo "thiếu OPENAI_API_KEY thật trong stdin" >&2; exit 1; }
@@ -157,10 +173,44 @@ db() {
   echo "OK: secret $ns/aiops-db (aiops_runtime -> backend), $ns/aiops-db-app (aiops_app -> migration, backup)"
 }
 
+webhook() {
+  local token
+  if kubectl -n "$ns" get secret aiops-webhook >/dev/null 2>&1; then
+    token=$(kubectl -n "$ns" get secret aiops-webhook -o jsonpath='{.data.ALERTMANAGER_WEBHOOK_TOKEN}' | base64 -d)
+    [ -n "$token" ] || { echo "secret $ns/aiops-webhook thiếu ALERTMANAGER_WEBHOOK_TOKEN" >&2; exit 1; }
+    echo "secret $ns/aiops-webhook đã có, giữ token"
+  else
+    token=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')
+  fi
+  tmp=$(mktemp -d); chmod 700 "$tmp"
+  printf 'ALERTMANAGER_WEBHOOK_TOKEN=%s\n' "$token" > "$tmp/backend.env"
+  printf '%s' "$token" > "$tmp/token"   # không xuống dòng: Alertmanager đọc nguyên file làm credentials
+  kubectl -n "$ns" create secret generic aiops-webhook --from-env-file="$tmp/backend.env" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  kubectl -n monitoring create secret generic alertmanager-aiops-webhook --from-file=token="$tmp/token" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  echo "OK: secret $ns/aiops-webhook (backend), monitoring/alertmanager-aiops-webhook (Alertmanager), cùng token"
+}
+
+langfuse() {
+  [ -t 0 ] && { echo "đưa dotenv qua stdin: $0 langfuse < file" >&2; exit 1; }
+  tmp=$(mktemp); chmod 600 "$tmp"
+  grep -E '^(LANGFUSE_PUBLIC_KEY|LANGFUSE_SECRET_KEY|LANGFUSE_BASE_URL|LANGFUSE_TRACING_ENVIRONMENT)=' \
+    | sed -E 's/[[:space:]]+#.*$//; s/^([A-Z_]+)="(.*)"$/\1=\2/' | grep -vE '=$' > "$tmp" || true
+  grep -q '^LANGFUSE_PUBLIC_KEY=pk-lf-' "$tmp" && grep -q '^LANGFUSE_SECRET_KEY=sk-lf-' "$tmp" \
+    || { echo "thiếu LANGFUSE_PUBLIC_KEY=pk-lf-... / LANGFUSE_SECRET_KEY=sk-lf-... trong stdin" >&2; exit 1; }
+  kubectl -n "$ns" create secret generic aiops-langfuse --from-env-file="$tmp" --dry-run=client -o yaml \
+    | kubectl apply -f - >/dev/null
+  echo "OK: secret $ns/aiops-langfuse với khoá: $(cut -d= -f1 "$tmp" | tr '\n' ' ')"
+  echo "Pod đang chạy chỉ nhận secret mới sau khi restart: kubectl -n $ns rollout restart deploy/aiops-backend"
+}
+
 case "$cmd" in
   sa-kubeconfigs) sa_kubeconfigs ;;
   llm) llm ;;
   auth) auth ;;
   db) db ;;
+  webhook) webhook ;;
+  langfuse) langfuse ;;
   *) echo "lệnh không hợp lệ: $cmd" >&2; exit 2 ;;
 esac

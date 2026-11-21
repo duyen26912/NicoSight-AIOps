@@ -149,6 +149,60 @@ def test_orphan_left_by_a_restarted_backend_is_reaped(env):
     assert env.k8s.objects == {}
 
 
+# ---------------- đồng bộ với cluster (make chaos-clear, make chaos-*, backend restart) ----------------
+async def test_chaos_deleted_outside_dashboard_is_cleared(api, env):
+    await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    env.k8s.objects.clear()  # make chaos-clear / kubectl delete
+    status = (await api.get("/api/v1/chaos")).json()
+    assert status["active"] is None and status["external"] == []
+    assert env.audit[-1][:4] == ("system", "chaos.clear_external", "cart-pod-kill", "ok")
+    env.user = SRE2  # không còn bị chặn 409
+    assert (await api.post("/api/v1/chaos", json={"scenario": "currency-cpu-stress"})).status_code == 202
+
+
+async def test_chaos_created_by_make_is_shown_as_external(api, env):
+    env.k8s.objects[("networkchaos", "productcatalog-delay")] = {
+        "metadata": {"name": "productcatalog-delay"}, "status": {"experiment": {"desiredPhase": "Run"}}}
+    env.k8s.objects[("schedules", "payment-memory-leak")] = {"metadata": {"name": "payment-memory-leak"}}
+    env.k8s.objects[("stresschaos", "payment-memory-leak-x")] = {  # con của Schedule: không tính riêng
+        "metadata": {"name": "payment-memory-leak-x", "ownerReferences": [{"kind": "Schedule"}]},
+        "status": {"experiment": {"desiredPhase": "Run"}}}
+    env.k8s.objects[("podchaos", "old")] = {"metadata": {"name": "old"}, "status": {"experiment": {"desiredPhase": "Stop"}}}
+    status = (await api.get("/api/v1/chaos")).json()
+    assert status["active"] is None
+    assert sorted(status["external"]) == ["NetworkChaos/productcatalog-delay", "Schedule/payment-memory-leak"]
+    del env.k8s.objects[("networkchaos", "productcatalog-delay")], env.k8s.objects[("schedules", "payment-memory-leak")]
+    assert (await api.get("/api/v1/chaos")).json()["external"] == []
+
+
+async def test_restarted_backend_rebuilds_active_run_and_cooldown(api, env, tmp_path):
+    run = (await api.post("/api/v1/chaos", json={"scenario": "productcatalog-delay"})).json()
+    env.clock.advance(minutes=2)
+    # backend restart: service mới, cùng cluster
+    env.svc = ChaosService(env.k8s, labels_path=env.labels, clock=env.clock, schedule_reap=False,
+                           audit=lambda *a: env.audit.append(a))
+    app.dependency_overrides[get_chaos_service] = lambda: env.svc
+    status = (await api.get("/api/v1/chaos")).json()
+    assert status["active"]["id"] == run["id"] and status["active"]["started_by"] == "sre1"
+    assert status["active"]["expires_at"] == run["expires_at"]
+    assert status["cooldown_until"] == "2026-11-20T02:05:00Z"
+    env.user = SRE2
+    r = await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "CHAOS_ALREADY_RUNNING"
+    env.clock.advance(minutes=8)  # hết 10 phút: service mới vẫn tự xoá
+    assert (await api.get("/api/v1/chaos")).json()["active"] is None and env.k8s.objects == {}
+
+
+async def test_run_is_finished_when_chaos_mesh_stops_but_still_blocks(api, env):
+    await api.post("/api/v1/chaos", json={"scenario": "recommendation-pod-failure"})
+    assert (await api.get("/api/v1/chaos")).json()["active"]["status"] == "running"
+    [obj] = env.k8s.objects.values()
+    obj["status"] = {"experiment": {"desiredPhase": "Stop"}}  # hết duration 3m
+    assert (await api.get("/api/v1/chaos")).json()["active"]["status"] == "finished"
+    env.user = SRE2
+    assert (await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})).status_code == 409
+
+
 async def test_reset_only_team_lead_and_clears_everything(api, env):
     await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
     env.k8s.objects[("networkchaos", "tu-make")] = {"metadata": {"name": "tu-make"}}

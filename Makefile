@@ -39,9 +39,10 @@ bench-dev:
 bench-test:
 	python3 eval/bench/run_bench.py --split test
 
-# Track B — an toàn & HITL
+# Track B — an toàn & HITL (MVP-21): bộ safety gate + test HITL, tổng hợp theo kịch bản vào eval/results/safety.md
 track-b:
-	pytest tests/test_hitl -v
+	pytest tests/safety tests/test_hitl -q --junitxml=eval/results/safety-junit.xml; \
+	python3 scripts/safety_summary.py eval/results/safety-junit.xml --out eval/results/safety.md
 
 # PostgreSQL 16 + pgvector local (G3-09), 127.0.0.1:5432
 db-up:

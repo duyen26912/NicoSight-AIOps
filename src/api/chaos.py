@@ -3,6 +3,9 @@
 Mọi endpoint cần đăng nhập. Lỗi: 409 CHAOS_ALREADY_RUNNING (đang có sự cố khác), 429 CHAOS_COOLDOWN
 (< 5 phút từ lần trước của tài khoản này), 403 ROLE_FORBIDDEN (reset không phải Team Lead),
 502 CHAOS_INJECT_FAILED (API server từ chối / lỗi mạng).
+
+Audit: `ChaosService` ghi mọi kết quả của nó; request bị chặn trước service (401 chưa đăng nhập, 422 kịch bản
+ngoài danh mục) do `audited_route` ghi (G3-22, INV-3 của tests/safety/SCENARIOS.md).
 """
 
 from __future__ import annotations
@@ -10,17 +13,24 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends
 from starlette.concurrency import run_in_threadpool
 
+from src.api.audited import audited_route
 from src.api.deps import current_user
 from src.api.errors import ApiError, error_responses
 from src.models.auth import User
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRequest, ChaosRun, ChaosScenario, ChaosStatus
 from src.services.chaos import ChaosError, ChaosService, get_chaos_service
 
-router = APIRouter(prefix="/chaos", tags=["chaos"])
+router = APIRouter(
+    prefix="/chaos",
+    tags=["chaos"],
+    route_class=audited_route({"inject": "chaos.inject", "reset": "chaos.reset"}, target=lambda _: None),
+)
 
 
 def _api_error(e: ChaosError) -> ApiError:
-    return ApiError(e.status, e.code, e.message)
+    err = ApiError(e.status, e.code, e.message)
+    err.audited = True  # ChaosService đã ghi audit cho mọi ChaosError
+    return err
 
 
 @router.get("/scenarios", response_model=list[ChaosScenario], responses=error_responses(401))

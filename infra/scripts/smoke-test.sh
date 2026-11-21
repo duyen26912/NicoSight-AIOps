@@ -45,4 +45,29 @@ groups=$(curl -fsS "$PROM/api/v1/rules" | json '" ".join(g["name"] for g in d["d
 firing=$(curl -fsS "$PROM/api/v1/alerts" | json '" ".join(sorted({a["labels"]["alertname"] for a in d["data"]["alerts"] if a["state"]=="firing" and a["labels"]["alertname"] not in ("Watchdog","InfoInhibitor")}))')
 [[ -z "$firing" ]] && ok "no alerts firing at baseline" || printf "  warn firing at baseline: %s\n" "$firing"
 
+echo "Alertmanager -> backend webhook (G3-22: Bearer token)"
+am_cfg=$(kubectl get --raw "/api/v1/namespaces/monitoring/services/kps-alertmanager:9093/proxy/api/v2/status" 2>/dev/null \
+  | json 'd["config"]["original"]')
+[[ "$am_cfg" == *"/etc/alertmanager/secrets/alertmanager-aiops-webhook/token"* ]] \
+  && ok "alertmanager sends Authorization from secret alertmanager-aiops-webhook" \
+  || bad "alertmanager webhook has no credentials_file (make aiops-webhook)"
+sum_of() { kubectl -n "$1" get secret "$2" -o jsonpath="{.data.$3}" 2>/dev/null | base64 -d | sha256sum | cut -c1-16; }
+a=$(sum_of aiops aiops-webhook ALERTMANAGER_WEBHOOK_TOKEN); m=$(sum_of monitoring alertmanager-aiops-webhook token)
+[[ -n "$a" && "$a" == "$m" && "$a" != "e3b0c44298fc1c14" ]] && ok "same token in aiops/aiops-webhook and monitoring/alertmanager-aiops-webhook" \
+  || bad "webhook token secrets missing or different (make aiops-webhook-secret)"
+# Gọi từ trong pod backend (localhost, token lấy từ env của chính pod, không in ra): body rỗng, không tạo incident.
+codes=$(kubectl -n aiops exec deploy/aiops-backend -c backend -- python -c '
+import os, httpx
+u = "http://127.0.0.1:8000/api/v1/alerts/alertmanager"
+t = os.environ.get("ALERTMANAGER_WEBHOOK_TOKEN") or "unset"  # pod chưa nạp Secret: vẫn gọi được, kết quả sai
+print(httpx.post(u, json={"alerts": []}).status_code,
+      httpx.post(u, json={"alerts": []}, headers={"Authorization": "Bearer wrong"}).status_code,
+      httpx.post(u, json={"alerts": []}, headers={"Authorization": f"Bearer {t}"}).status_code)' 2>/dev/null)
+[[ "$codes" == "401 401 200" ]] && ok "backend webhook: no token 401, wrong token 401, right token 200" \
+  || bad "backend webhook auth: got '${codes:-error}' (want '401 401 200')"
+failed=$(curl -fsS --get "$PROM/api/v1/query" --data-urlencode \
+  'query=sum(increase(alertmanager_notifications_failed_total{integration="webhook"}[15m]))' \
+  | json 'round(float(d["data"]["result"][0]["value"][1])) if d["data"]["result"] else 0')
+[[ "$failed" == 0 ]] && ok "no failed webhook notifications in 15m" || bad "$failed failed webhook notifications in 15m (401?)"
+
 exit $fail

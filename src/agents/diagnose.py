@@ -38,6 +38,7 @@ from src.evidence.topology import ROOT_CLIENT, ServiceGraph, build_service_graph
 from src.models.incident import Alert
 from src.models.proposal import ALLOWED_NAMESPACE
 from src.models.rca import DiagnoseMode, RCAResult, Recommendation, RunResult, Suspect, utcnow
+from src.services import tracing
 
 logger = logging.getLogger("itops.agents.diagnose")
 
@@ -92,9 +93,49 @@ async def diagnose(
     alerts: list[Alert] | None = None,
     config: DiagnoseConfig | None = None,
     investigator: Investigator | None = None,
+    split: str | None = None,
 ) -> RCAResult:
-    """Chẩn đoán một incident/case. Không bao giờ raise vì lỗi nghiệp vụ: lỗi → uncertain/error."""
+    """Chẩn đoán một incident/case. Không bao giờ raise vì lỗi nghiệp vụ: lỗi → uncertain/error.
+
+    Langfuse (G3-14): một trace / lần chẩn đoán (session = `incident_id`, tag mode + `split`), hoặc span con
+    khi caller đã mở trace (pipeline live). Id + URL trace lưu vào `RCAResult` để dashboard link sang.
+    """
     config = config or DiagnoseConfig()
+    with tracing.diagnosis_trace(
+        incident_id, mode=mode, split=split, metadata={"model": config.model, "runs": config.runs},
+        input={"incident_id": incident_id, "alerts": len(alerts or [])},
+    ) as trace:
+        rca = await _diagnose(
+            ds, incident_id=incident_id, mode=mode, window=window, alerts=alerts, config=config,
+            investigator=investigator,
+        )
+        trace.update(output=_trace_output(rca))
+        return rca.model_copy(update=tracing.current_trace_ref())
+
+
+def _trace_output(rca: RCAResult) -> dict:
+    return {
+        "root_cause": rca.root_cause,
+        "fault_type": rca.fault_type,
+        "confidence": rca.confidence,
+        "uncertain_reason": rca.uncertain_reason,
+        "ranking": rca.ranking,
+        "propagation_path": rca.propagation_path,
+        "cost_usd": rca.cost_usd,
+        "elapsed_s": rca.elapsed_s,
+    }
+
+
+async def _diagnose(
+    ds: DataSource,
+    *,
+    incident_id: str,
+    mode: DiagnoseMode,
+    window: TimeWindow | None,
+    alerts: list[Alert] | None,
+    config: DiagnoseConfig,
+    investigator: Investigator | None,
+) -> RCAResult:
     window = window or ds.window()
     alerts = alerts or []
     started_at = utcnow()
@@ -112,10 +153,16 @@ async def diagnose(
         )
 
     try:
-        graph = build_service_graph(ds.topology(window))
-        if mode == "live":
-            graph = with_known_edges(graph)
-        top5 = rank_suspects(ds, window, graph=graph, alerts=alerts, k=config.top_k)
+        with tracing.observe("topology", input={"window": [window.start.isoformat(), window.end.isoformat()]}) as sp:
+            graph = build_service_graph(ds.topology(window))
+            if mode == "live":
+                graph = with_known_edges(graph)
+            sp.update(output={"nodes": len(graph.nodes), "edges": len(graph.edges),
+                              "static_edges": sum(1 for e in graph.edges.values() if e.static)})
+        with tracing.observe("ranking", input={"k": config.top_k, "alerts": len(alerts)}) as sp:
+            top5 = rank_suspects(ds, window, graph=graph, alerts=alerts, k=config.top_k)
+            sp.update(output=[{"rank": s.rank, "service": s.service, "score": round(s.score, 4),
+                               "per_method": s.per_method} for s in top5])
     except Exception as exc:  # datasource lỗi: không chặn pipeline, trả uncertain
         return _done(uncertain_reason="error", summary=f"Không đọc được dữ liệu: {exc}")
 
@@ -140,7 +187,11 @@ async def diagnose(
         investigator = _investigate_stub if config.model == "mock" else default_investigator()
     base = {"top5": top5, "ranking": [s.service for s in top5]}
     try:
-        run = await asyncio.wait_for(investigator(ctx), timeout=config.timeout_s)
+        with tracing.observe("investigate", as_type="chain", metadata={"run_index": ctx.run_index,
+                                                                      "timeout_s": config.timeout_s}) as sp:
+            run = await asyncio.wait_for(investigator(ctx), timeout=config.timeout_s)
+            sp.update(output={"root_cause": run.root_cause, "ranking": run.ranking, "cost_usd": run.cost_usd,
+                              "tokens": run.tokens, "iterations": run.iterations})
     except TimeoutError:
         return _done(**base, uncertain_reason="timeout", summary=f"Chẩn đoán quá {config.timeout_s:.0f}s.")
     except Exception as exc:  # LLM / mạng lỗi: giao SRE, vẫn tính chi phí đã tiêu
@@ -148,14 +199,29 @@ async def diagnose(
         return _done(**base, uncertain_reason="error", summary=f"Agent lỗi: {exc}",
                      cost_usd=round(getattr(exc, "cost_usd", 0.0), 6))
 
-    report = check_grounding(run, ledger, graph, window)
-    evidence, _ = ledger.resolve(report.grounded_ids)
-    if config.model == "mock" and investigator is _investigate_stub:
-        confidence, reason = "uncertain", "not_implemented"
-    else:
-        confidence, reason = decide_confidence([run], [report])
-    if run.cost_usd > config.budget_usd:
-        confidence, reason = "uncertain", "budget_exceeded"
+    with tracing.observe("grounding", as_type="guardrail") as sp:
+        report = check_grounding(run, ledger, graph, window)
+        evidence, _ = ledger.resolve(report.grounded_ids)
+        if config.model == "mock" and investigator is _investigate_stub:
+            confidence, reason = "uncertain", "not_implemented"
+        else:
+            confidence, reason = decide_confidence([run], [report])
+        # Hard cap / incident tính ở đây, không phụ thuộc Langfuse.
+        over_budget = run.cost_usd > config.budget_usd
+        if over_budget:
+            confidence, reason = "uncertain", "budget_exceeded"
+        sp.update(
+            output={
+                "confidence": confidence,
+                "uncertain_reason": reason,
+                "grounded": len(report.grounded_ids),
+                "dropped_ids": report.dropped_ids,
+                "bad_edges": [f"{c}→{s}" for c, s in report.bad_edges],
+                "cost_usd": run.cost_usd,
+                "budget_usd": config.budget_usd,
+            },
+            level="WARNING" if over_budget or report.dropped_ids else "DEFAULT",
+        )
 
     summary = run.summary
     if report.dropped_ids:

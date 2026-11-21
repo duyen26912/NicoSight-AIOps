@@ -280,7 +280,9 @@
     "elapsed_s": 48.2,
     "model": "gpt-6-luna",
     "started_at": "2026-11-20T02:01:00Z",
-    "finished_at": "2026-11-20T02:01:48Z"
+    "finished_at": "2026-11-20T02:01:48Z",
+    "trace_id": null,
+    "trace_url": null
   },
   "proposals": [
     {

@@ -2,7 +2,7 @@
 // top-5 nghi phạm kèm điểm BARO, giả thuyết đã loại — hoặc khung Không chắc + lý do khi confidence = uncertain.
 //  - RcaStats: 4 KPI gọn ở đầu trang (thấy ngay không cần cuộn).
 //  - RcaAnalysis: nội dung tab "Phân tích AI".
-import { BellRingIcon, BugIcon, CircleHelpIcon, CrosshairIcon, GaugeIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react";
+import { BellRingIcon, BugIcon, CircleHelpIcon, CrosshairIcon, ExternalLinkIcon, GaugeIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
@@ -213,6 +213,19 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
                 {rca.elapsed_s.toFixed(1)} s · ${rca.cost_usd.toFixed(3)}
               </Meta>
               <Meta label="Chế độ">{rca.mode}</Meta>
+              {rca.trace_url?.startsWith("https://") ? (
+                <Meta label="Các bước agent">
+                  <a
+                    href={rca.trace_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
+                  >
+                    Xem trace trên Langfuse
+                    <ExternalLinkIcon className="size-3.5" aria-hidden />
+                  </a>
+                </Meta>
+              ) : null}
             </dl>
           </section>
         </div>

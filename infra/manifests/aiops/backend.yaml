@@ -1,6 +1,6 @@
 # ITOPS-03 backend (FastAPI + agent), thay alert-sink.yaml.
 # Giữ hợp đồng với Alertmanager: Service aiops-backend:8000,
-#   POST /api/v1/alerts/alertmanager   <- webhook (kube-prometheus-stack values)
+#   POST /api/v1/alerts/alertmanager   <- webhook (kube-prometheus-stack values), Bearer token từ Secret aiops-webhook (G3-22)
 #   POST /api/v1/alerts/pagerduty      <- mock PagerDuty Events API v2
 #   GET  /api/v1/alerts, /api/v1/incidents
 #
@@ -23,7 +23,9 @@
 # DB (G3-09): Secret aiops-db (`make aiops-db`): DATABASE_URL của role aiops_runtime (không sửa/xoá audit) tới
 # Postgres aiops-postgres:5432 (infra/manifests/aiops-db/, không qua CD). Nhãn aiops.io/db-client=true để qua
 # NetworkPolicy aiops-postgres. Trạng thái kết nối: GET /health -> "db".
-# Bốn Secret là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
+# Langfuse (G3-10): Secret aiops-langfuse (`make aiops-langfuse-secret`), TUỲ CHỌN: chỉ staging (project ncs-staging)
+# và production (ncs-prod) có; testing không có → tracing tắt, GET /health -> "langfuse": "off".
+# Bốn Secret còn lại là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: aiops-backend, namespace: aiops, labels: { app: aiops-backend } }
@@ -63,6 +65,8 @@ spec:
             - secretRef: { name: aiops-llm }   # OPENAI_API_KEY, MODEL_RCA, LLM_BASE_URL, LLM_PRICE_*
             - secretRef: { name: aiops-auth }  # AUTH_<USER>_PASSWORD_HASH, SESSION_SECRET
             - secretRef: { name: aiops-db }    # DATABASE_URL (role aiops_runtime)
+            - secretRef: { name: aiops-webhook }  # ALERTMANAGER_WEBHOOK_TOKEN (G3-22, make aiops-webhook-secret)
+            - secretRef: { name: aiops-langfuse, optional: true }  # LANGFUSE_* (G3-10), chỉ staging + production
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 20, periodSeconds: 20 }
           resources:

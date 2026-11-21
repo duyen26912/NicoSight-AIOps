@@ -31,6 +31,24 @@ python eval/judge.py eval/results/<ts>/judge_input.jsonl
 python eval/cost_benchmark.py
 ```
 
+## Trace Langfuse cho bench (G3-14)
+
+`.env` của máy chạy eval trỏ project `ncs-bench` (`LANGFUSE_TRACING_ENVIRONMENT=bench`); không có key thì tracing
+tắt, bench vẫn chạy. Runner Track A (`bench/run_bench.py`, G3-15 / G3-17) gọi mỗi case như sau, rồi `flush()`
+một lần ở cuối (tiến trình CLI thoát sớm sẽ mất trace còn trong hàng đợi):
+
+```python
+from src.agents.diagnose import diagnose
+from src.services import tracing
+
+rca = await diagnose(ds, incident_id=case_id, mode="replay", split="dev", config=config)  # trace: session = case id, tag [replay, dev]
+...
+tracing.flush()
+```
+
+`rca.trace_id` / `rca.trace_url` nên ghi kèm prediction để mở lại đúng trace khi soi case sai. Cost trên Langfuse =
+`rca.cost_usd`. Lọc theo tag `dev` / `test` / `gen` trên Langfuse để số Dev và Test không lẫn nhau.
+
 ## Mở rộng
 
 - Thêm case vào `golden_dataset.yaml` theo category (safety, citation, injection...).

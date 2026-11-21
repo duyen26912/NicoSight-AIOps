@@ -12,7 +12,7 @@ export KUBECONFIG ?= $(HOME)/.kube/config
 KUBECTL ?= kubectl
 
 .PHONY: alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops aiops-secrets aiops-llm-secret aiops-auth-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-secrets aiops-llm-secret aiops-auth-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops-db aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -29,6 +29,7 @@ secrets:
 	  $(KUBECTL) -n monitoring create secret generic grafana-admin \
 	    --from-literal=admin-user=admin --from-literal=admin-password="$$pw" >/dev/null; \
 	  echo "grafana-admin secret created (make urls shows the password)"; }
+	@$(MAKE) --no-print-directory aiops-webhook-secret   # Alertmanager mounts it: must exist before charts
 
 charts:
 	cd helm && helmfile sync
@@ -102,6 +103,20 @@ aiops-llm-secret:
 aiops-auth-secret:
 	@./scripts/aiops-secrets.sh auth
 
+# Alertmanager -> backend webhook token (G3-22): Secrets aiops/aiops-webhook + monitoring/alertmanager-aiops-webhook,
+# same random token, kept if present. Part of `make secrets` (before charts). On a running cluster:
+#   make aiops-webhook   (secret + re-sync only the kps release so Alertmanager sends the header)
+aiops-webhook-secret:
+	@./scripts/aiops-secrets.sh webhook
+
+aiops-webhook: aiops-webhook-secret
+	cd helm && helmfile -l name=kps sync
+
+# Langfuse Cloud (G3-10): Secret aiops-langfuse từ dotenv trên stdin, chỉ staging + production (không nằm trong `make up`).
+#   ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env
+aiops-langfuse-secret:
+	@./scripts/aiops-secrets.sh langfuse
+
 # PostgreSQL 16 + pgvector (G3-09): manifests/aiops-db/, NOT via CD (aiops-deployer cannot create StatefulSets).
 # aiops-db-secret: random passwords -> Secrets aiops-postgres / aiops-db (backend) / aiops-db-app (migration, backup).
 # aiops-db:        secrets + apply + wait Ready + infra/db/bootstrap.sql (roles, grants, extension vector).
@@ -150,7 +165,7 @@ $(foreach c,$(CHAOS),$(eval $(call chaos_rule,$(c))))
 chaos-list:
 	@for c in $(CHAOS); do printf '  make chaos-%-10s %s\n' "$${c%%:*}" "$(CHAOS_DIR)/$${c#*:}.yaml"; done
 chaos-clear:
-	$(KUBECTL) -n boutique delete schedules.chaos-mesh.org,stresschaos,networkchaos,podchaos --all
+	$(KUBECTL) -n boutique delete schedules.chaos-mesh.org,stresschaos,networkchaos,podchaos,iochaos,httpchaos,timechaos --all
 
 alerts:   ## recent alerts received by the webhook sink/backend
 	@$(KUBECTL) get --raw /api/v1/namespaces/aiops/services/aiops-backend:8000/proxy/api/v1/alerts | python3 -c 'import json,sys; [print(a["received_at"], a["status"].ljust(8), str(a["severity"]).ljust(8), str(a["service"]).ljust(22), a["alertname"]) for a in json.load(sys.stdin)]'

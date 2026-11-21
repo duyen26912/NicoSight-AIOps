@@ -78,3 +78,10 @@ def test_cd_cannot_manage_postgres():
     # deploy.yml chỉ áp manifests/aiops/{backend,web}.yaml
     deploy = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
     assert "manifests/aiops-db" not in deploy
+
+
+def test_only_langfuse_secret_is_optional():
+    """G3-10: testing không có key Langfuse → Secret aiops-langfuse tuỳ chọn; các Secret khác vẫn bắt buộc."""
+    env_from = BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]
+    optional = {e["secretRef"]["name"] for e in env_from if e["secretRef"].get("optional")}
+    assert optional == {"aiops-langfuse"}

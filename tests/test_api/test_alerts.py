@@ -56,8 +56,8 @@ def service():
 
 
 @pytest_asyncio.fixture
-async def api(service):
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+async def api(service, webhook_auth):
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=webhook_auth) as ac:
         yield ac
 
 

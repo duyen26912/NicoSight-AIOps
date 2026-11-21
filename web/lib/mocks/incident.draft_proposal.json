@@ -155,7 +155,9 @@
     "elapsed_s": 61.0,
     "model": "gpt-6-luna",
     "started_at": "2026-11-20T02:31:00Z",
-    "finished_at": "2026-11-20T02:32:00Z"
+    "finished_at": "2026-11-20T02:32:00Z",
+    "trace_id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0",
+    "trace_url": "https://jp.cloud.langfuse.com/project/demo/traces/0f1e2d3c4b5a69788796a5b4c3d2e1f0"
   },
   "proposals": [
     {
