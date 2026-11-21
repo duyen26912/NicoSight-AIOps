@@ -23,14 +23,24 @@ def test_service_ranks_normalises_case_and_space():
     assert m.service_ranks([" Cart_CPU ", "cart"]) == ["cart"]
 
 
-def test_indicator_ranks_keep_order_and_drop_bare_services():
-    assert m.indicator_ranks(["cart_cpu", "front", "cart_cpu", "cart_latency"]) == ["cart_cpu", "cart_latency"]
+def test_indicator_ranks_match_rcaeval_scoring():
+    # như RCAEval/benchmark/scoring.py: mỗi phần tử một hạng, service trơn → `<service>_unknown`, không khử trùng
+    assert m.indicator_ranks(["cart_cpu", "front", "cart_cpu", "cart_latency"]) == [
+        "cart_cpu", "front_unknown", "cart_cpu", "cart_latency"]
 
 
-def test_indicator_level_strips_db_on_both_sides():
+def test_bare_service_takes_a_rank_at_indicator_level():
+    ans = {"c": {"case_id": "c", "dataset": "re2-ob", "service": "cart", "fault": "cpu"}}
+    preds = {"c": ["a", "b", "c", "cart_cpu"]}
+    assert m.ac_at_k(preds, ans, 3, level="indicator") == 0.0
+    assert m.ac_at_k(preds, ans, 5, level="indicator") == 1.0
+
+
+def test_indicator_level_keeps_db_suffix():
     ans = {"c": {"case_id": "c", "dataset": "re2-ss", "service": "carts-db", "fault": "cpu"}}
     assert m.ac_at_k({"c": ["carts-db_cpu"]}, ans, 1, level="indicator") == 1.0
-    assert m.ac_at_k({"c": ["carts_cpu"]}, ans, 1, level="indicator") == 1.0
+    assert m.ac_at_k({"c": ["carts_cpu"]}, ans, 1, level="indicator") == 0.0
+    assert m.ac_at_k({"c": ["carts_cpu"]}, ans, 1, level="service") == 1.0  # mức service vẫn bỏ -db
 
 
 def test_ac_at_k_service_and_indicator():

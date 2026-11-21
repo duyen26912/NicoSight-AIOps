@@ -54,6 +54,46 @@ def test_test_split_requires_confirmation(env):
     assert not out.exists()
 
 
+def _as_split(args, split):
+    return [a if a != "dev" else split for a in args]
+
+
+def test_generalization_also_requires_confirmation(env):
+    args, out, _ = env
+    assert run_bench.main(_as_split(args, "generalization")) == 2 and not out.exists()
+
+
+def test_test_split_runs_once_then_refuses(env):
+    args, out, _ = env
+    args = [*_as_split(args, "test"), "--confirm-test"]
+    assert run_bench.main(args) == 0
+    assert run_bench.main(args) == 2  # chạy lần hai bị từ chối
+    assert len(list(out.glob("test-fake-*.summary.json"))) == 1
+    assert run_bench.main([*args, "--force-rerun"]) == 0
+
+
+def test_held_out_rejects_limit(env):
+    args, out, _ = env
+    assert run_bench.main([*_as_split(args, "test"), "--confirm-test", "--limit", "1"]) == 2 and not out.exists()
+
+
+def test_run_function_also_guards_held_out(env, tmp_path):
+    with pytest.raises(PermissionError, match="giữ kín"):
+        run_bench.run("test", "fake", answers={}, blind=tmp_path, out=tmp_path / "o")
+
+
+def test_all_cases_failing_returns_4_and_keeps_report(env, monkeypatch):
+    args, _, report = env
+    before = report.read_text(encoding="utf-8")
+
+    def broken(case):
+        raise RuntimeError("API RCAEval đổi")
+
+    monkeypatch.setitem(baselines.METHODS, "fake", broken)
+    assert run_bench.main(args) == 4
+    assert report.read_text(encoding="utf-8") == before
+
+
 def test_writes_rcaeval_jsonl_and_summary(env):
     args, out, _ = env
     assert run_bench.main(args) == 0
@@ -129,10 +169,89 @@ def test_unknown_case_in_split_fails(env, tmp_path):
 
 
 def test_signal_indicator():
-    assert baselines.signal_indicator("latency_p90_seconds") == "latency"
+    assert baselines.signal_indicator("latency_p99_seconds") == "latency"
     assert baselines.signal_indicator("cpu_cores") == "cpu"
     assert baselines.signal_indicator("memory_bytes") == "mem"
-    assert baselines.signal_indicator("error_ratio") is None
+    # ReplayDataSource (G3-15) giữ tên indicator gốc của RCAEval
+    assert [baselines.signal_indicator(s) for s in ("cpu", "mem", "diskio", "socket")] == ["cpu", "mem", "diskio",
+                                                                                          "socket"]
+    assert baselines.signal_indicator("error_ratio") is None and baselines.signal_indicator("request_rate") is None
+
+
+def _fake_rcaeval(monkeypatch, tmp_path, dataset="re1-ob"):
+    """RCAEval giả (CI không có pandas / RCAEval): ghi lại tham số gọi."""
+    case = tmp_path / "case"
+    case.mkdir()
+    (case / "task.json").write_text(json.dumps({"case_id": "x", "dataset": dataset, "alert_time": 1000}),
+                                    encoding="utf-8")
+    calls = {}
+
+    def fake_baro(df, t, dataset=None):
+        calls["baro"] = (df, t, dataset)
+        return {"ranks": ["svc_cpu"]}
+
+    def fake_mmbaro(data, t, dataset=None):
+        calls["mmbaro"] = (sorted(data), t, dataset)
+        return {"ranks": ["svc_cpu"]}
+
+    monkeypatch.setattr(baselines, "_bench_deps", lambda: (None, fake_baro, fake_mmbaro))
+    monkeypatch.setattr(baselines, "_load", lambda c, name, task: f"df:{name}")
+    monkeypatch.setattr(baselines, "_read_metrics", lambda c, task: "df:metrics")
+    return case, calls
+
+
+def test_baro_rcaeval_passes_dataset(monkeypatch, tmp_path):
+    case, calls = _fake_rcaeval(monkeypatch, tmp_path)
+    assert baselines.METHODS["baro-rcaeval"](case) == ["svc_cpu"]
+    assert calls["baro"] == ("df:metrics", 1000, "re1-ob")
+
+
+def test_mmbaro_always_passes_every_source(monkeypatch, tmp_path):
+    case, calls = _fake_rcaeval(monkeypatch, tmp_path)  # không có file logts / tracets: vẫn có đủ khóa
+    baselines.METHODS["mmbaro"](case)
+    assert calls["mmbaro"] == (["logts", "metric", "tracets_err", "tracets_lat"], 1000, "re1-ob")
+
+
+@pytest.mark.parametrize(("sw", "expected"), [
+    ({"start": 100, "end": 900}, (100.0, 900.0)),
+    ({"before": 300, "after": 120}, (700.0, 1120.0)),
+    (None, (400.0, 1600.0)),
+    ({"unknown": 1}, (400.0, 1600.0)),
+])
+def test_standard_window(sw, expected):
+    assert baselines.standard_window({"alert_time": 1000, "standard_window": sw}) == expected
+
+
+def test_baro_ours_on_synthetic_replay_case(tmp_path):
+    from tests.fixtures.rcaeval_case import ROOT as ROOT_CAUSE
+    from tests.fixtures.rcaeval_case import make_case
+
+    ranks = baselines.METHODS["baro"](make_case(tmp_path))
+    assert ranks[0] == f"{ROOT_CAUSE}_cpu"  # case tổng hợp: lỗi cpu ở cartservice
+    assert len(ranks) == len(set(ranks)) <= baselines.MAX_RANKS
+
+
+def test_run_bench_baro_end_to_end(tmp_path):
+    """Một split tổng hợp 1 case qua ReplayDataSource thật: ghi predictions + summary + bảng report."""
+    from tests.fixtures.rcaeval_case import CASE_ID, make_case
+
+    make_case(tmp_path)
+    answers = tmp_path / "answers"
+    answers.mkdir()
+    (answers / "re2-ob.jsonl").write_text(json.dumps({"case_id": CASE_ID, "dataset": "re2-ob",
+                                                      "service": "cartservice", "fault": "cpu",
+                                                      "repetition": 1}) + "\n", encoding="utf-8")
+    split = tmp_path / "rcaeval.json"
+    split.write_text(json.dumps({"splits": {"dev": [CASE_ID]}}), encoding="utf-8")
+    report, out = tmp_path / "report.md", tmp_path / "pred"
+    report.write_text("# Report\n", encoding="utf-8")
+    rc = run_bench.main(["--split", "dev", "--method", "baro", "--splits", str(split), "--answers", str(answers),
+                         "--blind", str(tmp_path / "blind"), "--out", str(out), "--report", str(report)])
+    assert rc == 0
+    summary = json.loads(next(out.glob("*.summary.json")).read_text(encoding="utf-8"))
+    assert summary["n"] == 1 and summary["errors"] == 0
+    assert summary["service"]["ac@1"] == 1.0 and summary["indicator"]["ac@1"] == 1.0
+    assert "| dev | baro | 1 | 0 |" in report.read_text(encoding="utf-8")
 
 
 def test_rcaeval_methods_need_bench_deps_only_when_called():

@@ -3,6 +3,9 @@
     python eval/bench/run_bench.py --split train|dev --method baro|mmbaro|baro-rcaeval [--limit N]
     python eval/bench/run_bench.py --split test ... --confirm-test        # Test chính: chỉ chạy 1 lần (~10/12)
 
+Tập giữ kín (test, generalization): cần --confirm-test, không nhận --limit, và từ chối chạy lại khi đã có kết quả
+của (split, method) trừ khi có --force-rerun. Mã thoát: 2 = bị chặn, 3 = thiếu môi trường, 4 = mọi case lỗi.
+
 Ra (không bao giờ ghi đè):
 - `eval/predictions/<split>-<method>-<UTC ts>.jsonl`: mỗi dòng {case_id, ranks, method, model, git, usage, error?}
   — đúng định dạng `rcaeval-agent evaluate --predictions` để đối chiếu.
@@ -50,7 +53,31 @@ def _unique(out: Path, stem: str) -> Path:
     return path
 
 
-def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: Path, limit: int | None = None) -> Path:
+HELD_OUT = ("test", "generalization")  # tập giữ kín: chỉ chạy một lần, không chạy thử
+
+
+def held_out_problem(split: str, method: str, out: Path, *, confirm: bool, limit: int | None,
+                     force_rerun: bool = False) -> str | None:
+    """Lý do từ chối chạy tập giữ kín; None = được chạy. Tập dev / train luôn được chạy."""
+    if split not in HELD_OUT:
+        return None
+    if not confirm:
+        return (f"Tập {split} giữ kín, chỉ chạy 1 lần sau khi freeze agent (~10/12). "
+                "Thêm --confirm-test nếu đúng là lúc đó.")
+    if limit is not None:
+        return f"Không chạy thử --limit trên tập giữ kín {split}."
+    done = [f.name for f in out.glob(f"{split}-{method}-*.summary.json")] if out.exists() else []
+    if done and not force_rerun:
+        return (f"{split} / {method} đã chạy ({done[0]}): tập giữ kín chỉ chạy 1 lần. Dùng --force-rerun và ghi "
+                "lý do vào JOURNAL nếu lần trước hỏng vì lỗi môi trường.")
+    return None
+
+
+def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: Path, limit: int | None = None,
+        confirm: bool = False, force_rerun: bool = False) -> Path:
+    problem = held_out_problem(split, method, out, confirm=confirm, limit=limit, force_rerun=force_rerun)
+    if problem:
+        raise PermissionError(problem)
     fn = baselines.METHODS[method]
     if limit is not None and limit < 1:
         raise ValueError("--limit phải ≥ 1")
@@ -62,7 +89,7 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
     commit = git_hash()
     preds: dict[str, list[str]] = {}
     errors = 0
-    with path.open("w", encoding="utf-8") as f:
+    with path.open("w", encoding="utf-8", newline="\n") as f:
         for cid in ids:
             t0 = time.monotonic()
             row = {"case_id": cid, "method": method, "model": method, "git": commit}
@@ -87,7 +114,8 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
         if summary[level]:
             for k in (1, 3):
                 summary[level][f"ac@{k}_ci95"] = stats.bootstrap_ci(metrics.hits(preds, answers, k, level=level))
-    path.with_suffix(".summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    path.with_suffix(".summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+                                                 encoding="utf-8", newline="\n")
     return path
 
 
@@ -114,11 +142,13 @@ def render_table(out: Path) -> str:
             latest[key] = (rank, s)
     order = {n: i for i, n in enumerate(splits.SPLIT_NAMES)}
     lines = [
-        "## Benchmark RCAEval",
+        "## Benchmark RCAEval (số Train / Dev là số phát triển, chưa phải số Test)",
         "",
         "Sinh bởi `eval/bench/run_bench.py`. AC@k kèm CI 95% bootstrap. Mốc t_A = alert_time (= inject_time).",
-        "Train / Dev là số phát triển; dòng `test` chỉ xuất hiện sau lần chạy Test chính duy nhất (~10/12).",
+        "Chấm theo `benchmark/scoring.py` của RCAEval 1.12.0. Dòng `test` chỉ xuất hiện sau lần chạy Test chính "
+        "duy nhất (~10/12).",
         "Tham số baseline: mặc định (CP1 không tinh chỉnh). `baro-rcaeval` chỉ để kiểm port, không phải baseline.",
+        "Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predictions trước khi dùng số.",
         "",
         "| Split | Phương thức | n | lỗi | AC@1 service | AC@3 service | Avg@5 service | AC@1 service+fault | "
         "Avg@5 service+fault | git |",
@@ -144,7 +174,7 @@ def update_report(report: Path, table: str) -> None:
         text = text[:i] + block + text[j:]
     else:
         raise ValueError(f"{report}: mốc {START} / {END} hỏng (cần đúng một cặp, START trước END); sửa tay rồi chạy lại")
-    report.write_text(text, encoding="utf-8")
+    report.write_text(text, encoding="utf-8", newline="\n")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -157,20 +187,30 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--blind", type=Path, default=splits.BLIND)
     ap.add_argument("--out", type=Path, default=PREDICTIONS)
     ap.add_argument("--report", type=Path, default=REPORT)
-    ap.add_argument("--confirm-test", action="store_true", help="bắt buộc với --split test (chỉ chạy 1 lần)")
+    ap.add_argument("--confirm-test", action="store_true",
+                    help="bắt buộc với tập giữ kín test / generalization (chỉ chạy 1 lần)")
+    ap.add_argument("--force-rerun", action="store_true", help="chạy lại tập giữ kín đã chạy (ghi lý do vào JOURNAL)")
     args = ap.parse_args(argv)
-    if args.split == "test" and not args.confirm_test:
-        print("Test chính chỉ chạy 1 lần sau khi freeze agent (~10/12). Thêm --confirm-test nếu đúng là lúc đó.",
-              file=sys.stderr)
+    problem = held_out_problem(args.split, args.method, args.out, confirm=args.confirm_test, limit=args.limit,
+                               force_rerun=args.force_rerun)
+    if problem:
+        print(problem, file=sys.stderr)
         return 2
     ids = splits.load_split(args.split, args.splits)
     answers = splits.load_answers(args.answers, ids)
     try:
-        path = run(args.split, args.method, answers=answers, blind=args.blind, out=args.out, limit=args.limit)
+        path = run(args.split, args.method, answers=answers, blind=args.blind, out=args.out, limit=args.limit,
+                   confirm=args.confirm_test, force_rerun=args.force_rerun)
     except baselines.SetupError as exc:
         print(f"Không chạy được '{args.method}': {exc}", file=sys.stderr)
         return 3
     summary = json.loads(path.with_suffix(".summary.json").read_text(encoding="utf-8"))
+    if summary["errors"]:
+        print(f"CẢNH BÁO: {summary['errors']}/{summary['n']} case lỗi kỹ thuật (tính là trượt), xem cột `error` "
+              f"trong {path.name}", file=sys.stderr)
+    if summary["errors"] == summary["n"]:
+        print("Mọi case đều lỗi: không cập nhật report (kiểm môi trường / API RCAEval).", file=sys.stderr)
+        return 4
     if args.limit is None:
         update_report(args.report, render_table(args.out))
     print(json.dumps({k: summary[k] for k in ("n", "errors", "service", "indicator")}, ensure_ascii=False, indent=2))

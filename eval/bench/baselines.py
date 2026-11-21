@@ -28,7 +28,7 @@ MAX_RANKS = 10
 
 
 class SetupError(RuntimeError):
-    """Môi trường chưa đủ để chạy phương thức (thiếu G3-15, thiếu requirements-bench.txt): dừng cả đợt,
+    """Môi trường chưa đủ để chạy phương thức (thiếu requirements-bench.txt): dừng cả đợt,
     không ghi 0 điểm cho từng case như thể là kết quả thật."""
 
 
@@ -51,10 +51,9 @@ def signal_indicator(signal: str) -> str | None:
 
 
 def _baro_ours(case: Path) -> list[str]:
-    try:
-        from src.datasources.replay import ReplayDataSource
-    except ImportError as exc:  # trước khi G3-15 merge, replay.py chưa có ReplayDataSource
-        raise SetupError("cần ReplayDataSource (G3-15) để chạy baseline 'baro'") from exc
+    """Cùng cách chấm với `src/evidence/ranking.rank_suspects` (điểm service = metric cao nhất quanh alert_time),
+    nhưng giữ cả metric thắng để ghi `<service>_<indicator>` cho mức service + fault."""
+    from src.datasources.replay import ReplayDataSource
     from src.evidence.baro import robust_scores
 
     ds = ReplayDataSource.load(case)
@@ -83,28 +82,59 @@ def _bench_deps():
     return pd, baro, mmbaro
 
 
-def _read_metrics(case: Path):
-    pd, _, _ = _bench_deps()
+DEFAULT_HALF_WINDOW_S = 600  # RCAEval main.py: ±10 phút quanh inject_time
 
-    df = pd.read_csv(case / "metrics.csv")
+
+def standard_window(task: dict) -> tuple[float, float]:
+    """Cửa sổ chuẩn của RCAEval cho case (unix giây). task.json có `standard_window`: nhận dạng {start, end}
+    (mốc tuyệt đối) hoặc {before, after} (giây quanh alert_time); không nhận ra thì ±10 phút quanh alert_time.
+    CHƯA XÁC NHẬN dạng thật của `standard_window` trên dữ liệu — kiểm ở lần chạy đầu trên server."""
+    at = float(task["alert_time"])
+    sw = task.get("standard_window")
+    if isinstance(sw, dict):
+        if isinstance(sw.get("start"), int | float) and isinstance(sw.get("end"), int | float):
+            return float(sw["start"]), float(sw["end"])
+        if isinstance(sw.get("before"), int | float) and isinstance(sw.get("after"), int | float):
+            return at - float(sw["before"]), at + float(sw["after"])
+    return at - DEFAULT_HALF_WINDOW_S, at + DEFAULT_HALF_WINDOW_S
+
+
+def _load(case: Path, name: str, task: dict):
+    """Một file chuỗi thời gian, chuẩn bị như CaseToolkit của RCAEval: ±inf → NaN, ffill, fillna(0), cắt theo
+    cửa sổ chuẩn. Thiếu file → DataFrame rỗng có cột `time` (mmnsigma đọc `data["logts"]` không qua .get)."""
+    pd, _, _ = _bench_deps()
+    path = case / f"{name}.csv"
+    if not path.exists():
+        return pd.DataFrame(columns=["time"])
+    df = pd.read_csv(path).replace([float("inf"), float("-inf")], float("nan")).ffill().fillna(0)
+    lo, hi = standard_window(task)
+    if "time" in df.columns:
+        df = df[(df["time"] >= lo) & (df["time"] <= hi)].reset_index(drop=True)
+    return df
+
+
+def _read_metrics(case: Path, task: dict):
+    df = _load(case, "metrics", task)
     df = df.drop(columns=[c for c in df.columns if c.endswith("_latency-50")])
     return df.rename(columns={c: c.removesuffix("-90") for c in df.columns if c.endswith("_latency-90")})
 
 
 def _baro_rcaeval(case: Path) -> list[str]:
+    """`dataset` phải truyền: thiếu thì preprocess của RCAEval không bỏ cột time / cột hằng, `time` đứng hạng 1."""
     _, baro, _ = _bench_deps()
-    return list(baro(_read_metrics(case), int(_task(case)["alert_time"]))["ranks"])[:MAX_RANKS]
+    task = _task(case)
+    out = baro(_read_metrics(case, task), int(task["alert_time"]), dataset=task["dataset"])
+    return list(out["ranks"])[:MAX_RANKS]
 
 
 def _mmbaro(case: Path) -> list[str]:
-    """Nguồn nào thiếu file thì bỏ khóa đó (RE1 / RE2-SS không có trace). Nếu mmnsigma của RCAEval đòi đủ khóa,
-    lỗi rơi vào cột `lỗi` của từng case — kiểm lại khi chạy thật lần đầu."""
-    pd, _, mmbaro = _bench_deps()
+    """metrics + logts + tracets_err / tracets_lat. Bộ thiếu file (RE1 không có logts / traces) nhận DataFrame
+    rỗng; RCAEval tự bỏ trace theo dataset."""
+    _, _, mmbaro = _bench_deps()
     task = _task(case)
-    data = {"metric": _read_metrics(case)}
+    data = {"metric": _read_metrics(case, task)}
     for key in ("logts", "tracets_err", "tracets_lat"):
-        if (case / f"{key}.csv").exists():
-            data[key] = pd.read_csv(case / f"{key}.csv")
+        data[key] = _load(case, key, task)
     return list(mmbaro(data, int(task["alert_time"]), dataset=task["dataset"])["ranks"])[:MAX_RANKS]
 
 

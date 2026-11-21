@@ -1,11 +1,12 @@
 """Metric bench RCAEval (G3-16): AC@k, Avg@k mức service và service + indicator; metric chất lượng của agent.
 
-Công thức giống `rcaeval-agent evaluate` / main.py của RCAEval để số của nhóm so được với baseline:
+Công thức theo RCAEval 1.12.0 (`benchmark/scoring.py`, `rcaeval-agent evaluate`) để số so được với baseline:
 - `ranks` là danh sách chuỗi, đáp án đúng nhất đứng đầu; mỗi phần tử là `<service>` hoặc `<service>_<indicator>`.
-- Mức service: `split("_")[0]`, bỏ hậu tố `-db`, khử trùng lặp giữ thứ tự đầu tiên; so với service gốc.
-- Mức indicator: chỉ phần tử có `_`; đáp án là `<service>_<indicator(fault)>` với delay / loss → latency,
-  disk → diskio (RE1 không có metric disk nên disk → latency). RE3 (lỗi mức code f1–f5) không có indicator:
-  case RE3 không tính ở mức indicator.
+- Mức service: `split("_")[0]`, bỏ `-db`, khử trùng lặp giữ thứ tự đầu tiên; so với service gốc (bỏ `-db`).
+- Mức indicator: MỖI phần tử chiếm một hạng như `Node(x.split("_")[0], x.split("_")[1] if "_" in x else
+  "unknown")`: service trơn thành `<service>_unknown` (không bao giờ khớp), không khử trùng, không bỏ `-db`.
+  Đáp án là `<service>_<indicator(fault)>` với delay / loss → latency, disk → diskio (RE1 không có metric disk
+  nên disk → latency). RE3 (lỗi mức code f1–f5) không có indicator: case RE3 không tính ở mức indicator.
 - AC@k = tỉ lệ case có đáp án trong k phần tử đầu. Case không có prediction tính là trượt.
 - Avg@k = (AC@1 + … + AC@k) / k.
 
@@ -32,7 +33,7 @@ def _norm(name: str) -> str:
 
 
 def _service_of(name: str) -> str:
-    return _norm(name).split("_", 1)[0].removesuffix("-db")
+    return _norm(name).split("_", 1)[0].replace("-db", "")
 
 
 def service_ranks(ranks: list[str]) -> list[str]:
@@ -45,16 +46,11 @@ def service_ranks(ranks: list[str]) -> list[str]:
 
 
 def indicator_ranks(ranks: list[str]) -> list[str]:
-    """Chỉ phần tử `<service>_<indicator>`; service bỏ hậu tố `-db` như mức service để hai phía so được."""
+    """Mỗi phần tử một hạng `<service>_<indicator>` như RCAEval scoring.py; service trơn → `<service>_unknown`."""
     out: list[str] = []
     for r in ranks:
-        n = _norm(r)
-        if "_" not in n:
-            continue
-        service, indicator = n.split("_", 1)
-        key = f"{service.removesuffix('-db')}_{indicator}"
-        if key not in out:
-            out.append(key)
+        parts = _norm(r).split("_")
+        out.append(f"{parts[0]}_{parts[1] if len(parts) > 1 else 'unknown'}")
     return out
 
 
@@ -67,11 +63,10 @@ def indicator_for(fault: str, dataset: str) -> str | None:
 
 
 def _target(answer: dict, level: Level) -> str | None:
-    service = _norm(answer["service"]).removesuffix("-db")
     if level == "service":
-        return service
+        return _norm(answer["service"]).replace("-db", "")
     ind = indicator_for(answer["fault"], answer.get("dataset", ""))
-    return f"{service}_{ind}" if ind else None
+    return f"{_norm(answer['service'])}_{ind}" if ind else None
 
 
 def _scored(answers: dict[str, dict], level: Level) -> list[str]:
