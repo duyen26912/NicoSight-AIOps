@@ -1,9 +1,145 @@
-"""AC@k, Avg@5, Lift@5, evidence grounding rate, path validity, Inspected@root.
+"""Metric bench RCAEval (G3-16): AC@k, Avg@k mức service và service + indicator; metric chất lượng của agent.
 
-TODO: chưa hiện thực.
+Công thức giống `rcaeval-agent evaluate` / main.py của RCAEval để số của nhóm so được với baseline:
+- `ranks` là danh sách chuỗi, đáp án đúng nhất đứng đầu; mỗi phần tử là `<service>` hoặc `<service>_<indicator>`.
+- Mức service: `split("_")[0]`, bỏ hậu tố `-db`, khử trùng lặp giữ thứ tự đầu tiên; so với service gốc.
+- Mức indicator: chỉ phần tử có `_`; đáp án là `<service>_<indicator(fault)>` với delay / loss → latency,
+  disk → diskio (RE1 không có metric disk nên disk → latency). RE3 (lỗi mức code f1–f5) không có indicator:
+  case RE3 không tính ở mức indicator.
+- AC@k = tỉ lệ case có đáp án trong k phần tử đầu. Case không có prediction tính là trượt.
+- Avg@k = (AC@1 + … + AC@k) / k.
+
+Đáp án là dict `{case_id: {case_id, dataset, service, fault, ...}}` (data/rcaeval/answers/<ds>.jsonl).
+Chỉ dùng stdlib.
 """
 
-import sys
+from __future__ import annotations
 
-if __name__ == "__main__":
-    sys.exit("chưa hiện thực")
+from collections import defaultdict
+from typing import Literal
+
+Level = Literal["service", "indicator"]
+
+FAULT_TO_INDICATOR = {"cpu": "cpu", "mem": "mem", "delay": "latency", "loss": "latency", "disk": "diskio",
+                      "socket": "socket"}
+KS = (1, 3, 5)
+# Lỗi kỹ thuật, không phải kết luận: output không hợp lệ.
+INVALID_REASONS = frozenset({"error", "not_implemented"})
+
+
+def _norm(name: str) -> str:
+    return name.strip().lower()
+
+
+def _service_of(name: str) -> str:
+    return _norm(name).split("_", 1)[0].removesuffix("-db")
+
+
+def service_ranks(ranks: list[str]) -> list[str]:
+    out: list[str] = []
+    for r in ranks:
+        s = _service_of(r)
+        if s and s not in out:
+            out.append(s)
+    return out
+
+
+def indicator_ranks(ranks: list[str]) -> list[str]:
+    """Chỉ phần tử `<service>_<indicator>`; service bỏ hậu tố `-db` như mức service để hai phía so được."""
+    out: list[str] = []
+    for r in ranks:
+        n = _norm(r)
+        if "_" not in n:
+            continue
+        service, indicator = n.split("_", 1)
+        key = f"{service.removesuffix('-db')}_{indicator}"
+        if key not in out:
+            out.append(key)
+    return out
+
+
+def indicator_for(fault: str, dataset: str) -> str | None:
+    """Indicator ứng với fault của đáp án; None nếu fault không có indicator (RE3: f1–f5)."""
+    fault = _norm(fault)
+    if fault == "disk" and _norm(dataset).startswith("re1"):
+        return "latency"
+    return FAULT_TO_INDICATOR.get(fault)
+
+
+def _target(answer: dict, level: Level) -> str | None:
+    service = _norm(answer["service"]).removesuffix("-db")
+    if level == "service":
+        return service
+    ind = indicator_for(answer["fault"], answer.get("dataset", ""))
+    return f"{service}_{ind}" if ind else None
+
+
+def _scored(answers: dict[str, dict], level: Level) -> list[str]:
+    ids = [cid for cid in sorted(answers) if _target(answers[cid], level) is not None]
+    if not ids:
+        raise ValueError(f"không có case nào chấm được ở mức {level}")
+    return ids
+
+
+def hits_at_k(ranks: list[str], answer: dict, k: int, *, level: Level) -> bool:
+    target = _target(answer, level)
+    if target is None:
+        return False
+    ranked = service_ranks(ranks) if level == "service" else indicator_ranks(ranks)
+    return target in ranked[:k]
+
+
+def hits(preds: dict[str, list[str]], answers: dict[str, dict], k: int, *, level: Level) -> list[bool]:
+    """Vector đúng / sai theo case (thứ tự case_id) — đầu vào cho bootstrap / McNemar."""
+    return [hits_at_k(preds.get(cid, []), answers[cid], k, level=level) for cid in _scored(answers, level)]
+
+
+def ac_at_k(preds: dict[str, list[str]], answers: dict[str, dict], k: int, *, level: Level) -> float:
+    h = hits(preds, answers, k, level=level)
+    return sum(h) / len(h)
+
+
+def avg_at_k(preds: dict[str, list[str]], answers: dict[str, dict], k: int = 5, *, level: Level) -> float:
+    return sum(ac_at_k(preds, answers, j, level=level) for j in range(1, k + 1)) / k
+
+
+def per_fault_avg5(preds: dict[str, list[str]], answers: dict[str, dict]) -> dict[str, float]:
+    """Avg@5 mức service theo từng fault (như `Avg@5-<FAULT>` RCAEval in ra)."""
+    groups: dict[str, dict[str, dict]] = defaultdict(dict)
+    for cid, a in answers.items():
+        groups[_norm(a["fault"])][cid] = a
+    return {f: avg_at_k(preds, g, 5, level="service") for f, g in sorted(groups.items())}
+
+
+def summary(preds: dict[str, list[str]], answers: dict[str, dict]) -> dict:
+    """AC@1/3/5 + Avg@5 ở hai mức, Avg@5 theo fault. Mức indicator bỏ qua nếu không case nào có indicator."""
+    out: dict = {"n": len(answers), "covered": sum(1 for cid in answers if preds.get(cid))}
+    for level in ("service", "indicator"):
+        try:
+            out[level] = {f"ac@{k}": ac_at_k(preds, answers, k, level=level) for k in KS}
+            out[level]["avg@5"] = avg_at_k(preds, answers, 5, level=level)
+        except ValueError:
+            out[level] = None
+    out["avg@5_by_fault"] = per_fault_avg5(preds, answers)
+    return out
+
+
+# ---------------- chất lượng output của agent (RCAResult dạng dict) ----------------
+def grounding_rate(rca: dict) -> float | None:
+    """|ID evidence agent trích ∩ ID evidence qua grounding| / |ID agent trích|; None nếu agent không trích gì."""
+    cited = {i for run in rca.get("runs", []) for i in run.get("evidence_ids", [])}
+    if not cited:
+        return None
+    kept = {e["id"] for e in rca.get("evidence", [])}
+    return len(cited & kept) / len(cited)
+
+
+def path_valid(rca: dict) -> bool:
+    return rca.get("uncertain_reason") != "path_invalid" and bool(rca.get("propagation_path"))
+
+
+def is_valid_output(rca: dict | None) -> bool:
+    """Output hợp lệ (tiêu chí CP1 ≥ 24/30): có ranking và không phải lỗi kỹ thuật. Uncertain có ranking vẫn hợp lệ."""
+    if not rca:
+        return False
+    return bool(rca.get("ranking")) and rca.get("uncertain_reason") not in INVALID_REASONS

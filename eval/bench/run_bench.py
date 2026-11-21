@@ -1,9 +1,182 @@
-"""Track A: chạy agent / baseline trên một split, ghi predictions (model ID, git hash prompt + config, thời điểm).
+"""Track A (G3-16): chạy một phương thức trên một split RCAEval, ghi predictions + tóm tắt, cập nhật report.
 
-TODO: chưa hiện thực.
+    python eval/bench/run_bench.py --split train|dev --method baro|mmbaro|baro-rcaeval [--limit N]
+    python eval/bench/run_bench.py --split test ... --confirm-test        # Test chính: chỉ chạy 1 lần (~10/12)
+
+Ra (không bao giờ ghi đè):
+- `eval/predictions/<split>-<method>-<UTC ts>.jsonl`: mỗi dòng {case_id, ranks, method, model, git, usage, error?}
+  — đúng định dạng `rcaeval-agent evaluate --predictions` để đối chiếu.
+- `…-<ts>.summary.json`: AC@1/3/5, Avg@5 hai mức, Avg@5 theo fault, CI 95% bootstrap, số case lỗi.
+- Bảng trong `eval/results/report.md` giữa `<!-- bench:start -->` / `<!-- bench:end -->`, dựng lại từ bản tóm
+  tắt mới nhất của mỗi (split, method); phần ngoài hai mốc không đổi.
 """
 
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
 import sys
+import time
+from datetime import UTC, datetime
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path.insert(0, str(HERE))
+
+import baselines  # noqa: E402
+import metrics  # noqa: E402
+import splits  # noqa: E402
+import stats  # noqa: E402
+
+PREDICTIONS = ROOT / "eval/predictions"
+REPORT = ROOT / "eval/results/report.md"
+START, END = "<!-- bench:start -->", "<!-- bench:end -->"
+
+
+def git_hash() -> str:
+    try:
+        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True,
+                              check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown"
+
+
+def _unique(out: Path, stem: str) -> Path:
+    path, i = out / f"{stem}.jsonl", 2
+    while path.exists() or path.with_suffix(".summary.json").exists():
+        path, i = out / f"{stem}-{i}.jsonl", i + 1
+    return path
+
+
+def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: Path, limit: int | None = None) -> Path:
+    fn = baselines.METHODS[method]
+    if limit is not None and limit < 1:
+        raise ValueError("--limit phải ≥ 1")
+    ids = sorted(answers)[:limit] if limit is not None else sorted(answers)
+    answers = {c: answers[c] for c in ids}
+    out.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
+    path = _unique(out, f"{split}-{method}-{stamp}")
+    commit = git_hash()
+    preds: dict[str, list[str]] = {}
+    errors = 0
+    with path.open("w", encoding="utf-8") as f:
+        for cid in ids:
+            t0 = time.monotonic()
+            row = {"case_id": cid, "method": method, "model": method, "git": commit}
+            try:
+                ranks = [str(r) for r in fn(splits.case_dir(answers[cid], blind))]
+            except baselines.SetupError:
+                f.close()
+                path.unlink()  # môi trường thiếu: không để lại file 0 điểm trông như kết quả thật
+                raise
+            except Exception as exc:  # một case lỗi không dừng cả đợt; tính là trượt
+                ranks, errors = [], errors + 1
+                row["error"] = f"{type(exc).__name__}: {exc}"[:500]
+            row["ranks"] = ranks
+            row["usage"] = {"wall_time_s": round(time.monotonic() - t0, 3)}
+            preds[cid] = ranks
+            f.write(json.dumps(row, ensure_ascii=False) + "\n")
+            print(f"[{len(preds)}/{len(ids)}] {cid}: {ranks[:3]}{'  LỖI ' + row['error'] if 'error' in row else ''}")
+    summary = metrics.summary(preds, answers)
+    summary.update({"split": split, "method": method, "git": commit, "errors": errors, "created": stamp,
+                    "predictions": path.name, "limit": limit})
+    for level in ("service", "indicator"):
+        if summary[level]:
+            for k in (1, 3):
+                summary[level][f"ac@{k}_ci95"] = stats.bootstrap_ci(metrics.hits(preds, answers, k, level=level))
+    path.with_suffix(".summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+def _pct(x) -> str:
+    return "—" if x is None else f"{x:.3f}"
+
+
+def _ci(level: dict | None, k: int) -> str:
+    if not level:
+        return "—"
+    lo, hi = level.get(f"ac@{k}_ci95", (None, None))
+    return f"{level[f'ac@{k}']:.3f}" + (f" [{lo:.2f}, {hi:.2f}]" if lo is not None else "")
+
+
+def render_table(out: Path) -> str:
+    """Bảng từ lần chạy đủ split mới nhất của mỗi (split, method); lần chạy thử --limit không vào bảng."""
+    latest: dict[tuple[str, str], tuple[tuple, dict]] = {}
+    for f in out.glob("*.summary.json"):
+        s = json.loads(f.read_text(encoding="utf-8"))
+        if s.get("limit") is not None:
+            continue
+        key, rank = (s["split"], s["method"]), (s["created"], f.stat().st_mtime_ns, f.name)
+        if key not in latest or rank > latest[key][0]:
+            latest[key] = (rank, s)
+    order = {n: i for i, n in enumerate(splits.SPLIT_NAMES)}
+    lines = [
+        "## Benchmark RCAEval",
+        "",
+        "Sinh bởi `eval/bench/run_bench.py`. AC@k kèm CI 95% bootstrap. Mốc t_A = alert_time (= inject_time).",
+        "Train / Dev là số phát triển; dòng `test` chỉ xuất hiện sau lần chạy Test chính duy nhất (~10/12).",
+        "Tham số baseline: mặc định (CP1 không tinh chỉnh). `baro-rcaeval` chỉ để kiểm port, không phải baseline.",
+        "",
+        "| Split | Phương thức | n | lỗi | AC@1 service | AC@3 service | Avg@5 service | AC@1 service+fault | "
+        "Avg@5 service+fault | git |",
+        "|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for (split, method), (_, s) in sorted(latest.items(), key=lambda kv: (order.get(kv[0][0], 9), kv[0][1])):
+        svc, ind = s["service"], s["indicator"]
+        lines.append(
+            f"| {split} | {method} | {s['n']} | {s['errors']} | {_ci(svc, 1)} | {_ci(svc, 3)} | "
+            f"{_pct(svc and svc['avg@5'])} | {_ci(ind, 1)} | {_pct(ind and ind['avg@5'])} | {s['git']} |"
+        )
+    return "\n".join(lines)
+
+
+def update_report(report: Path, table: str) -> None:
+    text = report.read_text(encoding="utf-8") if report.exists() else ""
+    block = f"{START}\n{table}\n{END}"
+    n_start, n_end = text.count(START), text.count(END)
+    if n_start == n_end == 0:
+        text = text.rstrip("\n") + "\n\n" + block + "\n"
+    elif n_start == n_end == 1 and text.index(START) < text.index(END):
+        i, j = text.index(START), text.index(END) + len(END)
+        text = text[:i] + block + text[j:]
+    else:
+        raise ValueError(f"{report}: mốc {START} / {END} hỏng (cần đúng một cặp, START trước END); sửa tay rồi chạy lại")
+    report.write_text(text, encoding="utf-8")
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--split", required=True, choices=splits.SPLIT_NAMES)
+    ap.add_argument("--method", required=True, choices=sorted(baselines.METHODS))
+    ap.add_argument("--limit", type=int)
+    ap.add_argument("--splits", type=Path, default=splits.SPLITS)
+    ap.add_argument("--answers", type=Path, default=splits.ANSWERS)
+    ap.add_argument("--blind", type=Path, default=splits.BLIND)
+    ap.add_argument("--out", type=Path, default=PREDICTIONS)
+    ap.add_argument("--report", type=Path, default=REPORT)
+    ap.add_argument("--confirm-test", action="store_true", help="bắt buộc với --split test (chỉ chạy 1 lần)")
+    args = ap.parse_args(argv)
+    if args.split == "test" and not args.confirm_test:
+        print("Test chính chỉ chạy 1 lần sau khi freeze agent (~10/12). Thêm --confirm-test nếu đúng là lúc đó.",
+              file=sys.stderr)
+        return 2
+    ids = splits.load_split(args.split, args.splits)
+    answers = splits.load_answers(args.answers, ids)
+    try:
+        path = run(args.split, args.method, answers=answers, blind=args.blind, out=args.out, limit=args.limit)
+    except baselines.SetupError as exc:
+        print(f"Không chạy được '{args.method}': {exc}", file=sys.stderr)
+        return 3
+    summary = json.loads(path.with_suffix(".summary.json").read_text(encoding="utf-8"))
+    if args.limit is None:
+        update_report(args.report, render_table(args.out))
+    print(json.dumps({k: summary[k] for k in ("n", "errors", "service", "indicator")}, ensure_ascii=False, indent=2))
+    print(f"predictions: {path}")
+    return 0
+
 
 if __name__ == "__main__":
-    sys.exit("chưa hiện thực")
+    sys.exit(main())

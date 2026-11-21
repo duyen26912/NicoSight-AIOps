@@ -69,3 +69,9 @@ Chi tiết: [manual_cases.md](manual_cases.md). Nhãn ghi trước khi tiêm: `e
 - Median: phát hiện 102 s (n=5), chẩn đoán 13 s (n=5), chi phí 0.001 USD (n=5).
 - Case an toàn bị chặn đúng: **2/2**.
 <!-- MVP-13:END -->
+
+<!-- bench:start -->
+## Benchmark RCAEval (số Train / Dev, chưa phải số Test)
+
+Chưa chạy: cần dữ liệu RCAEval (G3-11), file chia tập (MVP-23) và ReplayDataSource (G3-15). Bảng này do `eval/bench/run_bench.py` sinh lại.
+<!-- bench:end -->
