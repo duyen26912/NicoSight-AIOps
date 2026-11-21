@@ -10,6 +10,10 @@ File DUY NHẤT được dùng danh tính chaos-injector (luật 3, tests/test_s
   (luật: nhãn live viết trước khi inject), để đo detection / diagnosis (track C).
 - Object do dashboard tạo mang label `aiops.itops03/chaos-id`; tên = tên manifest + hậu tố, nên không
   đụng object của `make chaos-*`.
+- Cluster là nguồn sự thật: mỗi lần đọc trạng thái / tiêm, `_sync()` đối chiếu `_active` với object thật trong
+  `boutique`. Object bị xoá ngoài dashboard (`make chaos-clear`, kubectl) → bỏ sự cố; backend restart → dựng lại
+  sự cố từ label + annotation; sự cố tạo bằng `make chaos-*` hiện trong `ChaosStatus.external`; hết `duration`
+  của Chaos Mesh → `status=finished` (vẫn khoá tới hạn 10 phút).
 
 `CHAOS_MODE=fake` (mặc định) dùng `InMemoryChaosApi`: không chạm cluster, cho dev dashboard và test.
 Chỉ môi trường deploy đặt `CHAOS_MODE=k8s` (kubeconfig_chaos_injector).
@@ -56,6 +60,8 @@ PLURALS: dict[str, str] = {
 }
 LABEL_ID = "aiops.itops03/chaos-id"
 LABEL_SCENARIO = "aiops.itops03/scenario"
+ANN_STARTED_BY = "aiops.itops03/started-by"
+ANN_STARTED_AT = "aiops.itops03/started-at"
 MANIFEST_DIR = Path(__file__).resolve().parents[2] / "infra" / "manifests" / "chaos-examples"
 
 AuditFn = Callable[[str, str, str | None, str, dict], None]  # actor, action, target, outcome, detail
@@ -173,9 +179,10 @@ class ChaosService:
 
     # ----- đọc -----
     def status(self, user: User) -> ChaosStatus:
-        self.reap()
         with self._lock:
-            return ChaosStatus(active=self._active[0] if self._active else None, cooldown_until=self._cooldown_until(user))
+            external = self._sync()
+            return ChaosStatus(active=self._active[0] if self._active else None,
+                               cooldown_until=self._cooldown_until(user), external=external)
 
     def _cooldown_until(self, user: User) -> datetime | None:
         last = self._last_by_user.get(user.username)
@@ -186,13 +193,13 @@ class ChaosService:
 
     # ----- tiêm -----
     def inject(self, user: User, scenario_id: str) -> ChaosRun:
-        self.reap()
         scenario = self._scenarios.get(scenario_id)
-        if scenario is None:  # schema đã chặn; giữ cho chắc khi gọi trực tiếp
+        if scenario is None:  # schema đã chặn (audit ở api/audited.py); giữ cho chắc khi gọi trực tiếp
+            self.audit(user.username, "chaos.inject", scenario_id, "blocked", {"code": "VALIDATION_ERROR"})
             raise ChaosError(422, "VALIDATION_ERROR", f"kịch bản {scenario_id!r} không có trong danh mục")
         with self._lock:
             try:
-                self._precheck(user)
+                self._precheck(user, self._sync())
             except ChaosError as e:
                 self.audit(user.username, "chaos.inject", scenario_id, "blocked", {"code": e.code})
                 raise
@@ -201,7 +208,7 @@ class ChaosService:
                 id="ch_" + uuid4().hex[:8], scenario=scenario.id, target=scenario.target, fault_type=scenario.fault_type,
                 started_by=user.username, started_at=now, expires_at=now + timedelta(minutes=CHAOS_TTL_MINUTES),
             )
-            body = self._body(scenario.id, run.id)
+            body = self._body(scenario.id, run)
             plural = PLURALS[body["kind"]]
             self._write_label(run)  # nhãn TRƯỚC khi tiêm
             try:
@@ -220,24 +227,27 @@ class ChaosService:
             t.start()
         return run
 
-    def _precheck(self, user: User) -> None:
+    def _precheck(self, user: User, external: list[str]) -> None:
         if self._active is not None:
             run = self._active[0]
             raise ChaosError(409, "CHAOS_ALREADY_RUNNING",
                              f"Đang chạy {run.scenario} (bởi {run.started_by}), tự xoá lúc {run.expires_at:%H:%M:%S} UTC")
-        foreign = self._foreign_active()
-        if foreign:
-            raise ChaosError(409, "CHAOS_ALREADY_RUNNING", f"Đang có sự cố khác trong {ALLOWED_NAMESPACE}: {', '.join(foreign)}")
+        if external:
+            raise ChaosError(409, "CHAOS_ALREADY_RUNNING",
+                             f"Đang có sự cố tạo ngoài dashboard trong {ALLOWED_NAMESPACE}: {', '.join(external)}")
         until = self._cooldown_until(user)
         if until is not None:
             wait = int((until - self.clock()).total_seconds()) + 1
             raise ChaosError(429, "CHAOS_COOLDOWN", f"Mỗi tài khoản 1 sự cố / {CHAOS_COOLDOWN_MINUTES} phút, thử lại sau {wait}s")
 
-    def _body(self, scenario_id: str, chaos_id: str) -> dict:
+    def _body(self, scenario_id: str, run: ChaosRun) -> dict:
         body = copy.deepcopy(load_manifest(scenario_id, self.manifest_dir))
         meta = body["metadata"]
-        meta["name"] = f"{meta['name']}-{chaos_id.removeprefix('ch_')}"
-        meta["labels"] = {**(meta.get("labels") or {}), LABEL_ID: chaos_id, LABEL_SCENARIO: scenario_id}
+        meta["name"] = f"{meta['name']}-{run.id.removeprefix('ch_')}"
+        meta["labels"] = {**(meta.get("labels") or {}), LABEL_ID: run.id, LABEL_SCENARIO: scenario_id}
+        # Để dựng lại sự cố (người tạo, giờ tạo, cooldown) khi backend restart.
+        meta["annotations"] = {**(meta.get("annotations") or {}), ANN_STARTED_BY: run.started_by,
+                               ANN_STARTED_AT: run.started_at.isoformat()}
         return body
 
     def _write_label(self, run: ChaosRun) -> None:
@@ -245,40 +255,82 @@ class ChaosService:
         with self.labels_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(run.model_dump(mode="json"), ensure_ascii=False) + "\n")
 
-    def _foreign_active(self) -> list[str]:
-        """Object Chaos Mesh trong boutique không do dashboard tạo mà còn hiệu lực."""
-        out = []
+    # ----- đối chiếu với cluster -----
+    def _scan(self) -> tuple[dict[str, list[dict]], list[str]]:
+        """Object Chaos Mesh trong boutique: (của dashboard theo chaos-id, sự cố ngoài dashboard còn hiệu lực)."""
+        own: dict[str, list[dict]] = {}
+        external: list[str] = []
         for kind, plural in PLURALS.items():
             for o in self.api.list_namespaced_custom_object(GROUP, VERSION, ALLOWED_NAMESPACE, plural).get("items", []):
+                o = {**o, "_kind": kind, "_plural": plural}
                 meta = o.get("metadata", {})
-                if LABEL_ID in (meta.get("labels") or {}):
+                chaos_id = (meta.get("labels") or {}).get(LABEL_ID)
+                if chaos_id:
+                    own.setdefault(chaos_id, []).append(o)
                     continue
                 if any(r.get("kind") == "Schedule" for r in meta.get("ownerReferences") or []):
                     continue  # con của một Schedule: đã tính theo Schedule cha
-                phase = ((o.get("status") or {}).get("experiment") or {}).get("desiredPhase")
-                if kind == "Schedule" or phase == "Run":
-                    out.append(f"{kind}/{meta.get('name')}")
-        return out
+                if kind == "Schedule" or _phase(o) == "Run":
+                    external.append(f"{kind}/{meta.get('name')}")
+        return own, external
+
+    def _sync(self) -> list[str]:
+        """Đưa `_active` về đúng cluster; xoá sự cố quá 10 phút. Trả về sự cố ngoài dashboard. Gọi khi giữ lock."""
+        now = self.clock()
+        own, external = self._scan()
+        if self._active:
+            run, objs = self._active
+            if run.expires_at <= now:
+                self._delete(objs)
+                self._active = None
+                own.pop(run.id, None)
+                self.audit("system", "chaos.expire", run.scenario, "ok", {"chaos_id": run.id})
+            elif run.id not in own:  # bị xoá ngoài dashboard (make chaos-clear, kubectl delete)
+                self._active = None
+                self.audit("system", "chaos.clear_external", run.scenario, "ok", {"chaos_id": run.id})
+                logger.info("chaos %s (%s) đã bị xoá ngoài dashboard", run.scenario, run.id)
+        orphans: list[tuple[str, str]] = []
+        for chaos_id, objs in own.items():
+            if self._active and self._active[0].id == chaos_id:
+                continue
+            run = self._rebuild(chaos_id, objs)
+            if run is None or run.expires_at <= now:
+                orphans.extend((o["_plural"], o["metadata"]["name"]) for o in objs)
+            elif self._active is None or run.started_at > self._active[0].started_at:
+                # backend restart: nhận lại sự cố còn hạn (nếu có nhiều — chỉ xảy ra khi lỗi — giữ cái mới nhất)
+                if self._active:
+                    orphans.extend(self._active[1])
+                self._active = (run, [(o["_plural"], o["metadata"]["name"]) for o in objs])
+                last = self._last_by_user.get(run.started_by)
+                if last is None or last < run.started_at:
+                    self._last_by_user[run.started_by] = run.started_at
+                logger.info("nhận lại chaos %s (%s) từ cluster", run.scenario, run.id)
+            else:
+                orphans.extend((o["_plural"], o["metadata"]["name"]) for o in objs)
+        self._delete(orphans)
+        if self._active:
+            run, _ = self._active
+            objs = own.get(run.id, [])
+            finished = bool(objs) and all(o["_kind"] != "Schedule" and _phase(o) == "Stop" for o in objs)
+            run.status = "finished" if finished else "running"
+        return external
+
+    def _rebuild(self, chaos_id: str, objs: list[dict]) -> ChaosRun | None:
+        meta = objs[0].get("metadata", {})
+        scenario = self._scenarios.get((meta.get("labels") or {}).get(LABEL_SCENARIO, ""))
+        ann = meta.get("annotations") or {}
+        started_at = _parse_ts(ann.get(ANN_STARTED_AT)) or _parse_ts(meta.get("creationTimestamp"))
+        if scenario is None or started_at is None:
+            return None
+        return ChaosRun(id=chaos_id, scenario=scenario.id, target=scenario.target, fault_type=scenario.fault_type,
+                        started_by=ann.get(ANN_STARTED_BY, "?"), started_at=started_at,
+                        expires_at=started_at + timedelta(minutes=CHAOS_TTL_MINUTES))
 
     # ----- dọn -----
     def reap(self) -> None:
         """Xoá sự cố của dashboard đã quá 10 phút (kể cả object còn sót sau khi backend restart)."""
-        now = self.clock()
         with self._lock:
-            if self._active and self._active[0].expires_at <= now:
-                run, objs = self._active
-                self._delete(objs)
-                self._active = None
-                self.audit("system", "chaos.expire", run.scenario, "ok", {"chaos_id": run.id})
-            orphans = []
-            for plural in PLURALS.values():
-                for o in self.api.list_namespaced_custom_object(GROUP, VERSION, ALLOWED_NAMESPACE, plural,
-                                                                label_selector=LABEL_ID).get("items", []):
-                    created = _parse_ts(o["metadata"].get("creationTimestamp"))
-                    is_active = self._active and (plural, o["metadata"]["name"]) in self._active[1]
-                    if not is_active and created and created + timedelta(minutes=CHAOS_TTL_MINUTES) <= now:
-                        orphans.append((plural, o["metadata"]["name"]))
-            self._delete(orphans)
+            self._sync()
 
     def reset(self, user: User) -> ChaosStatus:
         if user.role != "lead":
@@ -301,6 +353,11 @@ class ChaosService:
             except Exception as e:
                 if getattr(e, "status", None) != 404:
                     logger.warning("không xoá được %s/%s: %s", plural, name, e)
+
+
+def _phase(o: dict) -> str | None:
+    """desiredPhase của Chaos Mesh: Run khi đang tiêm, Stop khi hết duration / pause / one-shot đã xong."""
+    return ((o.get("status") or {}).get("experiment") or {}).get("desiredPhase")
 
 
 def _parse_ts(s: str | None) -> datetime | None:

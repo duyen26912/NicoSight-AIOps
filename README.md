@@ -193,10 +193,12 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td><code>SESSION_SECRET</code></td><td>rỗng = khoá ngẫu nhiên mỗi lần chạy</td><td>≥ 32 ký tự</td></tr>
 <tr><td><code>SESSION_TTL_MINUTES</code></td><td><code>480</code></td><td></td></tr>
 <tr><td><code>SESSION_COOKIE_SECURE</code></td><td><code>false</code></td><td><code>true</code> khi chạy sau HTTPS</td></tr>
-<tr><td rowspan="4" align="center"><b>LLM</b><br><sub>agent RCA</sub></td><td><code>OPENAI_API_KEY</code></td><td>rỗng</td><td>Không có thì agent không gọi LLM</td></tr>
+<tr><td rowspan="6" align="center"><b>LLM</b><br><sub>agent RCA</sub></td><td><code>OPENAI_API_KEY</code></td><td>rỗng</td><td>Không có thì agent không gọi LLM</td></tr>
 <tr><td><code>LLM_BASE_URL</code></td><td>rỗng = gọi thẳng OpenAI</td><td>LiteLLM proxy (OpenAI-compatible)</td></tr>
 <tr><td><code>MODEL_RCA</code></td><td><code>gpt-6-luna</code></td><td>Model khoá cho bản nộp</td></tr>
-<tr><td><code>LLM_PRICE_INPUT_PER_MTOK</code><br><code>LLM_PRICE_OUTPUT_PER_MTOK</code></td><td><code>5.0</code>, <code>20.0</code></td><td>Tính <code>cost_usd</code> khi proxy không trả chi phí</td></tr>
+<tr><td><code>LLM_PRICE_INPUT_PER_MTOK</code><br><code>LLM_PRICE_CACHED_INPUT_PER_MTOK</code><br><code>LLM_PRICE_OUTPUT_PER_MTOK</code></td><td><code>0.10</code>, <code>0.01</code>, <code>0.50</code></td><td>Giá USD / 1M token của gpt-6-luna, tính <code>cost_usd</code> khi proxy không trả chi phí</td></tr>
+<tr><td><code>LANGFUSE_PUBLIC_KEY</code><br><code>LANGFUSE_SECRET_KEY</code></td><td>rỗng = tắt tracing</td><td>Project <code>ncs-bench</code> (eval), <code>ncs-staging</code> / <code>ncs-prod</code> (Secret <code>aiops-langfuse</code>). Kiểm: <code>python -m src.services.tracing ping</code></td></tr>
+<tr><td><code>LANGFUSE_BASE_URL</code><br><code>LANGFUSE_TRACING_ENVIRONMENT</code></td><td><code>https://jp.cloud.langfuse.com</code>, <code>development</code></td><td>Giá model trên Langfuse: <code>python -m src.services.tracing sync-price</code></td></tr>
 <tr><td rowspan="4" align="center"><b>Nguồn dữ liệu</b></td><td><code>DATASOURCE_MODE</code></td><td><code>none</code></td><td><code>none</code> (local, không tự chẩn đoán) · <code>live</code> (k3s) · <code>replay</code> (RCAEval)</td></tr>
 <tr><td><code>PROMETHEUS_URL</code><br><code>JAEGER_URL</code></td><td>DNS trong cluster</td><td>Laptop: NodePort qua Tailscale (<code>make -C infra urls</code>)</td></tr>
 <tr><td><code>INCIDENT_WINDOW_MINUTES</code></td><td><code>10</code></td><td>Cửa sổ gom alert</td></tr>
@@ -204,6 +206,7 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td rowspan="3" align="center"><b>Thay đổi cluster</b></td><td><code>EXECUTOR_MODE</code></td><td><code>fake</code></td><td><code>k8s</code>: chạy thật bằng <code>KUBECONFIG_REMEDIATION_EXECUTOR</code></td></tr>
 <tr><td><code>CHAOS_MODE</code></td><td><code>fake</code></td><td><code>k8s</code>: tiêm thật bằng <code>KUBECONFIG_CHAOS_INJECTOR</code></td></tr>
 <tr><td><code>KUBECONFIG_RCA_READER</code><br><code>KUBECONFIG_REMEDIATION_EXECUTOR</code><br><code>KUBECONFIG_CHAOS_INJECTOR</code></td><td>rỗng</td><td><code>make -C infra kubeconfigs</code> → <code>infra/out/</code></td></tr>
+<tr><td rowspan="1" align="center"><b>Webhook</b><br><sub>Alertmanager → backend</sub></td><td><code>ALERTMANAGER_WEBHOOK_TOKEN</code></td><td>rỗng = từ chối mọi webhook</td><td>Header <code>Authorization: Bearer &lt;token&gt;</code> phải khớp, sai / thiếu → 401. k3s: <code>make -C infra aiops-webhook-secret</code></td></tr>
 <tr><td rowspan="1" align="center"><b>Audit</b></td><td><code>AUDIT_LOG_PATH</code></td><td><code>data/audit.jsonl</code></td><td>Rỗng = chỉ trong bộ nhớ</td></tr>
 <tr><td rowspan="1" align="center"><b>Eval</b></td><td><code>RECORDINGS_DIR</code></td><td>rỗng</td><td>Ghi recording mỗi lần chẩn đoán để chạy lại offline (<code>eval/live/regress.py</code>, MVP-22)</td></tr>
 <tr><td rowspan="4" align="center"><b>App</b></td><td><code>APP_ENV</code></td><td><code>development</code></td><td></td></tr>
@@ -231,6 +234,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
 python scripts/hash_password.py sre1     # lặp lại với sre2, lead1; dán dòng in ra vào .env
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # dán vào ALERTMANAGER_WEBHOOK_TOKEN trong .env
 make run                                  # = uvicorn src.main:app --reload --port 8000
 ```
 
@@ -324,12 +328,13 @@ Mọi endpoint nằm dưới `/api/v1` (Swagger: `/docs`). Ví dụ với backen
 
 ```bash
 API=http://localhost:8000/api/v1
+TOKEN=<giá trị ALERTMANAGER_WEBHOOK_TOKEN trong .env>
 ```
 
 **Webhook Alertmanager** (tạo incident):
 
 ```bash
-curl -X POST $API/alerts/alertmanager -H 'Content-Type: application/json' -d '{
+curl -X POST $API/alerts/alertmanager -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
   "alerts": [{
     "status": "firing",
     "labels": {"alertname": "HighErrorRate", "namespace": "boutique", "deployment": "paymentservice", "severity": "critical"},
@@ -341,6 +346,8 @@ curl -X POST $API/alerts/alertmanager -H 'Content-Type: application/json' -d '{
 curl $API/incidents                                   # danh sách, mới nhất trước
 curl $API/incidents/<incident_id>                     # chi tiết: alerts, rca, proposals
 ```
+
+Thiếu hoặc sai token → `401 UNAUTHENTICATED`, alert không được ghi nhận (có bản ghi audit `alert.webhook` bị chặn).
 
 **Đăng nhập** (lưu cookie phiên vào file):
 
@@ -375,11 +382,11 @@ curl -b lead1.txt -X POST $API/proposals/<proposal_id>/reject -H 'Content-Type: 
 
 | Bằng chứng | Ở đâu |
 |---|---|
-| Test case thủ công với output thật (MVP-13) | [eval/manual/README.md](eval/manual/README.md) → kết quả `eval/results/manual_cases.md` |
+| Test case thủ công với output thật (MVP-13) | [eval/results/manual_cases.md](eval/results/manual_cases.md): 5/5 case chaos có output, 2/2 case an toàn (cách chạy: [eval/manual/README.md](eval/manual/README.md)) |
 | Benchmark RCAEval (AC@k, ablation) | [eval/bench/](eval/bench/), `make bench-dev` |
 | Đo live: gom alert, phát hiện, FP 8 giờ | [eval/live/](eval/live/) |
 | Báo cáo tổng hợp | [eval/results/report.md](eval/results/report.md) |
-| Video demo 3 phút (MVP-16) | *cập nhật link khi có* |
+| Video demo (MVP-16) | <https://youtu.be/VhdkPv_9JLo> |
 
 <a id="muc-11"></a>
 

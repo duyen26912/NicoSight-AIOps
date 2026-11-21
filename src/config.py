@@ -38,17 +38,29 @@ class Settings(BaseSettings):
     # (vd. http://litellm:4000); rỗng = gọi thẳng OpenAI. Không có OPENAI_API_KEY → agent dùng stub.
     llm_base_url: str = ""
     model_rca: str = "gpt-6-luna"
-    # Giá USD / 1M token, dùng khi proxy không trả header chi phí. Mặc định cố ý cao hơn giá thật
-    # (ước lượng dư) để hard cap 1 USD / incident không bị vượt ngầm; điền giá thật khi chốt.
-    llm_price_input_per_mtok: float = Field(default=5.0, ge=0)
-    llm_price_output_per_mtok: float = Field(default=20.0, ge=0)
+    # Giá USD / 1M token của gpt-6-luna (G3-24, sửa giá G3-10), dùng khi proxy không trả header chi phí.
+    # Input = token input KHÔNG cache; token đọc từ cache tính theo giá cached. Cùng bảng giá được khai báo
+    # vào Langfuse (`python -m src.services.tracing sync-price`) để cost trên Langfuse = cost backend.
+    # Giá ghi vào prompt cache (0.125 / 30 phút, 0.25 / 12 giờ) chưa tính: API tương thích OpenAI không trả số
+    # token ghi cache riêng (xem G3-25, LiteLLM).
+    llm_price_input_per_mtok: float = Field(default=0.10, ge=0)
+    llm_price_cached_input_per_mtok: float = Field(default=0.01, ge=0)
+    llm_price_output_per_mtok: float = Field(default=0.50, ge=0)
+
+    # Langfuse Cloud (G3-10): thiếu một trong hai key → tắt tracing, agent vẫn chạy. Mỗi môi trường một
+    # project: ncs-bench (eval offline, .env), ncs-staging / ncs-prod (k3s, Secret aiops-langfuse).
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_base_url: str = "https://jp.cloud.langfuse.com"
+    langfuse_tracing_environment: str = "development"
 
     # Agent loop — escape hatch chống loop vô hạn (bài học team 011:
     # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
     agent_max_iterations: int = Field(default=8, ge=1, le=50)
 
-    # Database
-    database_url: str = "sqlite:///./data/app.db"
+    # Database (G3-09): PostgreSQL 16 + pgvector, postgresql://<role>@<host>:5432/aiops. Rỗng = không dùng DB.
+    # Backend chạy bằng role aiops_runtime (k3s: Secret aiops-db; local: docker compose, make db-up).
+    database_url: str = ""
 
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"
@@ -82,6 +94,11 @@ class Settings(BaseSettings):
     # kubeconfig_chaos_injector. Nhãn sự cố ghi vào chaos_labels_path TRƯỚC khi tiêm.
     chaos_mode: Literal["fake", "k8s"] = "fake"
     chaos_labels_path: str = "data/chaos_labels.jsonl"
+
+    # Webhook Alertmanager (G3-22, PRD §8.3): header `Authorization: Bearer <token>` phải khớp.
+    # Rỗng = từ chối MỌI request (fail closed); dev / test tự đặt giá trị. Trên k3s: Secret aiops-webhook
+    # (`make -C infra aiops-webhook-secret`), Alertmanager đọc cùng token từ Secret monitoring/alertmanager-aiops-webhook.
+    alertmanager_webhook_token: str = ""
 
     # Mock PagerDuty: routing key (32 ký tự) được chấp nhận, phân cách bằng dấu phẩy.
     # Rỗng = chấp nhận mọi routing key đúng định dạng.

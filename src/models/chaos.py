@@ -68,7 +68,8 @@ class ChaosRun(BaseModel):
     started_by: str
     started_at: datetime
     expires_at: datetime = Field(..., description="started_at + 10 phút: tự xoá")
-    status: Literal["running", "cleared"] = "running"
+    status: Literal["running", "finished", "cleared"] = Field(
+        "running", description="running: Chaos Mesh đang tiêm; finished: lỗi đã hết duration, chờ tự xoá (vẫn khoá)")
 
 
 class ChaosStatus(BaseModel):
@@ -76,3 +77,6 @@ class ChaosStatus(BaseModel):
 
     active: ChaosRun | None = None
     cooldown_until: datetime | None = None
+    external: list[str] = Field(
+        default_factory=list,
+        description="Sự cố Chaos Mesh trong boutique tạo ngoài dashboard (make chaos-*) còn hiệu lực, vd. NetworkChaos/x; khoá nút tạo")

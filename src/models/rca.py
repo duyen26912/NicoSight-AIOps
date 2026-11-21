@@ -164,6 +164,8 @@ class RCAResult(BaseModel):
     model: str = Field(default="mock", description="Model ID thật đã dùng (ghi vào file kết quả bench)")
     started_at: datetime = Field(default_factory=utcnow)
     finished_at: datetime | None = None
+    trace_id: str | None = Field(default=None, description="Trace Langfuse của lần chẩn đoán (G3-14); None khi tắt")
+    trace_url: str | None = Field(default=None, description="Link sang trace trên Langfuse, dashboard hiện ở trang incident")
 
     @model_validator(mode="after")
     def _confidence_rules(self) -> RCAResult:

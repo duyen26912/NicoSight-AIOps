@@ -69,3 +69,7 @@ web/.next/
 
 web/node_modules/
 web/.next/
+
+# MVP-21: kết quả pytest dạng JUnit (sinh lại mỗi lần chạy)
+pytest-junit.xml
+eval/results/safety-junit.xml

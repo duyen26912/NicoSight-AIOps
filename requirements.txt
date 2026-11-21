@@ -20,10 +20,12 @@ langchain-openai>=1.6.0        # GPT series
 langchain-anthropic>=1.7.0     # Claude series
 # langchain-google-genai>=4.4.0 # Gemini series (uncomment nếu dùng)
 
-# Database (uncomment as needed)
-# sqlalchemy>=2.0.0
-# alembic>=1.14.0
-# psycopg2-binary>=2.9.0
+# Langfuse Cloud (G3-10): trace bước / token / chi phí của agent (src/services/tracing.py)
+langfuse>=5.2.0
+
+# PostgreSQL 16 + pgvector (G3-09): driver psycopg 3 (src/services/db.py).
+# SQLAlchemy dùng được với driver này qua scheme postgresql+psycopg:// (nếu G3-13 chọn alembic).
+psycopg[binary]>=3.2.0
 
 # Vector Store (uncomment as needed)
 # chromadb>=0.5.0

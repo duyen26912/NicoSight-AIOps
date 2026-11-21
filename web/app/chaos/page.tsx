@@ -193,8 +193,11 @@ export default function ChaosPage() {
   const active = status?.active ?? null;
   const activeLeft = secondsUntil(active?.expires_at, now);
   const running = active !== null && activeLeft > 0;
+  const finished = running && active?.status === "finished";
+  // Sự cố tạo bằng `make chaos-*` (backend đọc từ cluster): cũng khoá nút tạo.
+  const external = status?.external ?? [];
   const cooldownLeft = secondsUntil(status?.cooldown_until, now);
-  const blocked = running || cooldownLeft > 0;
+  const blocked = running || external.length > 0 || cooldownLeft > 0;
   const activeTitle = active ? (scenarios.find((s) => s.id === active.scenario)?.title ?? active.scenario) : null;
 
   const faultItems = useMemo(
@@ -238,7 +241,7 @@ export default function ChaosPage() {
           id: "ch_mock", scenario: s.id, target: s.target, fault_type: s.fault_type, started_by: me?.username ?? "?",
           started_at: new Date(t).toISOString(), expires_at: new Date(t + 600_000).toISOString(), status: "running",
         };
-        setStatus({ active: run, cooldown_until: new Date(t + 300_000).toISOString() });
+        setStatus({ active: run, cooldown_until: new Date(t + 300_000).toISOString(), external: [] });
       } else {
         await api<ChaosRun>("/chaos", { method: "POST", body: JSON.stringify({ scenario: s.id }) });
         await loadStatus(); // chỉ gọi khi không dùng mock
@@ -254,7 +257,7 @@ export default function ChaosPage() {
     setBusy("reset");
     setError(null);
     try {
-      setStatus(USE_MOCKS ? { active: null, cooldown_until: null } : await api<ChaosStatus>("/chaos/reset", { method: "POST" }));
+      setStatus(USE_MOCKS ? { active: null, cooldown_until: null, external: [] } : await api<ChaosStatus>("/chaos/reset", { method: "POST" }));
     } catch (e) {
       setError(errorText(e));
     } finally {
@@ -320,10 +323,16 @@ export default function ChaosPage() {
         <StatCard
           label="Sự cố đang chạy"
           icon={ZapIcon}
-          tone={running ? "critical" : "neutral"}
+          tone={running || external.length > 0 ? "critical" : "neutral"}
           loading={!status && !error}
-          value={running ? 1 : 0}
-          footnote={running ? `${activeTitle} — ${active?.target}` : "Không có sự cố nào đang chạy"}
+          value={(running ? 1 : 0) + external.length}
+          footnote={
+            running
+              ? `${activeTitle} — ${active?.target}${finished ? " · lỗi đã kết thúc, chờ dọn" : ""}`
+              : external.length > 0
+                ? `Tạo ngoài dashboard: ${external.join(", ")}`
+                : "Không có sự cố nào đang chạy"
+          }
         />
         <StatCard
           label="Tự xoá sau"
@@ -464,8 +473,8 @@ export default function ChaosPage() {
                     <TableCell>
                       {isActive ? (
                         <Badge variant="outline" className="border-progress/30 bg-progress/10 text-progress">
-                          <span className="size-1.5 animate-pulse rounded-full bg-progress" aria-hidden />
-                          Đang chạy · {mmss(activeLeft)}
+                          <span className={cn("size-1.5 rounded-full bg-progress", !finished && "animate-pulse")} aria-hidden />
+                          {finished ? "Đã kết thúc, chờ dọn" : "Đang chạy"} · {mmss(activeLeft)}
                         </Badge>
                       ) : blocked ? (
                         <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
@@ -499,7 +508,12 @@ export default function ChaosPage() {
           <TablePagination {...pager} shown={pageRows.length} unit="kịch bản">
             {blocked ? (
               <span className="ml-2 text-xs">
-                · {running ? "Đang có sự cố chạy — chờ tự xoá hoặc Team Lead reset." : "Đang trong thời gian chờ của tài khoản."}
+                ·{" "}
+                {running
+                  ? "Đang có sự cố chạy — chờ tự xoá hoặc Team Lead reset."
+                  : external.length > 0
+                    ? "Có sự cố tạo ngoài dashboard (make chaos-*) — xoá bằng make chaos-clear hoặc Team Lead reset."
+                    : "Đang trong thời gian chờ của tài khoản."}
               </span>
             ) : null}
           </TablePagination>

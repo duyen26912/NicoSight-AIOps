@@ -50,6 +50,26 @@
 -
 
 ### Quyết định
+- **19/11 — G3-12, quyết định nhóm (PRD v2.3, brief v1.3):** theo quy tắc đổi scope thì sửa PRD + brief trước, ghi lý do ở đây.
+  - **Langfuse dùng bản Cloud, không self-host trên k3s** (PRD §8.1, §8.4, §10.2). Lý do: k3s chỉ có 1 node, Langfuse
+    self-host bản mới cần thêm ClickHouse, Redis, object storage, tốn tài nguyên và công DevOps trong W2. Dữ liệu gửi
+    đi chỉ là trace bước / token / chi phí của agent; key để trong `.env`. Dự phòng giữ nguyên: tự ghi token và chi phí
+    vào database.
+  - **Đóng câu hỏi `inject_time`** (PRD §7.4, Phụ lục): agent **được thấy** mốc thời gian, dưới tên `alert_time`.
+    Replay: `alert_time` = inject_time của case RCAEval. Live: `alert_time` = thời điểm alert sớm nhất của incident.
+    Lý do: hai cách hiểu cho ra hai con số Test khác nhau; BARO, MM-BARO và reference agent đều dùng inject_time, nên
+    agent dùng cùng mốc thì so sánh mới công bằng. Đổi tên để bản export không lộ trường `inject_time` (G3-11 làm
+    blind export theo quy ước này). Trên Live agent chỉ biết thời điểm alert, không biết lúc inject, nên blind
+    injection và cách đo detection time không đổi.
+  - **Nếu sprint W2 không kịp:** giữ Langfuse (thuộc tiêu chí nghiệm thu F2 và chỉ số Cost), cắt WebSocket (F3) trước,
+    dashboard tạm dùng polling (PRD §5, §10.3).
+- **19/11 — G3-09, PostgreSQL 16 + pgvector:** StatefulSet `aiops-postgres` trong `aiops`, áp bằng `make aiops-db`
+  (trong `make up`), **không qua CD**: giữ `aiops-deployer` chỉ có quyền Deployment/Service. Hai role DB:
+  `aiops_app` (owner schema, migration) và `aiops_runtime` (backend; không DDL, không UPDATE/DELETE `audit_log`) để
+  audit append-only có thêm lớp quyền ngoài trigger (PRD F6). NetworkPolicy chỉ cho pod nhãn `aiops.io/db-client=true`.
+  Driver psycopg 3. CI chạy Postgres thật (`REQUIRE_DB_TESTS=1`) bằng `docker run` bind `127.0.0.1` thay vì
+  `services:` (publish cổng trên mọi interface của runner = server testing). Backup `pg_dump` hằng ngày ra PVC.
+  Chi tiết: `infra/README.md`, mục "PostgreSQL".
 - **19/11 — Release và versioning:** push main không còn tự deploy production. Production chỉ nhận
   bản release: annotated tag semver `vX.Y.Z` trên main (`make release VERSION=...`), `release.yml` gắn
   thêm tag đó cho đúng image `sha-<commit>` CI đã build và smoke test (build một lần, không build lại),

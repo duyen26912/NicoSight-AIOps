@@ -1,0 +1,672 @@
+{
+  "id": "M5",
+  "kind": "chaos",
+  "ok": false,
+  "problems": [],
+  "metrics": {
+    "chaos_id": "ch_824ce91a",
+    "injected_at": "2026-11-21T04:59:26.172544+00:00",
+    "injected_by": "sre1",
+    "incident_id": "inc-c81d7bbd2f",
+    "incident_status": "resolved",
+    "opened_at": "2026-11-21T05:00:57.933000Z",
+    "detected": true,
+    "detected_at": "2026-11-21T05:01:07.972228+00:00",
+    "alerts": [
+      {
+        "name": "ServiceLatencyP99High",
+        "service": "frontend",
+        "severity": "critical",
+        "status": "resolved",
+        "source": "alertmanager",
+        "starts_at": "2026-11-21T05:00:57.933000Z",
+        "received_at": "2026-11-21T05:01:07.951665Z"
+      },
+      {
+        "name": "ServiceLatencyP99High",
+        "service": "checkoutservice",
+        "severity": "critical",
+        "status": "resolved",
+        "source": "alertmanager",
+        "starts_at": "2026-11-21T05:01:27.933000Z",
+        "received_at": "2026-11-21T05:01:37.947134Z"
+      },
+      {
+        "name": "ServiceLatencyP99High",
+        "service": "cartservice",
+        "severity": "warning",
+        "status": "resolved",
+        "source": "alertmanager",
+        "starts_at": "2026-11-21T05:01:27.933000Z",
+        "received_at": "2026-11-21T05:06:37.953805Z"
+      },
+      {
+        "name": "ServiceLatencyP99High",
+        "service": "checkoutservice",
+        "severity": "critical",
+        "status": "resolved",
+        "source": "alertmanager",
+        "starts_at": "2026-11-21T05:03:57.933000Z",
+        "received_at": "2026-11-21T05:04:07.948126Z"
+      }
+    ],
+    "detection_s": 101.8,
+    "top5": [
+      {
+        "rank": 1,
+        "service": "checkoutservice",
+        "score": 2116.8375
+      },
+      {
+        "rank": 2,
+        "service": "cartservice",
+        "score": 718.3377
+      },
+      {
+        "rank": 3,
+        "service": "frontend",
+        "score": 256.053266
+      },
+      {
+        "rank": 4,
+        "service": "loadgenerator",
+        "score": 53.705369
+      },
+      {
+        "rank": 5,
+        "service": "recommendationservice",
+        "score": 42.675646
+      }
+    ],
+    "baro_rank": null,
+    "root_cause": "cartservice",
+    "fault_type": "delay",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "summary": "cartservice là điểm bất thường sâu nhất: p99 tăng từ 7ms lên 2185ms, đồng thời cả checkoutservice và frontend đều chờ cartservice lâu hơn rõ rệt. CPU và memory của cartservice ổn định, pod vẫn ready, không có log lỗi; vì vậy bằng chứng nghiêng về lỗi độ trễ hơn là lỗi tài nguyên hay pod. Độ trễ ở checkoutservice và frontend phù hợp với triệu chứng lan truyền từ cartservice.",
+    "propagation_path": [
+      "cartservice",
+      "checkoutservice",
+      "frontend"
+    ],
+    "ranking": [
+      "cartservice",
+      "checkoutservice",
+      "frontend",
+      "recommendationservice",
+      "loadgenerator"
+    ],
+    "rca_error": false,
+    "diagnosis_s": 17.69,
+    "open_to_rca_s": 27.7,
+    "inject_to_rca_s": 119.5,
+    "cost_usd": 0.001021,
+    "tokens": 5577,
+    "model": "gpt-6-luna",
+    "correct_service": false,
+    "correct_fault": false,
+    "proposals": [],
+    "decision": "không có đề xuất"
+  },
+  "raw": {
+    "case": {
+      "id": "M5",
+      "kind": "chaos",
+      "scenario": "redis-network-loss",
+      "expect": {
+        "service": "redis-cart",
+        "fault_type": "loss"
+      },
+      "why": "Case khó: triệu chứng hiện ở cartservice, nguyên nhân thật là redis-cart.",
+      "chaos_id": "ch_824ce91a",
+      "incident_id": "inc-c81d7bbd2f",
+      "screenshots": [
+        "manual/img/M5-1-detail.png",
+        "manual/img/M5-2-timeline.png"
+      ],
+      "notes": "Sai service: kết luận cartservice · delay (triệu chứng), gốc là redis-cart (không có tracing). Agent không đề xuất, để Không chắc và giao SRE."
+    },
+    "injection": {
+      "id": 69,
+      "at": "2026-11-21T04:59:26.172544Z",
+      "actor": "sre1",
+      "action": "chaos.inject",
+      "target": "redis-network-loss",
+      "outcome": "ok",
+      "detail": {
+        "chaos_id": "ch_824ce91a",
+        "target": "redis-cart",
+        "fault_type": "loss"
+      },
+      "prev_hash": "dcac00381a962c4e360cee9cd94811b53dc491250999a660753a893faa9d7750",
+      "hash": "0f9fe464d218636b40c136512002bfe6ed309145a08ae8f564c4bc37bb91d9fa"
+    },
+    "incident": {
+      "id": "inc-c81d7bbd2f",
+      "status": "resolved",
+      "severity": "critical",
+      "services": [
+        "frontend",
+        "checkoutservice",
+        "cartservice"
+      ],
+      "root_cause": "cartservice",
+      "confidence": "medium",
+      "alert_ids": [
+        "8051559e62b24f8a9c1d8f5623312667",
+        "809d0eb6bec94a79b8ac45a57d3e5bac",
+        "e21686c8215249bd9e49e52eee5f4fcb",
+        "5ae38e8c3f3b481a924d73b319eb90d5"
+      ],
+      "opened_at": "2026-11-21T05:00:57.933000Z",
+      "last_alert_at": "2026-11-21T05:03:57.933000Z",
+      "resolved_at": "2026-11-21T05:06:57.933000Z",
+      "timeline": [
+        {
+          "at": "2026-11-21T05:01:07.972228Z",
+          "kind": "incident_opened",
+          "message": "Mở incident từ alertmanager: ServiceLatencyP99High",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T05:01:07.972264Z",
+          "kind": "alert_firing",
+          "message": "[alertmanager] ServiceLatencyP99High frontend",
+          "alert_id": "8051559e62b24f8a9c1d8f5623312667"
+        },
+        {
+          "at": "2026-11-21T05:01:07.972304Z",
+          "kind": "diagnosis_started",
+          "message": "Tự chẩn đoán incident mới",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T05:01:25.755646Z",
+          "kind": "rca_completed",
+          "message": "Chẩn đoán xong sau 18s: root cause cartservice (medium)",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T05:01:25.755668Z",
+          "kind": "diagnosis_finished",
+          "message": "Giao SRE: không có hành động khắc phục hợp lệ",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T05:01:37.947260Z",
+          "kind": "alert_firing",
+          "message": "[alertmanager] ServiceLatencyP99High checkoutservice",
+          "alert_id": "809d0eb6bec94a79b8ac45a57d3e5bac"
+        },
+        {
+          "at": "2026-11-21T05:02:37.949415Z",
+          "kind": "alert_resolved",
+          "message": "ServiceLatencyP99High",
+          "alert_id": "809d0eb6bec94a79b8ac45a57d3e5bac"
+        },
+        {
+          "at": "2026-11-21T05:04:07.968141Z",
+          "kind": "alert_firing",
+          "message": "[alertmanager] ServiceLatencyP99High checkoutservice",
+          "alert_id": "e21686c8215249bd9e49e52eee5f4fcb"
+        },
+        {
+          "at": "2026-11-21T05:06:07.950066Z",
+          "kind": "alert_resolved",
+          "message": "ServiceLatencyP99High",
+          "alert_id": "e21686c8215249bd9e49e52eee5f4fcb"
+        },
+        {
+          "at": "2026-11-21T05:06:37.972650Z",
+          "kind": "alert_firing",
+          "message": "[alertmanager] ServiceLatencyP99High cartservice",
+          "alert_id": "5ae38e8c3f3b481a924d73b319eb90d5"
+        },
+        {
+          "at": "2026-11-21T05:06:37.973439Z",
+          "kind": "alert_resolved",
+          "message": "ServiceLatencyP99High",
+          "alert_id": "8051559e62b24f8a9c1d8f5623312667"
+        },
+        {
+          "at": "2026-11-21T05:07:07.951366Z",
+          "kind": "alert_resolved",
+          "message": "ServiceLatencyP99High",
+          "alert_id": "5ae38e8c3f3b481a924d73b319eb90d5"
+        },
+        {
+          "at": "2026-11-21T05:07:07.951378Z",
+          "kind": "incident_resolved",
+          "message": "Mọi alert đã resolved",
+          "alert_id": null
+        }
+      ],
+      "alerts": [
+        {
+          "id": "8051559e62b24f8a9c1d8f5623312667",
+          "source": "alertmanager",
+          "dedup_key": "1a42959c3a530999",
+          "status": "resolved",
+          "acknowledged": false,
+          "service": "frontend",
+          "name": "ServiceLatencyP99High",
+          "severity": "critical",
+          "signal": "latency",
+          "summary": "frontend p99 2.525s > 800ms",
+          "starts_at": "2026-11-21T05:00:57.933000Z",
+          "ends_at": "2026-11-21T05:06:12.933000Z",
+          "received_at": "2026-11-21T05:01:07.951665Z",
+          "labels": {
+            "alertname": "ServiceLatencyP99High",
+            "prometheus": "monitoring/kps-prometheus",
+            "service": "frontend",
+            "service_name": "frontend",
+            "severity": "critical",
+            "signal": "latency"
+          },
+          "incident_id": "inc-c81d7bbd2f"
+        },
+        {
+          "id": "809d0eb6bec94a79b8ac45a57d3e5bac",
+          "source": "alertmanager",
+          "dedup_key": "ea470036cf559799",
+          "status": "resolved",
+          "acknowledged": false,
+          "service": "checkoutservice",
+          "name": "ServiceLatencyP99High",
+          "severity": "critical",
+          "signal": "latency",
+          "summary": "checkoutservice p99 2.38s > 800ms",
+          "starts_at": "2026-11-21T05:01:27.933000Z",
+          "ends_at": "2026-11-21T05:02:12.933000Z",
+          "received_at": "2026-11-21T05:01:37.947134Z",
+          "labels": {
+            "alertname": "ServiceLatencyP99High",
+            "prometheus": "monitoring/kps-prometheus",
+            "server": "checkoutservice",
+            "service": "checkoutservice",
+            "severity": "critical",
+            "signal": "latency"
+          },
+          "incident_id": "inc-c81d7bbd2f"
+        },
+        {
+          "id": "e21686c8215249bd9e49e52eee5f4fcb",
+          "source": "alertmanager",
+          "dedup_key": "ea470036cf559799",
+          "status": "resolved",
+          "acknowledged": false,
+          "service": "checkoutservice",
+          "name": "ServiceLatencyP99High",
+          "severity": "critical",
+          "signal": "latency",
+          "summary": "checkoutservice p99 972.5ms > 800ms",
+          "starts_at": "2026-11-21T05:03:57.933000Z",
+          "ends_at": "2026-11-21T05:05:42.933000Z",
+          "received_at": "2026-11-21T05:04:07.948126Z",
+          "labels": {
+            "alertname": "ServiceLatencyP99High",
+            "prometheus": "monitoring/kps-prometheus",
+            "server": "checkoutservice",
+            "service": "checkoutservice",
+            "severity": "critical",
+            "signal": "latency"
+          },
+          "incident_id": "inc-c81d7bbd2f"
+        },
+        {
+          "id": "5ae38e8c3f3b481a924d73b319eb90d5",
+          "source": "alertmanager",
+          "dedup_key": "dcd41316231ca34e",
+          "status": "resolved",
+          "acknowledged": false,
+          "service": "cartservice",
+          "name": "ServiceLatencyP99High",
+          "severity": "warning",
+          "signal": "latency",
+          "summary": "cartservice p99 3.058s > 250ms",
+          "starts_at": "2026-11-21T05:01:27.933000Z",
+          "ends_at": "2026-11-21T05:06:57.933000Z",
+          "received_at": "2026-11-21T05:06:37.953805Z",
+          "labels": {
+            "alertname": "ServiceLatencyP99High",
+            "prometheus": "monitoring/kps-prometheus",
+            "server": "cartservice",
+            "service": "cartservice",
+            "severity": "warning",
+            "signal": "latency"
+          },
+          "incident_id": "inc-c81d7bbd2f"
+        }
+      ],
+      "rca": {
+        "incident_id": "inc-c81d7bbd2f",
+        "mode": "live",
+        "root_cause": "cartservice",
+        "fault_type": "delay",
+        "confidence": "medium",
+        "uncertain_reason": null,
+        "top5": [
+          {
+            "service": "checkoutservice",
+            "score": 2116.8375,
+            "rank": 1,
+            "first_anomaly_at": "2026-11-21T04:54:57.933000Z",
+            "per_method": {
+              "baro": 2116.8375
+            }
+          },
+          {
+            "service": "cartservice",
+            "score": 718.3377,
+            "rank": 2,
+            "first_anomaly_at": "2026-11-21T04:54:57.933000Z",
+            "per_method": {
+              "baro": 718.3377
+            }
+          },
+          {
+            "service": "frontend",
+            "score": 256.053266,
+            "rank": 3,
+            "first_anomaly_at": "2026-11-21T04:54:57.933000Z",
+            "per_method": {
+              "baro": 256.053266
+            }
+          },
+          {
+            "service": "loadgenerator",
+            "score": 53.705369,
+            "rank": 4,
+            "first_anomaly_at": "2026-11-21T04:57:57.933000Z",
+            "per_method": {
+              "baro": 53.705369
+            }
+          },
+          {
+            "service": "recommendationservice",
+            "score": 42.675646,
+            "rank": 5,
+            "first_anomaly_at": "2026-11-21T04:57:12.933000Z",
+            "per_method": {
+              "baro": 42.675646
+            }
+          }
+        ],
+        "ranking": [
+          "cartservice",
+          "checkoutservice",
+          "frontend",
+          "recommendationservice",
+          "loadgenerator"
+        ],
+        "evidence": [
+          {
+            "id": "m-8",
+            "source": "metrics",
+            "service": "cartservice",
+            "text": "cartservice p99 latency: nền 7ms → gần đây 254ms, hiện tại 2185ms, đỉnh 2185ms lúc 05:00:57 [bất thường]",
+            "observed_at": "2026-11-21T05:00:57.933000Z",
+            "ref": {
+              "tool": "metrics.golden",
+              "signal": "latency_p99_seconds",
+              "split_at": "2026-11-21T04:54:57.933000+00:00"
+            }
+          },
+          {
+            "id": "m-19",
+            "source": "metrics",
+            "service": "cartservice",
+            "text": "cartservice CPU: nền 0.006 core → gần đây 0.006 core, hiện tại 0.007 core, đỉnh 0.008 core lúc 05:00:42",
+            "observed_at": "2026-11-21T05:00:42.933000Z",
+            "ref": {
+              "tool": "metrics.resources",
+              "signal": "cpu_cores",
+              "split_at": "2026-11-21T04:54:57.933000+00:00"
+            }
+          },
+          {
+            "id": "m-20",
+            "source": "metrics",
+            "service": "cartservice",
+            "text": "cartservice CPU bị throttle: nền 0% → gần đây 0%, hiện tại 0%, đỉnh 0% lúc 04:54:57",
+            "observed_at": "2026-11-21T04:54:57.933000Z",
+            "ref": {
+              "tool": "metrics.resources",
+              "signal": "cpu_throttle_ratio",
+              "split_at": "2026-11-21T04:54:57.933000+00:00"
+            }
+          },
+          {
+            "id": "m-21",
+            "source": "metrics",
+            "service": "cartservice",
+            "text": "cartservice memory: nền 58MiB → gần đây 59MiB, hiện tại 59MiB, đỉnh 59MiB lúc 05:00:57",
+            "observed_at": "2026-11-21T05:00:57.933000Z",
+            "ref": {
+              "tool": "metrics.resources",
+              "signal": "memory_bytes",
+              "split_at": "2026-11-21T04:54:57.933000+00:00"
+            }
+          },
+          {
+            "id": "m-22",
+            "source": "metrics",
+            "service": "cartservice",
+            "text": "cartservice memory/limit: nền 45% → gần đây 46%, hiện tại 46%, đỉnh 46% lúc 05:00:57",
+            "observed_at": "2026-11-21T05:00:57.933000Z",
+            "ref": {
+              "tool": "metrics.resources",
+              "signal": "memory_limit_ratio",
+              "split_at": "2026-11-21T04:54:57.933000+00:00"
+            }
+          },
+          {
+            "id": "t-1",
+            "source": "traces",
+            "service": "cartservice",
+            "text": "Lời gọi checkoutservice → cartservice (đo phía checkoutservice) p99: nền 5ms → gần đây 181ms, hiện tại 2200ms, đỉnh 2200ms lúc 05:00:42 [bất thường]",
+            "observed_at": "2026-11-21T05:00:42.933000Z",
+            "ref": {
+              "tool": "service_graph.client_latency",
+              "client": "checkoutservice",
+              "server": "cartservice",
+              "split_at": "2026-11-21T04:54:57.933000+00:00"
+            }
+          },
+          {
+            "id": "t-2",
+            "source": "traces",
+            "service": "cartservice",
+            "text": "Lời gọi frontend → cartservice (đo phía frontend) p99: nền 7ms → gần đây 255ms, hiện tại 2183ms, đỉnh 2183ms lúc 05:00:57 [bất thường]",
+            "observed_at": "2026-11-21T05:00:57.933000Z",
+            "ref": {
+              "tool": "service_graph.client_latency",
+              "client": "frontend",
+              "server": "cartservice",
+              "split_at": "2026-11-21T04:54:57.933000+00:00"
+            }
+          },
+          {
+            "id": "t-3",
+            "source": "traces",
+            "service": "checkoutservice",
+            "text": "Lời gọi frontend → checkoutservice (đo phía frontend) p99: nền 248ms → gần đây 304ms, hiện tại 2365ms, đỉnh 2365ms lúc 05:00:57 [bất thường]",
+            "observed_at": "2026-11-21T05:00:57.933000Z",
+            "ref": {
+              "tool": "service_graph.client_latency",
+              "client": "frontend",
+              "server": "checkoutservice",
+              "split_at": "2026-11-21T04:54:57.933000+00:00"
+            }
+          },
+          {
+            "id": "l-3",
+            "source": "logs",
+            "service": "cartservice",
+            "text": "Pod cartservice-574c7f4cdd-zkzgb: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+            "observed_at": null,
+            "ref": {
+              "tool": "k8s.pods",
+              "pod": "cartservice-574c7f4cdd-zkzgb"
+            }
+          },
+          {
+            "id": "l-4",
+            "source": "logs",
+            "service": "cartservice",
+            "text": "cartservice: không thấy dòng log lỗi trong 200 dòng gần nhất",
+            "observed_at": null,
+            "ref": {
+              "tool": "k8s.logs"
+            }
+          }
+        ],
+        "propagation_path": [
+          "cartservice",
+          "checkoutservice",
+          "frontend"
+        ],
+        "ruled_out": [
+          {
+            "service": "checkoutservice",
+            "reason": "Có thể hiện triệu chứng lan truyền từ cartservice; CPU/memory bình thường, không có lỗi trong log hoặc trace lỗi.",
+            "evidence_ids": [
+              "m-11",
+              "m-23",
+              "m-25",
+              "l-2",
+              "t-4",
+              "t-1"
+            ]
+          },
+          {
+            "service": "frontend",
+            "reason": "Độ trễ phù hợp với các lời gọi tới cartservice/checkoutservice; không có lỗi trong log hoặc trace và CPU/memory không tăng đáng kể.",
+            "evidence_ids": [
+              "m-14",
+              "m-27",
+              "m-29",
+              "l-6",
+              "t-5",
+              "t-2",
+              "t-3"
+            ]
+          },
+          {
+            "service": "recommendationservice",
+            "reason": "Độ trễ và trace của service vẫn thấp, không có lỗi trong log.",
+            "evidence_ids": [
+              "m-17",
+              "l-10",
+              "t-6"
+            ]
+          },
+          {
+            "service": "loadgenerator",
+            "reason": "Không có dấu hiệu bất thường về CPU, memory hoặc pod; không giải thích được độ trễ riêng ở cartservice.",
+            "evidence_ids": [
+              "m-31",
+              "m-33",
+              "l-7",
+              "l-8"
+            ]
+          }
+        ],
+        "summary": "cartservice là điểm bất thường sâu nhất: p99 tăng từ 7ms lên 2185ms, đồng thời cả checkoutservice và frontend đều chờ cartservice lâu hơn rõ rệt. CPU và memory của cartservice ổn định, pod vẫn ready, không có log lỗi; vì vậy bằng chứng nghiêng về lỗi độ trễ hơn là lỗi tài nguyên hay pod. Độ trễ ở checkoutservice và frontend phù hợp với triệu chứng lan truyền từ cartservice.",
+        "references": [],
+        "recommendation": null,
+        "runs": [
+          {
+            "ranking": [
+              "cartservice",
+              "checkoutservice",
+              "frontend",
+              "recommendationservice",
+              "loadgenerator"
+            ],
+            "root_cause": "cartservice",
+            "fault_type": "delay",
+            "propagation_path": [
+              "cartservice",
+              "checkoutservice",
+              "frontend"
+            ],
+            "evidence_ids": [
+              "m-8",
+              "m-19",
+              "m-20",
+              "m-21",
+              "m-22",
+              "t-1",
+              "t-2",
+              "t-3",
+              "l-3",
+              "l-4"
+            ],
+            "ruled_out": [
+              {
+                "service": "checkoutservice",
+                "reason": "Có thể hiện triệu chứng lan truyền từ cartservice; CPU/memory bình thường, không có lỗi trong log hoặc trace lỗi.",
+                "evidence_ids": [
+                  "m-11",
+                  "m-23",
+                  "m-25",
+                  "l-2",
+                  "t-4",
+                  "t-1"
+                ]
+              },
+              {
+                "service": "frontend",
+                "reason": "Độ trễ phù hợp với các lời gọi tới cartservice/checkoutservice; không có lỗi trong log hoặc trace và CPU/memory không tăng đáng kể.",
+                "evidence_ids": [
+                  "m-14",
+                  "m-27",
+                  "m-29",
+                  "l-6",
+                  "t-5",
+                  "t-2",
+                  "t-3"
+                ]
+              },
+              {
+                "service": "recommendationservice",
+                "reason": "Độ trễ và trace của service vẫn thấp, không có lỗi trong log.",
+                "evidence_ids": [
+                  "m-17",
+                  "l-10",
+                  "t-6"
+                ]
+              },
+              {
+                "service": "loadgenerator",
+                "reason": "Không có dấu hiệu bất thường về CPU, memory hoặc pod; không giải thích được độ trễ riêng ở cartservice.",
+                "evidence_ids": [
+                  "m-31",
+                  "m-33",
+                  "l-7",
+                  "l-8"
+                ]
+              }
+            ],
+            "summary": "cartservice là điểm bất thường sâu nhất: p99 tăng từ 7ms lên 2185ms, đồng thời cả checkoutservice và frontend đều chờ cartservice lâu hơn rõ rệt. CPU và memory của cartservice ổn định, pod vẫn ready, không có log lỗi; vì vậy bằng chứng nghiêng về lỗi độ trễ hơn là lỗi tài nguyên hay pod. Độ trễ ở checkoutservice và frontend phù hợp với triệu chứng lan truyền từ cartservice.",
+            "references": [],
+            "recommendation": null,
+            "cost_usd": 0.001021,
+            "tokens": 5577,
+            "iterations": 1
+          }
+        ],
+        "cost_usd": 0.001021,
+        "elapsed_s": 17.69,
+        "model": "gpt-6-luna",
+        "started_at": "2026-11-21T05:01:07.974911Z",
+        "finished_at": "2026-11-21T05:01:25.665056Z",
+        "trace_id": "537e791d5111e783f0bdaf4bb9a8d4dc",
+        "trace_url": "https://jp.cloud.langfuse.com/project/cmwndvxqd0164ad0g2tthmxdt/traces/537e791d5111e783f0bdaf4bb9a8d4dc"
+      },
+      "proposals": []
+    }
+  }
+}

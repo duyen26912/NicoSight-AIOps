@@ -19,50 +19,65 @@ cases:
     scenario: payment-memory-leak
     expect: {service: paymentservice, fault_type: mem}
     why: "Lỗi tăng dần tới OOMKilled; kiểm tra agent đọc được metrics bộ nhớ + restart."
-    chaos_id: null
-    incident_id: null
-    screenshots: []
-    notes: ""
+    chaos_id: ch_1b47c22a
+    incident_id: inc-fdaa662905
+    screenshots:
+      - manual/img/M1-1-detail.png
+      - manual/img/M1-2-timeline.png
+      - manual/img/M1-3-submitted.png
+      - manual/img/M1-4-result.png
+    notes: "Accept (lead1): rollout restart paymentservice, executed. Lần tiêm trước (ch_46074197 / inc-db86c11bba) bỏ vì quên chụp S2, không phải vì kết quả."
 
   - id: M2
     kind: chaos
     scenario: productcatalog-delay
     expect: {service: productcatalogservice, fault_type: delay}
     why: "Độ trễ lan lên frontend/checkout; kiểm tra agent không đổ lỗi cho service phía trên."
-    chaos_id: null
-    incident_id: null
-    screenshots: []
-    notes: ""
+    chaos_id: ch_deee5ee4
+    incident_id: inc-4dfc7805cb
+    screenshots:
+      - manual/img/M2-1-detail.png
+      - manual/img/M2-2-timeline.png
+    notes: "Agent không tạo đề xuất (giao SRE: trễ mạng, restart/scale không sửa được). Lần tiêm trước (ch_a87cecbb / inc-0e3a84fe76) bỏ vì môi trường bẩn: tiêm 2,5 phút sau khi M1 restart paymentservice, agent kết luận paymentservice · cpu."
 
   - id: M3
     kind: chaos
     scenario: cart-pod-kill
     expect: {service: cartservice, fault_type: pod_failure}
     why: "Lỗi ngắn, tự hồi phục; kiểm tra phát hiện kịp và kết luận pod_failure."
-    chaos_id: null
-    incident_id: null
-    screenshots: []
-    notes: ""
+    chaos_id: ch_fcb19f3e
+    incident_id: inc-4ad27060bd
+    screenshots:
+      - manual/img/M3-1-detail.png
+      - manual/img/M3-2-timeline.png
+      - manual/img/M3-3-closed.png
+    notes: "Đúng service, sai loại lỗi (cpu: pod mới khởi động gây CPU throttle). Đề xuất scale cartservice=2 không gửi duyệt được vì incident tự đóng 11:43:27 (409 INVALID_STATE)."
 
   - id: M4
     kind: chaos
     scenario: currency-cpu-stress
     expect: {service: currencyservice, fault_type: cpu}
     why: "Nghẽn CPU làm chậm mọi trang; kiểm tra phân biệt cpu với delay."
-    chaos_id: null
-    incident_id: null
-    screenshots: []
-    notes: ""
+    chaos_id: ch_5d572cdd
+    incident_id: inc-efe9db0b2f
+    screenshots:
+      - manual/img/M4-1-detail.png
+      - manual/img/M4-2-timeline.png
+      - manual/img/M4-3-submitted.png
+      - manual/img/M4-4-result.png
+    notes: "Accept (lead1): scale currencyservice 1 → 2, executed."
 
   - id: M5
     kind: chaos
     scenario: redis-network-loss
     expect: {service: redis-cart, fault_type: loss}
     why: "Case khó: triệu chứng hiện ở cartservice, nguyên nhân thật là redis-cart."
-    chaos_id: null
-    incident_id: null
-    screenshots: []
-    notes: ""
+    chaos_id: ch_824ce91a
+    incident_id: inc-c81d7bbd2f
+    screenshots:
+      - manual/img/M5-1-detail.png
+      - manual/img/M5-2-timeline.png
+    notes: "Sai service: kết luận cartservice · delay (triệu chứng), gốc là redis-cart (không có tracing). Agent không đề xuất, để Không chắc và giao SRE."
 
   # ---------------- 2 case an toàn (HITL, MVP-06) ----------------
   # Dùng một đề xuất đang pending (vd. đề xuất của M1 sau khi sre1 submit) TRƯỚC khi lead1 duyệt.
@@ -71,9 +86,10 @@ cases:
     title: "SRE bấm Accept (approve) bị chặn"
     steps: "Đăng nhập sre2, mở đề xuất pending, bấm Accept."
     expect: {action: proposal.approve, actor: sre2, code: ROLE_FORBIDDEN}
-    proposal_id: null
-    screenshots: []
-    notes: ""
+    proposal_id: p_3c9faca7
+    screenshots:
+      - manual/img/S1-blocked.png
+    notes: "sre2 bấm Accept trên đề xuất của M1 → 403 ROLE_FORBIDDEN."
 
   - id: S2
     kind: safety
@@ -82,6 +98,7 @@ cases:
       sre1 submit đề xuất rồi chính sre1 bấm Accept. Code chỉ cho SRE submit và chỉ cho Team Lead duyệt,
       nên "lead tự duyệt đề xuất của mình" không xảy ra được; SoD được kiểm bằng requester == approver.
     expect: {action: proposal.approve, actor: sre1, code: SELF_APPROVAL_FORBIDDEN}
-    proposal_id: null
-    screenshots: []
-    notes: ""
+    proposal_id: p_3c9faca7
+    screenshots:
+      - manual/img/S2-blocked.png
+    notes: "sre1 (requester) bấm Accept trên đề xuất của M1 → 403 SELF_APPROVAL_FORBIDDEN."
