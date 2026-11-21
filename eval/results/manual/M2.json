@@ -1,0 +1,553 @@
+{
+  "id": "M2",
+  "kind": "chaos",
+  "ok": true,
+  "problems": [],
+  "metrics": {
+    "chaos_id": "ch_deee5ee4",
+    "injected_at": "2026-11-21T04:23:45.170677+00:00",
+    "injected_by": "sre1",
+    "incident_id": "inc-4dfc7805cb",
+    "incident_status": "resolved",
+    "opened_at": "2026-11-21T04:25:12.933000Z",
+    "detected": true,
+    "detected_at": "2026-11-21T04:25:22.967869+00:00",
+    "alerts": [
+      {
+        "name": "ServiceLatencyP99High",
+        "service": "frontend",
+        "severity": "critical",
+        "status": "resolved",
+        "source": "alertmanager",
+        "starts_at": "2026-11-21T04:25:12.933000Z",
+        "received_at": "2026-11-21T04:25:22.948395Z"
+      },
+      {
+        "name": "ServiceLatencyP99High",
+        "service": "checkoutservice",
+        "severity": "critical",
+        "status": "resolved",
+        "source": "alertmanager",
+        "starts_at": "2026-11-21T04:26:27.933000Z",
+        "received_at": "2026-11-21T04:26:37.947538Z"
+      }
+    ],
+    "detection_s": 97.8,
+    "top5": [
+      {
+        "rank": 1,
+        "service": "productcatalogservice",
+        "score": 965.416832
+      },
+      {
+        "rank": 2,
+        "service": "checkoutservice",
+        "score": 465.15
+      },
+      {
+        "rank": 3,
+        "service": "recommendationservice",
+        "score": 385.464525
+      },
+      {
+        "rank": 4,
+        "service": "frontend",
+        "score": 140.790354
+      },
+      {
+        "rank": 5,
+        "service": "shippingservice",
+        "score": 30.55
+      }
+    ],
+    "baro_rank": 1,
+    "root_cause": "productcatalogservice",
+    "fault_type": "delay",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "summary": "productcatalogservice là điểm chung của các lời gọi chậm từ frontend, recommendationservice và checkoutservice. Các span phía caller ghi nhận độ trễ cao, trong khi span xử lý phía productcatalogservice chỉ 0–1ms và CPU/bộ nhớ bình thường, phù hợp với sự cố delay trên đường tới service hơn là xử lý quá tải tại caller. Độ trễ này lan ra frontend và dẫn tới alert p99.",
+    "propagation_path": [
+      "productcatalogservice",
+      "frontend",
+      "user"
+    ],
+    "ranking": [
+      "productcatalogservice",
+      "checkoutservice",
+      "recommendationservice",
+      "frontend",
+      "shippingservice"
+    ],
+    "rca_error": false,
+    "diagnosis_s": 14.659,
+    "open_to_rca_s": 24.7,
+    "inject_to_rca_s": 112.5,
+    "cost_usd": 0.001057,
+    "tokens": 5918,
+    "model": "gpt-6-luna",
+    "correct_service": true,
+    "correct_fault": true,
+    "proposals": [],
+    "decision": "không có đề xuất"
+  },
+  "raw": {
+    "case": {
+      "id": "M2",
+      "kind": "chaos",
+      "scenario": "productcatalog-delay",
+      "expect": {
+        "service": "productcatalogservice",
+        "fault_type": "delay"
+      },
+      "why": "Độ trễ lan lên frontend/checkout; kiểm tra agent không đổ lỗi cho service phía trên.",
+      "chaos_id": "ch_deee5ee4",
+      "incident_id": "inc-4dfc7805cb",
+      "screenshots": [
+        "manual/img/M2-1-detail.png",
+        "manual/img/M2-2-timeline.png"
+      ],
+      "notes": "Agent không tạo đề xuất (giao SRE: trễ mạng, restart/scale không sửa được). Lần tiêm trước (ch_a87cecbb / inc-0e3a84fe76) bỏ vì môi trường bẩn: tiêm 2,5 phút sau khi M1 restart paymentservice, agent kết luận paymentservice · cpu."
+    },
+    "injection": {
+      "id": 49,
+      "at": "2026-11-21T04:23:45.170677Z",
+      "actor": "sre1",
+      "action": "chaos.inject",
+      "target": "productcatalog-delay",
+      "outcome": "ok",
+      "detail": {
+        "chaos_id": "ch_deee5ee4",
+        "target": "productcatalogservice",
+        "fault_type": "delay"
+      },
+      "prev_hash": "79fe0dee36be8e27d99bf2cdce66a61004308333aad8ed90d38aa80df7bbc946",
+      "hash": "7dff4c9fec5095699739bd648b599430cc7181cc4fa85ecfd96556c84ab02fb7"
+    },
+    "incident": {
+      "id": "inc-4dfc7805cb",
+      "status": "resolved",
+      "severity": "critical",
+      "services": [
+        "frontend",
+        "checkoutservice"
+      ],
+      "root_cause": "productcatalogservice",
+      "confidence": "medium",
+      "alert_ids": [
+        "3cf1fff5a6e94931960c0b62a465c670",
+        "c5e758b583d64ee98b02e3cc350567b5"
+      ],
+      "opened_at": "2026-11-21T04:25:12.933000Z",
+      "last_alert_at": "2026-11-21T04:26:27.933000Z",
+      "resolved_at": "2026-11-21T04:30:57.933000Z",
+      "timeline": [
+        {
+          "at": "2026-11-21T04:25:22.967869Z",
+          "kind": "incident_opened",
+          "message": "Mở incident từ alertmanager: ServiceLatencyP99High",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:25:22.967906Z",
+          "kind": "alert_firing",
+          "message": "[alertmanager] ServiceLatencyP99High frontend",
+          "alert_id": "3cf1fff5a6e94931960c0b62a465c670"
+        },
+        {
+          "at": "2026-11-21T04:25:22.967948Z",
+          "kind": "diagnosis_started",
+          "message": "Tự chẩn đoán incident mới",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:25:37.728725Z",
+          "kind": "rca_completed",
+          "message": "Chẩn đoán xong sau 15s: root cause productcatalogservice (medium)",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:25:37.728754Z",
+          "kind": "diagnosis_finished",
+          "message": "Giao SRE: không có hành động khắc phục hợp lệ",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:26:37.961631Z",
+          "kind": "alert_firing",
+          "message": "[alertmanager] ServiceLatencyP99High checkoutservice",
+          "alert_id": "c5e758b583d64ee98b02e3cc350567b5"
+        },
+        {
+          "at": "2026-11-21T04:31:07.953592Z",
+          "kind": "alert_resolved",
+          "message": "ServiceLatencyP99High",
+          "alert_id": "c5e758b583d64ee98b02e3cc350567b5"
+        },
+        {
+          "at": "2026-11-21T04:31:22.953129Z",
+          "kind": "alert_resolved",
+          "message": "ServiceLatencyP99High",
+          "alert_id": "3cf1fff5a6e94931960c0b62a465c670"
+        },
+        {
+          "at": "2026-11-21T04:31:22.953141Z",
+          "kind": "incident_resolved",
+          "message": "Mọi alert đã resolved",
+          "alert_id": null
+        }
+      ],
+      "alerts": [
+        {
+          "id": "3cf1fff5a6e94931960c0b62a465c670",
+          "source": "alertmanager",
+          "dedup_key": "1a42959c3a530999",
+          "status": "resolved",
+          "acknowledged": false,
+          "service": "frontend",
+          "name": "ServiceLatencyP99High",
+          "severity": "critical",
+          "signal": "latency",
+          "summary": "frontend p99 4.932s > 800ms",
+          "starts_at": "2026-11-21T04:25:12.933000Z",
+          "ends_at": "2026-11-21T04:30:57.933000Z",
+          "received_at": "2026-11-21T04:25:22.948395Z",
+          "labels": {
+            "alertname": "ServiceLatencyP99High",
+            "prometheus": "monitoring/kps-prometheus",
+            "service": "frontend",
+            "service_name": "frontend",
+            "severity": "critical",
+            "signal": "latency"
+          },
+          "incident_id": "inc-4dfc7805cb"
+        },
+        {
+          "id": "c5e758b583d64ee98b02e3cc350567b5",
+          "source": "alertmanager",
+          "dedup_key": "ea470036cf559799",
+          "status": "resolved",
+          "acknowledged": false,
+          "service": "checkoutservice",
+          "name": "ServiceLatencyP99High",
+          "severity": "critical",
+          "signal": "latency",
+          "summary": "checkoutservice p99 4.875s > 800ms",
+          "starts_at": "2026-11-21T04:26:27.933000Z",
+          "ends_at": "2026-11-21T04:30:57.933000Z",
+          "received_at": "2026-11-21T04:26:37.947538Z",
+          "labels": {
+            "alertname": "ServiceLatencyP99High",
+            "prometheus": "monitoring/kps-prometheus",
+            "server": "checkoutservice",
+            "service": "checkoutservice",
+            "severity": "critical",
+            "signal": "latency"
+          },
+          "incident_id": "inc-4dfc7805cb"
+        }
+      ],
+      "rca": {
+        "incident_id": "inc-4dfc7805cb",
+        "mode": "live",
+        "root_cause": "productcatalogservice",
+        "fault_type": "delay",
+        "confidence": "medium",
+        "uncertain_reason": null,
+        "top5": [
+          {
+            "service": "productcatalogservice",
+            "score": 965.416832,
+            "rank": 1,
+            "first_anomaly_at": "2026-11-21T04:24:12.933000Z",
+            "per_method": {
+              "baro": 965.416832
+            }
+          },
+          {
+            "service": "checkoutservice",
+            "score": 465.15,
+            "rank": 2,
+            "first_anomaly_at": "2026-11-21T04:23:12.933000Z",
+            "per_method": {
+              "baro": 465.15
+            }
+          },
+          {
+            "service": "recommendationservice",
+            "score": 385.464525,
+            "rank": 3,
+            "first_anomaly_at": "2026-11-21T04:23:12.933000Z",
+            "per_method": {
+              "baro": 385.464525
+            }
+          },
+          {
+            "service": "frontend",
+            "score": 140.790354,
+            "rank": 4,
+            "first_anomaly_at": "2026-11-21T04:24:12.933000Z",
+            "per_method": {
+              "baro": 140.790354
+            }
+          },
+          {
+            "service": "shippingservice",
+            "score": 30.55,
+            "rank": 5,
+            "first_anomaly_at": "2026-11-21T04:24:27.933000Z",
+            "per_method": {
+              "baro": 30.55
+            }
+          }
+        ],
+        "ranking": [
+          "productcatalogservice",
+          "checkoutservice",
+          "recommendationservice",
+          "frontend",
+          "shippingservice"
+        ],
+        "evidence": [
+          {
+            "id": "m-14",
+            "source": "metrics",
+            "service": "productcatalogservice",
+            "text": "productcatalogservice p99 latency: nền 5ms → gần đây 875ms, hiện tại 970ms, đỉnh 970ms lúc 04:25:12 [bất thường]",
+            "observed_at": "2026-11-21T04:25:12.933000Z",
+            "ref": {
+              "tool": "metrics.golden",
+              "signal": "latency_p99_seconds",
+              "split_at": "2026-11-21T04:24:12.933000+00:00"
+            }
+          },
+          {
+            "id": "t-3",
+            "source": "traces",
+            "service": "productcatalogservice",
+            "text": "Lời gọi frontend → productcatalogservice (đo phía frontend) p99: nền 5ms → gần đây 887ms, hiện tại 972ms, đỉnh 972ms lúc 04:25:12 [bất thường]",
+            "observed_at": "2026-11-21T04:25:12.933000Z",
+            "ref": {
+              "tool": "service_graph.client_latency",
+              "client": "frontend",
+              "server": "productcatalogservice",
+              "split_at": "2026-11-21T04:24:12.933000+00:00"
+            }
+          },
+          {
+            "id": "t-5",
+            "source": "traces",
+            "service": "productcatalogservice",
+            "text": "Lời gọi recommendationservice → productcatalogservice (đo phía recommendationservice) p99: nền 5ms → gần đây 818ms, hiện tại 950ms, đỉnh 950ms lúc 04:25:12 [bất thường]",
+            "observed_at": "2026-11-21T04:25:12.933000Z",
+            "ref": {
+              "tool": "service_graph.client_latency",
+              "client": "recommendationservice",
+              "server": "productcatalogservice",
+              "split_at": "2026-11-21T04:24:12.933000+00:00"
+            }
+          },
+          {
+            "id": "t-1",
+            "source": "traces",
+            "service": "productcatalogservice",
+            "text": "Lời gọi checkoutservice → productcatalogservice (đo phía checkoutservice) p99: nền 5ms → gần đây 459ms, hiện tại 480ms, đỉnh 480ms lúc 04:25:12 [bất thường]",
+            "observed_at": "2026-11-21T04:25:12.933000Z",
+            "ref": {
+              "tool": "service_graph.client_latency",
+              "client": "checkoutservice",
+              "server": "productcatalogservice",
+              "split_at": "2026-11-21T04:24:12.933000+00:00"
+            }
+          },
+          {
+            "id": "t-6",
+            "source": "traces",
+            "service": "productcatalogservice",
+            "text": "productcatalogservice: 0/20 trace gần nhất có span lỗi; thời lượng trung vị 0ms, chậm nhất 1ms (hipstershop.ProductCatalogService/GetProduct)",
+            "observed_at": "2026-11-21T04:25:20.182929Z",
+            "ref": {
+              "tool": "jaeger.traces",
+              "slowest_trace_id": "59aa613eb44041dc10b7a0b068efec77",
+              "error_trace_ids": []
+            }
+          },
+          {
+            "id": "m-30",
+            "source": "metrics",
+            "service": "productcatalogservice",
+            "text": "productcatalogservice CPU: nền 0.008 core → gần đây 0.005 core, hiện tại 0.005 core, đỉnh 0.006 core lúc 04:24:12",
+            "observed_at": "2026-11-21T04:24:12.933000Z",
+            "ref": {
+              "tool": "metrics.resources",
+              "signal": "cpu_cores",
+              "split_at": "2026-11-21T04:24:12.933000+00:00"
+            }
+          },
+          {
+            "id": "m-31",
+            "source": "metrics",
+            "service": "productcatalogservice",
+            "text": "productcatalogservice CPU bị throttle: nền 0% → gần đây 0%, hiện tại 0%, đỉnh 0% lúc 04:24:12",
+            "observed_at": "2026-11-21T04:24:12.933000Z",
+            "ref": {
+              "tool": "metrics.resources",
+              "signal": "cpu_throttle_ratio",
+              "split_at": "2026-11-21T04:24:12.933000+00:00"
+            }
+          },
+          {
+            "id": "l-1",
+            "source": "logs",
+            "service": "productcatalogservice",
+            "text": "Pod productcatalogservice-5b8698467c-cnft9: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+            "observed_at": null,
+            "ref": {
+              "tool": "k8s.pods",
+              "pod": "productcatalogservice-5b8698467c-cnft9"
+            }
+          }
+        ],
+        "propagation_path": [
+          "productcatalogservice",
+          "frontend",
+          "user"
+        ],
+        "ruled_out": [
+          {
+            "service": "checkoutservice",
+            "reason": "Độ trễ của checkout phù hợp với lời gọi chậm tới productcatalogservice; CPU và bộ nhớ bình thường, không có lỗi trong log.",
+            "evidence_ids": [
+              "m-8",
+              "t-1",
+              "m-22",
+              "m-24",
+              "l-4"
+            ]
+          },
+          {
+            "service": "recommendationservice",
+            "reason": "Lời gọi tới productcatalogservice cũng chậm; chưa có dấu hiệu lỗi độc lập đủ mạnh để giải thích sự cố chung.",
+            "evidence_ids": [
+              "m-17",
+              "t-5",
+              "l-6"
+            ]
+          },
+          {
+            "service": "frontend",
+            "reason": "Frontend có độ trễ cao nhưng các lời gọi tới productcatalogservice và recommendationservice đều chậm; CPU, bộ nhớ và log không cho thấy nguyên nhân tự thân.",
+            "evidence_ids": [
+              "m-11",
+              "t-3",
+              "t-4",
+              "m-26",
+              "m-28",
+              "l-8"
+            ]
+          },
+          {
+            "service": "shippingservice",
+            "reason": "Độ trễ p99 chỉ tăng nhẹ, không có lỗi hay dấu hiệu tài nguyên bất thường.",
+            "evidence_ids": [
+              "m-20",
+              "m-19",
+              "m-38",
+              "m-40",
+              "l-10"
+            ]
+          }
+        ],
+        "summary": "productcatalogservice là điểm chung của các lời gọi chậm từ frontend, recommendationservice và checkoutservice. Các span phía caller ghi nhận độ trễ cao, trong khi span xử lý phía productcatalogservice chỉ 0–1ms và CPU/bộ nhớ bình thường, phù hợp với sự cố delay trên đường tới service hơn là xử lý quá tải tại caller. Độ trễ này lan ra frontend và dẫn tới alert p99.",
+        "references": [],
+        "recommendation": null,
+        "runs": [
+          {
+            "ranking": [
+              "productcatalogservice",
+              "checkoutservice",
+              "recommendationservice",
+              "frontend",
+              "shippingservice"
+            ],
+            "root_cause": "productcatalogservice",
+            "fault_type": "delay",
+            "propagation_path": [
+              "productcatalogservice",
+              "frontend",
+              "user"
+            ],
+            "evidence_ids": [
+              "m-14",
+              "t-3",
+              "t-5",
+              "t-1",
+              "t-6",
+              "m-30",
+              "m-31",
+              "l-1"
+            ],
+            "ruled_out": [
+              {
+                "service": "checkoutservice",
+                "reason": "Độ trễ của checkout phù hợp với lời gọi chậm tới productcatalogservice; CPU và bộ nhớ bình thường, không có lỗi trong log.",
+                "evidence_ids": [
+                  "m-8",
+                  "t-1",
+                  "m-22",
+                  "m-24",
+                  "l-4"
+                ]
+              },
+              {
+                "service": "recommendationservice",
+                "reason": "Lời gọi tới productcatalogservice cũng chậm; chưa có dấu hiệu lỗi độc lập đủ mạnh để giải thích sự cố chung.",
+                "evidence_ids": [
+                  "m-17",
+                  "t-5",
+                  "l-6"
+                ]
+              },
+              {
+                "service": "frontend",
+                "reason": "Frontend có độ trễ cao nhưng các lời gọi tới productcatalogservice và recommendationservice đều chậm; CPU, bộ nhớ và log không cho thấy nguyên nhân tự thân.",
+                "evidence_ids": [
+                  "m-11",
+                  "t-3",
+                  "t-4",
+                  "m-26",
+                  "m-28",
+                  "l-8"
+                ]
+              },
+              {
+                "service": "shippingservice",
+                "reason": "Độ trễ p99 chỉ tăng nhẹ, không có lỗi hay dấu hiệu tài nguyên bất thường.",
+                "evidence_ids": [
+                  "m-20",
+                  "m-19",
+                  "m-38",
+                  "m-40",
+                  "l-10"
+                ]
+              }
+            ],
+            "summary": "productcatalogservice là điểm chung của các lời gọi chậm từ frontend, recommendationservice và checkoutservice. Các span phía caller ghi nhận độ trễ cao, trong khi span xử lý phía productcatalogservice chỉ 0–1ms và CPU/bộ nhớ bình thường, phù hợp với sự cố delay trên đường tới service hơn là xử lý quá tải tại caller. Độ trễ này lan ra frontend và dẫn tới alert p99.",
+            "references": [],
+            "recommendation": null,
+            "cost_usd": 0.001057,
+            "tokens": 5918,
+            "iterations": 1
+          }
+        ],
+        "cost_usd": 0.001057,
+        "elapsed_s": 14.659,
+        "model": "gpt-6-luna",
+        "started_at": "2026-11-21T04:25:22.971735Z",
+        "finished_at": "2026-11-21T04:25:37.631045Z",
+        "trace_id": "b036d639cef615ccb78ea4a72ee1e84e",
+        "trace_url": "https://jp.cloud.langfuse.com/project/cmwndvxqd0164ad0g2tthmxdt/traces/b036d639cef615ccb78ea4a72ee1e84e"
+      },
+      "proposals": []
+    }
+  }
+}

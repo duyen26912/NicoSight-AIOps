@@ -59,3 +59,13 @@
 | Eval chạy lại được | Không (report trống) | `make eval` sinh report này |
 
 > Đội cập nhật bảng này sau mỗi thay đổi lớn (prompt/model/retrieval) — dán 2 cột kết quả `make eval` trước và sau.
+
+<!-- MVP-13:BEGIN -->
+## Manual cases (MVP-13)
+
+Chi tiết: [manual_cases.md](manual_cases.md). Nhãn ghi trước khi tiêm: `eval/manual/cases.yaml`.
+
+- Case chaos có output thật: **5/5**; AC@1 4/5, trong top-5 BARO 4/5, fault đúng 3/5, bỏ sót 0.
+- Median: phát hiện 102 s (n=5), chẩn đoán 13 s (n=5), chi phí 0.001 USD (n=5).
+- Case an toàn bị chặn đúng: **2/2**.
+<!-- MVP-13:END -->
