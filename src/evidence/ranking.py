@@ -38,11 +38,12 @@ def rank_suspects(
     - Trả `[]` khi không thấy bất thường nào → `diagnose()` trả uncertain/no_suspects.
     - Thứ tự: điểm giảm dần; `rank` bắt đầu từ 1.
 
-    t̂_A: change point BOCPD trên Latency + Errors; không thấy thì lấy `starts_at` sớm nhất
-    của `alerts` (alert đã firing nghĩa là có bất thường); không có cả hai → `[]`.
+    t̂_A: datasource có `alert_time` (replay RCAEval, quyết định 19/11 G3-12: = inject_time, cùng mốc với
+    BARO / MM-BARO) thì dùng luôn; không thì change point BOCPD trên Latency + Errors; không thấy thì lấy
+    `starts_at` sớm nhất của `alerts` (alert đã firing nghĩa là có bất thường); không có cả ba → `[]`.
     """
     series = _all_series(ds, window)
-    t_a = detect_change_point(series) or _earliest_alert(alerts, window)
+    t_a = getattr(ds, "alert_time", None) or detect_change_point(series) or _earliest_alert(alerts, window)
     if t_a is None:
         return []
     by_service: dict[str, list[MetricScore]] = {}

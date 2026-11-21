@@ -58,8 +58,8 @@ def good_answer(messages, **override) -> str:
     return json.dumps(body | override)
 
 
-async def run_diag(llm, config=LLM, **kw):
-    return await diagnose(FakeDataSource(), incident_id="inc-t", mode="replay", config=config,
+async def run_diag(llm, config=LLM, mode="replay", **kw):
+    return await diagnose(FakeDataSource(), incident_id="inc-t", mode=mode, config=config,
                           investigator=make_llm_investigator(llm), **kw)
 
 
@@ -119,7 +119,7 @@ def test_parse_run_rejects_invalid(bad):
 # ---------------- diagnose() với LLM giả ----------------
 async def test_llm_conclusion_grounded_in_two_sources_is_medium_with_recommendation():
     llm = ScriptedLLM(good_answer)
-    res = await run_diag(llm)
+    res = await run_diag(llm, mode="live")  # G3-15: chỉ live mới gợi ý khắc phục; replay dừng sau kết luận
     assert res.confidence == "medium" and res.uncertain_reason is None
     assert res.root_cause == ROOT_CAUSE and res.fault_type == "mem"
     assert res.propagation_path == EXPECTED_PATH
