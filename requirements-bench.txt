@@ -1,0 +1,5 @@
+# Chỉ cho Track A (tải RCAEval, export đề mù, eval/bench). KHÔNG cài vào image backend / CI.
+#   pip install -r requirements.txt -r requirements-bench.txt
+# src/ và tests/ không import các gói này (CI chỉ cài requirements.txt).
+RCAEval[core]==1.12.0      # rcaeval-agent export / evaluate, BARO và MM-BARO tham chiếu
+pyarrow>=17                # RCAEval đọc parquet nhưng không khai báo engine

@@ -49,6 +49,34 @@ tracing.flush()
 `rca.trace_id` / `rca.trace_url` nên ghi kèm prediction để mở lại đúng trace khi soi case sai. Cost trên Langfuse =
 `rca.cost_usd`. Lọc theo tag `dev` / `test` / `gen` trên Langfuse để số Dev và Test không lẫn nhau.
 
+## Dữ liệu RCAEval (Track A, G3-11)
+
+Dữ liệu không commit (`data/` trong `.gitignore`), trừ `data/MANIFEST` (sha256 từng zip Zenodo).
+
+```bash
+pip install -r requirements.txt -r requirements-bench.txt   # RCAEval[core]==1.12.0, pyarrow
+bash scripts/download_rcaeval.sh                            # DATA=/đường/dẫn để đổi thư mục gốc
+```
+
+Script tải 5 bộ RE1-OB, RE2-OB, RE2-SS, RE2-TT, RE3-OB (~5 GB zip), rồi chạy `rcaeval-agent export`,
+`scripts/inspect_rcaeval.py` (kiểm số case + lưới RE2-OB 5 × 6 × 3) và `scripts/blind_export.py`.
+Chạy lại an toàn.
+
+| Thư mục | Nội dung | Ai được đọc |
+|---|---|---|
+| `data/raw/` | zip + dữ liệu gốc RCAEval (tên thư mục là đáp án) | chỉ script tải |
+| `data/rcaeval/_staging/` | output `rcaeval-agent export` (còn `inject_time`) | chỉ `blind_export.py`, `rcaeval-agent evaluate` |
+| `data/rcaeval/blind/<ds>/cases/<id>/` | đề mù: telemetry + `task.json` có `alert_time` | `src/datasources/replay.py` (duy nhất trong `src/`) |
+| `data/rcaeval/answers/<ds>.jsonl` | đáp án `{case_id, dataset, service, fault, repetition}` | chỉ `eval/bench/` và `scripts/make_splits.py` |
+
+`alert_time` = `inject_time` của case (quyết định nhóm 19/11, G3-12); BARO / MM-BARO dùng cùng mốc.
+
+Chỗ lưu:
+- k3s-docker (VM bench trên Proxmox, vào qua Tailscale của nhóm; xin quyền truy cập từ Khuat Hieu):
+  `~/doan/repo/data` (`DATA=data`, ~38 GB) — bản chuẩn để chạy bench.
+- Không đặt trên khuathieu-server (staging): không đủ đĩa; đầy đĩa thì k3s evict pod, hỏng CD của develop.
+- máy dev: `data/` trong repo, chạy lại script là có cùng id case (id của RCAEval cố định).
+
 ## Mở rộng
 
 - Thêm case vào `golden_dataset.yaml` theo category (safety, citation, injection...).

@@ -29,7 +29,8 @@ env/
 Thumbs.db
 
 # Data (never commit large data)
-data/
+data/*
+!data/MANIFEST
 *.db
 *.sqlite3
 
@@ -60,7 +61,8 @@ out/
 .ai-log/archive/
 
 # ITOPS-03
-data/
+data/*
+!data/MANIFEST
 infra/out/
 web/node_modules/
 web/.next/
