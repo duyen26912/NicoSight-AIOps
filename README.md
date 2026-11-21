@@ -206,6 +206,7 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td rowspan="3" align="center"><b>Thay đổi cluster</b></td><td><code>EXECUTOR_MODE</code></td><td><code>fake</code></td><td><code>k8s</code>: chạy thật bằng <code>KUBECONFIG_REMEDIATION_EXECUTOR</code></td></tr>
 <tr><td><code>CHAOS_MODE</code></td><td><code>fake</code></td><td><code>k8s</code>: tiêm thật bằng <code>KUBECONFIG_CHAOS_INJECTOR</code></td></tr>
 <tr><td><code>KUBECONFIG_RCA_READER</code><br><code>KUBECONFIG_REMEDIATION_EXECUTOR</code><br><code>KUBECONFIG_CHAOS_INJECTOR</code></td><td>rỗng</td><td><code>make -C infra kubeconfigs</code> → <code>infra/out/</code></td></tr>
+<tr><td rowspan="1" align="center"><b>Webhook</b><br><sub>Alertmanager → backend</sub></td><td><code>ALERTMANAGER_WEBHOOK_TOKEN</code></td><td>rỗng = từ chối mọi webhook</td><td>Header <code>Authorization: Bearer &lt;token&gt;</code> phải khớp, sai / thiếu → 401. k3s: <code>make -C infra aiops-webhook-secret</code></td></tr>
 <tr><td rowspan="1" align="center"><b>Audit</b></td><td><code>AUDIT_LOG_PATH</code></td><td><code>data/audit.jsonl</code></td><td>Rỗng = chỉ trong bộ nhớ</td></tr>
 <tr><td rowspan="1" align="center"><b>Eval</b></td><td><code>RECORDINGS_DIR</code></td><td>rỗng</td><td>Ghi recording mỗi lần chẩn đoán để chạy lại offline (<code>eval/live/regress.py</code>, MVP-22)</td></tr>
 <tr><td rowspan="4" align="center"><b>App</b></td><td><code>APP_ENV</code></td><td><code>development</code></td><td></td></tr>
@@ -233,6 +234,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
 python scripts/hash_password.py sre1     # lặp lại với sre2, lead1; dán dòng in ra vào .env
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # dán vào ALERTMANAGER_WEBHOOK_TOKEN trong .env
 make run                                  # = uvicorn src.main:app --reload --port 8000
 ```
 
@@ -326,12 +328,13 @@ Mọi endpoint nằm dưới `/api/v1` (Swagger: `/docs`). Ví dụ với backen
 
 ```bash
 API=http://localhost:8000/api/v1
+TOKEN=<giá trị ALERTMANAGER_WEBHOOK_TOKEN trong .env>
 ```
 
 **Webhook Alertmanager** (tạo incident):
 
 ```bash
-curl -X POST $API/alerts/alertmanager -H 'Content-Type: application/json' -d '{
+curl -X POST $API/alerts/alertmanager -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
   "alerts": [{
     "status": "firing",
     "labels": {"alertname": "HighErrorRate", "namespace": "boutique", "deployment": "paymentservice", "severity": "critical"},
@@ -343,6 +346,8 @@ curl -X POST $API/alerts/alertmanager -H 'Content-Type: application/json' -d '{
 curl $API/incidents                                   # danh sách, mới nhất trước
 curl $API/incidents/<incident_id>                     # chi tiết: alerts, rca, proposals
 ```
+
+Thiếu hoặc sai token → `401 UNAUTHENTICATED`, alert không được ghi nhận (có bản ghi audit `alert.webhook` bị chặn).
 
 **Đăng nhập** (lưu cookie phiên vào file):
 
@@ -377,11 +382,11 @@ curl -b lead1.txt -X POST $API/proposals/<proposal_id>/reject -H 'Content-Type: 
 
 | Bằng chứng | Ở đâu |
 |---|---|
-| Test case thủ công với output thật (MVP-13) | [eval/manual/README.md](eval/manual/README.md) → kết quả `eval/results/manual_cases.md` |
+| Test case thủ công với output thật (MVP-13) | [eval/results/manual_cases.md](eval/results/manual_cases.md): 5/5 case chaos có output, 2/2 case an toàn (cách chạy: [eval/manual/README.md](eval/manual/README.md)) |
 | Benchmark RCAEval (AC@k, ablation) | [eval/bench/](eval/bench/), `make bench-dev` |
 | Đo live: gom alert, phát hiện, FP 8 giờ | [eval/live/](eval/live/) |
 | Báo cáo tổng hợp | [eval/results/report.md](eval/results/report.md) |
-| Video demo 3 phút (MVP-16) | *cập nhật link khi có* |
+| Video demo (MVP-16) | <https://youtu.be/VhdkPv_9JLo> |
 
 <a id="muc-11"></a>
 
