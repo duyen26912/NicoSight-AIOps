@@ -56,6 +56,6 @@ Khi dùng hệ thống thật, lưu ý:
 - Mỗi lúc chỉ có 1 sự cố.
 - Mỗi tài khoản chỉ tạo được 1 sự cố / 5 phút.
 - Sự cố tự xoá sau 10 phút (hoặc `lead1` bấm Reset).
-- Mentor dùng `sre2`; `sre1` để nhóm dùng, tránh vướng giới hạn 5 phút.
+- Mentor dùng `sre1`; nhóm dùng `sre2`, tránh vướng giới hạn 5 phút.
 
 Ảnh và số liệu của lần chạy thật: [04_eval_evidence.md](04_eval_evidence.md).
