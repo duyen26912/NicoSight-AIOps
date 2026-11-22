@@ -119,6 +119,8 @@ flowchart LR
 - CI/CD: `ci.yml` (ruff, pytest, build, smoke test, push GHCR) → `deploy.yml` trên runner self-hosted.
   Tên Secret, port, ServiceAccount deploy: `infra/README.md`.
 
+<a id="luong-demo"></a>
+
 ## 2. Luồng demo: tạo sự cố → chẩn đoán → duyệt → khắc phục
 
 ```mermaid
@@ -207,6 +209,8 @@ flowchart LR
 | Không LLM ở cổng quyết định | `hitl/` và `evidence/` không import LLM | `tests/test_import_rules.py` |
 | Kịch bản an toàn | 46 kịch bản (sai vai trò, tự duyệt, vượt allowlist…) chạy tự động | `tests/safety/` |
 | Mặc định an toàn | `EXECUTOR_MODE` và `CHAOS_MODE` mặc định `fake`; chỉ manifest deploy bật `k8s` | `src/config.py`, `infra/manifests/aiops/backend.yaml` |
+
+<a id="trang-thai"></a>
 
 ## 5. Trạng thái theo thành phần
 
