@@ -293,29 +293,30 @@ CD: push vào `develop` → CI build image, deploy môi trường **testing**; p
 | `sre1`, `sre2` | SRE | Xem incident, tạo / gửi duyệt đề xuất, chẩn đoán lại, tiêm chaos |
 | `lead1` | Team Lead | Accept / Cancel đề xuất, reset chaos |
 
-Mật khẩu không nằm trong repo: local tự đặt bằng `scripts/hash_password.py`; môi trường testing / production hỏi
-Team Lead. Backend chặn bằng code (không chỉ ẩn nút): SRE không duyệt được, người gửi duyệt không tự duyệt được,
+Mật khẩu không nằm trong repo: local tự đặt bằng `scripts/hash_password.py`; môi trường testing thì nhóm gửi riêng
+cho mentor. Link testing (cần Tailscale): [docs/g2/01_mvp_demo.md](docs/g2/01_mvp_demo.md#truy-cap-demo). Backend chặn bằng code (không chỉ ẩn nút): SRE không duyệt được, người gửi duyệt không tự duyệt được,
 agent không bao giờ submit / approve.
 
 <a id="muc-8"></a>
 
 ## 8. Luồng demo
 
-Trên cluster (giám khảo dùng nút "Tạo sự cố"):
+Trên hệ thống thật (testing), giống lần chạy eval thật ([04_eval_evidence.md](docs/g2/04_eval_evidence.md)).
+Mentor dùng sre1 như các bước dưới; nhóm dùng sre2 để không vướng giới hạn 5 phút:
 
-1. **sre1** đăng nhập → trang **Chaos** → chọn 1 trong 7 kịch bản (vd. *Payment rò rỉ bộ nhớ*) → Tạo sự cố.
+1. sre1 đăng nhập → trang Chaos Experiments → chọn 1 trong 7 kịch bản (vd. *Payment rò rỉ bộ nhớ*) → Tạo sự cố.
    Mỗi lúc 1 sự cố, mỗi tài khoản 1 lần / 5 phút, tự xoá sau 10 phút.
-2. Alertmanager gửi webhook → trang **Incidents** hiện incident mới (poll 3 giây), các alert liên quan được gom vào.
+2. Alertmanager gửi webhook → trang Incidents hiện incident mới (poll 3 giây), các alert liên quan được gom vào.
 3. Pipeline tự chẩn đoán: mở incident → thấy top-5 BARO, root cause, fault type, propagation path, evidence
-   (metrics / logs / traces), confidence, chi phí LLM. Không đủ căn cứ → **Uncertain**, giao SRE.
-4. Agent tạo đề xuất **draft** (vd. `rollout_restart paymentservice`) kèm dry-run, blast radius, rollback.
-5. **sre1** bấm **Gửi duyệt** → đề xuất `pending`, hết hạn sau 15 phút.
-6. **lead1** đăng nhập → **Accept** (hoặc **Cancel** kèm lý do). Backend kiểm lại policy + dry-run rồi thực thi,
+   (metrics / logs / traces), confidence, chi phí LLM. Không đủ căn cứ → Không chắc (Uncertain), không có đề xuất, giao SRE.
+4. Agent tạo đề xuất draft (vd. `rollout_restart paymentservice`) kèm dry-run, blast radius, rollback.
+5. sre1 bấm Gửi duyệt → đề xuất `pending`, hết hạn sau 15 phút.
+6. lead1 đăng nhập → Accept (hoặc Cancel kèm lý do). Backend kiểm lại policy + dry-run rồi thực thi,
    theo dõi rollout → `executed` / `rolled_back` / `escalated`.
-7. Trang **Audit**: mọi bước (kể cả lần bị chặn) có bản ghi, hash chain hợp lệ.
+7. Trang Audit Logs: mọi bước (kể cả lần bị chặn) có bản ghi, hash chain hợp lệ.
 
 Local không có cluster (`DATASOURCE_MODE=none`, `EXECUTOR_MODE=fake`, `CHAOS_MODE=fake`): tạo incident bằng `curl`
-webhook ở mục dưới. Không có metrics nên pipeline **không tự chẩn đoán** (incident giữ `new`, không có draft của agent):
+webhook ở mục dưới. Không có metrics nên pipeline không tự chẩn đoán (incident giữ `new`, không có draft của agent):
 SRE tự tạo đề xuất rồi chạy bước 5–7; executor giả trả `executed` và incident chuyển `resolved`. Muốn xem đủ RCA
 trên giao diện thì dùng chế độ mock của dashboard.
 
@@ -386,7 +387,8 @@ curl -b lead1.txt -X POST $API/proposals/<proposal_id>/reject -H 'Content-Type: 
 | Benchmark RCAEval (AC@k, ablation) | [eval/bench/](eval/bench/), `make bench-dev` |
 | Đo live: gom alert, phát hiện, FP 8 giờ | [eval/live/](eval/live/) |
 | Báo cáo tổng hợp | [eval/results/report.md](eval/results/report.md) |
-| Video demo (MVP-16) | <https://youtu.be/VhdkPv_9JLo> |
+| Video demo ngắn (3–4 phút) | _…_ |
+| Video demo đầy đủ (8:29) | <https://youtu.be/VhdkPv_9JLo> |
 
 <a id="muc-11"></a>
 
