@@ -37,7 +37,7 @@ Môi trường: cụm k3s testing, app demo Online Boutique, model `gpt-6-luna`.
 |---|---|
 | Dashboard (testing) | http://100.116.60.61:30030/login. Cần Tailscale (IP nội bộ tailnet): liên hệ Leader để được mời vào tailnet |
 | Không có Tailscale | Xem [video demo](https://youtu.be/VhdkPv_9JLo), hoặc dùng cách 2 / cách 3 ở [Tự chạy lại demo](#tu-chay-lai-demo) |
-| Tài khoản | `sre2` (SRE: tạo sự cố, gửi duyệt) · `lead1` (Team Lead: Accept / Cancel, reset chaos). Quyền đầy đủ: [README §7](../../README.md#muc-7) |
+| Tài khoản | `sre1` (SRE: tạo sự cố, gửi duyệt) · `lead1` (Team Lead: Accept / Cancel, reset chaos). Quyền đầy đủ: [README §7](../../README.md#muc-7) |
 | Mật khẩu | Nhóm gửi riêng cho mentor, không đưa lên repo |
 
 <a id="tu-chay-lai-demo"></a>
