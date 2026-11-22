@@ -11,10 +11,10 @@
 
 | Mục | Video ngắn (luồng MVP) | Video đầy đủ |
 |---|---|---|
-| Link | _…_ | https://youtu.be/VhdkPv_9JLo |
-| Tiêu đề | _…_ | G07 - T060 - NicoAI - MVP AIOPS-03 |
-| Độ dài | _…_ | 8:29 |
-| Nội dung | Chỉ luồng chính: tạo sự cố → agent chẩn đoán → duyệt → thực thi → audit | Luồng chính và giải thích chi tiết từng màn hình |
+| Link | https://www.youtube.com/watch?v=DQGho07hCG0 | https://youtu.be/VhdkPv_9JLo |
+| Tiêu đề | G07 - T060 - NicoAI - MVP AIOPS-03 | G07 - T060 - NicoAI - MVP AIOPS-03 |
+| Độ dài | 2:28 | 8:29 |
+| Nội dung | Chỉ luồng chính: tạo sự cố → agent chẩn đoán → duyệt → thực thi → app hết lỗi | Luồng chính và giải thích chi tiết từng màn hình |
 
 Môi trường: cụm k3s testing, app demo Online Boutique, model `gpt-6-luna`.
 
@@ -22,13 +22,16 @@ Môi trường: cụm k3s testing, app demo Online Boutique, model `gpt-6-luna`.
 
 | Mốc | Bước | Người dùng |
 |---|---|---|
-| _…_ | `sre1` đăng nhập, trang Tổng quan | SRE |
-| _…_ | Trang **Chaos Experiments** → chọn kịch bản → Tạo sự cố | SRE |
-| _…_ | Alert về qua webhook → trang Incidents hiện incident mới, các alert được gom vào | SRE |
-| _…_ | Mở incident: root cause, fault type, propagation path, top-5 BARO, evidence (metrics / logs / traces), confidence, chi phí LLM | SRE |
-| _…_ | Đề xuất của agent ("Nháp — chờ SRE gửi duyệt") kèm dry-run, rollback → **Gửi duyệt** → "Chờ Team Lead duyệt" | SRE |
-| _…_ | `lead1` **Accept** (hoặc Cancel kèm lý do) → kiểm lại policy, dry-run lại, thực thi → "Đã thực thi", incident "Đã xử lý" | Team Lead |
-| _…_ | Trang **Audit Logs**: mọi bước, kể cả lần bị chặn, có bản ghi và hash chain hợp lệ | Team Lead |
+| 0:00 | `sre1` đăng nhập, trang Tổng quan | SRE |
+| 0:10 | App demo Online Boutique chạy bình thường, đặt hàng thành công | — |
+| 0:24 | Trang Chaos Experiments → chọn kịch bản → Tạo sự cố | SRE |
+| 0:40 | App demo bị chậm: sự cố đã chạy trên server | — |
+| 0:50 | Trang Incidents: agent chạy nền bắt được sự cố, incident mới hiện ra, các alert được gom vào | SRE |
+| 1:18 | Mở incident: agent chẩn đoán từ alert, evidence (metrics / logs / traces), timeline → root cause, top-5 BARO, propagation path, đề xuất khắc phục | SRE |
+| 1:34 | SRE kiểm tra lại → Gửi duyệt → "Chờ Team Lead duyệt" | SRE |
+| 1:46 | Chuyển sang `lead1`, kiểm tra lại incident và đề xuất | Team Lead |
+| 1:58 | Accept → restart được thực thi lên server, thanh tiến trình (kiểm lại policy, dry-run lại, thực thi) → "Đã thực thi" | Team Lead |
+| 2:18 | App demo chạy lại bình thường: sự cố đã được xử lý | — |
 <a id="truy-cap-demo"></a>
 
 ## Truy cập demo
@@ -36,7 +39,7 @@ Môi trường: cụm k3s testing, app demo Online Boutique, model `gpt-6-luna`.
 | Mục | Nội dung |
 |---|---|
 | Dashboard (testing) | http://100.116.60.61:30030/login. Cần Tailscale (IP nội bộ tailnet): liên hệ Leader để được mời vào tailnet |
-| Không có Tailscale | Xem [video demo](https://youtu.be/VhdkPv_9JLo), hoặc dùng cách 2 / cách 3 ở [Tự chạy lại demo](#tu-chay-lai-demo) |
+| Không có Tailscale | Xem [video ngắn](https://www.youtube.com/watch?v=DQGho07hCG0), hoặc dùng cách 2 / cách 3 ở [Tự chạy lại demo](#tu-chay-lai-demo) |
 | Tài khoản | `sre1` (SRE: tạo sự cố, gửi duyệt) · `lead1` (Team Lead: Accept / Cancel, reset chaos). Quyền đầy đủ: [README §7](../../README.md#muc-7) |
 | Mật khẩu | Nhóm gửi riêng cho mentor, không đưa lên repo |
 

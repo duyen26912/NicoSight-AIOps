@@ -387,7 +387,7 @@ curl -b lead1.txt -X POST $API/proposals/<proposal_id>/reject -H 'Content-Type: 
 | Benchmark RCAEval (AC@k, ablation) | [eval/bench/](eval/bench/), `make bench-dev` |
 | Đo live: gom alert, phát hiện, FP 8 giờ | [eval/live/](eval/live/) |
 | Báo cáo tổng hợp | [eval/results/report.md](eval/results/report.md) |
-| Video demo ngắn (3–4 phút) | _…_ |
+| Video demo ngắn (2:28) | <https://www.youtube.com/watch?v=DQGho07hCG0> |
 | Video demo đầy đủ (8:29) | <https://youtu.be/VhdkPv_9JLo> |
 
 <a id="muc-11"></a>
