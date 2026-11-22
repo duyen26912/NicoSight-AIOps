@@ -122,3 +122,67 @@ def test_is_valid_output():
     assert not m.is_valid_output({**RCA_OK, "ranking": []})
     assert not m.is_valid_output({**RCA_OK, "uncertain_reason": "error"})
     assert m.is_valid_output({**RCA_OK, "confidence": "uncertain", "uncertain_reason": "insufficient_sources"})
+
+
+# ---- chất lượng output agent (G3-17) ----
+RCA_CONF = {"ranking": ["cartservice", "checkoutservice", "frontend"], "root_cause": "cartservice",
+            "fault_type": "cpu", "confidence": "high", "uncertain_reason": None,
+            "propagation_path": ["cartservice", "checkoutservice"],
+            "runs": [{"evidence_ids": ["m-1", "l-2"]}], "evidence": [{"id": "m-1"}], "cost_usd": 0.002,
+            "elapsed_s": 12.0}
+
+
+def test_is_valid_output_timeout_invalid():
+    assert not m.is_valid_output({**RCA_OK, "uncertain_reason": "timeout"})
+
+
+def test_agent_ranks_root_first_with_indicator():
+    assert m.agent_ranks(RCA_CONF, "re2-ob") == ["cartservice_cpu", "checkoutservice", "frontend"]
+    assert m.agent_ranks({**RCA_CONF, "fault_type": "delay"}, "re2-ob")[0] == "cartservice_latency"
+    assert m.agent_ranks({**RCA_CONF, "fault_type": "disk"}, "re1-ob")[0] == "cartservice_latency"
+
+
+def test_agent_ranks_uncertain_uses_plain_ranking():
+    rca = {**RCA_CONF, "root_cause": None, "fault_type": None, "confidence": "uncertain",
+           "uncertain_reason": "insufficient_sources"}
+    assert m.agent_ranks(rca, "re2-ob") == ["cartservice", "checkoutservice", "frontend"]
+
+
+@pytest.mark.parametrize("reason", ["error", "not_implemented", "timeout"])
+def test_agent_ranks_invalid_reasons_empty(reason):
+    assert m.agent_ranks({**RCA_CONF, "uncertain_reason": reason}, "re2-ob") == []
+    assert m.agent_ranks(None, "re2-ob") == []
+
+
+def test_agent_ranks_root_without_indicator():
+    r = m.agent_ranks({**RCA_CONF, "fault_type": "pod_failure"}, "re2-ob")
+    assert r == ["cartservice", "checkoutservice", "frontend"]
+
+
+def test_agent_ranks_root_not_in_ranking():
+    r = m.agent_ranks({**RCA_CONF, "root_cause": "redis"}, "re2-ob")
+    assert r == ["redis_cpu", "cartservice", "checkoutservice", "frontend"] and len(r) <= m.MAX_AGENT_RANKS
+
+
+def test_percentile_nearest_rank():
+    assert m.percentile([], 0.5) is None
+    assert m.percentile([3.0, 1.0, 2.0, 4.0], 0.5) == 2.0
+    assert m.percentile([float(i) for i in range(1, 11)], 0.9) == 9.0
+
+
+def test_agent_quality_counts():
+    bad = {**RCA_CONF, "uncertain_reason": "timeout", "cost_usd": 0.001, "elapsed_s": 150.0}
+    q = m.agent_quality([RCA_CONF, bad, None])
+    assert q["n"] == 3 and q["valid_outputs"] == 1
+    assert q["grounding_mean"] == 0.5
+    assert q["path_valid_rate"] == 1.0
+    assert q["cost_usd"] == {"total": 0.003, "p50": 0.001, "p90": 0.002}
+    assert q["uncertain_reasons"] == {"none": 1, "timeout": 1, "missing": 1}
+
+
+def test_baro_fallback_ranking_is_not_agent_output():
+    # diagnose điền ranking BARO khi investigator không trả ranking: ranking của agent (runs[].ranking) rỗng → không hợp lệ
+    rca = {**RCA_CONF, "uncertain_reason": "insufficient_sources", "runs": [{"ranking": [], "evidence_ids": []}]}
+    assert not m.is_valid_output(rca) and m.agent_ranks(rca, "re2-ob") == []
+    ok = {**RCA_CONF, "runs": [{"ranking": ["cartservice"], "evidence_ids": ["m-1"]}]}
+    assert m.is_valid_output(ok)
