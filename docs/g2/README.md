@@ -1,6 +1,6 @@
-# G2 — MVP · ITOPS-03 (Nico AI)
+# G2 — MVP · ITOPS-03 AI Agent Giám sát Hạ tầng & Chẩn đoán Sự cố(Nico AI)
 
-**ITOPS-03 — AI Agent giám sát hạ tầng & chẩn đoán sự cố.** 
+
 Bản MVP chạy end-to-end trên cụm k3s: tạo sự cố bằng
 Chaos Mesh → alert gom thành incident → agent tìm root cause có evidence (chỉ đọc) → đề xuất restart / scale →
 Team Lead duyệt (HITL) → thực thi, mọi bước ghi audit log.
@@ -9,7 +9,7 @@ Team Lead duyệt (HITL) → thực thi, mọi bước ghi audit log.
 
 | Yêu cầu | File | Nội dung chính 
 |---|---|---|
-| MVP Demo | [01_mvp_demo.md](01_mvp_demo.md) | Link video, user flow trong video, tài khoản demo, cách tự chạy lại | 
+| MVP Demo | [01_mvp_demo.md](01_mvp_demo.md) | Link 2 video (ngắn / đầy đủ), user flow, truy cập hệ thống thật, tài khoản demo, cách tự chạy lại | 
 | Architecture diagram | [02_architecture.md](02_architecture.md) | Components, data flow, ranh giới an toàn; chi tiết ở [architecture_diagram.md](../architecture_diagram.md) |
 | Repo ≥ 10 PR merged | [03_repo_pr.md](03_repo_pr.md) | 55 PR merged, quy trình nhánh / PR / CI, danh sách PR theo người | 
 | README.md | [../../README.md](../../README.md) | Setup, env vars, chạy local, deploy k3s, tài khoản demo, sample request | 
