@@ -302,7 +302,7 @@ agent không bao giờ submit / approve.
 ## 8. Luồng demo
 
 Trên hệ thống thật (testing), giống lần chạy eval thật ([04_eval_evidence.md](docs/g2/04_eval_evidence.md)).
-Mentor dùng sre2 thay sre1 để không vướng giới hạn 5 phút của nhóm:
+Mentor dùng sre1 như các bước dưới; nhóm dùng sre2 để không vướng giới hạn 5 phút:
 
 1. sre1 đăng nhập → trang Chaos Experiments → chọn 1 trong 7 kịch bản (vd. *Payment rò rỉ bộ nhớ*) → Tạo sự cố.
    Mỗi lúc 1 sự cố, mỗi tài khoản 1 lần / 5 phút, tự xoá sau 10 phút.
