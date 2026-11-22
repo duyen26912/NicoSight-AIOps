@@ -21,13 +21,26 @@ from __future__ import annotations
 import json
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-Method = Callable[[Path], list[str]]
+
+
+@dataclass(frozen=True)
+class CaseResult:
+    """Kết quả một case của method có thêm số liệu (agent, G3-17): `ranks` để chấm; `extra` là các trường phụ của
+    dòng predictions; `raw` (RCAResult dạng dict) chỉ ghi vào file phụ `.rca.jsonl`."""
+
+    ranks: list[str]
+    extra: dict = field(default_factory=dict)
+    raw: dict | None = None
+
+
+Method = Callable[[Path], "list[str] | CaseResult"]
 MAX_RANKS = 10  # chỉ cho `baro`: mỗi service một phần tử
 
 

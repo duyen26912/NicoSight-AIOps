@@ -49,6 +49,39 @@ tracing.flush()
 `rca.trace_id` / `rca.trace_url` nên ghi kèm prediction để mở lại đúng trace khi soi case sai. Cost trên Langfuse =
 `rca.cost_usd`. Lọc theo tag `dev` / `test` / `gen` trên Langfuse để số Dev và Test không lẫn nhau.
 
+## Agent trên Dev (G3-17)
+
+`run_bench.py --method agent` gọi `diagnose(mode="replay", split=...)` qua `ReplayDataSource` cho từng case của
+split, dựng `ranks` từ `RCAResult` (`root_cause` + `fault_type` → `<service>_<indicator>`, rồi các service còn lại
+của `ranking`). Case timeout / lỗi / not_implemented là **output không hợp lệ** (`ranks: []`): `diagnose` trả
+ranking BARO dự phòng cho các case này, nhưng không được tính là điểm của agent.
+
+`.env` của máy chạy cần `OPENAI_API_KEY` / cấu hình LiteLLM và key Langfuse project `ncs-bench` (không ghi giá trị
+vào repo). Thứ tự chạy:
+
+```bash
+python eval/bench/run_bench.py --split dev --method baro        # baseline dev trước → có McNemar
+python eval/bench/run_bench.py --split dev --method mmbaro
+python eval/bench/run_bench.py --split train --method agent --limit 2   # thử: parse, cost, trace Langfuse
+make bench-dev METHOD=agent                                     # đợt thật, trần chi phí mặc định 15 USD
+```
+
+File ra (`eval/predictions/`, không ghi đè): `dev-agent-<ts>.jsonl` (predictions, có `valid`, `cost_usd`,
+`elapsed_s`, `trace_id`; **không** có `trace_url`), `dev-agent-<ts>.rca.jsonl` (output thô: `RCAResult` + `RunResult`
+mỗi case, có `trace_url`; text thô của LLM xem trên trace Langfuse), `dev-agent-<ts>.summary.json` (cấu hình,
+`prompts_sha256`, `agent` = số chất lượng, `vs` = McNemar). `report.md` có thêm bảng `### Agent: chất lượng output`.
+Cột `covered` của bảng chính (case có ranks) khác cột `hợp lệ` của bảng agent (có ranking, không timeout / lỗi).
+
+McNemar (exact, AC@1 service, Holm) chỉ so với lần chạy baseline đủ split mới nhất; thiếu baseline thì ghi vào
+`vs_missing` và ô p là `—`.
+
+Mã thoát: `3` = thiếu LLM key (agent sẽ chạy stub mock; `--allow-mock` chỉ để thử đường ống, số không dùng),
+`5` = chạm trần tổng chi phí (`--budget-usd-total`): đợt dừng, summary có `stopped: "budget"`, không vào report.
+
+Lưu ý: `cost_usd` của case timeout bằng 0 (diagnose không tính chi phí đã tiêu trước khi hết giờ) nên tổng cost và trần chi phí có thể thấp hơn thật; đối chiếu chi phí trên Langfuse. Summary của lần chạy `--allow-mock` không vào report.
+
+Quy tắc: không sửa prompt theo kết quả Dev trong đợt baseline; mọi chỉnh sau đó phải chạy lại bộ Dev này.
+
 ## Dữ liệu RCAEval (Track A, G3-11)
 
 Dữ liệu không commit (`data/` trong `.gitignore`), trừ `data/MANIFEST` (sha256 từng zip Zenodo).

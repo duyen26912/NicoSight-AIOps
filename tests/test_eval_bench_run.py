@@ -360,3 +360,124 @@ def test_run_bench_baro_end_to_end(tmp_path):
 def test_rcaeval_methods_need_bench_deps_only_when_called():
     # import baselines không cần pandas / RCAEval (CI chỉ cài requirements.txt)
     assert set(baselines.METHODS) >= {"baro", "baro-rcaeval", "mmbaro"}
+
+
+# ---- G3-17: CaseResult, file phụ .rca.jsonl, trần chi phí ----
+def _case_result_method(cost=0.01):
+    def fn(case):
+        rca = {"ranking": ["cartservice"], "uncertain_reason": None, "cost_usd": cost, "elapsed_s": 1.0,
+               "propagation_path": ["cartservice"], "runs": [], "evidence": []}
+        return baselines.CaseResult(ranks=["cartservice_cpu"], extra={"cost_usd": cost, "valid": True, "model": "m-x",
+                                                                       "case_id": "HACK"}, raw=rca)
+    return fn
+
+
+def test_case_result_extra_and_sidecar(env, tmp_path):
+    args, out, _ = env
+    answers = {a["case_id"]: a for a in ANSWERS[:2]}
+    path = run_bench.run("dev", "fakeagent", answers=answers, blind=tmp_path / "blind", out=out,
+                         fn=_case_result_method(), raw=True)
+    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert rows[0]["case_id"] == "re2-ob-0001" and rows[0]["model"] == "m-x" and rows[0]["valid"] is True
+    side = [json.loads(line) for line in path.with_suffix(".rca.jsonl").read_text(encoding="utf-8").splitlines()]
+    assert [s["case_id"] for s in side] == ["re2-ob-0001", "re2-ob-0002"] and side[0]["rca"]["ranking"]
+    s = json.loads(path.with_suffix(".summary.json").read_text(encoding="utf-8"))
+    assert s["agent"]["valid_outputs"] == 2 and s["cost_usd_total"] == 0.02 and s["stopped"] is None
+
+
+def test_budget_stops_run_and_stays_out_of_report(env, monkeypatch):
+    args, out, report = env
+    monkeypatch.setitem(baselines.METHODS, "fake", _case_result_method(cost=10.0))
+    assert run_bench.main([*args, "--budget-usd-total", "5"]) == 5
+    s = json.loads(next(out.glob("dev-fake-*.summary.json")).read_text(encoding="utf-8"))
+    assert s["stopped"] == "budget" and s["covered"] == 1
+    assert "| dev | fake |" not in report.read_text(encoding="utf-8")
+
+
+def test_budget_reached_on_last_case_is_complete(env, monkeypatch):
+    args, out, report = env
+    monkeypatch.setitem(baselines.METHODS, "fake", _case_result_method(cost=10.0))
+    assert run_bench.main([*args, "--budget-usd-total", "15"]) == 0
+    s = json.loads(next(out.glob("dev-fake-*.summary.json")).read_text(encoding="utf-8"))
+    assert s["stopped"] is None and "| dev | fake |" in report.read_text(encoding="utf-8")
+
+
+def test_setup_error_removes_sidecar_too(env, tmp_path):
+    def setup_fail(case):
+        raise baselines.SetupError("thiếu deps")
+    answers = {a["case_id"]: a for a in ANSWERS[:2]}
+    out = tmp_path / "o"
+    with pytest.raises(baselines.SetupError):
+        run_bench.run("dev", "fakeagent", answers=answers, blind=tmp_path / "blind", out=out, fn=setup_fail, raw=True)
+    assert not list(out.glob("*.jsonl"))
+
+
+def test_unique_considers_sidecar(tmp_path):
+    (tmp_path / "dev-agent-T.rca.jsonl").write_text("")
+    assert run_bench._unique(tmp_path, "dev-agent-T").name == "dev-agent-T-2.jsonl"
+
+
+def test_plain_list_methods_unchanged(env):
+    args, out, _ = env
+    assert run_bench.main(args) == 0
+    assert not list(out.glob("*.rca.jsonl"))
+    assert "agent" not in json.loads(next(out.glob("*.summary.json")).read_text(encoding="utf-8"))
+
+
+# ---- G3-17: McNemar so baseline + bảng chất lượng agent ----
+def _write_run(out, split, method, preds, created, **extra):
+    stem = f"{split}-{method}-{created}"
+    (out / f"{stem}.jsonl").write_text("".join(json.dumps({"case_id": c, "ranks": r}) + "\n" for c, r in preds.items()))
+    (out / f"{stem}.summary.json").write_text(json.dumps({
+        "split": split, "method": method, "created": created, "predictions": f"{stem}.jsonl", "limit": None,
+        "n": len(preds), "errors": 0, "git": "x", "service": None, "indicator": None, **extra}))
+
+
+ANS6 = {f"c{i}": {"case_id": f"c{i}", "dataset": "re2-ob", "service": "a", "fault": "cpu"} for i in range(6)}
+
+
+def test_compare_with_baselines_mcnemar_holm(tmp_path):
+    out = tmp_path
+    agent_p = {c: ["a"] for c in ANS6}
+    _write_run(out, "dev", "baro", {c: ["b"] for c in ANS6}, "20261125T000000")
+    _write_run(out, "dev", "mmbaro", {c: ["a"] for c in ANS6}, "20261125T000000")
+    r = run_bench.compare_with(out, "dev", agent_p, ANS6)
+    assert r["vs"]["baro"]["agent_only"] == 6 and r["vs"]["baro"]["p"] == pytest.approx(0.03125)
+    assert r["vs"]["mmbaro"]["p"] == 1.0
+    assert r["vs"]["baro"]["p_holm"] == pytest.approx(0.0625) and r["vs_missing"] == []
+
+
+def test_compare_ignores_limit_runs_and_reports_missing(tmp_path):
+    _write_run(tmp_path, "dev", "baro", {"c0": ["a"]}, "20261125T000000", limit=1)
+    r = run_bench.compare_with(tmp_path, "dev", {c: ["a"] for c in ANS6}, ANS6)
+    assert r["vs"] == {} and r["vs_missing"] == ["baro", "mmbaro"]
+
+
+def test_compare_rejects_baseline_with_other_case_set(tmp_path):
+    _write_run(tmp_path, "dev", "baro", {"c0": ["a"], "zz": ["a"]}, "20261125T000000")
+    r = run_bench.compare_with(tmp_path, "dev", {c: ["a"] for c in ANS6}, ANS6, against=("baro",))
+    assert r["vs"] == {} and r["vs_missing"] == ["baro"]
+
+
+def test_report_has_agent_quality_table(tmp_path):
+    _write_run(tmp_path, "dev", "agent", {}, "20261125T000000",
+               agent={"n": 30, "valid_outputs": 27, "grounding_mean": 0.9, "path_valid_rate": 0.8,
+                      "cost_usd": {"total": 0.03, "p50": 0.001, "p90": 0.002},
+                      "elapsed_s": {"total": 600, "p50": 18.0, "p90": 40.0}},
+               vs={"baro": {"p": 0.01, "p_holm": 0.02}}, vs_missing=["mmbaro"])
+    table = run_bench.render_table(tmp_path)
+    assert "### Agent: chất lượng output" in table and "27/30" in table and "0.020" in table
+
+
+def test_compare_survives_missing_baseline_predictions_file(tmp_path):
+    _write_run(tmp_path, "dev", "baro", {c: ["b"] for c in ANS6}, "20261125T000000")
+    (tmp_path / "dev-baro-20261125T000000.jsonl").unlink()
+    r = run_bench.compare_with(tmp_path, "dev", {c: ["a"] for c in ANS6}, ANS6, against=("baro",))
+    assert r["vs"] == {} and r["vs_missing"] == ["baro"]
+
+
+def test_mock_agent_summary_stays_out_of_report(tmp_path):
+    _write_run(tmp_path, "dev", "agent", {}, "20261125T000000", config={"model": "mock"},
+               agent={"n": 1, "valid_outputs": 0, "grounding_mean": None, "path_valid_rate": None,
+                      "cost_usd": {"total": 0, "p50": 0, "p90": 0}, "elapsed_s": {"total": 0, "p50": 0, "p90": 0}})
+    assert "| dev | agent |" not in run_bench.render_table(tmp_path)
