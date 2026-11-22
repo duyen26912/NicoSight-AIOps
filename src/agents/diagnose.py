@@ -230,7 +230,11 @@ async def _diagnose(
         summary += " (Cạnh không có trong topology: " + ", ".join(f"{c}→{s}" for c, s in report.bad_edges) + ")"
 
     recommendation = None
-    if confidence != "uncertain":
+    # Replay (bench RCAEval) dừng sau kết luận (PRD Hình 5, bước 6): không gợi ý khắc phục, không HITL;
+    # bỏ cả gợi ý thô trong `runs` để file kết quả bench không mang đề xuất nào.
+    if mode == "replay":
+        run = run.model_copy(update={"recommendation": None})
+    elif confidence != "uncertain":
         recommendation = _check_recommendation(run.recommendation, run.root_cause, graph, top5)
     return _done(
         confidence=confidence,

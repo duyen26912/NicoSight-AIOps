@@ -130,3 +130,6 @@ class DataSource(Protocol):
     #   resources(window, services) -> list[MetricSeries]   tín hiệu RESOURCE_SIGNALS
     #   pods(service) -> list[PodStatus]                      restart, OOMKilled, CrashLoopBackOff
     #   edge_latency(window, services) -> list[MetricSeries]  p99 theo cạnh "client->server", đo phía client
+    # Thuộc tính TÙY CHỌN của replay (G3-15):
+    #   alert_time: datetime   mốc t_A của case RCAEval (= inject_time, quyết định 19/11); rank_suspects dùng trước
+    #                          change point. Replay cũng có resources() nhưng giữ tên indicator gốc (cpu, mem, ...).
