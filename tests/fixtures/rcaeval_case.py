@@ -30,11 +30,14 @@ def _write_csv(path: Path, header: list[str], rows: list[list]) -> None:
 
 
 def make_case(root: Path, *, traces: bool = True, n: int = N, blank_cells: bool = True,
-              task_extra: dict | None = None, time_scale: int = 1, root_dies: bool = False) -> Path:
+              task_extra: dict | None = None, time_scale: int = 1, root_dies: bool = False,
+              step: int = STEP, real_latency_cols: bool = False) -> Path:
     """Tạo `<root>/blind/re2-ob/cases/<CASE_ID>/` và trả đường dẫn thư mục case.
 
     `time_scale`: 1 = cột time là giây; 1000 = mili giây (kiểm đoán đơn vị).
-    `root_dies`: sau alert cartservice không còn span nào (service chết hẳn)."""
+    `root_dies`: sau alert cartservice không còn span nào (service chết hẳn).
+    `step`: bước mẫu (giây) của metrics / trace / log; RCAEval thật là 1 s.
+    `real_latency_cols`: cột latency như export thật (`_latency-50`, `_latency-90`) thay vì `_latency`."""
     case = root / "blind" / "re2-ob" / "cases" / CASE_ID
     case.mkdir(parents=True)
     files = ["metrics.csv", "logs.csv"] + (["traces.csv"] if traces else [])
@@ -44,16 +47,18 @@ def make_case(root: Path, *, traces: bool = True, n: int = N, blank_cells: bool 
             "schema_version": 1, "alert_time": ALERT} | (task_extra or {})
     (case / "task.json").write_text(json.dumps(task), encoding="utf-8")
 
-    header = ["time"] + [f"{s}_{ind}" for s in SERVICES for ind in ("cpu", "mem", "latency", "diskio")]
+    lat_cols = ("latency-50", "latency-90") if real_latency_cols else ("latency",)
+    header = ["time"] + [f"{s}_{ind}" for s in SERVICES for ind in ("cpu", "mem", *lat_cols, "diskio")]
     rows = []
     for i in range(n):
-        t = T0 + i * STEP
+        t = T0 + i * step
         bad = t >= ALERT
         row: list = [t * time_scale]
         for s in SERVICES:
             cpu = 0.9 if (bad and s == ROOT) else 0.1 + 0.001 * (i % 3)
             lat = {"cartservice": 0.4, "checkoutservice": 0.02}.get(s, 0.006) if bad and s != "frontend" else 0.005
-            row += [cpu, 100_000_000 + 1000 * (i % 5), lat + 0.0001 * (i % 2), 10.0]
+            lats = [lat / 2, lat + 0.0001 * (i % 2)] if real_latency_cols else [lat + 0.0001 * (i % 2)]
+            row += [cpu, 100_000_000 + 1000 * (i % 5), *lats, 10.0]
         rows.append(row)
     if blank_cells and n > 5:
         rows[3][1] = ""  # ô trống
@@ -63,7 +68,7 @@ def make_case(root: Path, *, traces: bool = True, n: int = N, blank_cells: bool 
     if traces:
         trows = []
         for i in range(n):
-            t = T0 + i * STEP
+            t = T0 + i * step
             bad = t >= ALERT
             tid = f"tr{i:03d}"
             for span, svc, parent, op in (("a", "frontend", "", "GET /cart"),
@@ -81,7 +86,7 @@ def make_case(root: Path, *, traces: bool = True, n: int = N, blank_cells: bool 
 
     lrows = []
     for i in range(n):
-        t = T0 + i * STEP
+        t = T0 + i * step
         lrows.append([t, t * 1_000_000_000, "frontend", f"GET / {i}", "info", "/", ""])
         if t >= ALERT:
             lrows.append([t, t * 1_000_000_000, "cartservice-7d9f8c6b5-abcde", f"redis timeout {i}", "error", "", "1"])

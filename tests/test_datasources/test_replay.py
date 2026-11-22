@@ -89,10 +89,27 @@ def test_request_rate_drops_to_zero_when_service_dies(tmp_path):
     assert all(s.ts < ALERT_DT for s in series["error_ratio"].samples)  # không có span thì không có tỉ lệ lỗi
 
 
-def test_resources_keep_raw_indicator_names(ds):
+def test_resources_names(ds):
     keys = {(m.service, m.signal) for m in ds.resources(ds.window())}
-    assert {(ROOT, "cpu"), (ROOT, "mem"), (ROOT, "diskio")} <= keys  # đơn vị chưa xác nhận: chưa đổi sang cpu_cores
+    # mem đã xác nhận là byte trên dữ liệu thật → memory_bytes; cpu chưa rõ đơn vị → giữ tên gốc
+    assert {(ROOT, "cpu"), (ROOT, "memory_bytes"), (ROOT, "diskio")} <= keys
     assert not any("latency" in sig for _, sig in keys)
+
+
+def test_real_latency_columns_use_p90_and_drop_p50(tmp_path):
+    ds = ReplayDataSource.load(make_case(tmp_path, real_latency_cols=True))
+    w = ds.window()
+    lat = next(m for m in ds.metrics(w, [ROOT]) if m.signal == "latency_p99_seconds")
+    assert max(s.value for s in lat.samples) == pytest.approx(0.4001)  # cột latency-90, không phải latency-50
+    assert not any("latency" in m.signal for m in ds.resources(w))
+
+
+def test_one_second_metrics_still_bucket_traces_at_15s(tmp_path):
+    ds = ReplayDataSource.load(make_case(tmp_path, step=1, n=1200, blank_cells=False))
+    w = ds.window()
+    rate = next(m for m in ds.metrics(w, [ROOT]) if m.signal == "request_rate")
+    gaps = {(b.ts - a.ts).total_seconds() for a, b in zip(rate.samples, rate.samples[1:])}
+    assert gaps == {15.0} and len(rate.samples) == 60
 
 
 @pytest.mark.parametrize(("code", "error"), [("0", False), ("1", False), ("", False), ("200", False),

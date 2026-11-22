@@ -4,21 +4,25 @@ Một case đề mù (do `scripts/blind_export.py`, G3-11, sinh) nằm ở `data
 `task.json` (có `alert_time`, không có `inject_time`), `metrics.csv`, và tùy bộ `traces.csv`, `logs.csv`.
 
 Ánh xạ sang Protocol `DataSource` (cùng tên tín hiệu với live để tầng evidence / agent không phân biệt hai chế độ):
-- `metrics.csv` cột `<service>_latency` → `latency_p99_seconds`. RCAEval đổi `latency-90` thành `latency`, nên đây là
-  p90, giữ tên golden signal để dùng chung ngưỡng và cách hiển thị với live.
-- `traces.csv` → `error_ratio`, `request_rate` theo bucket bằng bước của metrics, neo ở đầu cửa sổ; chỉ bucket đủ
-  `step` (bucket cuối bị cụt bỏ, tránh điểm giả); `request_rate` điền 0 cho bucket không có span (service chết vẫn
-  thấy lưu lượng rơi về 0). Topology từ span cha/con khác service. `traces()` trả trace mới nhất trước như Jaeger.
-  Bộ không có traces (RE1, RE2-SS) thì không có các tín hiệu này.
-- Cột tài nguyên `<service>_<indicator>` khác latency → `resources()` giữ NGUYÊN tên indicator (`cpu`, `mem`,
-  `diskio`, `socket`, ...): đơn vị chưa xác nhận nên không đổi sang `cpu_cores` / `memory_bytes` của live (tránh
-  agent đọc sai "core" / "MiB"). Ranking BARO tự chuẩn hóa nên không bị ảnh hưởng.
+- `metrics.csv` cột `<service>_latency-90` (hoặc `_latency`) → `latency_p99_seconds`: thực là p90, giữ tên golden
+  signal để dùng chung ngưỡng và cách hiển thị với live. `_latency-50` bỏ (như RCAEval).
+- `traces.csv` → `error_ratio`, `request_rate` theo bucket `max(bước metrics, 15 s)` (metrics RCAEval 1 s / mẫu; 15 s
+  gần cửa sổ rate của live), neo ở đầu cửa sổ; chỉ bucket đủ bước (bucket cuối bị cụt bỏ, tránh điểm giả);
+  `request_rate` điền 0 cho bucket không có span (service chết vẫn thấy lưu lượng rơi về 0). Topology từ span cha/con
+  khác service. `traces()` trả trace mới nhất trước như Jaeger. Bộ không có traces (RE1-OB, RE2-SS — cả bộ Train)
+  thì không có các tín hiệu này.
+- Cột tài nguyên `<service>_<indicator>` khác latency → `resources()`: `mem` → `memory_bytes` (đã xác nhận là byte);
+  các indicator khác giữ NGUYÊN tên (`cpu` — đơn vị chưa rõ, có vẻ là %; `diskio`, `socket`, `workload`, `error`).
 - Không có `pods()` / `edge_latency()` (replay không có K8s API) — đúng như ghi chú ở `base.DataSource`.
 
 Cửa sổ mặc định: `alert_time` − 10 phút → + 5 phút (= `live_window_minutes`), kẹp vào khoảng có dữ liệu.
 
-CHƯA XÁC NHẬN trên dữ liệu thật (kiểm trên 1 case Train ở k3s-docker trước khi chạy bench):
-đơn vị `duration` của span (đang coi là µs như Jaeger), bảng mã `statusCode`, đơn vị cột cpu / mem.
+Định dạng đã kiểm trên dữ liệu thật (k3s-docker, 22/11; 1 case Dev chỉ xem số gộp, 2 case Train):
+- metrics: cột `time` unix giây, 1 s / mẫu; indicator `cpu, mem, latency-50, latency-90, diskio, socket, workload,
+  error`; mem 3e6–4e8 (byte); cpu 0–20 (chưa rõ đơn vị).
+- traces: `startTimeMillis` ms (cột `time` là chuỗi "HH:MM", không dùng); `duration` µs (p50 ≈ 2.3 ms, max ≈ 2.4 s);
+  `statusCode` gặp `0.0` và trống (đều là OK).
+- logs: `time` đọc được; `container_name` như `carts-db` → service `carts`.
 Chỉ dùng stdlib (`csv`, `json`): `src/` không phụ thuộc pandas.
 """
 
@@ -42,6 +46,8 @@ REPLAY_BEFORE = timedelta(minutes=10)
 REPLAY_AFTER = timedelta(minutes=5)
 DURATION_TO_MS = 1e-3  # duration của span tính bằng µs (Jaeger) → ms
 DEFAULT_STEP_S = 15.0
+MIN_TRACE_BUCKET_S = 15.0  # bucket tín hiệu từ trace không nhỏ hơn 15 s (metrics RCAEval 1 s / mẫu: quá nhiễu)
+_RESOURCE_NAMES = {"mem": "memory_bytes"}  # đơn vị đã xác nhận trên dữ liệu thật; cpu chưa rõ nên giữ tên gốc
 # Khóa task.json của đề mù (khớp TASK_KEYS của scripts/blind_export.py + alert_time). Khóa lạ → từ chối.
 TASK_KEYS = frozenset({"case_id", "dataset", "system", "files", "candidate_services", "candidate_indicators",
                        "standard_window", "answer_format", "schema_version", "alert_time"})
@@ -224,11 +230,12 @@ class ReplayDataSource:
         return latency + self._trace_signals(window, services)
 
     def resources(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
-        return self._series(window, services, lambda ind: None if ind.startswith("latency") else ind)
+        return self._series(window, services,
+                            lambda ind: None if ind.startswith("latency") else _RESOURCE_NAMES.get(ind, ind))
 
     def _trace_signals(self, window: TimeWindow, services: list[str] | None) -> list[MetricSeries]:
         """Bucket [start + i·step, start + (i+1)·step), chỉ các bucket đủ step nằm trọn trong cửa sổ."""
-        step = self._step_s
+        step = max(self._step_s, MIN_TRACE_BUCKET_S)
         origin = window.start.timestamp()
         n_full = math.floor((window.end.timestamp() - origin) / step + 1e-9)
         total: dict[str, list[int]] = {}
