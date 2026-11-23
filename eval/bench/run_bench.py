@@ -212,18 +212,22 @@ def latest_summaries(out: Path) -> dict[tuple[str, str], dict]:
 
 
 def compare_with(out: Path, split: str, preds: dict[str, list[str]], answers: dict[str, dict],
-                 against: tuple[str, ...] = ("baro", "mmbaro")) -> dict:
+                 against: tuple[str, ...] = ("baro", "baro-rcaeval", "mmbaro")) -> dict:
     """McNemar exact (AC@1 mức service) của `preds` so với lần chạy đủ split mới nhất của từng baseline, p Holm
-    trên các baseline so được. Baseline thiếu, hoặc có tập case khác `answers`, vào `vs_missing`."""
+    trên các baseline so được. Baseline thiếu, có tập case khác `answers` hoặc có case lỗi kỹ thuật (errors > 0:
+    ranks rỗng làm baseline yếu giả) vào `vs_missing`; lý do ghi ở `vs_rejected`. Mỗi baseline so được ghi git của nó."""
     latest = latest_summaries(out)
     mine = metrics.hits(preds, answers, 1, level="service")
     pvals: dict[str, float] = {}
     detail: dict[str, dict] = {}
     missing: list[str] = []
+    rejected: dict[str, str] = {}
     for name in against:
         s = latest.get((split, name))
         base = None
-        if s:
+        if s and s.get("errors"):
+            rejected[name] = f"baseline có {s['errors']} case lỗi kỹ thuật ({s['predictions']})"
+        elif s:
             try:  # file baseline thiếu / hỏng không được làm mất cả đợt agent đã trả tiền
                 rows = [json.loads(line) for line in (out / s["predictions"]).read_text(encoding="utf-8").splitlines()
                         if line.strip()]
@@ -238,10 +242,10 @@ def compare_with(out: Path, split: str, preds: dict[str, list[str]], answers: di
         pvals[name] = stats.mcnemar_exact(mine, theirs)
         detail[name] = {"p": pvals[name], "agent_only": sum(1 for x, y in zip(mine, theirs) if x and not y),
                         "baseline_only": sum(1 for x, y in zip(mine, theirs) if y and not x),
-                        "baseline_predictions": s["predictions"]}
+                        "baseline_predictions": s["predictions"], "baseline_git": s["git"]}
     for name, p_holm in stats.holm(pvals).items():
         detail[name]["p_holm"] = p_holm
-    return {"vs": detail, "vs_missing": missing}
+    return {"vs": detail, "vs_missing": missing, "vs_rejected": rejected}
 
 
 def _p_cell(vs: dict, name: str) -> str:
@@ -256,10 +260,11 @@ def render_agent_table(latest: dict[tuple[str, str], dict], order: dict[str, int
     lines = [
         "", "### Agent: chất lượng output", "",
         "Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 "
-        "service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split.", "",
+        "service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có "
+        "case lỗi kỹ thuật (xem `vs_rejected` trong summary). Có 3 baseline nên Holm nhân tới 3.", "",
         "| Split | n | hợp lệ | grounding | path hợp lệ | cost p50 / p90 / tổng (USD) | "
-        "thời gian p50 / p90 (s) | p vs baro (Holm) | p vs mmbaro (Holm) | git |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for (split, _), s in sorted(rows, key=lambda kv: (order.get(kv[0][0], 9), kv[0][1])):
         a, vs = s["agent"], s.get("vs", {})
@@ -267,7 +272,7 @@ def render_agent_table(latest: dict[tuple[str, str], dict], order: dict[str, int
         lines.append(
             f"| {split} | {a['n']} | {a['valid_outputs']}/{a['n']} | {_pct(a['grounding_mean'])} | "
             f"{_pct(a['path_valid_rate'])} | {_pct(c['p50'])} / {_pct(c['p90'])} / {c['total']:.3f} | "
-            f"{_pct(t['p50'])} / {_pct(t['p90'])} | {_p_cell(vs, 'baro')} | {_p_cell(vs, 'mmbaro')} | {s['git']} |")
+            f"{_pct(t['p50'])} / {_pct(t['p90'])} | {_p_cell(vs, 'baro')} | {_p_cell(vs, 'baro-rcaeval')} | {_p_cell(vs, 'mmbaro')} | {s['git']} |")
     return lines
 
 

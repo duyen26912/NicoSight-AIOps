@@ -441,16 +441,19 @@ def test_compare_with_baselines_mcnemar_holm(tmp_path):
     agent_p = {c: ["a"] for c in ANS6}
     _write_run(out, "dev", "baro", {c: ["b"] for c in ANS6}, "20261125T000000")
     _write_run(out, "dev", "mmbaro", {c: ["a"] for c in ANS6}, "20261125T000000")
+    _write_run(out, "dev", "baro-rcaeval", {c: ["b"] for c in list(ANS6)[:3]} | {c: ["a"] for c in list(ANS6)[3:]},
+               "20261125T000000", git="abc123")
     r = run_bench.compare_with(out, "dev", agent_p, ANS6)
     assert r["vs"]["baro"]["agent_only"] == 6 and r["vs"]["baro"]["p"] == pytest.approx(0.03125)
     assert r["vs"]["mmbaro"]["p"] == 1.0
-    assert r["vs"]["baro"]["p_holm"] == pytest.approx(0.0625) and r["vs_missing"] == []
+    assert r["vs"]["baro"]["p_holm"] == pytest.approx(0.09375) and r["vs_missing"] == []  # 0.03125 × 3 (Holm, 3 baseline)
+    assert r["vs"]["baro-rcaeval"]["p"] == pytest.approx(0.25) and r["vs"]["baro-rcaeval"]["baseline_git"] == "abc123"
 
 
 def test_compare_ignores_limit_runs_and_reports_missing(tmp_path):
     _write_run(tmp_path, "dev", "baro", {"c0": ["a"]}, "20261125T000000", limit=1)
     r = run_bench.compare_with(tmp_path, "dev", {c: ["a"] for c in ANS6}, ANS6)
-    assert r["vs"] == {} and r["vs_missing"] == ["baro", "mmbaro"]
+    assert r["vs"] == {} and r["vs_missing"] == ["baro", "baro-rcaeval", "mmbaro"]
 
 
 def test_compare_rejects_baseline_with_other_case_set(tmp_path):
@@ -459,14 +462,22 @@ def test_compare_rejects_baseline_with_other_case_set(tmp_path):
     assert r["vs"] == {} and r["vs_missing"] == ["baro"]
 
 
+def test_compare_rejects_baseline_with_technical_errors(tmp_path):
+    """Case lỗi → ranks rỗng → baseline yếu giả → p nhỏ giả cho agent: không so, ghi lý do."""
+    _write_run(tmp_path, "dev", "baro", {c: [] for c in ANS6}, "20261125T000000", errors=2)
+    r = run_bench.compare_with(tmp_path, "dev", {c: ["a"] for c in ANS6}, ANS6, against=("baro",))
+    assert r["vs"] == {} and r["vs_missing"] == ["baro"] and "2 case lỗi" in r["vs_rejected"]["baro"]
+
+
 def test_report_has_agent_quality_table(tmp_path):
     _write_run(tmp_path, "dev", "agent", {}, "20261125T000000",
                agent={"n": 30, "valid_outputs": 27, "grounding_mean": 0.9, "path_valid_rate": 0.8,
                       "cost_usd": {"total": 0.03, "p50": 0.001, "p90": 0.002},
                       "elapsed_s": {"total": 600, "p50": 18.0, "p90": 40.0}},
-               vs={"baro": {"p": 0.01, "p_holm": 0.02}}, vs_missing=["mmbaro"])
+               vs={"baro": {"p": 0.01, "p_holm": 0.02}, "baro-rcaeval": {"p": 0.5, "p_holm": 0.5}}, vs_missing=["mmbaro"])
     table = run_bench.render_table(tmp_path)
     assert "### Agent: chất lượng output" in table and "27/30" in table and "0.020" in table
+    assert "p vs baro-rcaeval (Holm)" in table and "0.500 (0.500)" in table
 
 
 def test_compare_survives_missing_baseline_predictions_file(tmp_path):

@@ -61,6 +61,7 @@ vào repo). Thứ tự chạy:
 
 ```bash
 python eval/bench/run_bench.py --split dev --method baro        # baseline dev trước → có McNemar
+python eval/bench/run_bench.py --split dev --method baro-rcaeval
 python eval/bench/run_bench.py --split dev --method mmbaro
 python eval/bench/run_bench.py --split train --method agent --limit 2   # thử: parse, cost, trace Langfuse
 make bench-dev METHOD=agent                                     # đợt thật, trần chi phí mặc định 15 USD
@@ -72,8 +73,9 @@ mỗi case, có `trace_url`; text thô của LLM xem trên trace Langfuse), `dev
 `prompts_sha256`, `agent` = số chất lượng, `vs` = McNemar). `report.md` có thêm bảng `### Agent: chất lượng output`.
 Cột `covered` của bảng chính (case có ranks) khác cột `hợp lệ` của bảng agent (có ranking, không timeout / lỗi).
 
-McNemar (exact, AC@1 service, Holm) chỉ so với lần chạy baseline đủ split mới nhất; thiếu baseline thì ghi vào
-`vs_missing` và ô p là `—`.
+McNemar (exact, AC@1 service, Holm trên 3 baseline `baro`, `baro-rcaeval`, `mmbaro`) chỉ so với lần chạy baseline đủ
+split mới nhất; mỗi baseline so được ghi `baseline_git`. Thiếu baseline, hoặc baseline có case lỗi kỹ thuật
+(`errors` > 0: ranks rỗng làm baseline yếu giả) thì ghi vào `vs_missing` (lý do ở `vs_rejected`) và ô p là `—`.
 
 Mã thoát: `3` = thiếu LLM key (agent sẽ chạy stub mock; `--allow-mock` chỉ để thử đường ống, số không dùng),
 `5` = chạm trần tổng chi phí (`--budget-usd-total`): đợt dừng, summary có `stopped: "budget"`, không vào report.
