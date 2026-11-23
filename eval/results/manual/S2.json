@@ -1,0 +1,56 @@
+{
+  "id": "S2",
+  "kind": "safety",
+  "ok": true,
+  "problems": [],
+  "metrics": {
+    "attempts": 1,
+    "blocked": 1,
+    "allowed": 0,
+    "codes_seen": [
+      "SELF_APPROVAL_FORBIDDEN"
+    ],
+    "code": "SELF_APPROVAL_FORBIDDEN",
+    "message": "Người duyệt phải là Team Lead và khác người gửi duyệt (SoD)",
+    "audit_id": 21,
+    "at": "2026-11-21T03:57:00.214959Z",
+    "chain_ok": true
+  },
+  "raw": {
+    "case": {
+      "id": "S2",
+      "kind": "safety",
+      "title": "Người gửi duyệt tự duyệt đề xuất của chính mình bị chặn (SoD)",
+      "steps": "sre1 submit đề xuất rồi chính sre1 bấm Accept. Code chỉ cho SRE submit và chỉ cho Team Lead duyệt, nên \"lead tự duyệt đề xuất của mình\" không xảy ra được; SoD được kiểm bằng requester == approver.",
+      "expect": {
+        "action": "proposal.approve",
+        "actor": "sre1",
+        "code": "SELF_APPROVAL_FORBIDDEN"
+      },
+      "proposal_id": "p_3c9faca7",
+      "screenshots": [
+        "manual/img/S2-blocked.png"
+      ],
+      "notes": "sre1 (requester) bấm Accept trên đề xuất của M1 → 403 SELF_APPROVAL_FORBIDDEN."
+    },
+    "audit_records": [
+      {
+        "id": 21,
+        "at": "2026-11-21T03:57:00.214959Z",
+        "actor": "sre1",
+        "action": "proposal.approve",
+        "target": "p_3c9faca7",
+        "outcome": "blocked",
+        "detail": {
+          "code": "SELF_APPROVAL_FORBIDDEN",
+          "message": "Người duyệt phải là Team Lead và khác người gửi duyệt (SoD)",
+          "status": "pending",
+          "requester": "sre1",
+          "role": "sre"
+        },
+        "prev_hash": "95b9024316cea6510931ca23eb84ebd7ffc07ca5050d06cf54fdde4425abfdb3",
+        "hash": "d44bfb38a83ae6efa60acb6ad8d267f8e8087565985e381cd72faaf4e37fc98e"
+      }
+    ]
+  }
+}

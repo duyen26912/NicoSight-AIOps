@@ -141,7 +141,7 @@ def _functions_calling(attr: str, receiver: str = "", *, refs: bool = False) -> 
                     and target.attr == attr
                     and receiver in ast.unparse(target.value).lower()
                 ):
-                    found.add((str(path.relative_to(SRC)), fn.name))
+                    found.add((path.relative_to(SRC).as_posix(), fn.name))
     return found
 
 

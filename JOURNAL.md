@@ -50,6 +50,27 @@
 -
 
 ### Quyết định
+- **22/11 — MVP-23, commit file chia tập RCAEval** (`eval/splits/rcaeval.json`, PRD §7.4; luật cứng: split có trước
+  mọi việc tinh chỉnh trên Dev).
+  - Sinh bằng `scripts/make_splits.py` từ đáp án của bản export đề mù trên k3s-docker (G3-11, RCAEval 1.12.0,
+    sha256 5 zip Zenodo 14590730 trong `data/MANIFEST`, chép lại trong file split). Đúng số PRD:
+    **Train 215** (RE1-OB 125 + RE2-SS 90), **Dev 30** (RE2-OB lần lặp 1), **Test 60** (RE2-OB lần lặp 2–3),
+    **Generalization 120** (RE2-TT 90 + RE3-OB 30). Dev và Test cùng phủ 30 cặp (service, fault), mỗi cặp 1 case Dev
+    + 2 case Test (script kiểm trên k3s-docker lúc sinh, lệch thì dừng); 425 case không trùng giữa các tập. Id case
+    của RCAEval đã xáo, không đoán được lần lặp theo thứ tự.
+  - sha256 file split: `adc76a7d8f8d42800e334259450a0053b08ee13c1bd05f987f7ada9cd64dde9b`. File giữ nguyên byte
+    (`.gitattributes`: `eval/splits/*.json -text`). Script ra cùng một file với cùng đầu vào (có test); file đã có
+    mà nội dung mới khác thì script từ chối nếu không có `--force`.
+  - **Prompt có trước file split:** `prompts/rca_mvp.md` tạo 16/11 (MVP-03, 3999204), sửa 18/11 (G3-05, 7177e3c,
+    0186d9c) — cả hai lần chỉ dựa trên dữ liệu live k3s (bench b1, regress trên recording), chưa nhìn case RCAEval
+    nào. Tới lúc commit split, nhóm mới xem **định dạng** RCAEval (tên file, header CSV, khóa task.json ở
+    `inspect.txt` và 2 case Train), không người nào xem số liệu hay đáp án của case Dev / Test. Chỉ script sinh split
+    đọc đáp án (service, fault) để đếm và kiểm phủ cặp; file split chỉ chứa case_id.
+  - Từ nay: mọi chỉnh prompt / config chỉ dựa trên Dev (chạy lại 30 case Dev làm regression), Test chính chạy 1 lần
+    (~10/12), Generalization chỉ báo cáo.
+  - Ghi nhận định dạng (cho G3-15 / G3-16): bộ Train **không có traces** (RE1-OB chỉ có metrics; RE2-SS có metrics,
+    logs, logts), traces chỉ có ở RE2-OB / RE2-TT / RE3-OB. `task.json`: `alert_time` là số nguyên (unix giây),
+    `standard_window` = `{start, end}` tuyệt đối, ±10 phút quanh `alert_time`.
 - **19/11 — G3-12, quyết định nhóm (PRD v2.3, brief v1.3):** theo quy tắc đổi scope thì sửa PRD + brief trước, ghi lý do ở đây.
   - **Langfuse dùng bản Cloud, không self-host trên k3s** (PRD §8.1, §8.4, §10.2). Lý do: k3s chỉ có 1 node, Langfuse
     self-host bản mới cần thêm ClickHouse, Redis, object storage, tốn tài nguyên và công DevOps trong W2. Dữ liệu gửi

@@ -30,7 +30,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata: { name: aiops-backend, namespace: aiops, labels: { app: aiops-backend } }
 spec:
-  replicas: 1                      # incident lưu trong bộ nhớ: KHÔNG scale > 1 trước khi có DB
+  replicas: 1                      # G3-13: dữ liệu đã ở DB; đổi replicas/kiểm scale là việc riêng
   strategy: { type: Recreate }
   selector: { matchLabels: { app: aiops-backend } }
   template:

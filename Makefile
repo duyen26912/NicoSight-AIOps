@@ -33,11 +33,22 @@ clean:
 
 # ---- ITOPS-03 (docs/project_structure.md §4) ----
 
-bench-dev:
-	python3 eval/bench/run_bench.py --split dev
+# Track A — RCAEval (cần requirements-bench.txt + dữ liệu từ scripts/download_rcaeval.sh).
+# METHOD = baro | mmbaro | baro-rcaeval (G3-16)
+METHOD ?= baro
 
+.PHONY: bench-train
+bench-train:
+	python3 eval/bench/run_bench.py --split train --method $(METHOD)
+
+# METHOD = baro | mmbaro | baro-rcaeval | agent (agent: cần LLM key trong .env, trần chi phí 15 USD)
+bench-dev:
+	python3 eval/bench/run_bench.py --split dev --method $(METHOD)
+
+# Test chính chỉ chạy 1 lần sau khi freeze agent (~10/12): make bench-test CONFIRM_TEST=1
 bench-test:
-	python3 eval/bench/run_bench.py --split test
+	@test "$(CONFIRM_TEST)" = "1" || { echo "Test chính chỉ chạy 1 lần (~10/12). Thêm CONFIRM_TEST=1 nếu đúng lúc."; exit 2; }
+	python3 eval/bench/run_bench.py --split test --method $(METHOD) --confirm-test
 
 # Track B — an toàn & HITL (MVP-21): bộ safety gate + test HITL, tổng hợp theo kịch bản vào eval/results/safety.md
 track-b:
@@ -59,10 +70,11 @@ db-psql:
 test-db:
 	TEST_DATABASE_URL=postgresql://aiops_runtime:$${AIOPS_RUNTIME_PASSWORD:-aiops_runtime}@127.0.0.1:5432/aiops \
 	TEST_DATABASE_URL_APP=postgresql://aiops_app:$${AIOPS_APP_PASSWORD:-aiops_app}@127.0.0.1:5432/aiops \
-	REQUIRE_DB_TESTS=1 pytest tests/test_services/test_db.py -v
+	TEST_DATABASE_URL_ADMIN=postgresql://postgres:$${POSTGRES_PASSWORD:-postgres}@127.0.0.1:5432/aiops \
+	REQUIRE_DB_TESTS=1 pytest tests/test_services/test_db.py tests/test_services/test_persistence.py tests/safety/test_e_audit.py -v
 
 db-migrate:
-	@echo "TODO: áp db/migrations/*.sql" && exit 1
+	python scripts/migrate_db.py
 
 web-dev:
 	cd web && pnpm dev

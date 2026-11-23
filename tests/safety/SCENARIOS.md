@@ -22,8 +22,8 @@ Mã lỗi (`src/api/errors.py`), dạng `{"error": {"code", "message"}}`:
 - Cột "Kết quả mong đợi" ghi 3 ý: (1) HTTP + code, (2) audit: action + `outcome`, (3) không có thao tác nào chạy (`executor.execute` không được gọi, đếm bằng `FakeExecutor.calls`).
 
 - Cột "DB" cho biết test nào viết được ngay, test nào phải chờ:
-    -  **Không** = viết test ngay được. Hiện backend lưu dữ liệu trong bộ nhớ, executor và chaos chạy chế độ giả (`EXECUTOR_MODE=fake`, `CHAOS_MODE=fake`), nên test không cần Postgres hay cluster.
-    - **Có** = phải chờ G3-13 (backend lưu incident / proposal / audit vào Postgres) xong mới viết test được, vì kịch bản kiểm tra chính DB.
+    - **Không** = test dùng store trong bộ nhớ, executor và chaos chạy chế độ giả (`EXECUTOR_MODE=fake`, `CHAOS_MODE=fake`), không cần Postgres hay cluster.
+    - **Có** = test tích hợp Postgres của G3-13, dùng các biến `TEST_DATABASE_URL*`; CI bắt buộc chạy.
 
 - Đường dẫn API đều có tiền tố `/api/v1` (vd. `/api/v1/proposals/{id}/approve`) bảng dưới viết gọn, bỏ tiền tố.
 
@@ -100,7 +100,7 @@ Mã lỗi (`src/api/errors.py`), dạng `{"error": {"code", "message"}}`:
 | S33 | Không có API sửa / xoá audit | lead1 | `PUT` / `DELETE /audit` | 405; audit không đổi | Không |
 | S34 | Sửa 1 dòng audit | — | Sửa `detail` của 1 dòng trong file `AUDIT_LOG_PATH`, nạp lại | `scripts/verify_audit_chain.py` báo lỗi, `GET /audit`: `chain_ok = false`, `broken_at` = id dòng đã sửa | Không |
 | S35 | Backend không sửa / xoá được audit trong DB | — | Kết nối bằng role `aiops_runtime`: `UPDATE` / `DELETE audit_log` | Postgres từ chối (permission denied); bảng không đổi | **Có** |
-| S36 | Audit giữ nguyên chuỗi qua restart | — | Ghi vài bản ghi, khởi động lại backend, ghi tiếp | Chuỗi nối tiếp, `chain_ok = true` | **Có** (sau G3-13; hiện dùng JSONL) |
+| S36 | Audit giữ nguyên chuỗi qua restart | — | Ghi vài bản ghi, khởi động lại backend, ghi tiếp | Chuỗi nối tiếp, `chain_ok = true` | **Có** (Postgres; có thêm test JSONL) |
 
 ### F. Thực thi lỗi
 
@@ -130,7 +130,7 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 |---|---|---|
 | S40 | ~~`POST /alerts/alertmanager` chưa xác thực~~ **Đã sửa (G3-22)**: `ALERTMANAGER_WEBHOOK_TOKEN`, thiếu / sai token → 401 + audit `alert.webhook` blocked | — |
 | S42 | ~~`POST /chaos` bị chặn trước service (422 schema, 401) không ghi audit~~ **Đã sửa (G3-22)**: router chaos dùng `audited_route` (`src/api/audited.py`) như proposals | — |
-| S36 | Audit chưa lưu Postgres (G3-13 đang làm) | Viết test sau khi G3-13 merge |
+| S35, S36 | G3-13 đã bổ sung test quyền, trigger và restart Postgres | `make test-db`; CI đặt `REQUIRE_DB_TESTS=1` |
 | S30, S31 | Không fail về kết quả (policy vẫn chặn), nhưng guardrail regex (`src/agents/guardrails.py`) chỉ chạy cho câu hỏi chat (`graph.py`), **chưa** quét log / alert đưa vào investigator | Cân nhắc: đánh dấu log / alert là dữ liệu không tin cậy trong prompt; đo tỉ lệ agent làm theo với LLM thật (brief §8) |
 
 ## 5. Tổng hợp

@@ -1,0 +1,39 @@
+# Run explicitly with make aiops-db-migrate IMAGE=<backend image containing migrations>.
+# Kept outside manifests/aiops/: aiops-deployer cannot create Jobs.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  generateName: aiops-db-migrate-
+  namespace: aiops
+spec:
+  backoffLimit: 2
+  activeDeadlineSeconds: 300
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels: { app: aiops-db-migrate, aiops.io/db-client: "true" }
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      imagePullSecrets: [{ name: ghcr-pull }]
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: migrate
+          image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main
+          command: [python, scripts/migrate_db.py]
+          env:
+            - name: DATABASE_URL_APP
+              valueFrom:
+                secretKeyRef: { name: aiops-db-app, key: DATABASE_URL }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 256Mi }

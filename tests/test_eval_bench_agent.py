@@ -1,0 +1,118 @@
+"""G3-17: eval/bench/agent.py — method `agent` (diagnose replay) và đường chạy run_bench --method agent.
+
+Không gọi LLM thật: investigator giả qua `agent.INVESTIGATOR` hoặc `DiagnoseConfig(model="mock")`.
+"""
+
+import asyncio
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "eval/bench"))
+import agent  # noqa: E402
+import run_bench  # noqa: E402
+
+from src.agents.diagnose import DiagnoseConfig, InvestigationContext  # noqa: E402
+from src.models.rca import RCAResult, RunResult  # noqa: E402
+from tests.fixtures.rcaeval_case import CASE_ID, make_case  # noqa: E402
+from tests.fixtures.rcaeval_case import ROOT as ROOT_CAUSE  # noqa: E402
+
+
+def _confident():
+    async def inv(ctx: InvestigationContext) -> RunResult:
+        log = ctx.ledger.add("logs", "redis timeout", service=ROOT_CAUSE)
+        return RunResult(ranking=[ROOT_CAUSE, "checkoutservice"], root_cause=ROOT_CAUSE, fault_type="cpu",
+                         propagation_path=[ROOT_CAUSE, "checkoutservice", "frontend"],
+                         evidence_ids=["m-1", log.id], cost_usd=0.002)
+    return inv
+
+
+def test_agent_method_ranks_root_with_indicator(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "INVESTIGATOR", _confident())
+    res = agent.make_method(split="dev", config=DiagnoseConfig())(make_case(tmp_path))
+    assert res.ranks[0] == f"{ROOT_CAUSE}_cpu" and res.extra["valid"] is True
+    rca = RCAResult.model_validate(res.raw)
+    assert rca.mode == "replay" and rca.recommendation is None and rca.incident_id == CASE_ID
+    assert {"cost_usd", "elapsed_s", "trace_id", "uncertain_reason", "model"} <= set(res.extra)
+    assert "trace_url" not in res.extra and "trace_url" in res.raw
+
+
+def test_agent_timeout_is_invalid(tmp_path, monkeypatch):
+    async def slow(ctx):
+        await asyncio.sleep(1)
+    monkeypatch.setattr(agent, "INVESTIGATOR", slow)
+    res = agent.make_method(split="dev", config=DiagnoseConfig(timeout_s=0.01))(make_case(tmp_path))
+    assert res.raw["uncertain_reason"] == "timeout" and res.raw["ranking"]  # diagnose trả ranking BARO dự phòng
+    assert res.ranks == [] and res.extra["valid"] is False                  # … nhưng không chấm cho agent
+
+
+def test_agent_investigator_error_is_invalid(tmp_path, monkeypatch):
+    async def boom(ctx):
+        raise RuntimeError("LiteLLM 500")
+    monkeypatch.setattr(agent, "INVESTIGATOR", boom)
+    res = agent.make_method(split="dev", config=DiagnoseConfig())(make_case(tmp_path))
+    assert res.ranks == [] and res.extra["uncertain_reason"] == "error"
+
+
+def test_agent_passes_split_and_replay_mode(tmp_path, monkeypatch):
+    seen = {}
+    import src.agents.diagnose as d
+    real = d.diagnose
+
+    async def spy(ds, **kw):
+        seen.update(kw)
+        return await real(ds, **kw)
+    monkeypatch.setattr(d, "diagnose", spy)
+    agent.make_method(split="train", config=DiagnoseConfig(model="mock"))(make_case(tmp_path))
+    assert seen["mode"] == "replay" and seen["split"] == "train" and seen["incident_id"] == CASE_ID
+
+
+def _split_env(tmp_path):
+    answers = tmp_path / "answers"
+    answers.mkdir()
+    (answers / "re2-ob.jsonl").write_text(json.dumps({"case_id": CASE_ID, "dataset": "re2-ob", "service": ROOT_CAUSE,
+                                                      "fault": "cpu", "repetition": 1}) + "\n", encoding="utf-8")
+    split = tmp_path / "rcaeval.json"
+    split.write_text(json.dumps({"splits": {"dev": [CASE_ID]}}), encoding="utf-8")
+    report, out = tmp_path / "report.md", tmp_path / "pred"
+    report.write_text("# Report\n", encoding="utf-8")
+    args = ["--split", "dev", "--method", "agent", "--splits", str(split), "--answers", str(answers),
+            "--blind", str(tmp_path / "blind"), "--out", str(out), "--report", str(report)]
+    return args, out, report
+
+
+def test_run_bench_agent_end_to_end(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "INVESTIGATOR", _confident())
+    # model khác "mock" để qua lớp chặn mock của main; INVESTIGATOR giả nên không gọi LLM
+    monkeypatch.setattr(agent, "default_config", lambda: DiagnoseConfig(model="fake-model"))
+    flushed = []
+    monkeypatch.setattr(agent, "flush", lambda: flushed.append(1))
+    make_case(tmp_path)
+    args, out, report = _split_env(tmp_path)
+    rc = run_bench.main(args)
+    assert rc == 0 and flushed == [1]
+    s = json.loads(next(out.glob("dev-agent-*.summary.json")).read_text(encoding="utf-8"))
+    assert s["agent"]["valid_outputs"] == 1 and s["service"]["ac@1"] == 1.0 and s["indicator"]["ac@1"] == 1.0
+    assert json.loads(next(out.glob("dev-agent-*[0-9].jsonl")).read_text(encoding="utf-8"))["model"] == "fake-model"
+    assert s["config"]["timeout_s"] == 150.0 and "rca_mvp.md" in s["prompts_sha256"]
+    assert len(list(out.glob("dev-agent-*.rca.jsonl"))) == 1
+    assert "| dev | agent | re2-ob | 1 |" in report.read_text(encoding="utf-8")
+
+
+def test_run_bench_agent_refuses_mock_without_flag(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "default_config", lambda: DiagnoseConfig(model="mock"))
+    make_case(tmp_path)
+    args, out, _ = _split_env(tmp_path)
+    assert run_bench.main(args) == 3 and not out.exists()
+    assert run_bench.main([*args, "--allow-mock"]) == 0
+
+
+def test_run_bench_agent_bad_case_is_error_row(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "INVESTIGATOR", _confident())
+    monkeypatch.setattr(agent, "default_config", lambda: DiagnoseConfig(model="fake-model"))
+    make_case(tmp_path, task_extra={"inject_time": 1})   # khóa lạ → ReplayDataSource.load từ chối
+    args, out, _ = _split_env(tmp_path)
+    assert run_bench.main(args) == 4                     # mọi case lỗi → mã 4, như baseline
+    side = json.loads(next(out.glob("dev-agent-*.rca.jsonl")).read_text(encoding="utf-8").splitlines()[0])
+    assert side["rca"] is None and side["error"]

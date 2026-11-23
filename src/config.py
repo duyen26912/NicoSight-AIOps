@@ -38,12 +38,14 @@ class Settings(BaseSettings):
     # (vd. http://litellm:4000); rỗng = gọi thẳng OpenAI. Không có OPENAI_API_KEY → agent dùng stub.
     llm_base_url: str = ""
     model_rca: str = "gpt-6-luna"
-    # Giá USD / 1M token của gpt-6-luna (chốt 20/11, G3-10), dùng khi proxy không trả header chi phí.
+    # Giá USD / 1M token của gpt-6-luna (G3-24, sửa giá G3-10), dùng khi proxy không trả header chi phí.
     # Input = token input KHÔNG cache; token đọc từ cache tính theo giá cached. Cùng bảng giá được khai báo
     # vào Langfuse (`python -m src.services.tracing sync-price`) để cost trên Langfuse = cost backend.
-    llm_price_input_per_mtok: float = Field(default=0.05, ge=0)
-    llm_price_cached_input_per_mtok: float = Field(default=0.005, ge=0)
-    llm_price_output_per_mtok: float = Field(default=0.25, ge=0)
+    # Giá ghi vào prompt cache (0.125 / 30 phút, 0.25 / 12 giờ) chưa tính: API tương thích OpenAI không trả số
+    # token ghi cache riêng (xem G3-25, LiteLLM).
+    llm_price_input_per_mtok: float = Field(default=0.10, ge=0)
+    llm_price_cached_input_per_mtok: float = Field(default=0.01, ge=0)
+    llm_price_output_per_mtok: float = Field(default=0.50, ge=0)
 
     # Langfuse Cloud (G3-10): thiếu một trong hai key → tắt tracing, agent vẫn chạy. Mỗi môi trường một
     # project: ncs-bench (eval offline, .env), ncs-staging / ncs-prod (k3s, Secret aiops-langfuse).
@@ -115,7 +117,8 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
 
     # ---- Audit log (MVP-06) ----
-    # File JSONL append-only (mỗi bản ghi một dòng, hash chain). Rỗng = chỉ giữ trong bộ nhớ.
+    # Khi DATABASE_URL rỗng: file JSONL append-only (mỗi bản ghi một dòng, hash chain).
+    # Cả hai rỗng = chỉ giữ trong bộ nhớ. Có DATABASE_URL thì audit dùng Postgres.
     # Kiểm tra: python scripts/verify_audit_chain.py <path>
     audit_log_path: str = ""
 

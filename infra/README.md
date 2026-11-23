@@ -172,12 +172,42 @@ Script trên server chưa có lệnh `langfuse` (bản infra cũ) thì tạo th�
 Kiểm (DoD): `kubectl -n aiops exec deploy/aiops-backend -- python -m src.services.tracing ping` in URL trace thử.
 
 Giá model: `python -m src.services.tracing sync-price` upsert model `gpt-6-luna` (khớp
-`(?i)^(openai/)?gpt-6-luna$`) vào project của key đang dùng, giá lấy từ `LLM_PRICE_*` (USD / 1M token: input 0.05,
-cached input 0.005, output 0.25). Chạy một lần cho mỗi project, và lại mỗi khi đổi giá; cost trên Langfuse khi đó
-bằng `cost_usd` backend tự tính (`tests/test_services/test_tracing.py`). Giá write vào prompt cache chưa khai báo.
+`(?i)^(openai/)?gpt-6-luna$`) vào project của key đang dùng, giá lấy từ `LLM_PRICE_*` (USD / 1M token: input 0.10,
+cached input 0.01, output 0.50; G3-24). Chạy một lần cho mỗi project, và lại mỗi khi đổi giá; cost trên Langfuse khi
+đó bằng `cost_usd` backend tự tính (`tests/test_services/test_tracing.py`). Giá ghi vào prompt cache (0.125 / 30 phút,
+0.25 / 12 giờ) chưa khai báo: API không trả số token ghi cache riêng (G3-25).
+
+Đổi giá: sửa mặc định trong `src/config.py` + `.env.example`, rồi trên **cả hai server** sửa Secret `aiops-llm`
+(chỉ 3 khoá giá, không đụng key) và `sync-price` cho 3 project:
+
+```bash
+kubectl -n aiops patch secret aiops-llm --type=merge \
+  -p '{"stringData":{"LLM_PRICE_INPUT_PER_MTOK":"0.10","LLM_PRICE_CACHED_INPUT_PER_MTOK":"0.01","LLM_PRICE_OUTPUT_PER_MTOK":"0.50"}}'
+kubectl -n aiops rollout restart deploy/aiops-backend   # pod chỉ nạp env lúc khởi động
+```
 
 Mạng: namespace `aiops` không có NetworkPolicy egress, pod ra thẳng `jp.cloud.langfuse.com:443`. Nếu sau này thêm
 egress deny thì mở đúng host này.
+
+**Trace của agent (G3-14).** Mỗi lần chẩn đoán là một trace, **session = incident id** (replay: case id), nên mọi
+lần chẩn đoán lại của một incident nằm chung một session. Cây observation:
+
+```
+incident (chain, chỉ live)              ← DiagnosisPipeline._run: bao cả chẩn đoán lẫn tạo đề xuất
+└─ diagnose (agent)                      ← agents/diagnose.py; gọi riêng (bench) thì đây là gốc
+   ├─ topology · ranking                 ← service graph, top-5 (BARO + RRF, điểm từng phương pháp)
+   ├─ investigate (chain)
+   │  ├─ collect (tool)                  ← số evidence theo nguồn, nguồn đọc lỗi
+   │  └─ attempt-N (chain) └─ llm (generation)   ← prompt, output, usage, cost; JSON hỏng → WARNING
+   └─ grounding (guardrail)              ← evidence bị loại, cạnh sai, confidence, chạm hard cap → WARNING
+└─ propose (tool, chỉ live)              ← đề xuất draft + dry-run, hoặc bị policy chặn
+```
+
+Tag `[mode, split]`, metadata `mode`, `split`, `release` (APP_VERSION), `commit` (GIT_SHA), `model`, `generation`.
+Cost của generation là đúng `cost_usd` backend tính (`cost_details.total`), nên tổng cost của trace = `rca.cost_usd`.
+Hard cap 1 USD / incident vẫn chỉ tính trong backend (`DiagnoseConfig.budget_usd`). Id + URL trace lưu vào
+`rca.trace_id` / `rca.trace_url`; trang chi tiết incident có link "Xem trace trên Langfuse". Langfuse lỗi hay chậm
+không làm hỏng chẩn đoán (mọi lời gọi SDK được bọc). Test: `tests/test_services/test_tracing_agent.py`.
 
 **Chính sách dữ liệu.** Trace chỉ chứa prompt, output của LLM, kết quả tool đọc (metric, trace, topology) và
 token / cost. Không được chứa API key, kubeconfig, token SA, hash mật khẩu, `DATABASE_URL`, cookie session.
@@ -285,3 +315,8 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
 - Jaeger stores traces in memory (lost on restart); export incidents worth keeping.
 - `kubectl` on the server needs `KUBECONFIG=~/.kube/config` (the k3s wrapper defaults to
   the root-only `/etc/rancher/k3s/k3s.yaml`); the Makefile sets it.
+## Migration backend (G3-13)
+
+Sau khi có image G3-13 và trước rollout backend: `make aiops-db-migrate IMAGE=<backend-image>` bằng kubeconfig operator.
+Job dùng Secret `aiops-db-app`, không đưa quyền owner vào backend. Chi tiết và kiểm restart:
+[PostgreSQL persistence](../docs/postgres-persistence.md).

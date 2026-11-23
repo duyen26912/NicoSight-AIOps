@@ -127,6 +127,8 @@ def incident_draft() -> IncidentDetail:
         ruled_out=[RuledOut(service="recommendationservice", reason="Chậm chỉ vì gọi productcatalog", evidence_ids=["t-1"])],
         summary="Độ trễ mạng ở productcatalogservice làm chậm frontend và recommendation.",
         cost_usd=0.05, elapsed_s=61.0, model="gpt-6-luna", started_at=t(31), finished_at=t(32),
+        trace_id="0f1e2d3c4b5a69788796a5b4c3d2e1f0",  # G3-14: link sang Langfuse (id giả)
+        trace_url="https://jp.cloud.langfuse.com/project/demo/traces/0f1e2d3c4b5a69788796a5b4c3d2e1f0",
         recommendation=Recommendation(action="scale", target="productcatalogservice", replicas=2,
                                       rationale="Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài"),
     )
