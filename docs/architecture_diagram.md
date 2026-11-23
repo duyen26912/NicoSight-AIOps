@@ -109,13 +109,13 @@ flowchart LR
     BE -->|tạo / xoá sự cố| CHAOS --> OB
     BE --> LLM
     BE --> LF
-    BE -->|incident, proposal, audit| PG
+    BE -.->|G3-13| PG
     GH -->|image sha-commit| RUNNER -->|deploy aiops| aiops
 ```
 
 - Chỉ dashboard ra ngoài qua nginx; Prometheus, Grafana, Jaeger chỉ mở qua mạng nội bộ (Tailscale).
-- G3-13: incident, đề xuất và audit dùng PostgreSQL khi có `DATABASE_URL`; chạy migration trước rollout.
-  `replicas: 1` giữ nguyên; kiểm scale là việc riêng. Offline không DB vẫn dùng RAM / JSONL.
+- Incident, đề xuất hiện lưu trong bộ nhớ backend (`replicas: 1`), audit thêm file JSONL; PostgreSQL đã
+  triển khai, backend chuyển sang dùng ở G3-13.
 - CI/CD: `ci.yml` (ruff, pytest, build, smoke test, push GHCR) → `deploy.yml` trên runner self-hosted.
   Tên Secret, port, ServiceAccount deploy: `infra/README.md`.
 
@@ -226,7 +226,7 @@ flowchart LR
 | Gửi duyệt / duyệt / từ chối + SoD + audit hash chain | Chạy | `src/hitl/`, `api/proposals.py` |
 | Executor restart / scale + dry-run + rollback | Chạy | `hitl/executor.py` |
 | Dashboard: tổng quan, incident, audit, nút tạo sự cố | Chạy | `web/app/` |
-| PostgreSQL lưu incident / proposal / audit | G3-13 đã có code + test DB | Cần migration và rollout image mới trên k3s; xem [hướng dẫn](postgres-persistence.md) |
+| PostgreSQL lưu incident / proposal / audit | Đang làm — G3-13 | DB đã triển khai, backend chưa dùng |
 | WebSocket realtime | Chưa có | `api/ws.py` |
 | RAG + memory trên pgvector (F9), post-mortem (F8) | Chưa có | `services/vector_store.py`, `services/postmortem.py` |
 | Replay RCAEval + benchmark (track A) | Chưa có, trước CP1 | `datasources/replay.py`, `eval/bench/` |
