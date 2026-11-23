@@ -1,6 +1,7 @@
 """G3-16: eval/bench/run_bench.py — ghi predictions đúng định dạng rcaeval-agent, không ghi đè, chặn tập Test."""
 
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -126,6 +127,48 @@ def test_report_section_replaced_in_place(env):
     assert text.count(run_bench.START) == 1 and text.count("| dev | fake |") == 1
 
 
+def test_table_splits_by_dataset(env, tmp_path):
+    """Split nhiều bộ: mỗi bộ một dòng, thêm một dòng gộp; lỗi đếm theo bộ."""
+    args, out, report = env
+    (tmp_path / "blind/re1-ob/cases/re1-ob-0001").mkdir(parents=True)
+    (tmp_path / "answers/re1-ob.jsonl").write_text(json.dumps(
+        {"case_id": "re1-ob-0001", "dataset": "re1-ob", "service": "cartservice", "fault": "cpu", "repetition": 1}))
+    (tmp_path / "rcaeval.json").write_text(json.dumps({"splits": {
+        "dev": ["re1-ob-0001", "re2-ob-0001", "re2-ob-0002"]}}))
+    assert run_bench.main(args) == 0
+    s = json.loads(next(out.glob("*.summary.json")).read_text(encoding="utf-8"))
+    assert {d: (v["n"], v["errors"], v["service"]["ac@1"]) for d, v in s["by_dataset"].items()} == {
+        "re1-ob": (1, 0, 1.0), "re2-ob": (2, 1, 0.5)}
+    assert len(s["by_dataset"]["re2-ob"]["service"]["ac@1_ci95"]) == 2
+    text = report.read_text(encoding="utf-8")
+    assert "| dev | fake | re1-ob | 1 | 0 | 1.000" in text and "| dev | fake | re2-ob | 2 | 1 | 0.500" in text
+    assert "| dev | fake | gộp | 3 | 1 | 0.667" in text
+
+
+def test_git_hash_marks_dirty_tree(tmp_path, monkeypatch):
+    def git(*a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.hooksPath=/dev/null",
+                        "-c", "commit.gpgsign=false", *a],
+                       cwd=tmp_path, check=True, capture_output=True)
+    git("init")
+    (tmp_path / "eval/results").mkdir(parents=True)
+    (tmp_path / "a.py").write_text("1")
+    (tmp_path / "eval/results/report.md").write_text("x")
+    git("add", ".")
+    git("commit", "-m", "x")
+    monkeypatch.setattr(run_bench, "ROOT", tmp_path)
+    clean = run_bench.git_hash()
+    assert clean != "unknown" and not clean.endswith("-dirty")
+    (tmp_path / "eval/results/report.md").write_text("y")  # sản phẩm của bench: không tính
+    assert run_bench.git_hash() == clean
+    (tmp_path / "eval/bench").mkdir()
+    (tmp_path / "eval/bench/new.py").write_text("3")  # code chưa theo dõi cũng tính
+    assert run_bench.git_hash() == f"{clean}-dirty"
+    (tmp_path / "eval/bench/new.py").unlink()
+    (tmp_path / "a.py").write_text("2")
+    assert run_bench.git_hash() == f"{clean}-dirty"
+
+
 def test_limit_run_writes_but_stays_out_of_report(env):
     args, out, report = env
     run_bench.main([*args, "--limit", "1"])
@@ -188,38 +231,98 @@ def _fake_rcaeval(monkeypatch, tmp_path, dataset="re1-ob"):
 
     def fake_baro(df, t, dataset=None):
         calls["baro"] = (df, t, dataset)
-        return {"ranks": ["svc_cpu"]}
+        return {"ranks": ["svc_cpu", *(f"s{i}_cpu" for i in range(30))]}
 
     def fake_mmbaro(data, t, dataset=None):
         calls["mmbaro"] = (sorted(data), t, dataset)
-        return {"ranks": ["svc_cpu"]}
+        return {"ranks": ["svc_cpu", *(f"s{i}_cpu" for i in range(30))]}
 
-    monkeypatch.setattr(baselines, "_bench_deps", lambda: (None, fake_baro, fake_mmbaro))
-    monkeypatch.setattr(baselines, "_load", lambda c, name, task: f"df:{name}")
-    monkeypatch.setattr(baselines, "_read_metrics", lambda c, task: "df:metrics")
+    monkeypatch.setattr(baselines, "_bench_deps", lambda: (fake_baro, fake_mmbaro))
+    monkeypatch.setattr(baselines, "_read_logts", lambda c, t: "df:logts")
+    monkeypatch.setattr(baselines, "_read_tracets", lambda c, name, t: f"df:{name}")
+    monkeypatch.setattr(baselines, "_read_metrics", lambda c, t: "df:metrics")
     return case, calls
 
 
 def test_baro_rcaeval_passes_dataset(monkeypatch, tmp_path):
     case, calls = _fake_rcaeval(monkeypatch, tmp_path)
-    assert baselines.METHODS["baro-rcaeval"](case) == ["svc_cpu"]
+    ranks = baselines.METHODS["baro-rcaeval"](case)
+    assert ranks[0] == "svc_cpu" and len(ranks) == 31  # ranks là metric thô: cắt 10 làm hụt service ở AC@3 / Avg@5
     assert calls["baro"] == ("df:metrics", 1000, "re1-ob")
 
 
 def test_mmbaro_always_passes_every_source(monkeypatch, tmp_path):
     case, calls = _fake_rcaeval(monkeypatch, tmp_path)  # không có file logts / tracets: vẫn có đủ khóa
-    baselines.METHODS["mmbaro"](case)
+    assert len(baselines.METHODS["mmbaro"](case)) == 31
     assert calls["mmbaro"] == (["logts", "metric", "tracets_err", "tracets_lat"], 1000, "re1-ob")
 
 
-@pytest.mark.parametrize(("sw", "expected"), [
-    ({"start": 100, "end": 900}, (100.0, 900.0)),
-    ({"before": 300, "after": 120}, (700.0, 1120.0)),
-    (None, (400.0, 1600.0)),
-    ({"unknown": 1}, (400.0, 1600.0)),
-])
-def test_standard_window(sw, expected):
-    assert baselines.standard_window({"alert_time": 1000, "standard_window": sw}) == expected
+def _metrics_csv(case: Path, before: int, after: int, *, dup_time: bool = False) -> int:
+    """metrics.csv tổng hợp: alert ở t=10_000, 1 s / dòng. `a_mem` chỉ có số ở dòng đầu file (nằm ngoài cửa sổ), sau
+    đó trống; `b_cpu` trống ở dòng đầu file và là inf ở dòng alert."""
+    alert = 10_000
+    lines = ["time,a_cpu,a_mem,a_latency-50,a_latency-90,b_cpu" + (",time" if dup_time else "")]
+    for k, sec in enumerate(range(alert - before, alert + after)):
+        row = [sec, k % 7, 5.0 if k == 0 else "", 1, 2 + k % 3, {0: "", before: "inf"}.get(k, 3)]
+        lines.append(",".join(map(str, row + ([sec + 86_400] if dup_time else []))))
+    (case / "metrics.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return alert
+
+
+def test_read_metrics_matches_rcaeval_main(tmp_path):
+    """main.py 1.12.0: bỏ latency-50, inf → NaN, ffill + fillna(0) trên CẢ file rồi mới lấy 600 DÒNG mỗi bên."""
+    pytest.importorskip("pandas")
+    alert = _metrics_csv(tmp_path, 900, 700)
+    df = baselines._read_metrics(tmp_path, alert)
+    assert list(df.columns) == ["time", "a_cpu", "a_mem", "a_latency", "b_cpu"]
+    assert list(df["time"]) == list(range(alert - 600, alert + 600)) and list(df.index) == list(range(1200))
+    assert (df["a_mem"] == 5.0).all()  # ffill từ dòng đầu file, ngoài cửa sổ
+    assert df["b_cpu"].iloc[600] == 3  # inf → NaN → ffill
+
+
+def test_read_metrics_fills_leading_blank_with_zero(tmp_path):
+    pytest.importorskip("pandas")
+    alert = _metrics_csv(tmp_path, 10, 10)
+    df = baselines._read_metrics(tmp_path, alert)
+    assert len(df) == 20 and df["b_cpu"].iloc[0] == 0
+
+
+def test_read_metrics_counts_rows_not_seconds(tmp_path):
+    """tail / head đếm dòng: file thưa (2 s / dòng) vẫn lấy 600 dòng mỗi bên, rộng hơn ±600 s."""
+    pytest.importorskip("pandas")
+    lines = ["time,a_cpu"] + [f"{s},{s % 5}" for s in range(8_000, 12_000, 2)]
+    (tmp_path / "metrics.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    df = baselines._read_metrics(tmp_path, 10_000)
+    assert len(df) == 1200 and df["time"].iloc[0] == 10_000 - 1200
+
+
+def test_read_metrics_drops_repeated_time(tmp_path):
+    pytest.importorskip("pandas")
+    alert = _metrics_csv(tmp_path, 5, 5, dup_time=True)
+    df = baselines._read_metrics(tmp_path, alert)
+    assert "time.1" not in df.columns and list(df["time"]) == list(range(alert - 5, alert + 5))
+
+
+def test_logts_and_tracets_take_40_rows_each_side_unfilled(tmp_path):
+    """main.py: logts / tracets lấy args.length*4//2 = 40 dòng mỗi bên, không ffill (RCAEval tự ffill trace)."""
+    pytest.importorskip("pandas")
+    text = "time,svc_1\n" + "".join(f"{s},{'' if s == 9_990 else s % 4}\n" for s in range(9_000, 11_000, 15))
+    for name in ("logts", "tracets_err"):
+        (tmp_path / f"{name}.csv").write_text(text, encoding="utf-8")
+    for df in (baselines._read_logts(tmp_path, 10_000), baselines._read_tracets(tmp_path, "tracets_err", 10_000)):
+        assert len(df) == 80 and (df["time"] < 10_000).sum() == 40
+        assert df.loc[df["time"] == 9_990, "svc_1"].isna().all()
+
+
+def test_missing_logts_gets_two_row_time_frame(tmp_path):
+    """Bộ không có log (RE1-OB): mmnsigma gọi drop_constant(logts) = df.loc[:, (df != df.iloc[0]).any()] — bảng
+    rỗng làm df.iloc[0] báo IndexError (lỗi thật 22/11). Bảng 2 dòng chỉ có `time` chạy được và không cho tín hiệu."""
+    pytest.importorskip("pandas")
+    df = baselines._read_logts(tmp_path, 1000)
+    assert list(df.columns) == ["time"] and list(df["time"]) == [999, 1000]
+    kept = df.loc[:, (df != df.iloc[0]).any()]  # đúng biểu thức của RCAEval drop_constant
+    assert list(kept.columns) == ["time"]
+    assert len(baselines._read_tracets(tmp_path, "tracets_err", 1000)) == 0
 
 
 def test_baro_ours_on_synthetic_replay_case(tmp_path):
@@ -251,7 +354,7 @@ def test_run_bench_baro_end_to_end(tmp_path):
     summary = json.loads(next(out.glob("*.summary.json")).read_text(encoding="utf-8"))
     assert summary["n"] == 1 and summary["errors"] == 0
     assert summary["service"]["ac@1"] == 1.0 and summary["indicator"]["ac@1"] == 1.0
-    assert "| dev | baro | 1 | 0 |" in report.read_text(encoding="utf-8")
+    assert "| dev | baro | re2-ob | 1 | 0 |" in report.read_text(encoding="utf-8")
 
 
 def test_rcaeval_methods_need_bench_deps_only_when_called():

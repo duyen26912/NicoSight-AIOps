@@ -9,7 +9,8 @@ của (split, method) trừ khi có --force-rerun. Mã thoát: 2 = bị chặn, 
 Ra (không bao giờ ghi đè):
 - `eval/predictions/<split>-<method>-<UTC ts>.jsonl`: mỗi dòng {case_id, ranks, method, model, git, usage, error?}
   — đúng định dạng `rcaeval-agent evaluate --predictions` để đối chiếu.
-- `…-<ts>.summary.json`: AC@1/3/5, Avg@5 hai mức, Avg@5 theo fault, CI 95% bootstrap, số case lỗi.
+- `…-<ts>.summary.json`: AC@1/3/5, Avg@5 hai mức, Avg@5 theo fault, CI 95% bootstrap, số case lỗi;
+  `by_dataset` lặp lại các số đó cho từng bộ dữ liệu.
 - Bảng trong `eval/results/report.md` giữa `<!-- bench:start -->` / `<!-- bench:end -->`, dựng lại từ bản tóm
   tắt mới nhất của mỗi (split, method); phần ngoài hai mốc không đổi.
 """
@@ -39,11 +40,18 @@ START, END = "<!-- bench:start -->", "<!-- bench:end -->"
 
 
 def git_hash() -> str:
+    """Commit ngắn, thêm `-dirty` nếu cây có thay đổi (kể cả file chưa theo dõi). Không tính thứ bench tự ghi
+    (`eval/predictions`, `eval/results`) và `data/`."""
+    def git(*args: str) -> str:
+        return subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+
     try:
-        return subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, capture_output=True, text=True,
-                              check=True).stdout.strip()
+        commit = git("rev-parse", "--short", "HEAD")
+        dirty = git("status", "--porcelain", "--untracked-files=all", "--", ".", ":(exclude)eval/predictions",
+                    ":(exclude)eval/results", ":(exclude)data")
     except (OSError, subprocess.CalledProcessError):
         return "unknown"
+    return f"{commit}-dirty" if dirty else commit
 
 
 def _unique(out: Path, stem: str) -> Path:
@@ -73,6 +81,17 @@ def held_out_problem(split: str, method: str, out: Path, *, confirm: bool, limit
     return None
 
 
+def _summarize(preds: dict[str, list[str]], answers: dict[str, dict], failed: set[str]) -> dict:
+    """metrics.summary + số case lỗi + CI bootstrap của AC@1 / AC@3."""
+    out = metrics.summary(preds, answers)
+    out["errors"] = len(failed & set(answers))
+    for level in ("service", "indicator"):
+        if out[level]:
+            for k in (1, 3):
+                out[level][f"ac@{k}_ci95"] = stats.bootstrap_ci(metrics.hits(preds, answers, k, level=level))
+    return out
+
+
 def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: Path, limit: int | None = None,
         confirm: bool = False, force_rerun: bool = False) -> Path:
     problem = held_out_problem(split, method, out, confirm=confirm, limit=limit, force_rerun=force_rerun)
@@ -88,7 +107,7 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
     path = _unique(out, f"{split}-{method}-{stamp}")
     commit = git_hash()
     preds: dict[str, list[str]] = {}
-    errors = 0
+    failed: set[str] = set()
     with path.open("w", encoding="utf-8", newline="\n") as f:
         for cid in ids:
             t0 = time.monotonic()
@@ -100,20 +119,20 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
                 path.unlink()  # môi trường thiếu: không để lại file 0 điểm trông như kết quả thật
                 raise
             except Exception as exc:  # một case lỗi không dừng cả đợt; tính là trượt
-                ranks, errors = [], errors + 1
+                ranks = []
+                failed.add(cid)
                 row["error"] = f"{type(exc).__name__}: {exc}"[:500]
             row["ranks"] = ranks
             row["usage"] = {"wall_time_s": round(time.monotonic() - t0, 3)}
             preds[cid] = ranks
             f.write(json.dumps(row, ensure_ascii=False) + "\n")
             print(f"[{len(preds)}/{len(ids)}] {cid}: {ranks[:3]}{'  LỖI ' + row['error'] if 'error' in row else ''}")
-    summary = metrics.summary(preds, answers)
-    summary.update({"split": split, "method": method, "git": commit, "errors": errors, "created": stamp,
+    summary = _summarize(preds, answers, failed)
+    summary["by_dataset"] = {
+        ds: _summarize(preds, {c: a for c, a in answers.items() if a["dataset"] == ds}, failed)
+        for ds in sorted({a["dataset"] for a in answers.values()})}
+    summary.update({"split": split, "method": method, "git": commit, "created": stamp,
                     "predictions": path.name, "limit": limit})
-    for level in ("service", "indicator"):
-        if summary[level]:
-            for k in (1, 3):
-                summary[level][f"ac@{k}_ci95"] = stats.bootstrap_ci(metrics.hits(preds, answers, k, level=level))
     path.with_suffix(".summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
                                                  encoding="utf-8", newline="\n")
     return path
@@ -131,7 +150,8 @@ def _ci(level: dict | None, k: int) -> str:
 
 
 def render_table(out: Path) -> str:
-    """Bảng từ lần chạy đủ split mới nhất của mỗi (split, method); lần chạy thử --limit không vào bảng."""
+    """Bảng từ lần chạy đủ split mới nhất của mỗi (split, method), mỗi bộ dữ liệu một dòng (nhiều bộ thì thêm dòng
+    gộp); lần chạy thử --limit không vào bảng."""
     latest: dict[tuple[str, str], tuple[tuple, dict]] = {}
     for f in out.glob("*.summary.json"):
         s = json.loads(f.read_text(encoding="utf-8"))
@@ -147,19 +167,25 @@ def render_table(out: Path) -> str:
         "Sinh bởi `eval/bench/run_bench.py`. AC@k kèm CI 95% bootstrap. Mốc t_A = alert_time (= inject_time).",
         "Chấm theo `benchmark/scoring.py` của RCAEval 1.12.0. Dòng `test` chỉ xuất hiện sau lần chạy Test chính "
         "duy nhất (~10/12).",
-        "Tham số baseline: mặc định (CP1 không tinh chỉnh). `baro-rcaeval` chỉ để kiểm port, không phải baseline.",
+        "Tham số baseline: mặc định, chưa fit (fit Train / chọn Dev dời W3, cần Hiếu đồng ý).",
+        "`baro` = bản của nhóm, chỉ giữ 1 indicator mỗi service nên thiệt ở mức service+fault; `baro-rcaeval` = BARO của "
+        "RCAEval 1.12.0, dữ liệu chuẩn bị theo `main.py`; `mmbaro` trên RE1 (không có log, trace) = chỉ metrics.",
         "Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predictions trước khi dùng số.",
         "",
-        "| Split | Phương thức | n | lỗi | AC@1 service | AC@3 service | Avg@5 service | AC@1 service+fault | "
+        "| Split | Phương thức | Bộ | n | lỗi | AC@1 service | AC@3 service | Avg@5 service | AC@1 service+fault | "
         "Avg@5 service+fault | git |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for (split, method), (_, s) in sorted(latest.items(), key=lambda kv: (order.get(kv[0][0], 9), kv[0][1])):
-        svc, ind = s["service"], s["indicator"]
-        lines.append(
-            f"| {split} | {method} | {s['n']} | {s['errors']} | {_ci(svc, 1)} | {_ci(svc, 3)} | "
-            f"{_pct(svc and svc['avg@5'])} | {_ci(ind, 1)} | {_pct(ind and ind['avg@5'])} | {s['git']} |"
-        )
+        parts = dict(s.get("by_dataset") or {})
+        if len(parts) != 1:
+            parts["gộp"] = s
+        for name, part in parts.items():
+            svc, ind = part["service"], part["indicator"]
+            lines.append(
+                f"| {split} | {method} | {name} | {part['n']} | {part['errors']} | {_ci(svc, 1)} | {_ci(svc, 3)} | "
+                f"{_pct(svc and svc['avg@5'])} | {_ci(ind, 1)} | {_pct(ind and ind['avg@5'])} | {s['git']} |"
+            )
     return "\n".join(lines)
 
 

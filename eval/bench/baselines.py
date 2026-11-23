@@ -4,11 +4,15 @@ Mỗi phương thức nhận thư mục một case đề mù (`data/rcaeval/blin
 dạng của `rcaeval-agent evaluate`: chuỗi `<service>_<indicator>` hoặc `<service>`, nghi nhất đứng đầu.
 Mốc t_A = `alert_time` trong task.json (= inject_time; quyết định 19/11) cho mọi phương thức.
 
-- `baro`: BARO của nhóm (`src/evidence/baro.py`, MVP-08) qua `ReplayDataSource` (G3-15) — baseline báo cáo.
-- `baro-rcaeval`: `RCAEval.e2e.baro` trên metrics.csv — bản tham chiếu để kiểm port của nhóm, không báo cáo.
-- `mmbaro`: `RCAEval.e2e.mmbaro` (metrics + logts + tracets_err/lat nếu có) — baseline MM-BARO.
+- `baro`: BARO của nhóm (`src/evidence/baro.py`, MVP-08) qua `ReplayDataSource` (G3-15). Mỗi service chỉ còn một
+  indicator (metric điểm cao nhất), nên thiệt ở mức service+fault so với hai bản RCAEval giữ mọi metric.
+- `baro-rcaeval`: `RCAEval.e2e.baro` trên metrics.csv.
+- `mmbaro`: `RCAEval.e2e.mmbaro` (metrics + logts + tracets_err/lat nếu có). Bộ không có log / trace (RE1) = chỉ
+  metrics; `main.py` của RCAEval dừng ở bộ này vì thiếu logts.csv.
 
-Tham số: dùng mặc định, CP1 không có tham số tinh chỉnh (fit Train / chọn Dev: không áp dụng).
+`baro-rcaeval` và `mmbaro` chuẩn bị dữ liệu đúng các bước `main.py` của RCAEval 1.12.0 (không dùng `standard_window`).
+Phần riêng cho TT trong `main.py` chỉ áp cho đường dẫn `mm-tt` / `torai-TT`; các bộ re1..re3 không đi qua nên không có
+ở đây. Tham số: mặc định, chưa fit (fit Train / chọn Dev dời W3, cần Hiếu đồng ý).
 RCAEval / pandas chỉ import trong hàm (requirements-bench.txt), để import module này không cần chúng.
 """
 
@@ -24,7 +28,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 Method = Callable[[Path], list[str]]
-MAX_RANKS = 10
+MAX_RANKS = 10  # chỉ cho `baro`: mỗi service một phần tử
 
 
 class SetupError(RuntimeError):
@@ -73,69 +77,82 @@ def _baro_ours(case: Path) -> list[str]:
     return ranks[:MAX_RANKS]
 
 
-def _bench_deps():
+def _pandas():
     try:
         import pandas as pd
+    except ImportError as exc:
+        raise SetupError("thiếu gói bench: pip install -r requirements-bench.txt") from exc
+    return pd
+
+
+def _bench_deps():
+    try:
         from RCAEval.e2e import baro, mmbaro
     except ImportError as exc:
         raise SetupError("thiếu gói bench: pip install -r requirements-bench.txt") from exc
-    return pd, baro, mmbaro
+    return baro, mmbaro
 
 
-DEFAULT_HALF_WINDOW_S = 600  # RCAEval main.py: ±10 phút quanh inject_time
+LENGTH_MIN = 20  # --length mặc định của main.py
+METRIC_ROWS = LENGTH_MIN * 60 // 2  # số DÒNG mỗi bên mốc alert
+MM_ROWS = LENGTH_MIN * 4 // 2  # logts / tracets: 15 s mỗi dòng
 
 
-def standard_window(task: dict) -> tuple[float, float]:
-    """Cửa sổ chuẩn của RCAEval cho case (unix giây). task.json có `standard_window`: nhận dạng {start, end}
-    (mốc tuyệt đối) hoặc {before, after} (giây quanh alert_time); không nhận ra thì ±10 phút quanh alert_time.
-    CHƯA XÁC NHẬN dạng thật của `standard_window` trên dữ liệu — kiểm ở lần chạy đầu trên server."""
-    at = float(task["alert_time"])
-    sw = task.get("standard_window")
-    if isinstance(sw, dict):
-        if isinstance(sw.get("start"), int | float) and isinstance(sw.get("end"), int | float):
-            return float(sw["start"]), float(sw["end"])
-        if isinstance(sw.get("before"), int | float) and isinstance(sw.get("after"), int | float):
-            return at - float(sw["before"]), at + float(sw["after"])
-    return at - DEFAULT_HALF_WINDOW_S, at + DEFAULT_HALF_WINDOW_S
+def _around(df, t: int, rows: int):
+    """`rows` dòng cuối trước mốc và `rows` dòng đầu từ mốc trở đi (đếm dòng, không đếm giây)."""
+    return _pandas().concat([df[df["time"] < t].tail(rows), df[df["time"] >= t].head(rows)], ignore_index=True)
 
 
-def _load(case: Path, name: str, task: dict):
-    """Một file chuỗi thời gian, chuẩn bị như CaseToolkit của RCAEval: ±inf → NaN, ffill, fillna(0), cắt theo
-    cửa sổ chuẩn. Thiếu file → DataFrame rỗng có cột `time` (mmnsigma đọc `data["logts"]` không qua .get)."""
-    pd, _, _ = _bench_deps()
+def _read_metrics(case: Path, t: int):
+    """Thứ tự như main.py: làm sạch và ffill CẢ file trước, cắt cửa sổ sau (giá trị trước cửa sổ được điền vào)."""
+    df = _pandas().read_csv(case / "metrics.csv")
+    if "time.1" in df:  # một số case RE1-OB lặp tiêu đề time
+        df = df.drop(columns=["time.1"])
+    df = df.loc[:, ~df.columns.str.endswith("_latency-50")]
+    df = df.replace([float("inf"), float("-inf")], float("nan")).ffill().fillna(0)
+    df = _around(df, t, METRIC_ROWS)
+    return df.rename(columns={c: c.replace("_latency-90", "_latency") for c in df.columns
+                              if c.endswith("_latency-90")})
+
+
+def _read_logts(case: Path, t: int):
+    """Bộ không có log (RE1) → bảng 2 dòng chỉ có `time`: mmnsigma gọi `drop_constant(logts)` đọc dòng đầu của bảng
+    nên bảng rỗng gây IndexError (đã gặp trên RE1-OB, 22/11). Với bảng này `drop_constant` giữ `time`, rồi mmnsigma bỏ
+    nó → không có tín hiệu log nào."""
+    pd = _pandas()
+    path = case / "logts.csv"
+    if not path.exists():
+        return pd.DataFrame({"time": [t - 1, t]})
+    return _around(pd.read_csv(path), t, MM_ROWS)
+
+
+def _read_tracets(case: Path, name: str, t: int):
+    """Không có file → bảng rỗng (RCAEval tự bỏ trace). Không ffill ở đây: mmnsigma tự làm."""
+    pd = _pandas()
     path = case / f"{name}.csv"
     if not path.exists():
-        return pd.DataFrame(columns=["time"])
-    df = pd.read_csv(path).replace([float("inf"), float("-inf")], float("nan")).ffill().fillna(0)
-    lo, hi = standard_window(task)
-    if "time" in df.columns:
-        df = df[(df["time"] >= lo) & (df["time"] <= hi)].reset_index(drop=True)
-    return df
-
-
-def _read_metrics(case: Path, task: dict):
-    df = _load(case, "metrics", task)
-    df = df.drop(columns=[c for c in df.columns if c.endswith("_latency-50")])
-    return df.rename(columns={c: c.removesuffix("-90") for c in df.columns if c.endswith("_latency-90")})
+        return pd.DataFrame()
+    df = pd.read_csv(path)
+    return _around(df, t, MM_ROWS) if len(df) else df
 
 
 def _baro_rcaeval(case: Path) -> list[str]:
-    """`dataset` phải truyền: thiếu thì preprocess của RCAEval không bỏ cột time / cột hằng, `time` đứng hạng 1."""
-    _, baro, _ = _bench_deps()
+    """`dataset` phải truyền: thiếu thì preprocess của RCAEval không bỏ cột time / cột hằng, `time` đứng hạng 1.
+    Giữ đủ hạng: phần tử là metric thô, cắt sẽ làm hụt service ở AC@3 / Avg@5."""
+    baro, _ = _bench_deps()
     task = _task(case)
-    out = baro(_read_metrics(case, task), int(task["alert_time"]), dataset=task["dataset"])
-    return list(out["ranks"])[:MAX_RANKS]
+    t = int(task["alert_time"])
+    return list(baro(_read_metrics(case, t), t, dataset=task["dataset"])["ranks"])
 
 
 def _mmbaro(case: Path) -> list[str]:
-    """metrics + logts + tracets_err / tracets_lat. Bộ thiếu file (RE1 không có logts / traces) nhận DataFrame
-    rỗng; RCAEval tự bỏ trace theo dataset."""
-    _, _, mmbaro = _bench_deps()
+    _, mmbaro = _bench_deps()
     task = _task(case)
-    data = {"metric": _read_metrics(case, task)}
-    for key in ("logts", "tracets_err", "tracets_lat"):
-        data[key] = _load(case, key, task)
-    return list(mmbaro(data, int(task["alert_time"]), dataset=task["dataset"])["ranks"])[:MAX_RANKS]
+    t = int(task["alert_time"])
+    data = {"metric": _read_metrics(case, t), "logts": _read_logts(case, t)}
+    for key in ("tracets_err", "tracets_lat"):
+        data[key] = _read_tracets(case, key, t)
+    return list(mmbaro(data, t, dataset=task["dataset"])["ranks"])
 
 
 METHODS: dict[str, Method] = {"baro": _baro_ours, "baro-rcaeval": _baro_rcaeval, "mmbaro": _mmbaro}
