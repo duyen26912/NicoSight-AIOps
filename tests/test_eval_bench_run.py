@@ -462,6 +462,17 @@ def test_compare_rejects_baseline_with_other_case_set(tmp_path):
     assert r["vs"] == {} and r["vs_missing"] == ["baro"]
 
 
+def test_invalid_output_warning_when_no_valid_agent_output():
+    assert "0/30" in run_bench.invalid_output_warning({"agent": {"n": 30, "valid_outputs": 0}})
+    assert run_bench.invalid_output_warning({"agent": {"n": 30, "valid_outputs": 1}}) is None
+    assert run_bench.invalid_output_warning({}) is None  # baseline: không có khối agent
+
+
+def test_rca_jsonl_is_gitignored():
+    text = (Path(__file__).resolve().parents[1] / ".gitignore").read_text(encoding="utf-8")
+    assert "eval/predictions/*.rca.jsonl" in text
+
+
 def test_compare_rejects_baseline_with_technical_errors(tmp_path):
     """Case lỗi → ranks rỗng → baseline yếu giả → p nhỏ giả cho agent: không so, ghi lý do."""
     _write_run(tmp_path, "dev", "baro", {c: [] for c in ANS6}, "20261125T000000", errors=2)

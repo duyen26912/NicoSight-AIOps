@@ -248,6 +248,15 @@ def compare_with(out: Path, split: str, preds: dict[str, list[str]], answers: di
     return {"vs": detail, "vs_missing": missing, "vs_rejected": rejected}
 
 
+def invalid_output_warning(summary: dict) -> str | None:
+    """Cảnh báo khi agent không có output hợp lệ nào dù `errors` = 0 (vd. LLM sập: mọi case timeout, ranks rỗng)."""
+    a = summary.get("agent")
+    if a and a["n"] and a["valid_outputs"] == 0:
+        return (f"CẢNH BÁO: 0/{a['n']} output agent hợp lệ (timeout / lỗi / không có ranking): kiểm LLM key, mạng, "
+                "Langfuse trước khi dùng số này.")
+    return None
+
+
 def _p_cell(vs: dict, name: str) -> str:
     v = vs.get(name)
     return "—" if not v else f"{v['p']:.3f} ({v['p_holm']:.3f})"
@@ -261,7 +270,7 @@ def render_agent_table(latest: dict[tuple[str, str], dict], order: dict[str, int
         "", "### Agent: chất lượng output", "",
         "Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 "
         "service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có "
-        "case lỗi kỹ thuật (xem `vs_rejected` trong summary). Có 3 baseline nên Holm nhân tới 3.", "",
+        "case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 3).", "",
         "| Split | n | hợp lệ | grounding | path hợp lệ | cost p50 / p90 / tổng (USD) | "
         "thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |",
         "|---|---|---|---|---|---|---|---|---|---|---|",
@@ -371,6 +380,9 @@ def main(argv: list[str] | None = None) -> int:
     if summary["errors"]:
         print(f"CẢNH BÁO: {summary['errors']}/{summary['n']} case lỗi kỹ thuật (tính là trượt), xem cột `error` "
               f"trong {path.name}", file=sys.stderr)
+    warning = invalid_output_warning(summary)
+    if warning:
+        print(warning, file=sys.stderr)
     if summary["errors"] == summary["n"]:
         print("Mọi case đều lỗi: không cập nhật report (kiểm môi trường / API RCAEval).", file=sys.stderr)
         return 4

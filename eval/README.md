@@ -73,12 +73,14 @@ mỗi case, có `trace_url`; text thô của LLM xem trên trace Langfuse), `dev
 `prompts_sha256`, `agent` = số chất lượng, `vs` = McNemar). `report.md` có thêm bảng `### Agent: chất lượng output`.
 Cột `covered` của bảng chính (case có ranks) khác cột `hợp lệ` của bảng agent (có ranking, không timeout / lỗi).
 
-McNemar (exact, AC@1 service, Holm trên 3 baseline `baro`, `baro-rcaeval`, `mmbaro`) chỉ so với lần chạy baseline đủ
+McNemar (exact, AC@1 service, Holm trên các baseline so được, tối đa 3: `baro`, `baro-rcaeval`, `mmbaro`; thiếu một baseline thì hệ số Holm nhỏ hơn) chỉ so với lần chạy baseline đủ
 split mới nhất; mỗi baseline so được ghi `baseline_git`. Thiếu baseline, hoặc baseline có case lỗi kỹ thuật
 (`errors` > 0: ranks rỗng làm baseline yếu giả) thì ghi vào `vs_missing` (lý do ở `vs_rejected`) và ô p là `—`.
 
 Mã thoát: `3` = thiếu LLM key (agent sẽ chạy stub mock; `--allow-mock` chỉ để thử đường ống, số không dùng),
 `5` = chạm trần tổng chi phí (`--budget-usd-total`): đợt dừng, summary có `stopped: "budget"`, không vào report.
+Ở `test` / `generalization`, lần chạy đã dừng vì trần vẫn tính là đã chạy: chạy lại cần `--force-rerun` và ghi lý do vào
+JOURNAL. `eval/predictions/*.rca.jsonl` (có `trace_url` Langfuse nội bộ) nằm trong `.gitignore`: không commit.
 
 Lưu ý: `cost_usd` của case timeout bằng 0 (diagnose không tính chi phí đã tiêu trước khi hết giờ) nên tổng cost và trần chi phí có thể thấp hơn thật; đối chiếu chi phí trên Langfuse. Summary của lần chạy `--allow-mock` không vào report.
 
