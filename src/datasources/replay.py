@@ -18,8 +18,8 @@ Một case đề mù (do `scripts/blind_export.py`, G3-11, sinh) nằm ở `data
 Cửa sổ mặc định: `alert_time` − 10 phút → + 5 phút (= `live_window_minutes`), kẹp vào khoảng có dữ liệu.
 
 Định dạng đã kiểm trên dữ liệu thật (k3s-docker, 22/11; 1 case Dev chỉ xem số gộp, 2 case Train):
-- metrics: cột `time` unix giây, 1 s / mẫu; indicator `cpu, mem, latency-50, latency-90, diskio, socket, workload,
-  error`; mem 3e6–4e8 (byte); cpu 0–20 (chưa rõ đơn vị).
+- metrics: cột `time` unix giây, 1 s / mẫu (50/125 case RE1-OB lặp tiêu đề `time`: dùng cột đầu);
+  indicator `cpu, mem, latency-50, latency-90, diskio, socket, workload, error`; mem 3e6–4e8 (byte); cpu 0–20 (chưa rõ đơn vị).
 - traces: `startTimeMillis` ms (cột `time` là chuỗi "HH:MM", không dùng); `duration` µs (p50 ≈ 2.3 ms, max ≈ 2.4 s);
   `statusCode` gặp `0.0` và trống (đều là OK).
 - logs: `time` đọc được; `container_name` như `carts-db` → service `carts`.
@@ -143,11 +143,18 @@ class ReplayDataSource:
         return self._names[name]
 
     def _rows(self, name: str) -> Iterator[dict[str, str]]:
+        """Từng dòng CSV; tiêu đề lặp thì giữ cột ĐẦU (DictReader giữ cột cuối: sai ở metrics RE1-OB lặp `time`)."""
         path = self._dir / name
         if not path.exists():
             return
         with path.open(newline="", encoding="utf-8-sig") as f:
-            yield from csv.DictReader(f)
+            reader = csv.reader(f)
+            index: dict[str, int] = {}
+            for i, col in enumerate(next(reader, [])):
+                index.setdefault(col, i)
+            for cells in reader:
+                if cells:
+                    yield {col: cells[i] if i < len(cells) else "" for col, i in index.items()}
 
     @cached_property
     def _columns(self) -> dict[tuple[str, str], list[Sample]]:

@@ -154,6 +154,15 @@ def test_millisecond_time_column(tmp_path):
     assert first == ALERT_DT - REPLAY_BEFORE
 
 
+def test_repeated_time_header_reads_first_column(tmp_path):
+    """Một số case RE1-OB lặp tiêu đề `time`, cột hai lệch cả ngày: đọc cột đầu như pandas (cột hai là `time.1`)."""
+    normal = ReplayDataSource.load(make_case(tmp_path / "a"))
+    dup = ReplayDataSource.load(make_case(tmp_path / "b", dup_time_offset=86_400))
+    w = normal.window()
+    assert dup.window() == w
+    assert dup.metrics(w) == normal.metrics(w) and dup.resources(w) == normal.resources(w)
+
+
 def test_to_datetime_guesses_unit():
     expect = datetime.fromtimestamp(T0, UTC)
     assert _to_datetime(T0) == _to_datetime(T0 * 1000) == _to_datetime(T0 * 1_000_000) == expect

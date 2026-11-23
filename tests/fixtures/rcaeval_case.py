@@ -31,13 +31,14 @@ def _write_csv(path: Path, header: list[str], rows: list[list]) -> None:
 
 def make_case(root: Path, *, traces: bool = True, n: int = N, blank_cells: bool = True,
               task_extra: dict | None = None, time_scale: int = 1, root_dies: bool = False,
-              step: int = STEP, real_latency_cols: bool = False) -> Path:
+              step: int = STEP, real_latency_cols: bool = False, dup_time_offset: int | None = None) -> Path:
     """Tạo `<root>/blind/re2-ob/cases/<CASE_ID>/` và trả đường dẫn thư mục case.
 
     `time_scale`: 1 = cột time là giây; 1000 = mili giây (kiểm đoán đơn vị).
     `root_dies`: sau alert cartservice không còn span nào (service chết hẳn).
     `step`: bước mẫu (giây) của metrics / trace / log; RCAEval thật là 1 s.
-    `real_latency_cols`: cột latency như export thật (`_latency-50`, `_latency-90`) thay vì `_latency`."""
+    `real_latency_cols`: cột latency như export thật (`_latency-50`, `_latency-90`) thay vì `_latency`.
+    `dup_time_offset`: thêm cột `time` thứ hai ở cuối, lệch chừng này giây (một số case RE1-OB thật lặp tiêu đề)."""
     case = root / "blind" / "re2-ob" / "cases" / CASE_ID
     case.mkdir(parents=True)
     files = ["metrics.csv", "logs.csv"] + (["traces.csv"] if traces else [])
@@ -63,6 +64,9 @@ def make_case(root: Path, *, traces: bool = True, n: int = N, blank_cells: bool 
     if blank_cells and n > 5:
         rows[3][1] = ""  # ô trống
         rows[4][3] = "nan"
+    if dup_time_offset is not None:
+        header.append("time")
+        rows = [[*row, row[0] + dup_time_offset * time_scale] for row in rows]
     _write_csv(case / "metrics.csv", header, rows)
 
     if traces:
