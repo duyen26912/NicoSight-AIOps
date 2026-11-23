@@ -41,6 +41,7 @@ METHOD ?= baro
 bench-train:
 	python3 eval/bench/run_bench.py --split train --method $(METHOD)
 
+# METHOD = baro | mmbaro | baro-rcaeval | agent (agent: cần LLM key trong .env, trần chi phí 15 USD)
 bench-dev:
 	python3 eval/bench/run_bench.py --split dev --method $(METHOD)
 

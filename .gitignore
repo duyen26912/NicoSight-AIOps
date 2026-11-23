@@ -73,3 +73,5 @@ web/.next/
 # MVP-21: kết quả pytest dạng JUnit (sinh lại mỗi lần chạy)
 pytest-junit.xml
 eval/results/safety-junit.xml
+# Output thô của agent (RCAResult, có trace_url Langfuse nội bộ): không commit
+eval/predictions/*.rca.jsonl

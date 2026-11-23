@@ -10,12 +10,16 @@ Công thức theo RCAEval 1.12.0 (`benchmark/scoring.py`, `rcaeval-agent evaluat
 - AC@k = tỉ lệ case có đáp án trong k phần tử đầu. Case không có prediction tính là trượt.
 - Avg@k = (AC@1 + … + AC@k) / k.
 
+Chất lượng output agent (G3-17): `agent_ranks` dựng `ranks` từ RCAResult (root_cause + fault_type → `<service>_<indicator>`,
+rồi các service còn lại của ranking); `agent_quality` gộp output hợp lệ, grounding, path validity, cost, thời gian.
+
 Đáp án là dict `{case_id: {case_id, dataset, service, fault, ...}}` (data/rcaeval/answers/<ds>.jsonl).
 Chỉ dùng stdlib.
 """
 
 from __future__ import annotations
 
+import math
 from collections import defaultdict
 from typing import Literal
 
@@ -25,7 +29,9 @@ FAULT_TO_INDICATOR = {"cpu": "cpu", "mem": "mem", "delay": "latency", "loss": "l
                       "socket": "socket"}
 KS = (1, 3, 5)
 # Lỗi kỹ thuật, không phải kết luận: output không hợp lệ.
-INVALID_REASONS = frozenset({"error", "not_implemented"})
+# `timeout` / `error` làm `diagnose` trả ranking BARO dự phòng: không được tính là điểm của agent.
+INVALID_REASONS = frozenset({"error", "not_implemented", "timeout"})
+MAX_AGENT_RANKS = 10
 
 
 def _norm(name: str) -> str:
@@ -137,4 +143,55 @@ def is_valid_output(rca: dict | None) -> bool:
     """Output hợp lệ (tiêu chí CP1 ≥ 24/30): có ranking và không phải lỗi kỹ thuật. Uncertain có ranking vẫn hợp lệ."""
     if not rca:
         return False
-    return bool(rca.get("ranking")) and rca.get("uncertain_reason") not in INVALID_REASONS
+    if rca.get("uncertain_reason") in INVALID_REASONS or not rca.get("ranking"):
+        return False
+    # `diagnose` điền ranking BARO khi investigator không trả ranking: ranking của chính agent nằm ở runs[].ranking
+    runs = rca.get("runs") or []
+    return not (runs and all("ranking" in r and not r["ranking"] for r in runs))
+
+
+def agent_ranks(rca: dict | None, dataset: str) -> list[str]:
+    """`ranks` của agent từ RCAResult (dict). Output không hợp lệ (timeout / error / không ranking) → `[]`.
+    Có `root_cause`: phần tử đầu là `<root>_<indicator(fault_type)>` (không có indicator thì `<root>`), sau đó các
+    service của `ranking` khác root theo thứ tự. Không có `root_cause`: nguyên `ranking`. Cắt MAX_AGENT_RANKS."""
+    if not is_valid_output(rca):
+        return []
+    root = rca.get("root_cause")
+    if not root:
+        return list(rca["ranking"])[:MAX_AGENT_RANKS]
+    ind = indicator_for(rca.get("fault_type") or "", dataset)
+    ranks = [f"{root}_{ind}" if ind else root]
+    ranks += [s for s in rca["ranking"] if s != root]
+    return ranks[:MAX_AGENT_RANKS]
+
+
+def percentile(xs: list[float], q: float) -> float | None:
+    """Nearest-rank: `sorted(xs)[ceil(q * n) - 1]`; None nếu rỗng."""
+    if not xs:
+        return None
+    s = sorted(xs)
+    return s[max(0, math.ceil(q * len(s)) - 1)]
+
+
+def _spread(xs: list[float]) -> dict:
+    return {"total": round(sum(xs), 6), "p50": percentile(xs, 0.5), "p90": percentile(xs, 0.9)}
+
+
+def agent_quality(rcas: list[dict | None]) -> dict:
+    """Số chất lượng của agent trên một đợt chạy; `None` = case lỗi / chưa chạy (không có RCAResult)."""
+    present = [r for r in rcas if r is not None]
+    valid = [r for r in present if is_valid_output(r)]
+    grounding = [g for r in present if (g := grounding_rate(r)) is not None]
+    reasons: dict[str, int] = {}
+    for r in rcas:
+        key = "missing" if r is None else (r.get("uncertain_reason") or "none")
+        reasons[key] = reasons.get(key, 0) + 1
+    return {
+        "n": len(rcas),
+        "valid_outputs": len(valid),
+        "grounding_mean": sum(grounding) / len(grounding) if grounding else None,
+        "path_valid_rate": sum(path_valid(r) for r in valid) / len(valid) if valid else None,
+        "cost_usd": _spread([float(r.get("cost_usd") or 0.0) for r in present]),
+        "elapsed_s": _spread([float(r.get("elapsed_s") or 0.0) for r in present]),
+        "uncertain_reasons": reasons,
+    }
