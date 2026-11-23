@@ -4,8 +4,8 @@ Alertmanager (`api/alerts.py`) và PagerDuty Events API v2 (`services/pagerduty.
 đều chuẩn hóa về `models.incident.Alert` rồi gọi `IncidentService.ingest`, nên alert
 của cùng một lỗi từ hai nguồn rơi vào cùng một incident.
 
-Bản tối thiểu cho US01: lưu trong bộ nhớ (mất khi restart pod). S2/S3 thay bằng
-repository Postgres (`services/db.py`) và đẩy sự kiện qua WebSocket.
+DATABASE_URL có giá trị: repository Postgres (`services/db.py`), giữ dữ liệu qua restart.
+Constructor không truyền repository vẫn dùng bộ nhớ cho unit test.
 """
 
 from __future__ import annotations
@@ -14,6 +14,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import lru_cache
@@ -24,6 +25,7 @@ from src.evidence.grouping import find_incident
 from src.evidence.topology import ServiceGraph
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent, utcnow
 from src.models.rca import RCAResult
+from src.services.db import STATE_LOCK, IncidentRepository, get_database
 
 logger = logging.getLogger("itops.incidents")
 
@@ -57,7 +59,8 @@ class IncidentService:
         window: timedelta | None = None,
         topology_cache_seconds: float | None = None,
         stale_diagnosis_s: float = 360.0,
-        clock: Callable[[], float] = time.monotonic,
+        clock: Callable[[], float] = time.time,
+        repository: IncidentRepository | None = None,
     ):
         s = get_settings()
         self._topology_provider = topology_provider
@@ -65,15 +68,28 @@ class IncidentService:
         self._cache_ttl = s.topology_cache_seconds if topology_cache_seconds is None else topology_cache_seconds
         self._cached: tuple[float, ServiceGraph | None] | None = None
         self._lock = threading.RLock()
+        self._repository = repository
         self._alerts: dict[str, Alert] = {}
         self._by_key: dict[tuple[str, str], str] = {}  # (source, dedup_key) → alert id đang theo dõi
         self._incidents: dict[str, Incident] = {}
         self._rca: dict[str, RCAResult] = {}  # MVP-04: kết quả chẩn đoán mới nhất mỗi incident
         self._diag_gen: dict[str, int] = {}  # số lần chẩn đoán đã bắt đầu, để bỏ kết quả cũ
-        self._diag_started: dict[str, float] = {}  # lúc (monotonic) lần chẩn đoán hiện tại bắt đầu
+        self._diag_started: dict[str, float] = {}  # Unix timestamp, dùng được qua restart
         # Watchdog: diagnosing lâu hơn mức này (timeout 150s + ranking + dư) coi như treo, cho chạy lại.
         self._stale_diagnosis_s = stale_diagnosis_s
         self._clock = clock
+
+    @contextmanager
+    def _state(self):
+        if self._repository is None:
+            with self._lock:
+                yield
+        else:
+            # Always take the database lock before the process lock: proposal
+            # transactions can call back into this service while holding it.
+            with self._repository.database.transaction(STATE_LOCK):
+                with self._lock, self._repository.state(self):
+                    yield
 
     # ---------------- topology ----------------
     def _topology(self) -> ServiceGraph | None:
@@ -92,7 +108,7 @@ class IncidentService:
 
     # ---------------- ingest ----------------
     def ingest(self, alert: Alert, action: Action = "trigger") -> IngestResult:
-        with self._lock:
+        with self._state():
             existing_id = self._by_key.get(alert.key)
             existing = self._alerts.get(existing_id) if existing_id else None
 
@@ -106,7 +122,9 @@ class IncidentService:
                     return IngestResult("ignored", existing)
                 existing.acknowledged = True
                 inc = self._incidents[existing.incident_id]
-                inc.timeline.append(TimelineEvent(kind="alert_acknowledged", message=existing.name, alert_id=existing.id))
+                inc.timeline.append(
+                    TimelineEvent(kind="alert_acknowledged", message=existing.name, alert_id=existing.id)
+                )
                 return IngestResult("acknowledged", existing, inc)
 
             # trigger
@@ -127,7 +145,9 @@ class IncidentService:
         if created:
             inc = Incident(severity=alert.severity, opened_at=alert.starts_at, last_alert_at=alert.starts_at)
             self._incidents[inc.id] = inc
-            inc.timeline.append(TimelineEvent(kind="incident_opened", message=f"Mở incident từ {alert.source}: {alert.name}"))
+            inc.timeline.append(
+                TimelineEvent(kind="incident_opened", message=f"Mở incident từ {alert.source}: {alert.name}")
+            )
         alert.incident_id = inc.id
         alert.status = "firing"
         self._alerts[alert.id] = alert
@@ -138,7 +158,11 @@ class IncidentService:
         inc.last_alert_at = max(inc.last_alert_at, alert.starts_at)
         self._bump_severity(inc, alert.severity)
         inc.timeline.append(
-            TimelineEvent(kind="alert_firing", message=f"[{alert.source}] {alert.name} {alert.service or ''}".strip(), alert_id=alert.id)
+            TimelineEvent(
+                kind="alert_firing",
+                message=f"[{alert.source}] {alert.name} {alert.service or ''}".strip(),
+                alert_id=alert.id,
+            )
         )
         return IngestResult("created" if created else "grouped", alert, inc)
 
@@ -162,7 +186,7 @@ class IncidentService:
     def list_incidents(
         self, status: str | None = None, service: str | None = None, severity: str | None = None
     ) -> list[Incident]:
-        with self._lock:
+        with self._state():
             incs = [
                 i.model_copy(deep=True)
                 for i in self._incidents.values()
@@ -173,7 +197,7 @@ class IncidentService:
         return sorted(incs, key=lambda i: i.opened_at, reverse=True)
 
     def get_incident(self, incident_id: str) -> IncidentDetail | None:
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None:
                 return None
@@ -183,7 +207,7 @@ class IncidentService:
 
     def apply_proposal_event(self, incident_id: str, status: str | None, kind: str, message: str) -> bool:
         """Hook của HITL (MVP-06, `hitl/proposals.py`): đổi trạng thái incident theo Hình 2 PRD + ghi timeline."""
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None:
                 return False
@@ -200,15 +224,13 @@ class IncidentService:
 
         `generation` tăng mỗi lần bắt đầu: `finish_diagnosis` / `set_diagnosis_status` bỏ kết quả của lần cũ.
         """
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None:
                 return DiagnosisStart("not_found")
             started = self._diag_started.get(incident_id)
             stale = (
-                inc.status == "diagnosing"
-                and started is not None
-                and self._clock() - started > self._stale_diagnosis_s
+                inc.status == "diagnosing" and started is not None and self._clock() - started > self._stale_diagnosis_s
             )
             if inc.status in NO_DIAGNOSE_BUSY and not stale:
                 return DiagnosisStart("busy", incident=inc.model_copy(deep=True))
@@ -232,7 +254,7 @@ class IncidentService:
         Trả trạng thái hiện tại của incident, hoặc None khi kết quả đã cũ (có lần chẩn đoán mới hơn / incident
         bị xóa). Không đổi trạng thái: pipeline gọi `set_diagnosis_status` sau khi tạo đề xuất.
         """
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None or self._diag_gen.get(incident_id) != generation:
                 return None
@@ -252,7 +274,7 @@ class IncidentService:
     def set_diagnosis_status(self, incident_id: str, generation: int, status: str, message: str | None = None) -> bool:
         """Kết thúc `diagnosing` → `status`. Chỉ đổi khi incident VẪN đang diagnosing của đúng lần chạy này:
         trong lúc chẩn đoán incident có thể đã resolved (mọi alert hết) hoặc SRE tự tạo + gửi duyệt đề xuất."""
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None or self._diag_gen.get(incident_id) != generation or inc.status != "diagnosing":
                 return False
@@ -262,12 +284,12 @@ class IncidentService:
             return True
 
     def list_alerts(self, limit: int = 500) -> list[Alert]:
-        with self._lock:
+        with self._state():
             alerts = sorted(self._alerts.values(), key=lambda a: a.received_at, reverse=True)[:limit]
             return [a.model_copy() for a in alerts]
 
     def reset(self) -> None:
-        with self._lock:
+        with self._state():
             self._alerts.clear()
             self._by_key.clear()
             self._incidents.clear()
@@ -290,5 +312,7 @@ def _live_topology() -> ServiceGraph | None:
 
 @lru_cache
 def get_incident_service() -> IncidentService:
-    provider = _live_topology if get_settings().datasource_mode == "live" else None
-    return IncidentService(topology_provider=provider)
+    settings = get_settings()
+    provider = _live_topology if settings.datasource_mode == "live" else None
+    repository = IncidentRepository(get_database(settings.database_url)) if settings.database_url else None
+    return IncidentService(topology_provider=provider, repository=repository)

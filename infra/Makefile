@@ -5,11 +5,18 @@
 # On the server (no sudo): make up | status | verify | urls | down
 # One-time, needs root:    sudo ./bootstrap/install-k3s.sh $USER
 SHELL := /bin/bash
+.DEFAULT_GOAL := up
 HOST ?= khuathieu-server
 REMOTE_DIR ?= ~/doan/infra
 export PATH := $(HOME)/.local/bin:$(PATH)
 export KUBECONFIG ?= $(HOME)/.kube/config
 KUBECTL ?= kubectl
+IMAGE ?= ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main
+export KUBECTL
+
+.PHONY: aiops-db-migrate
+aiops-db-migrate:  ## migration as aiops_app; operator kubeconfig, not CD
+	bash ./scripts/aiops-db-migrate.sh "$(IMAGE)"
 
 .PHONY: alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
         aiops aiops-secrets aiops-llm-secret aiops-auth-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))

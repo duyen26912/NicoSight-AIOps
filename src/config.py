@@ -117,7 +117,8 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
 
     # ---- Audit log (MVP-06) ----
-    # File JSONL append-only (mỗi bản ghi một dòng, hash chain). Rỗng = chỉ giữ trong bộ nhớ.
+    # Khi DATABASE_URL rỗng: file JSONL append-only (mỗi bản ghi một dòng, hash chain).
+    # Cả hai rỗng = chỉ giữ trong bộ nhớ. Có DATABASE_URL thì audit dùng Postgres.
     # Kiểm tra: python scripts/verify_audit_chain.py <path>
     audit_log_path: str = ""
 

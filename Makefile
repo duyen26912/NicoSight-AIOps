@@ -70,10 +70,11 @@ db-psql:
 test-db:
 	TEST_DATABASE_URL=postgresql://aiops_runtime:$${AIOPS_RUNTIME_PASSWORD:-aiops_runtime}@127.0.0.1:5432/aiops \
 	TEST_DATABASE_URL_APP=postgresql://aiops_app:$${AIOPS_APP_PASSWORD:-aiops_app}@127.0.0.1:5432/aiops \
-	REQUIRE_DB_TESTS=1 pytest tests/test_services/test_db.py -v
+	TEST_DATABASE_URL_ADMIN=postgresql://postgres:$${POSTGRES_PASSWORD:-postgres}@127.0.0.1:5432/aiops \
+	REQUIRE_DB_TESTS=1 pytest tests/test_services/test_db.py tests/test_services/test_persistence.py tests/safety/test_e_audit.py -v
 
 db-migrate:
-	@echo "TODO: áp db/migrations/*.sql" && exit 1
+	python scripts/migrate_db.py
 
 web-dev:
 	cd web && pnpm dev

@@ -147,9 +147,9 @@ flowchart TB
     POL --> DRY --> EXE
 ```
 
-Sơ đồ trên là **thiết kế đích** trong PRD. Bản MVP hiện chạy: top-5 bằng BARO, 1 lời gọi LLM có Verifier, incident
-và đề xuất lưu trong bộ nhớ, audit log ghi file JSONL. RAG (pgvector), PostgreSQL, Langfuse, WebSocket là phần mở
-rộng. Thành phần đã chạy trên k3s, luồng demo và danh tính ServiceAccount:
+Sơ đồ trên là **thiết kế đích** trong PRD. Bản MVP hiện chạy: top-5 bằng BARO, 1 lời gọi LLM có Verifier.
+G3-13 bổ sung lưu incident, proposal, audit vào Postgres khi có `DATABASE_URL`; chế độ offline dùng bộ nhớ / JSONL.
+Chạy migration trước rollout backend ([hướng dẫn](docs/postgres-persistence.md)). Thành phần trên k3s, luồng demo và danh tính ServiceAccount:
 [docs/architecture_diagram.md](docs/architecture_diagram.md) (trạng thái từng thành phần ở mục 5).
 
 Thư mục chính (đầy đủ: [docs/project_structure.md](docs/project_structure.md)):
@@ -177,7 +177,7 @@ Thư mục chính (đầy đủ: [docs/project_structure.md](docs/project_struct
 | Docker | tuỳ chọn | `docker compose` |
 | k3s + Tailscale | tuỳ chọn | Chạy với cluster thật (xem [infra/README.md](infra/README.md)) |
 
-Chạy local **không cần** API key LLM, cluster hay database: incident, đề xuất và audit nằm trong bộ nhớ / file JSONL.
+Chạy local **không cần** API key LLM, cluster hay database: đặt `DATABASE_URL=` để incident, đề xuất và audit dùng bộ nhớ / file JSONL.
 
 <a id="muc-4"></a>
 
@@ -414,3 +414,6 @@ Mỗi task một nhánh `feat/MVP-xx` từ `develop`, mở PR vào `develop` the
 ([CODEOWNERS](.github/CODEOWNERS)). Lỗ hổng bảo mật: xem [SECURITY.md](SECURITY.md).
 
 License: [MIT](LICENSE).
+## PostgreSQL persistence (G3-13)
+
+Migration, audit append-only, kiểm hash chain và hướng dẫn restart k3s: [docs/postgres-persistence.md](docs/postgres-persistence.md).

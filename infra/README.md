@@ -315,3 +315,8 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
 - Jaeger stores traces in memory (lost on restart); export incidents worth keeping.
 - `kubectl` on the server needs `KUBECONFIG=~/.kube/config` (the k3s wrapper defaults to
   the root-only `/etc/rancher/k3s/k3s.yaml`); the Makefile sets it.
+## Migration backend (G3-13)
+
+Sau khi có image G3-13 và trước rollout backend: `make aiops-db-migrate IMAGE=<backend-image>` bằng kubeconfig operator.
+Job dùng Secret `aiops-db-app`, không đưa quyền owner vào backend. Chi tiết và kiểm restart:
+[PostgreSQL persistence](../docs/postgres-persistence.md).

@@ -85,3 +85,19 @@ def test_only_langfuse_secret_is_optional():
     env_from = BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]
     optional = {e["secretRef"]["name"] for e in env_from if e["secretRef"].get("optional")}
     assert optional == {"aiops-langfuse"}
+
+
+def test_migration_job_uses_owner_secret_without_serviceaccount_token():
+    job = _docs(ROOT / "infra/jobs/aiops-db-migrate.yaml")[0]
+    template = job["spec"]["template"]
+    spec = template["spec"]
+    assert template["metadata"]["labels"]["aiops.io/db-client"] == "true"
+    assert spec["automountServiceAccountToken"] is False
+    assert spec["securityContext"]["runAsNonRoot"] is True
+    container = spec["containers"][0]
+    assert container["command"] == ["python", "scripts/migrate_db.py"]
+    assert container["env"][0] == {
+        "name": "DATABASE_URL_APP",
+        "valueFrom": {"secretKeyRef": {"name": "aiops-db-app", "key": "DATABASE_URL"}},
+    }
+    assert container["securityContext"]["readOnlyRootFilesystem"] is True

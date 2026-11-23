@@ -23,6 +23,7 @@ async def lifespan(app: FastAPI):
     yield
     print("Shutting down...")
     tracing.flush()  # G3-14: đẩy nốt trace chẩn đoán còn trong hàng đợi
+    db.close_pools()
 
 
 settings = get_settings()
