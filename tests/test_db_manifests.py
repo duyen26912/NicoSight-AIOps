@@ -48,9 +48,35 @@ def test_networkpolicy_admits_backend_and_backup_only_by_label():
 
 
 def test_backend_loads_runtime_secret_only():
-    refs = [e["secretRef"]["name"] for e in BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]]
+    container = BACKEND["spec"]["template"]["spec"]["containers"][0]
+    refs = [e["secretRef"]["name"] for e in container["envFrom"]]
     assert "aiops-db" in refs
     assert "aiops-db-app" not in refs and "aiops-postgres" not in refs
+    # container backend không có secretKeyRef / volume nào trỏ tới secret của owner/superuser
+    key_refs = {e["valueFrom"]["secretKeyRef"]["name"] for e in container.get("env", []) if "valueFrom" in e}
+    assert not key_refs & {"aiops-db-app", "aiops-postgres"}
+    vols = {v.get("secret", {}).get("secretName") for v in BACKEND["spec"]["template"]["spec"]["volumes"]}
+    assert not vols & {"aiops-db-app", "aiops-postgres"}
+
+
+def test_backend_runs_migration_in_init_container():
+    """Migration tự chạy mỗi lần CD deploy: init container cùng image, chỉ nó có Secret aiops-db-app."""
+    spec = BACKEND["spec"]["template"]["spec"]
+    (init,) = spec["initContainers"]
+    assert init["command"] == ["python", "scripts/migrate_db.py"]
+    assert init["image"] == spec["containers"][0]["image"]  # deploy.yml thay tag cho cả hai dòng image
+    assert init["env"][0] == {
+        "name": "DATABASE_URL_APP",
+        "valueFrom": {"secretKeyRef": {"name": "aiops-db-app", "key": "DATABASE_URL"}},
+    }
+    assert "envFrom" not in init
+    sc = init["securityContext"]
+    assert sc["readOnlyRootFilesystem"] is True and sc["allowPrivilegeEscalation"] is False
+    deploy = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
+    pattern = re.search(r's\|(image: ghcr\.io/\.\*/aiops-\$\{app\}:\.\*)\|', deploy).group(1)
+    regex = pattern.replace("${app}", "backend")
+    lines = (ROOT / "infra/manifests/aiops/backend.yaml").read_text(encoding="utf-8").splitlines()
+    assert sum(bool(re.search(regex, line)) for line in lines) == 2
 
 
 def test_postgres_pod_has_no_sa_token_and_runs_non_root():
