@@ -70,6 +70,12 @@ def test_backend_runs_migration_in_init_container():
         "valueFrom": {"secretKeyRef": {"name": "aiops-db-app", "key": "DATABASE_URL"}},
     }
     assert "envFrom" not in init
+    # không token SA (như Job migration): thư mục token bị che bằng emptyDir, không mount kubeconfig của SA ghi
+    mounts = {m["mountPath"]: m["name"] for m in init["volumeMounts"]}
+    assert set(mounts) == {"/var/run/secrets/kubernetes.io/serviceaccount"}
+    vol = next(v for v in spec["volumes"] if v["name"] == mounts["/var/run/secrets/kubernetes.io/serviceaccount"])
+    assert "emptyDir" in vol
+    assert all(m["name"] != vol["name"] for m in spec["containers"][0]["volumeMounts"])
     sc = init["securityContext"]
     assert sc["readOnlyRootFilesystem"] is True and sc["allowPrivilegeEscalation"] is False
     deploy = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")

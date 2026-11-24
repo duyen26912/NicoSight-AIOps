@@ -62,6 +62,10 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: [ALL] }
+          # Pod bật automount token (backend cần rca-reader) và token được mount vào MỌI container; migration không cần
+          # API Kubernetes nên che thư mục token bằng emptyDir rỗng (tương đương automountServiceAccountToken: false của Job).
+          volumeMounts:
+            - { name: no-sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
       containers:
         - name: backend
           image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main
@@ -105,6 +109,7 @@ spec:
       volumes:
         - { name: tmp, emptyDir: {} }
         - { name: data, emptyDir: {} }
+        - { name: no-sa-token, emptyDir: { sizeLimit: 1Mi } }   # chỉ init container migrate mount (che token SA)
         - name: sa-kubeconfigs
           secret: { secretName: aiops-sa-kubeconfigs, defaultMode: 0440 }   # đọc được nhờ fsGroup 10001
 ---
