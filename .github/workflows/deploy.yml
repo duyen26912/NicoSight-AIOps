@@ -10,6 +10,7 @@ name: Deploy
 #                  PRODUCTION_RUNNER_LABEL đã được đặt
 #                  (nhãn runner của server production); chưa đặt thì job bị bỏ qua.
 #
+# Migration DB: init container `migrate` trong infra/manifests/aiops/backend.yaml (cùng image) chạy trước backend.
 # Danh tính: SA aiops-deployer (infra/manifests/rbac/deployer.yaml) trên từng server, chỉ sửa
 # được Deployment/Service trong aiops; admission policy buộc pod chạy bằng rca-reader.
 # Cài đặt một lần: infra/README.md, mục "CD".
@@ -90,7 +91,9 @@ jobs:
           echo "db: $db"
           echo "$db" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("ok") and d.get("user") == "aiops_runtime" and d.get("vector") else 1)' \
             || { echo "::error::backend không kết nối được Postgres (make -C infra aiops-db trên server)"; exit 1; }
-          curl -fsS "http://${be}:8000/api/v1/incidents" > /dev/null
+          # schema do init container migrate (backend.yaml) tạo; thiếu bảng -> 500
+          curl -fsS "http://${be}:8000/api/v1/incidents" > /dev/null \
+            || { echo "::error::/api/v1/incidents lỗi: xem log init container migrate (bước Diagnose)"; exit 1; }
           # đúng bản vừa deploy đang trả lời (thử lại vài lần phòng pod cũ chưa rời endpoint)
           for i in 1 2 3 4 5; do
             v=$(curl -fsS "http://${be}:8000/api/v1/version" || true)
@@ -112,5 +115,6 @@ jobs:
           kubectl -n aiops get pods -o wide || true
           kubectl -n aiops describe deploy/aiops-backend deploy/aiops-web | tail -60 || true
           kubectl -n aiops get events --sort-by=.lastTimestamp | tail -20 || true
-          kubectl -n aiops logs deploy/aiops-backend --tail=60 || true
+          kubectl -n aiops logs deploy/aiops-backend -c migrate --tail=30 || true
+          kubectl -n aiops logs deploy/aiops-backend -c backend --tail=60 || true
           kubectl -n aiops logs deploy/aiops-web --tail=60 || true

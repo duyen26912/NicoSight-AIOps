@@ -18,7 +18,7 @@ Migration SQL đánh số trong `db/migrations/`; runner lưu SHA-256, khóa ch�
 và transaction bảo đảm toàn bộ đợt migration thành công hoặc rollback. Chạy lại không thay đổi dữ liệu;
 sửa file đã áp dụng sẽ bị từ chối. Bootstrap role + extension vector phải chạy trước.
 
-Backend dùng `DATABASE_URL` của `aiops_runtime`, không nạp URL owner và không tự migrate.
+Process backend dùng `DATABASE_URL` của `aiops_runtime`, không nạp URL owner và không tự migrate; trên k3s migration chạy trong init container riêng (xem dưới).
 Container Docker đã chứa runner và migration. Không đưa `DATABASE_URL_APP` vào `.env` dùng chung
 cho runtime Docker Compose; truyền bằng biến môi trường của lệnh migration.
 
@@ -66,7 +66,12 @@ enable lại trigger; script phải exit 1 đúng id bị sửa. Không chạy t
 
 ## Migration và kiểm restart trên k3s
 
-Dùng kubeconfig operator có quyền tạo Job; CD `aiops-deployer` không có quyền này:
+CD tự migrate: init container `migrate` của Deployment `aiops-backend` (`infra/manifests/aiops/backend.yaml`)
+chạy `scripts/migrate_db.py` bằng Secret `aiops-db-app` mỗi lần pod khởi động, trước container backend
+(strategy `Recreate`, nên pod cũ đã dừng). Migration lỗi thì pod không Ready và bước rollout của `deploy.yml` báo đỏ.
+File migration đã push là bất biến (sha256 trong `schema_migrations`); đổi schema bằng file số mới.
+
+Chạy tay (vd. trước khi CD chạy, hoặc kiểm riêng) bằng kubeconfig operator có quyền tạo Job; CD `aiops-deployer` không có quyền này:
 
 ```sh
 make -C infra aiops-db-migrate IMAGE=<backend-image-chua-code-G3-13>

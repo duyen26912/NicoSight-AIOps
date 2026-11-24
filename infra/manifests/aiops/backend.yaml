@@ -25,6 +25,8 @@
 # NetworkPolicy aiops-postgres. Trạng thái kết nối: GET /health -> "db".
 # Langfuse (G3-10): Secret aiops-langfuse (`make aiops-langfuse-secret`), TUỲ CHỌN: chỉ staging (project ncs-staging)
 # và production (ncs-prod) có; testing không có → tracing tắt, GET /health -> "langfuse": "off".
+# Migration (G3-13): init container `migrate` chạy scripts/migrate_db.py bằng Secret aiops-db-app (role aiops_app)
+# trước khi backend lên; container backend vẫn chỉ có aiops_runtime.
 # Bốn Secret còn lại là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
 apiVersion: apps/v1
 kind: Deployment
@@ -40,6 +42,26 @@ spec:
       imagePullSecrets: [{ name: ghcr-pull }]   # GHCR private: make ghcr-pull-secret (infra/README.md, mục CD)
       automountServiceAccountToken: true
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      # Migration DB tự chạy mỗi lần deploy, trước khi backend lên (thay bước tay `make aiops-db-migrate`).
+      # Chỉ init container nạp Secret aiops-db-app (role owner aiops_app); container backend không thấy env này.
+      # Idempotent: advisory lock + sha256 trong schema_migrations; file đã chạy bị sửa -> init lỗi, rollout đỏ.
+      initContainers:
+        - name: migrate
+          image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main   # deploy.yml thay cùng tag với backend
+          imagePullPolicy: Always
+          command: [python, scripts/migrate_db.py]
+          env:
+            - name: DATABASE_URL_APP
+              valueFrom:
+                secretKeyRef: { name: aiops-db-app, key: DATABASE_URL }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
       containers:
         - name: backend
           image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main

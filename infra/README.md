@@ -317,6 +317,10 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
   the root-only `/etc/rancher/k3s/k3s.yaml`); the Makefile sets it.
 ## Migration backend (G3-13)
 
-Sau khi có image G3-13 và trước rollout backend: `make aiops-db-migrate IMAGE=<backend-image>` bằng kubeconfig operator.
-Job dùng Secret `aiops-db-app`, không đưa quyền owner vào backend. Chi tiết và kiểm restart:
+CD tự chạy migration mỗi lần deploy: init container `migrate` trong `manifests/aiops/backend.yaml` (cùng image với
+backend) chạy `scripts/migrate_db.py` bằng Secret `aiops-db-app` trước khi container backend lên. Chỉ init container
+có quyền owner; container backend vẫn chỉ nạp `aiops-db` (`aiops_runtime`). Migration lỗi → pod không Ready → deploy đỏ
+(log: `kubectl -n aiops logs deploy/aiops-backend -c migrate`). Mỗi server cần sẵn Secret `aiops-db-app` (`make aiops-db`).
+Chạy tay khi cần (không qua CD): `make aiops-db-migrate IMAGE=<backend-image>` bằng kubeconfig operator.
+Migration đã push là bất biến: đổi schema bằng file số mới, không sửa file cũ (runner so sha256). Chi tiết và kiểm restart:
 [PostgreSQL persistence](../docs/postgres-persistence.md).

@@ -50,6 +50,12 @@
 -
 
 ### Quyết định
+- **25/11 — G3-13, CD tự chạy migration DB:** deploy develop đỏ ở smoke test (`relation "incidents" does not exist`)
+  vì `make aiops-db-migrate` là bước tay, chưa chạy trên server. Chọn init container `migrate` trong
+  `infra/manifests/aiops/backend.yaml` (cùng image, chạy `scripts/migrate_db.py` mỗi lần pod khởi động): không phải
+  mở thêm quyền Job cho `aiops-deployer` hay sửa admission policy trên 3 server, migration luôn khớp code của image.
+  Chỉ init container nạp Secret `aiops-db-app` (owner); container backend vẫn chỉ có `aiops_runtime`. Không dùng
+  kubeconfig operator trong CD (mất least-privilege). Migration đã push là bất biến: đổi schema bằng file số mới.
 - **24/11 — G3-17, agent trên 30 case Dev (baseline CP1, trước khi chỉnh ở W3):**
   - Code `b45b47f` (clone sạch trên k3s-docker), `gpt-6-luna` gọi thẳng OpenAI, trần `--budget-usd-total 2` (không lưu trong
     summary; `config.budget_usd` = 1.0 là trần mỗi case), thực chi 0,028 USD.
