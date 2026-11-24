@@ -50,6 +50,17 @@
 -
 
 ### Quyết định
+- **24/11 — G3-17, agent trên 30 case Dev (baseline CP1, trước khi chỉnh ở W3):**
+  - Code `b45b47f` (clone sạch trên k3s-docker), `gpt-6-luna` gọi thẳng OpenAI, trần `--budget-usd-total 2` (không lưu trong
+    summary; `config.budget_usd` = 1.0 là trần mỗi case), thực chi 0,028 USD.
+    Prompt giữ nguyên (sha256 trong `dev-agent-20261124T144122.summary.json`, lần sửa gần nhất 18/11, trước split).
+  - Lịch sử chạy: thử 2 case Train bằng mock, rồi bằng key thật lần 1 lỗi 429 hết credit (0 USD), lần 2 chạy được 2/2;
+    sau đó **một** lượt Dev. Không chạy Test / Generalization. Không có key Langfuse nên không có trace.
+  - Kết quả: hợp lệ 29/30 (CP1 đạt), uncertain 10/30, AC@1 service 0.967 (0.667 nếu tính uncertain là sai),
+    AC@1 service + fault 0.300. Cách đọc và giới hạn: `eval/results/report.md`, mục "Đọc số agent trên Dev".
+  - Quyết định: giữ nguyên định nghĩa chấm đã có trước lượt chạy; số uncertain và 0.667 báo kèm, không thay số chính.
+    Phân tích sau khi thấy kết quả (agent gọi `mem` quá nhiều) là hậu nghiệm, không dùng để sửa prompt trong đợt này.
+  - Log có 87 dòng `Event loop is closed` (đóng client HTTP khi mỗi case dùng một `asyncio.run`); không case nào lỗi vì nó.
 - **22/11 — MVP-23, commit file chia tập RCAEval** (`eval/splits/rcaeval.json`, PRD §7.4; luật cứng: split có trước
   mọi việc tinh chỉnh trên Dev).
   - Sinh bằng `scripts/make_splits.py` từ đáp án của bản export đề mù trên k3s-docker (G3-11, RCAEval 1.12.0,

@@ -90,7 +90,35 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 | train | mmbaro | re1-ob | 125 | 0 | 0.712 [0.63, 0.79] | 0.928 [0.88, 0.97] | 0.888 | 0.576 [0.49, 0.66] | 0.779 | 278a9d1 |
 | train | mmbaro | re2-ss | 90 | 0 | 0.067 [0.02, 0.12] | 0.956 [0.91, 0.99] | 0.762 | 0.067 [0.02, 0.12] | 0.489 | 278a9d1 |
 | train | mmbaro | gộp | 215 | 0 | 0.442 [0.38, 0.51] | 0.940 [0.91, 0.97] | 0.835 | 0.363 [0.30, 0.43] | 0.658 | 278a9d1 |
+| dev | agent | re2-ob | 30 | 0 | 0.967 [0.90, 1.00] | 0.967 [0.90, 1.00] | 0.967 | 0.300 [0.13, 0.47] | 0.300 | b45b47f |
 | dev | baro | re2-ob | 30 | 0 | 0.867 [0.73, 0.97] | 0.967 [0.90, 1.00] | 0.960 | 0.533 [0.37, 0.70] | 0.600 | 278a9d1 |
 | dev | baro-rcaeval | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.760 | 0.100 [0.00, 0.23] | 0.393 | 278a9d1 |
 | dev | mmbaro | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.740 | 0.100 [0.00, 0.23] | 0.353 | 278a9d1 |
+
+### Agent: chất lượng output
+
+Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 3).
+
+| Split | n | hợp lệ | grounding | path hợp lệ | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
+|---|---|---|---|---|---|---|---|---|---|---|
+| dev | 30 | 29/30 | 1.000 | 0.724 | 0.001 / 0.001 / 0.028 | 21.965 / 31.202 | 0.375 (0.375) | 0.000 (0.000) | 0.000 (0.000) | b45b47f |
 <!-- bench:end -->
+
+### Đọc số agent trên Dev (G3-17, viết tay)
+
+Lượt chạy duy nhất trên Dev, 24/11, `gpt-6-luna`, code `b45b47f`, 1 lần / case, không chỉnh prompt / config trước hay sau.
+0 case lỗi kỹ thuật, 0 timeout. Chạy không có key Langfuse (không có trace; text thô của LLM không được lưu).
+
+- **CP1: đạt** (29/30 output hợp lệ, cần ≥ 24). Case không hợp lệ: `re2-ob-0061`, agent trả `ranking` rỗng
+  (`insufficient_sources`), không phải lỗi kỹ thuật; tính là trượt.
+- **"Hợp lệ" không có nghĩa là có kết luận:** agent kết luận 20/30, **uncertain 10/30** (33%).
+- **AC@1 service 0.967 tính cả hạng 1 của case uncertain.** 20/20 case có kết luận đúng service; 9 case uncertain còn lại
+  đúng nhờ `ranking`, trong đó 8 case hạng 1 trùng BARO top-1. Nếu tính uncertain là sai (cách chấm live,
+  `eval/mvp_metrics.md`) thì AC@1 = 20/30 = **0.667**.
+- **So với `baro` (26/30):** agent đổi hạng 1 so với BARO ở 4 case, cả 4 đều đúng (1 trong 4 là uncertain: `re2-ob-0043`); thua 1 case (0061). p = 0.375:
+  30 case **không đủ để kết luận agent hơn `baro`**. p rất nhỏ với `baro-rcaeval` / `mmbaro` (hiện 0.000 do làm tròn)
+  chủ yếu vì hai baseline này chỉ đạt 0.133 trên RE2-OB.
+- **Loại lỗi là điểm yếu:** AC@1 service + fault 0.300 (9/30), thấp hơn `baro` (0.533). Trong 20 kết luận đúng
+  9 loại lỗi; agent chỉ dùng hai loại (`mem` 13, `delay` 6, 1 không có), trong khi Dev có 6 loại × 5 case.
+- Path hợp lệ 0.724: mọi case có kết luận đều có đường lan truyền, cả 8 case trượt đều là uncertain (path rỗng).
+- Dev là số phát triển: không dùng làm số báo cáo cuối; mọi chỉnh sau này phải chạy lại bộ này và so với lượt này.
