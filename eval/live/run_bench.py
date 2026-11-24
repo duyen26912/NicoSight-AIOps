@@ -16,6 +16,7 @@ Kết quả ở `eval/live/runs/<batch>/`:
     events.jsonl          nhật ký runner (resume: case đã `case_done` thì bỏ qua)
     cases/<case>.json     snapshot: ChaosRun, incident mở trong cửa sổ (chi tiết + RCA), mẫu RAM/CPU host
     recordings/*.json.gz  recording chẩn đoán (MVP-22) copy từ pod backend
+    baseline.json         nền trước đợt (median 30 phút, mỗi tín hiệu × service); resume dùng lại, không đo lại
     quiet.json            kết quả lệnh quiet
     audit.json            audit cuối đợt
 
@@ -30,6 +31,7 @@ import argparse
 import base64
 import http.cookiejar
 import json
+import math
 import os
 import random
 import re
@@ -52,6 +54,15 @@ POLL_S = 10
 WINDOW_TAIL = timedelta(minutes=5)  # cửa sổ = [started_at, expires_at + 5')
 SETTLE = timedelta(minutes=5)  # yên tối thiểu giữa hai case (sau khi mọi incident resolved)
 MAX_WAIT_CLEAN = timedelta(minutes=30)
+# G3-04: sau kịch bản mem / cpu phải yên lâu hơn (RAM, hàng đợi CPU hồi chậm hơn alert).
+SETTLE_HEAVY = timedelta(minutes=10)
+HEAVY_FAULTS = {"mem", "cpu"}
+# Đã sạch + đủ yên mà tín hiệu chưa về nền thì chờ thêm tối đa chừng này, rồi vẫn chạy và ghi `baseline: timeout`
+# (không loại case: luật loại ở eval/mvp_metrics.md §1 không đổi; report phải nêu).
+MAX_WAIT_BASELINE = timedelta(minutes=15)
+BASELINE_OK_POLLS = 2  # số lần đo liên tiếp gần nền
+BASELINE_MIN = 30
+MAX_PROM_FAILS = 3  # Prometheus lỗi liên tiếp chừng này lần thì thôi chờ nền, ghi `unavailable`
 # Can thiệp môi trường (findings F3): container dùng > ngưỡng này của memory limit trước khi tiêm thì rollout restart
 # deployment đó. Ghi event `env_reset` + vào snapshot; report phải nêu. 0 = tắt.
 MEM_RESET_RATIO = 0.80
@@ -60,6 +71,19 @@ _MEM_RATIO_Q = (
     'max by (pod) (container_memory_working_set_bytes{namespace="boutique",container!="",container!="POD"}'
     ' / on (pod, container) kube_pod_container_resource_limits{namespace="boutique",resource="memory"})'
 )
+
+_POD_TO_SERVICE = ', "service", "$1", "pod", "(.*)-[a-z0-9]{6,10}-[a-z0-9]{5}")'
+_C_SEL = '{namespace="' + BOUTIQUE + '",container!="",container!="POD"}'
+# Golden signals + CPU / RAM theo service.
+SIGNALS = {
+    "request_rate": "max by (service) (aiops:service_request_rate:1m)",
+    "error_ratio": "max by (service) (aiops:service_error_ratio:1m)",
+    "latency_p99_s": "max by (service) (aiops:service_latency_p99_seconds:2m)",
+    "cpu_cores": ("sum by (service) (label_replace(rate(container_cpu_usage_seconds_total" + _C_SEL + "[2m])"
+                  + _POD_TO_SERVICE + ")"),
+    "memory_bytes": ("sum by (service) (label_replace(container_memory_working_set_bytes" + _C_SEL
+                     + _POD_TO_SERVICE + ")"),
+}
 
 
 def now() -> datetime:
@@ -213,6 +237,14 @@ class Batch:
         return {json.loads(line)["case"] for line in self.events.read_text(encoding="utf-8").splitlines()
                 if '"case_done"' in line}
 
+    def last_injected(self) -> dict | None:
+        """Case của lần tiêm gần nhất trong đợt (kể cả case lỗi giữa chừng), theo events.jsonl."""
+        if not self.events.exists():
+            return None
+        ids = [e["case"] for e in map(json.loads, self.events.read_text(encoding="utf-8").splitlines())
+               if e["event"] == "injected"]
+        return next((c for c in self.plan["cases"] if c["id"] == ids[-1]), None) if ids else None
+
 
 def open_incidents(api: Api) -> list[dict]:
     return [i for i in api.get("/incidents") if i["status"] != "resolved"]
@@ -223,13 +255,16 @@ def prometheus_url() -> str:
     return f"http://{ip}:9090"
 
 
+def prom_query(query: str) -> list[dict]:
+    url = prometheus_url() + "/api/v1/query?" + urllib.parse.urlencode({"query": query})
+    with urllib.request.urlopen(url, timeout=15) as r:
+        return json.loads(r.read())["data"]["result"]
+
+
 def memory_ratios() -> dict[str, float]:
     """pod → working set / memory limit (Prometheus). Lỗi thì trả rỗng (không chặn đợt chạy)."""
     try:
-        url = prometheus_url() + "/api/v1/query?" + urllib.parse.urlencode({"query": _MEM_RATIO_Q})
-        with urllib.request.urlopen(url, timeout=15) as r:
-            res = json.loads(r.read())["data"]["result"]
-        return {x["metric"]["pod"]: float(x["value"][1]) for x in res}
+        return {x["metric"]["pod"]: float(x["value"][1]) for x in prom_query(_MEM_RATIO_Q)}
     except Exception as e:  # noqa: BLE001
         log(f"không đọc được memory ratio: {e}")
         return {}
@@ -261,26 +296,142 @@ def reset_high_memory(batch: Batch, case_id: str, threshold: float) -> list[dict
     return resets
 
 
-def wait_clean(api: Api, batch: Batch, case_id: str) -> bool:
-    """Chờ: không có chaos đang chạy, mọi incident resolved, đã yên ≥ SETTLE, hết cooldown của tài khoản."""
-    deadline = now() + MAX_WAIT_CLEAN
+def read_signals(median_min: int | None = None) -> dict[str, dict[str, float]] | None:
+    """tín hiệu → service → giá trị: hiện tại, hoặc median `median_min` phút qua. NaN / inf (không có traffic) bị bỏ.
+    Không đọc được Prometheus, hoặc thiếu hẳn một tín hiệu → None (không được coi là đã về nền)."""
+    out: dict[str, dict[str, float]] = {}
+    try:
+        for name, q in SIGNALS.items():
+            if median_min:
+                q = f"quantile_over_time(0.5, ({q})[{median_min}m:30s])"
+            vals = {x["metric"]["service"]: float(x["value"][1]) for x in prom_query(q) if x["metric"].get("service")}
+            out[name] = {k: v for k, v in vals.items() if math.isfinite(v)}
+            if not out[name]:
+                raise RuntimeError(f"tín hiệu {name} không có số liệu")
+    except Exception as e:  # noqa: BLE001
+        log(f"không đọc được tín hiệu nền: {e}")
+        return None
+    return out
+
+
+def deviations(base: dict, cur: dict) -> list[str]:
+    """Các tín hiệu CHƯA gần nền. Chỉ xét phía xấu; dung sai tuyệt đối để service ít traffic / ít tải không kẹt vì nhiễu.
+
+    - error_ratio: ≤ nền + 0,01 (bằng ngưỡng alert ServiceErrorRateHigh).
+    - latency_p99_s: ≤ max(2 × nền, nền + 0,1 s) (bucket histogram thô).
+    - request_rate: ≥ 0,5 × nền, chỉ service có nền > 0,1 req/s (như alert ServiceTrafficDrop).
+    - cpu_cores: ≤ max(1,5 × nền, nền + 0,05). memory_bytes: ≤ max(1,2 × nền, nền + 16 MiB).
+    Mất hẳn số liệu: error / p99 bỏ qua (không có request); request_rate (nền > 0,1), CPU, RAM là chưa về nền.
+    """
+    limits = {"error_ratio": lambda b: b + 0.01, "latency_p99_s": lambda b: max(2 * b, b + 0.1),
+              "cpu_cores": lambda b: max(1.5 * b, b + 0.05), "memory_bytes": lambda b: max(1.2 * b, b + 16 * 2**20)}
+    out = []
+    for name, per_service in base.items():
+        for svc, b in sorted(per_service.items()):
+            v = cur.get(name, {}).get(svc)
+            if name == "request_rate":
+                if b > 0.1 and (v is None or v < 0.5 * b):
+                    out.append(f"{svc}.{name}: {'mất số liệu' if v is None else f'{v:.4g}'} (nền {b:.4g})")
+                continue
+            if v is None:
+                if name in ("cpu_cores", "memory_bytes"):
+                    out.append(f"{svc}.{name}: mất số liệu (nền {b:.4g})")
+            elif v > limits[name](b):
+                out.append(f"{svc}.{name}: {v:.4g} (nền {b:.4g})")
+    # service không có nền error (30 phút trước không có request) vẫn không được lỗi
+    for svc, v in sorted(cur.get("error_ratio", {}).items()):
+        if svc not in base.get("error_ratio", {}) and v > 0.01:
+            out.append(f"{svc}.error_ratio: {v:.4g} (không có nền)")
+    return out
+
+
+def load_baseline(api: Api, batch: Batch) -> dict | None:
+    """Nền của đợt: đo một lần TRƯỚC case đầu rồi dùng lại khi resume (30 phút trước lúc resume đã dính chaos)."""
+    path = batch.dir / "baseline.json"
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    if batch.last_injected():
+        log("đợt đã tiêm mà không có baseline.json: không đo lại (30 phút qua dính chaos), bỏ bước chờ về nền")
+        batch.event("baseline_unavailable", reason="resume không có baseline.json")
+        return None
+    signals = read_signals(BASELINE_MIN)
+    if signals is None:
+        batch.event("baseline_unavailable", reason="không đọc được Prometheus")
+        return None
+    start = now() - timedelta(minutes=BASELINE_MIN)
+    st = api.get("/chaos")
+    dirty = [i["id"] for i in api.get("/incidents")
+             if i["status"] != "resolved" or (parse_dt(i.get("resolved_at")) or now()) >= start]
+    base = {"at": now().isoformat(timespec="seconds"), "minutes": BASELINE_MIN, "signals": signals,
+            "suspect": bool(dirty or st.get("active") or st.get("external")), "incidents_in_window": dirty}
+    if base["suspect"]:
+        log(f"CẢNH BÁO: 30 phút lấy nền không yên (incident {dirty}, chaos {st.get('active')} {st.get('external')}); "
+            "nên dừng, chờ ≥ 30 phút yên, xoá baseline.json rồi chạy lại")
+    path.write_text(json.dumps(base, ensure_ascii=False, indent=1), encoding="utf-8")
+    batch.event("baseline", suspect=base["suspect"], incidents=dirty)
+    return base
+
+
+def wait_clean(api: Api, batch: Batch, case_id: str, baseline: dict | None = None) -> dict:
+    """Chờ: không có chaos đang chạy, mọi incident resolved, đã yên đủ lâu, hết cooldown; rồi tín hiệu về gần nền.
+
+    Trả `clean` (điều kiện loại case, như trước G3-04), `settle_s` (tổng thời gian chờ), `min_settle_s`,
+    `baseline` = ok | timeout | unavailable | not_checked, `deviations` (lần đo cuối)."""
+    t0 = now()
+    last = batch.last_injected()
+    min_settle = SETTLE_HEAVY if last and last.get("fault_type") in HEAVY_FAULTS else SETTLE
+    deadline = t0 + MAX_WAIT_CLEAN + (min_settle - SETTLE)
     quiet_since: datetime | None = None
-    while now() < deadline:
+    ready_at: datetime | None = None  # lúc đã sạch + đủ yên, bắt đầu chờ về nền
+    ok_polls, fails, requiets, devs, state = 0, 0, 0, [], "not_checked"
+
+    def result(clean: bool) -> dict:
+        return {"clean": clean, "settle_s": round((now() - t0).total_seconds(), 1),
+                "min_settle_s": min_settle.total_seconds(), "baseline": state, "deviations": devs}
+
+    # Tổng thời gian chờ có chặn trên: incident mở giữa lúc chờ nền chỉ được gia hạn một lần.
+    while now() < (deadline if ready_at is None else max(deadline, ready_at + MAX_WAIT_BASELINE)):
         st = api.get("/chaos")
         busy = st.get("active") is not None
         opened = open_incidents(api)
         cooldown = parse_dt(st.get("cooldown_until"))
         if busy or opened:
-            quiet_since = None
+            quiet_since, ok_polls, state, devs = None, 0, "not_checked", []
+            if ready_at is not None:  # lẽ ra đã tiêm: cho đủ thời gian yên lại, không để việc chờ nền làm case bị loại
+                ready_at = None
+                if requiets == 0:
+                    deadline = max(deadline, now() + min_settle + SETTLE_HEAVY)
+                requiets += 1
             log(f"{case_id}: chờ môi trường sạch (chaos={'có' if busy else 'không'}, incident mở={len(opened)})")
         else:
             quiet_since = quiet_since or now()
-            ready = now() - quiet_since >= SETTLE and (cooldown is None or now() >= cooldown)
-            if ready:
-                return True
+            if now() - quiet_since >= min_settle and (cooldown is None or now() >= cooldown):
+                if baseline is None:
+                    state = "unavailable"
+                    return result(True)
+                ready_at = ready_at or now()
+                cur = read_signals()
+                if cur is None:
+                    state, devs, ok_polls, fails = "unavailable", [], 0, fails + 1
+                    if fails >= MAX_PROM_FAILS:
+                        break
+                else:
+                    fails = 0
+                    devs = deviations(baseline["signals"], cur)
+                    ok_polls = 0 if devs else ok_polls + 1
+                    state = "ok" if ok_polls >= BASELINE_OK_POLLS else "timeout"
+                    if state == "ok":
+                        return result(True)
+                    if devs:
+                        log(f"{case_id}: chưa về nền: {'; '.join(devs[:5])}{' …' if len(devs) > 5 else ''}")
+                if now() - ready_at >= MAX_WAIT_BASELINE:
+                    break
         time.sleep(30)
+    if state != "not_checked":  # lần kiểm cuối vẫn sạch + đủ yên, chỉ chưa về nền
+        batch.event("baseline_timeout", case=case_id, baseline=state, deviations=devs)
+        return result(True)
     batch.event("dirty", case=case_id, open_incidents=[i["id"] for i in open_incidents(api)])
-    return False
+    return result(False)
 
 
 def inject(api: Api, scenario: str) -> dict:
@@ -309,12 +460,14 @@ def copy_recordings(batch: Batch, incident_ids: list[str]) -> list[str]:
     return got
 
 
-def run_case(api: Api, batch: Batch, case: dict) -> None:
+def run_case(api: Api, batch: Batch, case: dict, baseline: dict | None = None) -> None:
     cid = case["id"]
     resets = reset_high_memory(batch, cid, MEM_RESET_RATIO)
-    clean = wait_clean(api, batch, cid)
+    settle = wait_clean(api, batch, cid, baseline)
+    clean = settle["clean"]
     pod_before = backend_pod()
-    batch.event("case_start", case=cid, scenario=case["scenario"], clean=clean, backend=pod_before)
+    batch.event("case_start", case=cid, scenario=case["scenario"], clean=clean,
+                settle_s=settle["settle_s"], baseline=settle["baseline"], backend=pod_before)
     run = inject(api, case["scenario"])
     started, expires = parse_dt(run["started_at"]), parse_dt(run["expires_at"])
     window_end = expires + WINDOW_TAIL
@@ -343,6 +496,8 @@ def run_case(api: Api, batch: Batch, case: dict) -> None:
         "chaos": run,
         "window": {"start": started.isoformat(), "end": window_end.isoformat()},
         "clean_before": clean,
+        "settle_s": settle["settle_s"],
+        "settle": settle,
         "env_resets": resets,
         "backend": {"before": pod_before, "after": pod_after,
                     "restarted": pod_before.get("uid") != pod_after.get("uid")
@@ -372,9 +527,12 @@ def cmd_run(args) -> int:
     batch.event("run_start", user=args.user, cases=[c["id"] for c in cases], backend=backend_pod())
     global MEM_RESET_RATIO
     MEM_RESET_RATIO = args.mem_reset
+    baseline = None if args.no_baseline or not cases else load_baseline(api, batch)
+    if args.no_baseline:
+        batch.event("baseline_disabled")
     for case in cases:
         try:
-            run_case(api, batch, case)
+            run_case(api, batch, case, baseline)
         except Exception as e:  # không dừng cả đợt vì 1 case; case không có case_done sẽ chạy lại khi resume
             log(f"{case['id']}: LỖI {e}")
             batch.event("case_error", case=case["id"], error=str(e))
@@ -431,6 +589,7 @@ def main(argv: list[str] | None = None) -> int:
             p.add_argument("--redo", nargs="*", help="Chạy lại các case này dù đã xong (snapshot cũ đổi tên .prev-*)")
             p.add_argument("--mem-reset", type=float, default=MEM_RESET_RATIO,
                            help="Ngưỡng memory/limit để restart deployment trước case (0 = tắt)")
+            p.add_argument("--no-baseline", action="store_true", help="Không chờ tín hiệu về nền trước khi tiêm (G3-04)")
         else:
             p.add_argument("--hours", type=float, default=8)
     args = ap.parse_args(argv)
