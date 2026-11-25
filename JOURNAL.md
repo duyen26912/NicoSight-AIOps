@@ -61,6 +61,8 @@
     trường đó giữ nguyên, replay `--mock` khớp top-5 19/19.
   - Regress sau sửa (Hiếu chạy 18/11): AC@1 trung bình 0.548 → 0.619 → 0.667 (bản đầu của G3-05 0.548, sửa trên
     cùng 14 case rồi mới đạt 0.667, nên lạc quan), c06 giảm 3/3 → 1/3 ở G3-05 (chuyển G3-07).
+  - Chấm lại b1 bằng `measure.py` sau G3-04 (PR #81): điểm và PASS/FAIL không đổi, report có thêm bảng chia chặng phát hiện
+    (tiêm → mở incident median 105 s, gồm 10 s từ `startsAt` tới lúc backend nhận) và `env_resets`.
   - Đợt b2 và quiet tạm hoãn theo quyết định hoãn bench của nhóm (25/11).
 - **25/11 — G3-13, CD tự chạy migration DB:** deploy develop đỏ ở smoke test (`relation "incidents" does not exist`)
   vì `make aiops-db-migrate` là bước tay, chưa chạy trên server. Chọn init container `migrate` trong

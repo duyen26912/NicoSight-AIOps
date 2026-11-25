@@ -148,7 +148,7 @@ Quiet không reset, nhưng không có kết quả (xem trên).
 
 - Median 95 s (PASS). Nhưng 4 / 14 > 120 s (c01, c02, c04, c05): đều là kịch bản payment / checkout, nơi traffic thấp nhất
   (checkout ~0.1 req/s, payment ~0.02 req/s).
-- Chưa tách được chặng (Prometheus `for:` / Alertmanager group_wait / webhook). Snapshot có `starts_at`, `received_at` để tính.
+- Lúc phân tích 18/11 chưa tách được chặng (Prometheus `for:` / Alertmanager group_wait / webhook). Snapshot có `starts_at`, `received_at` để tính; nay đã tách, xem bảng trạng thái và `eval/results/report.md`.
 - User đã chốt chưa tăng traffic.
 
 ## F6 — Pod bị kill không để lại tín hiệu pod
@@ -210,7 +210,7 @@ Quiet không reset, nhưng không có kết quả (xem trên).
 | F1 gom alert | PR #44 (G3-01) | Merged. `regroup.py` trên b1: đúng 1 incident **12/14** (lúc chạy: 11/14); còn c08, c12 |
 | F2, F6 bằng chứng pod | PR #43 (G3-02) | Merged |
 | F3 RAM payment | PR #45 (G3-03) | Merged, đã áp dụng trên `k3s-docker`. RAM payment cao nhất 56,7 MiB / 192 MiB (Prometheus `max_over_time(container_memory_working_set_bytes[5d])`, chạy 24/11 23:02 +07, dữ liệu giữ khoảng 3 ngày; pod chạy từ 19/11, chưa restart), không có `ContainerMemoryNearLimit`; chưa tiêm lại `payment-memory-leak` (G3-08) |
-| F4, F5 về nền, chia chặng | PR #81 (G3-04) | Đang review. "Phát hiện" = tiêm → `startsAt` của alert (`opened_at` lấy từ `startsAt`), **chưa gồm chặng Alertmanager gửi webhook**. `measure.py` hiện tại chưa tách chặng và chưa nêu `env_resets` trong report |
+| F4, F5 về nền, chia chặng | PR #81 (G3-04) | Merged 25/11, b1 đã chấm lại bằng `measure.py` mới (điểm và PASS/FAIL không đổi). "Phát hiện" = tiêm → `startsAt` của alert; chặng `startsAt` → backend nhận có median 10 s ở mọi kịch bản, nên tiêm → mở incident median 105 s. Bốn case > 120 s (c01, c02, c04, c05) đều chậm ở chặng tiêm → `startsAt`. Bước chờ về nền chưa có trong b1 |
 | F7 datastore không trace | G3-07 | Chưa làm. 2.192 dòng log cartservice trong recording không có dòng nào nhắc `redis` |
 | F8 latency theo cạnh | PR #46 (G3-05) | Merged. c14 đúng 3/3, nhưng **c06 giảm từ 3/3 còn 1/3**; phần lỗi theo cạnh ở G3-07 |
 

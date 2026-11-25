@@ -51,3 +51,19 @@ Báo thêm (không có ngưỡng): `rca.ac1_service_ci95` = [0.214, 0.786], `rca
 | productcatalog-delay | 2 | 0.5 | 0.5 | 1.0 | 0.5 |
 | recommendation-pod-failure | 2 | 0.5 | 0.5 | 1.0 | 0.0 |
 | redis-network-loss | 2 | 0.0 | 0.0 | 0.0 | 0.0 |
+
+Chia chặng phát hiện (median, giây). `startsAt` đã gồm `for:` của rule; cột Phát hiện ở bảng trên = tiêm → `startsAt` (`opened_at` lấy từ `startsAt`), chưa gồm chặng Alertmanager.
+
+| Kịch bản | n | Tiêm → startsAt | startsAt → nhận | Nhận → mở | Tiêm → mở | > 120 s | Alert mở incident |
+|---|---|---|---|---|---|---|---|
+| cart-pod-kill | 2 | 93.0 | 10.0 | 0.0 | 103.0 | 0 | FrontendHTTP5xxRateHigh (frontend), ServiceLatencyP99High (frontend) |
+| checkout-payment-partition | 2 | 173.6 | 10.0 | 0.0 | 183.6 | 2 | ServiceLatencyP99High (checkoutservice) |
+| currency-cpu-stress | 2 | 95.0 | 10.0 | 0.0 | 105.0 | 0 | ContainerCPUThrottled (currencyservice) |
+| payment-memory-leak | 2 | 157.2 | 10.0 | 0.0 | 167.2 | 2 | ContainerOOMKilled (paymentservice), PodRestarting (paymentservice) |
+| productcatalog-delay | 2 | 78.1 | 10.0 | 0.0 | 88.1 | 0 | ServiceLatencyP99High (frontend) |
+| recommendation-pod-failure | 2 | 26.8 | 10.0 | 0.0 | 36.8 | 0 | ContainerMemoryNearLimit (paymentservice), PodRestarting (recommendationservice) |
+| redis-network-loss | 2 | 91.8 | 10.0 | 0.0 | 101.8 | 0 | ServiceLatencyP99High (checkoutservice), ServiceLatencyP99High (frontend) |
+| **gộp** | 14 | 95.0 | 10.0 | 0.0 | 105.0 | 4 |  |
+
+Can thiệp môi trường (`env_resets`): 1 lần rollout restart trước khi tiêm.
+- c09: `paymentservice` dùng 85% memory limit
