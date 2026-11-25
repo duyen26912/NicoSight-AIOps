@@ -50,6 +50,18 @@
 -
 
 ### Quyết định
+- **25/11 — G3-06 (phần b1), đưa kết quả bench live b1 vào repo** (`eval/live/runs/b1/`, findings F1–F8 ở `findings.md`):
+  - Đợt dev 18/11, `k3s-docker`, 14 case: **FAIL 3/15 ngưỡng**. Chấm lại bằng `measure.py` trên dữ liệu trong repo ra đúng
+    số Hiếu chấm 18/11. Đợt này đã dùng để tune (G3-01, 02, 03, 05), không phải số báo cáo.
+  - Can thiệp môi trường: reboot VM ~05:00 UTC (tăng RAM), image build tay `bench-64f4d45`, lần thử c01 đầu tiên lỗi, apply RBAC
+    MVP-25 giữa đợt (~06:51, c02 chạy lại), rollout restart paymentservice 10:01 UTC (RAM 85% limit), c09 chạy lại (lần đầu dirty).
+  - Quiet 8 giờ không có kết quả: VM khởi động lại 14:39 UTC. `fp_per_8h` giữ MISSING, không suy từ dữ liệu khác
+    (nền hiện tại đã khác: limit payment 192Mi).
+  - Recording trong repo đã che số thẻ / CVV / hạn thẻ trong log paymentservice (3.224 chỗ, dữ liệu loadgenerator); ngoài các
+    trường đó giữ nguyên, replay `--mock` khớp top-5 19/19.
+  - Regress sau sửa (Hiếu chạy 18/11): AC@1 trung bình 0.548 → 0.619 → 0.667 (bản đầu của G3-05 0.548, sửa trên
+    cùng 14 case rồi mới đạt 0.667, nên lạc quan), c06 giảm 3/3 → 1/3 ở G3-05 (chuyển G3-07).
+  - Đợt b2 và quiet tạm hoãn theo quyết định hoãn bench của nhóm (25/11).
 - **25/11 — G3-13, CD tự chạy migration DB:** deploy develop đỏ ở smoke test (`relation "incidents" does not exist`)
   vì `make aiops-db-migrate` là bước tay, chưa chạy trên server. Chọn init container `migrate` trong
   `infra/manifests/aiops/backend.yaml` (cùng image, chạy `scripts/migrate_db.py` mỗi lần pod khởi động): không phải
