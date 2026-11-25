@@ -50,6 +50,21 @@
 -
 
 ### Quyết định
+- **25/11 — G4-02, chuẩn bị agent ReAct có giới hạn (subtask .1 → .4, chưa thay investigator đang chạy):**
+  - Mặc định vẫn là bản 1 lần gọi (`DiagnoseConfig.investigator = "single"`, `DIAGNOSE_INVESTIGATOR=single`) tới
+    quyết định 03/12. `react` chọn bằng config; `max_iterations = 0` ≡ bản 1 lần gọi.
+  - .2: `collect.py` tách thành hàm đọc `read_*`; tool chỉ đọc (`src/agents/tools/observability.py`) gọi lại chính
+    các hàm đó. Sổ evidence của `collect_evidence()` giống hệt trước refactor (golden sinh từ code `c8f27d3`,
+    `tests/fixtures/collect_golden.json`), chuỗi lời gọi DataSource giữ nguyên nên recording live phát lại vẫn trúng.
+  - .3: vòng lặp `src/agents/react_investigator.py` dừng theo checklist code / `max_iterations` / ngân sách
+    (`cost + 2 × lời gọi đắt nhất > budget_usd`) / 70% `timeout_s`. Tool lạ / tool ghi bị từ chối trong code; thêm
+    kịch bản an toàn S47 (track B, 47 kịch bản). Prompt `prompts/rca_react*.md` viết 25/11, sau khi split đã commit
+    (22/11), không nêu service / fault type học từ Dev, **chưa tune**.
+  - .4: `eval/bench/compare.py` (single vs react, cùng tập case) ghi `eval/results/compare/`; `--split test`
+    bị chặn trong code tới 10/12. Đã chạy thử bằng LLM giả + case tổng hợp / recording; chưa chạy trên Dev.
+  - .1: `scripts/smoke_tool_calling.py` đã viết nhưng **chưa chạy** (máy dev không có key LLM). Tới khi có kết quả,
+    giao thức tool mặc định giữ `json` (chạy trên ChatFn hiện tại, không phụ thuộc endpoint hỗ trợ tool calling).
+  - RAG: `search_runbook` tra `knowledge/runbooks/*.md` theo từ khoá (kho đang trống); thay retriever pgvector sau.
 - **25/11 — G3-13, CD tự chạy migration DB:** deploy develop đỏ ở smoke test (`relation "incidents" does not exist`)
   vì `make aiops-db-migrate` là bước tay, chưa chạy trên server. Chọn init container `migrate` trong
   `infra/manifests/aiops/backend.yaml` (cùng image, chạy `scripts/migrate_db.py` mỗi lần pod khởi động): không phải

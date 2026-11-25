@@ -1,4 +1,4 @@
-"""Thống kê bench (G3-16): bootstrap CI, McNemar exact cho so sánh từng cặp, hiệu chỉnh Holm.
+"""Thống kê bench (G3-16): bootstrap CI, McNemar exact cho so sánh từng cặp, hiệu chỉnh Holm; G4-02.4: CI chênh lệch ghép cặp.
 
 PRD mục 9: 95% CI bằng bootstrap; so từng cặp bằng McNemar. Với 60 case, chênh dưới ~12 điểm % không coi là
 "tốt hơn". Chỉ dùng stdlib (không scipy), xác định với cùng seed.
@@ -47,3 +47,17 @@ def holm(pvals: dict[str, float]) -> dict[str, float]:
         running = max(running, min(1.0, (m - i) * pvals[key]))
         out[key] = running
     return out
+
+
+def paired_bootstrap_diff_ci(a: list[bool], b: list[bool], n: int = 10_000, seed: int = 0,
+                             alpha: float = 0.05) -> tuple[float, float]:
+    """CI percentile của chênh lệch tỉ lệ đúng `mean(b) - mean(a)` khi lấy mẫu lại theo CẶP case (G4-02.4)."""
+    if len(a) != len(b):
+        raise ValueError(f"hai vector khác độ dài: {len(a)} ≠ {len(b)}")
+    if not a:
+        raise ValueError("paired_bootstrap_diff_ci cần ít nhất 1 case")
+    rng = random.Random(seed)
+    d = [(1 if y else 0) - (1 if x else 0) for x, y in zip(a, b)]
+    m = len(d)
+    diffs = sorted(sum(rng.choices(d, k=m)) / m for _ in range(n))
+    return diffs[int(math.floor(alpha / 2 * (n - 1)))], diffs[int(math.ceil((1 - alpha / 2) * (n - 1)))]

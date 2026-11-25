@@ -45,6 +45,11 @@ bench-train:
 bench-dev:
 	python3 eval/bench/run_bench.py --split dev --method $(METHOD)
 
+# G4-02.4: so sánh investigator single vs react trên Dev (thêm ARGS="--mock-llm --limit 3" để thử đường ống)
+.PHONY: bench-compare
+bench-compare:
+	python3 eval/bench/compare.py --split dev --investigators single,react $(ARGS)
+
 # Test chính chỉ chạy 1 lần sau khi freeze agent (~10/12): make bench-test CONFIRM_TEST=1
 bench-test:
 	@test "$(CONFIRM_TEST)" = "1" || { echo "Test chính chỉ chạy 1 lần (~10/12). Thêm CONFIRM_TEST=1 nếu đúng lúc."; exit 2; }

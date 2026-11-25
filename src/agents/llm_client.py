@@ -6,14 +6,29 @@ gọi thẳng. Model mặc định `gpt-6-luna` (khóa cho bản nộp, PRD §6)
 
 Chi phí: ưu tiên header `x-litellm-response-cost` của LiteLLM proxy; không có thì tính theo
 `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_CACHED_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK`.
+
+G4-02: `openai_chat(tools=...)` bật native tool calling (schema từ `tools/observability.py`); tool call model
+trả về nằm ở `LLMReply.tool_calls`. Không truyền `tools` thì hành vi y như bản 1 lần gọi.
 """
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from typing import Any
 
 from src.config import Settings, get_settings
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    """Một tool call model yêu cầu. `arguments` = None khi chuỗi JSON tham số hỏng (giữ nguyên ở `raw_arguments`)."""
+
+    id: str
+    name: str
+    arguments: dict | None
+    raw_arguments: str = ""
 
 
 @dataclass(frozen=True)
@@ -24,10 +39,22 @@ class LLMReply:
     cost_usd: float = 0.0
     cached_input_tokens: int = 0  # phần của input_tokens đọc từ prompt cache
     model: str = ""
+    tool_calls: tuple[ToolCall, ...] = ()  # chỉ có khi gọi với tools (native tool calling)
 
 
-# messages theo định dạng OpenAI: [{"role": "system"|"user"|"assistant", "content": "..."}]
-ChatFn = Callable[[list[dict[str, str]]], Awaitable[LLMReply]]
+# messages theo định dạng OpenAI: [{"role": "system"|"user"|"assistant"|"tool", "content": "...", ...}]
+ChatFn = Callable[[list[dict[str, Any]]], Awaitable[LLMReply]]
+
+
+def parse_tool_arguments(raw: str | None) -> dict | None:
+    """Chuỗi `arguments` của tool call → dict; hỏng / không phải object → None."""
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
 
 
 def cost_from_usage(settings: Settings, input_tokens: int, output_tokens: int, cached_input_tokens: int = 0) -> float:
@@ -45,19 +72,35 @@ def llm_configured(settings: Settings | None = None) -> bool:
     return bool(s.openai_api_key) and not s.openai_api_key.startswith("sk-your")
 
 
-def openai_chat(settings: Settings | None = None, *, timeout_s: float = 120.0) -> ChatFn:
-    """ChatFn thật. Ép JSON object; không đặt temperature (model reasoning có thể từ chối)."""
+def openai_chat(
+    settings: Settings | None = None,
+    *,
+    timeout_s: float = 120.0,
+    tools: list[dict] | None = None,
+    tool_choice: str | dict | None = None,
+    parallel_tool_calls: bool | None = None,
+    json_mode: bool = True,
+) -> ChatFn:
+    """ChatFn thật. Mặc định ép JSON object; không đặt temperature (model reasoning có thể từ chối).
+
+    `tools` (+ `tool_choice`, `parallel_tool_calls`): native tool calling. `json_mode=False` bỏ `response_format`
+    (một số endpoint không cho kết hợp với tools; smoke test G4-02.1 kiểm)."""
     from openai import AsyncOpenAI  # import muộn: test không cần SDK/mạng
 
     s = settings or get_settings()
     client = AsyncOpenAI(api_key=s.openai_api_key, base_url=s.llm_base_url or None, timeout=timeout_s, max_retries=1)
+    extra: dict[str, Any] = {}
+    if json_mode:
+        extra["response_format"] = {"type": "json_object"}
+    if tools:
+        extra["tools"] = tools
+        if tool_choice is not None:
+            extra["tool_choice"] = tool_choice
+        if parallel_tool_calls is not None:
+            extra["parallel_tool_calls"] = parallel_tool_calls
 
-    async def chat(messages: list[dict[str, str]]) -> LLMReply:
-        raw = await client.chat.completions.with_raw_response.create(
-            model=s.model_rca,
-            messages=messages,
-            response_format={"type": "json_object"},
-        )
+    async def chat(messages: list[dict[str, Any]]) -> LLMReply:
+        raw = await client.chat.completions.with_raw_response.create(model=s.model_rca, messages=messages, **extra)
         resp = raw.parse()
         usage = resp.usage
         tin = usage.prompt_tokens if usage else 0
@@ -69,13 +112,21 @@ def openai_chat(settings: Settings | None = None, *, timeout_s: float = 120.0) -
             cost = float(header_cost) if header_cost else cost_from_usage(s, tin, tout, tcached)
         except ValueError:
             cost = cost_from_usage(s, tin, tout, tcached)
+        msg = resp.choices[0].message
+        calls = tuple(
+            ToolCall(id=tc.id, name=tc.function.name, arguments=parse_tool_arguments(tc.function.arguments),
+                     raw_arguments=tc.function.arguments or "")
+            for tc in (getattr(msg, "tool_calls", None) or [])
+            if getattr(tc, "function", None) is not None
+        )
         return LLMReply(
-            content=resp.choices[0].message.content or "",
+            content=msg.content or "",
             input_tokens=tin,
             output_tokens=tout,
             cached_input_tokens=tcached,
             cost_usd=cost,
             model=resp.model or s.model_rca,
+            tool_calls=calls,
         )
 
     return chat

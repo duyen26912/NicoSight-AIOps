@@ -16,6 +16,8 @@ Luồng đích (PRD Hình 5, bước 2–6):
 
 Bản MVP-03: investigator LLM (`investigator.py`: code thu thập bằng chứng cho top-5 → 1 lời gọi
 gpt-6-luna) khi `config.model != "mock"`; `"mock"` giữ stub không LLM (test, chạy không API key).
+G4-02: `config.investigator = "react"` chọn investigator ReAct có giới hạn (`react_investigator.py`: lượt 0 như
+bản 1 lần, rồi LLM tự gọi tool chỉ đọc + tra runbook). Mặc định `"single"` cho đến quyết định 03/12.
 Sau investigator, code (không LLM) quyết định: bỏ evidence bịa, kiểm path theo topology (live: bù
 call graph công khai của Online Boutique), confidence theo luật, chặn ngân sách / thời gian, và chỉ
 giữ gợi ý khắc phục hợp lệ khi kết luận không uncertain.
@@ -27,7 +29,8 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Literal
 
 from src.datasources.base import DataSource, TimeWindow
 from src.evidence.grounding import check_grounding, decide_confidence
@@ -50,10 +53,12 @@ class DiagnoseConfig:
     runs: int = 1  # 3 khi bật self-consistency (F11)
     budget_usd: float = 1.0  # hard cap / incident (PRD §6) — vượt → uncertain/budget_exceeded
     timeout_s: float = 150.0  # mục tiêu p90 < 3 phút cho cả pipeline
-    max_iterations: int = 12  # số vòng reason→act tối đa mỗi lần chạy
+    max_iterations: int = 12  # ReAct: số vòng gọi tool tối đa mỗi lần chạy; 0 ≡ bản 1 lần gọi
     top_k: int = 5
     use_rag: bool = True  # tắt để ablation (F9)
     model: str = "mock"  # "mock" = stub không LLM; còn lại = model ID thật (gpt-6-luna)
+    investigator: Literal["single", "react"] = "single"  # G4-02: giữ "single" tới quyết định 03/12
+    tool_protocol: Literal["json", "native"] = "json"  # ReAct: giao thức JSON trên ChatFn hay native tool calling
 
     @classmethod
     def from_settings(cls, **overrides) -> DiagnoseConfig:
@@ -62,7 +67,9 @@ class DiagnoseConfig:
         from src.config import get_settings
 
         s = get_settings()
-        return cls(**({"model": s.model_rca if llm_configured(s) else "mock"} | overrides))
+        base = {"model": s.model_rca if llm_configured(s) else "mock", "investigator": s.diagnose_investigator,
+                "tool_protocol": s.diagnose_tool_protocol}
+        return cls(**(base | overrides))
 
 
 @dataclass
@@ -78,6 +85,8 @@ class InvestigationContext:
     config: DiagnoseConfig
     run_index: int = 0
     incident_id: str = ""
+    # G4-02: investigator ReAct ghi mỗi tool call (tên, tham số, ok / lỗi, evidence ID) — đếm bằng code, không do LLM khai.
+    tool_trace: list[dict] = field(default_factory=list)
 
 
 # S3 cung cấp hàm có chữ ký này (bọc LangGraph). Inject được để test bằng mock.
@@ -184,14 +193,15 @@ async def _diagnose(
         incident_id=incident_id,
     )
     if investigator is None:
-        investigator = _investigate_stub if config.model == "mock" else default_investigator()
+        investigator = _investigate_stub if config.model == "mock" else default_investigator(config)
     base = {"top5": top5, "ranking": [s.service for s in top5]}
     try:
         with tracing.observe("investigate", as_type="chain", metadata={"run_index": ctx.run_index,
                                                                       "timeout_s": config.timeout_s}) as sp:
             run = await asyncio.wait_for(investigator(ctx), timeout=config.timeout_s)
             sp.update(output={"root_cause": run.root_cause, "ranking": run.ranking, "cost_usd": run.cost_usd,
-                              "tokens": run.tokens, "iterations": run.iterations})
+                              "tokens": run.tokens, "iterations": run.iterations,
+                              "tool_calls": len(ctx.tool_trace)})
     except TimeoutError:
         return _done(**base, uncertain_reason="timeout", summary=f"Chẩn đoán quá {config.timeout_s:.0f}s.")
     except Exception as exc:  # LLM / mạng lỗi: giao SRE, vẫn tính chi phí đã tiêu
@@ -254,12 +264,21 @@ async def _diagnose(
     )
 
 
-def default_investigator() -> Investigator:
-    """Investigator LLM thật (gpt-6-luna qua API tương thích OpenAI / LiteLLM)."""
+def default_investigator(config: DiagnoseConfig | None = None) -> Investigator:
+    """Investigator LLM thật (gpt-6-luna qua API tương thích OpenAI / LiteLLM), chọn theo `config.investigator`."""
     from src.agents.investigator import make_llm_investigator
     from src.agents.llm_client import openai_chat
 
-    return make_llm_investigator(openai_chat())
+    if config is None or config.investigator == "single":
+        return make_llm_investigator(openai_chat())
+    from src.agents.react_investigator import make_react_investigator
+    from src.agents.tools.observability import openai_tools
+
+    if config.tool_protocol == "native":  # vòng ép kết luận: vẫn khai tools (lịch sử có tool call) nhưng cấm gọi
+        tools = openai_tools()
+        return make_react_investigator(openai_chat(tools=tools, json_mode=False), protocol="native",
+                                       final_chat=openai_chat(tools=tools, tool_choice="none", json_mode=False))
+    return make_react_investigator(openai_chat(), protocol="json")
 
 
 def _check_recommendation(

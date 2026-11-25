@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     llm_price_input_per_mtok: float = Field(default=0.10, ge=0)
     llm_price_cached_input_per_mtok: float = Field(default=0.01, ge=0)
     llm_price_output_per_mtok: float = Field(default=0.50, ge=0)
+    # G4-02: investigator của chẩn đoán. single = code thu bằng chứng + 1 lời gọi LLM (mặc định tới quyết định 03/12);
+    # react = vòng ReAct có giới hạn (tool chỉ đọc + runbook). Giao thức tool: json (trên ChatFn) | native.
+    diagnose_investigator: Literal["single", "react"] = "single"
+    diagnose_tool_protocol: Literal["json", "native"] = "json"
 
     # Langfuse Cloud (G3-10): thiếu một trong hai key → tắt tracing, agent vẫn chạy. Mỗi môi trường một
     # project: ncs-bench (eval offline, .env), ncs-staging / ncs-prod (k3s, Secret aiops-langfuse).
