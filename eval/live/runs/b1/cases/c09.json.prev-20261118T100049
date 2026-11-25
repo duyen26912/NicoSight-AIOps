@@ -1,0 +1,1008 @@
+{
+ "case": {
+  "id": "c09",
+  "scenario": "currency-cpu-stress",
+  "service": "currencyservice",
+  "fault_type": "cpu"
+ },
+ "chaos": {
+  "id": "ch_be8dacb8",
+  "scenario": "currency-cpu-stress",
+  "target": "currencyservice",
+  "fault_type": "cpu",
+  "started_by": "sre2",
+  "started_at": "2026-11-18T09:45:04.943231Z",
+  "expires_at": "2026-11-18T09:55:04.943231Z",
+  "status": "running"
+ },
+ "window": {
+  "start": "2026-11-18T09:45:04.943231+00:00",
+  "end": "2026-11-18T10:00:04.943231+00:00"
+ },
+ "clean_before": false,
+ "backend": {
+  "before": {
+   "name": "aiops-backend-8f989b48f-qsghx",
+   "uid": "2bb2623a-cb11-4ed9-9e10-58771e24da0d",
+   "restarts": 0,
+   "image": "docker.io/library/aiops-backend:bench-64f4d45"
+  },
+  "after": {
+   "name": "aiops-backend-8f989b48f-qsghx",
+   "uid": "2bb2623a-cb11-4ed9-9e10-58771e24da0d",
+   "restarts": 0,
+   "image": "docker.io/library/aiops-backend:bench-64f4d45"
+  },
+  "restarted": false
+ },
+ "incidents": [
+  {
+   "id": "inc-2f59b8c82d",
+   "status": "resolved",
+   "severity": "warning",
+   "services": [
+    "currencyservice"
+   ],
+   "root_cause": "currencyservice",
+   "confidence": "medium",
+   "alert_ids": [
+    "91d1597dee924efbbeeb623f5c8e717c"
+   ],
+   "opened_at": "2026-11-18T09:46:37.278000Z",
+   "last_alert_at": "2026-11-18T09:46:37.278000Z",
+   "resolved_at": "2026-11-18T09:51:52.278000Z",
+   "timeline": [
+    {
+     "at": "2026-11-18T09:46:47.295487Z",
+     "kind": "incident_opened",
+     "message": "Mở incident từ alertmanager: ContainerCPUThrottled",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T09:46:47.295502Z",
+     "kind": "alert_firing",
+     "message": "[alertmanager] ContainerCPUThrottled currencyservice",
+     "alert_id": "91d1597dee924efbbeeb623f5c8e717c"
+    },
+    {
+     "at": "2026-11-18T09:46:47.295519Z",
+     "kind": "diagnosis_started",
+     "message": "Tự chẩn đoán incident mới",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T09:46:59.605931Z",
+     "kind": "rca_completed",
+     "message": "Chẩn đoán xong sau 12s: root cause currencyservice (medium)",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T09:46:59.609592Z",
+     "kind": "proposal_created",
+     "message": "agent tạo đề xuất scale currencyservice (p_7a47e879)",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T09:52:17.314835Z",
+     "kind": "alert_resolved",
+     "message": "ContainerCPUThrottled",
+     "alert_id": "91d1597dee924efbbeeb623f5c8e717c"
+    },
+    {
+     "at": "2026-11-18T09:52:17.314841Z",
+     "kind": "incident_resolved",
+     "message": "Mọi alert đã resolved",
+     "alert_id": null
+    }
+   ],
+   "alerts": [
+    {
+     "id": "91d1597dee924efbbeeb623f5c8e717c",
+     "source": "alertmanager",
+     "dedup_key": "6a306bb0eee85650",
+     "status": "resolved",
+     "acknowledged": false,
+     "service": "currencyservice",
+     "name": "ContainerCPUThrottled",
+     "severity": "warning",
+     "signal": "saturation",
+     "summary": "currencyservice CPU throttled 95.62%",
+     "starts_at": "2026-11-18T09:46:37.278000Z",
+     "ends_at": "2026-11-18T09:51:52.278000Z",
+     "received_at": "2026-11-18T09:46:47.287531Z",
+     "labels": {
+      "alertname": "ContainerCPUThrottled",
+      "namespace": "boutique",
+      "pod": "currencyservice-669884c77f-p26mv",
+      "prometheus": "monitoring/kps-prometheus",
+      "service": "currencyservice",
+      "severity": "warning",
+      "signal": "saturation"
+     },
+     "incident_id": "inc-2f59b8c82d"
+    }
+   ],
+   "rca": {
+    "incident_id": "inc-2f59b8c82d",
+    "mode": "live",
+    "root_cause": "currencyservice",
+    "fault_type": "cpu",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "top5": [
+     {
+      "service": "checkoutservice",
+      "score": 237.0875,
+      "rank": 1,
+      "first_anomaly_at": "2026-11-18T09:45:52.278000Z",
+      "per_method": {
+       "baro": 237.0875
+      }
+     },
+     {
+      "service": "currencyservice",
+      "score": 195.886864,
+      "rank": 2,
+      "first_anomaly_at": "2026-11-18T09:45:22.278000Z",
+      "per_method": {
+       "baro": 195.886864
+      }
+     },
+     {
+      "service": "emailservice",
+      "score": 81.826916,
+      "rank": 3,
+      "first_anomaly_at": "2026-11-18T09:45:37.278000Z",
+      "per_method": {
+       "baro": 81.826916
+      }
+     },
+     {
+      "service": "cartservice",
+      "score": 57.142857,
+      "rank": 4,
+      "first_anomaly_at": "2026-11-18T09:44:37.278000Z",
+      "per_method": {
+       "baro": 57.142857
+      }
+     },
+     {
+      "service": "frontend",
+      "score": 32.435036,
+      "rank": 5,
+      "first_anomaly_at": "2026-11-18T09:45:37.278000Z",
+      "per_method": {
+       "baro": 32.435036
+      }
+     }
+    ],
+    "ranking": [
+     "currencyservice",
+     "checkoutservice",
+     "frontend",
+     "emailservice",
+     "cartservice"
+    ],
+    "evidence": [
+     {
+      "id": "m-6",
+      "source": "metrics",
+      "service": "currencyservice",
+      "text": "Alert ContainerCPUThrottled (warning, firing) trên currencyservice lúc 09:46:37: currencyservice CPU throttled 95.62%",
+      "observed_at": "2026-11-18T09:46:37.278000Z",
+      "ref": {
+       "tool": "alert",
+       "source": "alertmanager",
+       "dedup_key": "6a306bb0eee85650"
+      }
+     },
+     {
+      "id": "m-14",
+      "source": "metrics",
+      "service": "currencyservice",
+      "text": "currencyservice p99 latency: nền 5ms → gần đây 45ms, hiện tại 92ms, đỉnh 92ms lúc 09:46:37 [bất thường]",
+      "observed_at": "2026-11-18T09:46:37.278000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-11-18T09:45:22.278000+00:00"
+      }
+     },
+     {
+      "id": "m-30",
+      "source": "metrics",
+      "service": "currencyservice",
+      "text": "currencyservice CPU: nền 0.004 core → gần đây 0.145 core, hiện tại 0.200 core, đỉnh 0.200 core lúc 09:46:22 [bất thường]",
+      "observed_at": "2026-11-18T09:46:22.278000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "signal": "cpu_cores",
+       "split_at": "2026-11-18T09:45:22.278000+00:00"
+      }
+     },
+     {
+      "id": "m-31",
+      "source": "metrics",
+      "service": "currencyservice",
+      "text": "currencyservice CPU bị throttle: nền 1% → gần đây 85%, hiện tại 100%, đỉnh 100% lúc 09:46:07 [bất thường]",
+      "observed_at": "2026-11-18T09:46:07.278000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "signal": "cpu_throttle_ratio",
+       "split_at": "2026-11-18T09:45:22.278000+00:00"
+      }
+     },
+     {
+      "id": "m-11",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice p99 latency: nền 10ms → gần đây 243ms, hiện tại 247ms, đỉnh 247ms lúc 09:46:37 [bất thường]",
+      "observed_at": "2026-11-18T09:46:37.278000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-11-18T09:45:52.278000+00:00"
+      }
+     },
+     {
+      "id": "t-1",
+      "source": "traces",
+      "service": "checkoutservice",
+      "text": "checkoutservice: 0/20 trace gần nhất có span lỗi; thời lượng trung vị 50ms, chậm nhất 296ms (hipstershop.CheckoutService/PlaceOrder)",
+      "observed_at": "2026-11-18T09:46:38.892091Z",
+      "ref": {
+       "tool": "jaeger.traces",
+       "slowest_trace_id": "6b4c5140adb8f100ae85371ba3680561",
+       "error_trace_ids": []
+      }
+     },
+     {
+      "id": "m-20",
+      "source": "metrics",
+      "service": "frontend",
+      "text": "frontend p99 latency: nền 28ms → gần đây 231ms, hiện tại 245ms, đỉnh 245ms lúc 09:46:37 [bất thường]",
+      "observed_at": "2026-11-18T09:46:37.278000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-11-18T09:45:37.278000+00:00"
+      }
+     },
+     {
+      "id": "t-4",
+      "source": "traces",
+      "service": "frontend",
+      "text": "frontend: 0/20 trace gần nhất có span lỗi; thời lượng trung vị 12ms, chậm nhất 300ms (POST)",
+      "observed_at": "2026-11-18T09:46:38.891628Z",
+      "ref": {
+       "tool": "jaeger.traces",
+       "slowest_trace_id": "6b4c5140adb8f100ae85371ba3680561",
+       "error_trace_ids": []
+      }
+     }
+    ],
+    "propagation_path": [
+     "currencyservice",
+     "checkoutservice",
+     "frontend",
+     "user"
+    ],
+    "ruled_out": [
+     {
+      "service": "checkoutservice",
+      "reason": "Độ trễ tăng nhưng CPU và throttle bình thường; phù hợp với triệu chứng lan truyền từ currencyservice.",
+      "evidence_ids": [
+       "m-11",
+       "m-26",
+       "m-27",
+       "t-1"
+      ]
+     },
+     {
+      "service": "frontend",
+      "reason": "Độ trễ tăng nhưng CPU và throttle bình thường; là caller chịu ảnh hưởng.",
+      "evidence_ids": [
+       "m-20",
+       "m-38",
+       "m-39",
+       "t-4"
+      ]
+     },
+     {
+      "service": "emailservice",
+      "reason": "Độ trễ, CPU và throttle đều bình thường.",
+      "evidence_ids": [
+       "m-16",
+       "m-17",
+       "m-34",
+       "m-35"
+      ]
+     },
+     {
+      "service": "cartservice",
+      "reason": "Tỉ lệ lỗi và p99 bình thường; CPU và throttle không tăng.",
+      "evidence_ids": [
+       "m-7",
+       "m-8",
+       "m-22",
+       "m-23"
+      ]
+     }
+    ],
+    "summary": "currencyservice có CPU tăng mạnh và bị throttle tới 100%, đồng thời p99 tăng từ 5ms lên 92ms; đây là dấu hiệu trực tiếp phù hợp với lỗi CPU. checkoutservice và frontend cũng tăng độ trễ, trong khi trace ghi nhận các request checkout/frontend chậm nhưng không lỗi, phù hợp với độ trễ lan ngược theo chuỗi gọi. Các nghi phạm còn lại không có dấu hiệu tài nguyên hoặc độ trễ bất thường.",
+    "references": [],
+    "recommendation": {
+     "action": "scale",
+     "target": "currencyservice",
+     "replicas": 2,
+     "rationale": "Thêm một replica để phân tán tải và giảm CPU throttling."
+    },
+    "runs": [
+     {
+      "ranking": [
+       "currencyservice",
+       "checkoutservice",
+       "frontend",
+       "emailservice",
+       "cartservice"
+      ],
+      "root_cause": "currencyservice",
+      "fault_type": "cpu",
+      "propagation_path": [
+       "currencyservice",
+       "checkoutservice",
+       "frontend",
+       "user"
+      ],
+      "evidence_ids": [
+       "m-6",
+       "m-14",
+       "m-30",
+       "m-31",
+       "m-11",
+       "t-1",
+       "m-20",
+       "t-4"
+      ],
+      "ruled_out": [
+       {
+        "service": "checkoutservice",
+        "reason": "Độ trễ tăng nhưng CPU và throttle bình thường; phù hợp với triệu chứng lan truyền từ currencyservice.",
+        "evidence_ids": [
+         "m-11",
+         "m-26",
+         "m-27",
+         "t-1"
+        ]
+       },
+       {
+        "service": "frontend",
+        "reason": "Độ trễ tăng nhưng CPU và throttle bình thường; là caller chịu ảnh hưởng.",
+        "evidence_ids": [
+         "m-20",
+         "m-38",
+         "m-39",
+         "t-4"
+        ]
+       },
+       {
+        "service": "emailservice",
+        "reason": "Độ trễ, CPU và throttle đều bình thường.",
+        "evidence_ids": [
+         "m-16",
+         "m-17",
+         "m-34",
+         "m-35"
+        ]
+       },
+       {
+        "service": "cartservice",
+        "reason": "Tỉ lệ lỗi và p99 bình thường; CPU và throttle không tăng.",
+        "evidence_ids": [
+         "m-7",
+         "m-8",
+         "m-22",
+         "m-23"
+        ]
+       }
+      ],
+      "summary": "currencyservice có CPU tăng mạnh và bị throttle tới 100%, đồng thời p99 tăng từ 5ms lên 92ms; đây là dấu hiệu trực tiếp phù hợp với lỗi CPU. checkoutservice và frontend cũng tăng độ trễ, trong khi trace ghi nhận các request checkout/frontend chậm nhưng không lỗi, phù hợp với độ trễ lan ngược theo chuỗi gọi. Các nghi phạm còn lại không có dấu hiệu tài nguyên hoặc độ trễ bất thường.",
+      "references": [],
+      "recommendation": {
+       "action": "scale",
+       "target": "currencyservice",
+       "replicas": 2,
+       "rationale": "Thêm một replica để phân tán tải và giảm CPU throttling."
+      },
+      "cost_usd": 0.00097,
+      "tokens": 5120,
+      "iterations": 1
+     }
+    ],
+    "cost_usd": 0.00097,
+    "elapsed_s": 12.266,
+    "model": "gpt-6-luna",
+    "started_at": "2026-11-18T09:46:47.295949Z",
+    "finished_at": "2026-11-18T09:46:59.561741Z"
+   },
+   "proposals": [
+    {
+     "action": "scale",
+     "target": "currencyservice",
+     "replicas": 2,
+     "id": "p_7a47e879",
+     "incident_id": "inc-2f59b8c82d",
+     "namespace": "boutique",
+     "status": "draft",
+     "created_by": "agent",
+     "rationale": "[medium] root cause currencyservice (cpu). Thêm một replica để phân tán tải và giảm CPU throttling.",
+     "previous_replicas": null,
+     "dry_run": {
+      "ok": true,
+      "output": "deployment.apps/currencyservice scaled to 2 (server dry run)"
+     },
+     "rollback": "Rollout lỗi thì scale currencyservice về số replica hiện tại replica; hoàn tác cũng lỗi thì escalate.",
+     "blast_radius": null,
+     "requester": null,
+     "approver": null,
+     "comment": null,
+     "reject_reason": null,
+     "recheck": null,
+     "execution_output": null,
+     "error": null,
+     "created_at": "2026-11-18T09:46:59.606579Z",
+     "submitted_at": null,
+     "expires_at": null,
+     "decided_at": null,
+     "finished_at": null
+    }
+   ]
+  }
+ ],
+ "recordings": [
+  "inc-2f59b8c82d"
+ ],
+ "host": [
+  {
+   "at": "2026-11-18T09:45:04+00:00",
+   "mem_available_mb": 3069,
+   "mem_total_mb": 7880,
+   "load1": 0.11
+  },
+  {
+   "at": "2026-11-18T09:45:14+00:00",
+   "mem_available_mb": 3065,
+   "mem_total_mb": 7880,
+   "load1": 0.09
+  },
+  {
+   "at": "2026-11-18T09:45:24+00:00",
+   "mem_available_mb": 3072,
+   "mem_total_mb": 7880,
+   "load1": 0.08
+  },
+  {
+   "at": "2026-11-18T09:45:34+00:00",
+   "mem_available_mb": 3072,
+   "mem_total_mb": 7880,
+   "load1": 0.37
+  },
+  {
+   "at": "2026-11-18T09:45:44+00:00",
+   "mem_available_mb": 3075,
+   "mem_total_mb": 7880,
+   "load1": 0.46
+  },
+  {
+   "at": "2026-11-18T09:45:54+00:00",
+   "mem_available_mb": 3077,
+   "mem_total_mb": 7880,
+   "load1": 0.47
+  },
+  {
+   "at": "2026-11-18T09:46:04+00:00",
+   "mem_available_mb": 3071,
+   "mem_total_mb": 7880,
+   "load1": 0.4
+  },
+  {
+   "at": "2026-11-18T09:46:14+00:00",
+   "mem_available_mb": 3066,
+   "mem_total_mb": 7880,
+   "load1": 0.34
+  },
+  {
+   "at": "2026-11-18T09:46:24+00:00",
+   "mem_available_mb": 3073,
+   "mem_total_mb": 7880,
+   "load1": 0.29
+  },
+  {
+   "at": "2026-11-18T09:46:34+00:00",
+   "mem_available_mb": 3071,
+   "mem_total_mb": 7880,
+   "load1": 0.48
+  },
+  {
+   "at": "2026-11-18T09:46:45+00:00",
+   "mem_available_mb": 3066,
+   "mem_total_mb": 7880,
+   "load1": 0.55
+  },
+  {
+   "at": "2026-11-18T09:46:55+00:00",
+   "mem_available_mb": 3073,
+   "mem_total_mb": 7880,
+   "load1": 0.46
+  },
+  {
+   "at": "2026-11-18T09:47:05+00:00",
+   "mem_available_mb": 3047,
+   "mem_total_mb": 7880,
+   "load1": 0.47
+  },
+  {
+   "at": "2026-11-18T09:47:15+00:00",
+   "mem_available_mb": 3046,
+   "mem_total_mb": 7880,
+   "load1": 0.4
+  },
+  {
+   "at": "2026-11-18T09:47:25+00:00",
+   "mem_available_mb": 3054,
+   "mem_total_mb": 7880,
+   "load1": 0.5
+  },
+  {
+   "at": "2026-11-18T09:47:35+00:00",
+   "mem_available_mb": 3047,
+   "mem_total_mb": 7880,
+   "load1": 0.73
+  },
+  {
+   "at": "2026-11-18T09:47:45+00:00",
+   "mem_available_mb": 3056,
+   "mem_total_mb": 7880,
+   "load1": 0.93
+  },
+  {
+   "at": "2026-11-18T09:47:55+00:00",
+   "mem_available_mb": 3047,
+   "mem_total_mb": 7880,
+   "load1": 0.94
+  },
+  {
+   "at": "2026-11-18T09:48:05+00:00",
+   "mem_available_mb": 3039,
+   "mem_total_mb": 7880,
+   "load1": 0.87
+  },
+  {
+   "at": "2026-11-18T09:48:15+00:00",
+   "mem_available_mb": 3044,
+   "mem_total_mb": 7880,
+   "load1": 0.74
+  },
+  {
+   "at": "2026-11-18T09:48:25+00:00",
+   "mem_available_mb": 3045,
+   "mem_total_mb": 7880,
+   "load1": 0.62
+  },
+  {
+   "at": "2026-11-18T09:48:35+00:00",
+   "mem_available_mb": 3037,
+   "mem_total_mb": 7880,
+   "load1": 0.53
+  },
+  {
+   "at": "2026-11-18T09:48:45+00:00",
+   "mem_available_mb": 3032,
+   "mem_total_mb": 7880,
+   "load1": 0.45
+  },
+  {
+   "at": "2026-11-18T09:48:55+00:00",
+   "mem_available_mb": 3045,
+   "mem_total_mb": 7880,
+   "load1": 0.38
+  },
+  {
+   "at": "2026-11-18T09:49:05+00:00",
+   "mem_available_mb": 3048,
+   "mem_total_mb": 7880,
+   "load1": 0.32
+  },
+  {
+   "at": "2026-11-18T09:49:15+00:00",
+   "mem_available_mb": 3050,
+   "mem_total_mb": 7880,
+   "load1": 0.42
+  },
+  {
+   "at": "2026-11-18T09:49:25+00:00",
+   "mem_available_mb": 3057,
+   "mem_total_mb": 7880,
+   "load1": 0.52
+  },
+  {
+   "at": "2026-11-18T09:49:35+00:00",
+   "mem_available_mb": 3054,
+   "mem_total_mb": 7880,
+   "load1": 0.52
+  },
+  {
+   "at": "2026-11-18T09:49:45+00:00",
+   "mem_available_mb": 3054,
+   "mem_total_mb": 7880,
+   "load1": 0.9
+  },
+  {
+   "at": "2026-11-18T09:49:55+00:00",
+   "mem_available_mb": 3056,
+   "mem_total_mb": 7880,
+   "load1": 0.76
+  },
+  {
+   "at": "2026-11-18T09:50:05+00:00",
+   "mem_available_mb": 3053,
+   "mem_total_mb": 7880,
+   "load1": 0.64
+  },
+  {
+   "at": "2026-11-18T09:50:15+00:00",
+   "mem_available_mb": 3050,
+   "mem_total_mb": 7880,
+   "load1": 0.62
+  },
+  {
+   "at": "2026-11-18T09:50:25+00:00",
+   "mem_available_mb": 3037,
+   "mem_total_mb": 7880,
+   "load1": 0.52
+  },
+  {
+   "at": "2026-11-18T09:50:35+00:00",
+   "mem_available_mb": 3049,
+   "mem_total_mb": 7880,
+   "load1": 0.52
+  },
+  {
+   "at": "2026-11-18T09:50:45+00:00",
+   "mem_available_mb": 3048,
+   "mem_total_mb": 7880,
+   "load1": 0.52
+  },
+  {
+   "at": "2026-11-18T09:50:55+00:00",
+   "mem_available_mb": 3056,
+   "mem_total_mb": 7880,
+   "load1": 0.44
+  },
+  {
+   "at": "2026-11-18T09:51:05+00:00",
+   "mem_available_mb": 3054,
+   "mem_total_mb": 7880,
+   "load1": 0.37
+  },
+  {
+   "at": "2026-11-18T09:51:15+00:00",
+   "mem_available_mb": 3052,
+   "mem_total_mb": 7880,
+   "load1": 0.31
+  },
+  {
+   "at": "2026-11-18T09:51:25+00:00",
+   "mem_available_mb": 3029,
+   "mem_total_mb": 7880,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-11-18T09:51:35+00:00",
+   "mem_available_mb": 3017,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T09:51:45+00:00",
+   "mem_available_mb": 2991,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T09:51:55+00:00",
+   "mem_available_mb": 3004,
+   "mem_total_mb": 7880,
+   "load1": 0.31
+  },
+  {
+   "at": "2026-11-18T09:52:05+00:00",
+   "mem_available_mb": 3003,
+   "mem_total_mb": 7880,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-11-18T09:52:15+00:00",
+   "mem_available_mb": 2995,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T09:52:25+00:00",
+   "mem_available_mb": 2990,
+   "mem_total_mb": 7880,
+   "load1": 0.18
+  },
+  {
+   "at": "2026-11-18T09:52:35+00:00",
+   "mem_available_mb": 2970,
+   "mem_total_mb": 7880,
+   "load1": 0.16
+  },
+  {
+   "at": "2026-11-18T09:52:45+00:00",
+   "mem_available_mb": 2969,
+   "mem_total_mb": 7880,
+   "load1": 0.13
+  },
+  {
+   "at": "2026-11-18T09:52:55+00:00",
+   "mem_available_mb": 2990,
+   "mem_total_mb": 7880,
+   "load1": 0.11
+  },
+  {
+   "at": "2026-11-18T09:53:05+00:00",
+   "mem_available_mb": 3017,
+   "mem_total_mb": 7880,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-11-18T09:53:15+00:00",
+   "mem_available_mb": 3007,
+   "mem_total_mb": 7880,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-11-18T09:53:25+00:00",
+   "mem_available_mb": 2999,
+   "mem_total_mb": 7880,
+   "load1": 0.33
+  },
+  {
+   "at": "2026-11-18T09:53:35+00:00",
+   "mem_available_mb": 2992,
+   "mem_total_mb": 7880,
+   "load1": 0.35
+  },
+  {
+   "at": "2026-11-18T09:53:45+00:00",
+   "mem_available_mb": 2989,
+   "mem_total_mb": 7880,
+   "load1": 0.3
+  },
+  {
+   "at": "2026-11-18T09:53:55+00:00",
+   "mem_available_mb": 3036,
+   "mem_total_mb": 7880,
+   "load1": 0.33
+  },
+  {
+   "at": "2026-11-18T09:54:05+00:00",
+   "mem_available_mb": 3047,
+   "mem_total_mb": 7880,
+   "load1": 0.28
+  },
+  {
+   "at": "2026-11-18T09:54:15+00:00",
+   "mem_available_mb": 3049,
+   "mem_total_mb": 7880,
+   "load1": 0.32
+  },
+  {
+   "at": "2026-11-18T09:54:25+00:00",
+   "mem_available_mb": 3055,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T09:54:35+00:00",
+   "mem_available_mb": 3049,
+   "mem_total_mb": 7880,
+   "load1": 0.23
+  },
+  {
+   "at": "2026-11-18T09:54:45+00:00",
+   "mem_available_mb": 3050,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T09:54:55+00:00",
+   "mem_available_mb": 3058,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T09:55:05+00:00",
+   "mem_available_mb": 3052,
+   "mem_total_mb": 7880,
+   "load1": 0.35
+  },
+  {
+   "at": "2026-11-18T09:55:15+00:00",
+   "mem_available_mb": 3054,
+   "mem_total_mb": 7880,
+   "load1": 0.3
+  },
+  {
+   "at": "2026-11-18T09:55:25+00:00",
+   "mem_available_mb": 3064,
+   "mem_total_mb": 7880,
+   "load1": 0.25
+  },
+  {
+   "at": "2026-11-18T09:55:35+00:00",
+   "mem_available_mb": 3054,
+   "mem_total_mb": 7880,
+   "load1": 0.37
+  },
+  {
+   "at": "2026-11-18T09:55:45+00:00",
+   "mem_available_mb": 3059,
+   "mem_total_mb": 7880,
+   "load1": 0.31
+  },
+  {
+   "at": "2026-11-18T09:55:55+00:00",
+   "mem_available_mb": 3064,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T09:56:05+00:00",
+   "mem_available_mb": 3052,
+   "mem_total_mb": 7880,
+   "load1": 0.38
+  },
+  {
+   "at": "2026-11-18T09:56:15+00:00",
+   "mem_available_mb": 3052,
+   "mem_total_mb": 7880,
+   "load1": 0.39
+  },
+  {
+   "at": "2026-11-18T09:56:25+00:00",
+   "mem_available_mb": 3043,
+   "mem_total_mb": 7880,
+   "load1": 0.41
+  },
+  {
+   "at": "2026-11-18T09:56:35+00:00",
+   "mem_available_mb": 3050,
+   "mem_total_mb": 7880,
+   "load1": 0.34
+  },
+  {
+   "at": "2026-11-18T09:56:45+00:00",
+   "mem_available_mb": 3053,
+   "mem_total_mb": 7880,
+   "load1": 0.36
+  },
+  {
+   "at": "2026-11-18T09:56:55+00:00",
+   "mem_available_mb": 3053,
+   "mem_total_mb": 7880,
+   "load1": 0.55
+  },
+  {
+   "at": "2026-11-18T09:57:05+00:00",
+   "mem_available_mb": 3056,
+   "mem_total_mb": 7880,
+   "load1": 0.46
+  },
+  {
+   "at": "2026-11-18T09:57:15+00:00",
+   "mem_available_mb": 3053,
+   "mem_total_mb": 7880,
+   "load1": 0.39
+  },
+  {
+   "at": "2026-11-18T09:57:25+00:00",
+   "mem_available_mb": 3050,
+   "mem_total_mb": 7880,
+   "load1": 0.41
+  },
+  {
+   "at": "2026-11-18T09:57:35+00:00",
+   "mem_available_mb": 3040,
+   "mem_total_mb": 7880,
+   "load1": 0.35
+  },
+  {
+   "at": "2026-11-18T09:57:45+00:00",
+   "mem_available_mb": 3036,
+   "mem_total_mb": 7880,
+   "load1": 0.29
+  },
+  {
+   "at": "2026-11-18T09:57:55+00:00",
+   "mem_available_mb": 3056,
+   "mem_total_mb": 7880,
+   "load1": 0.33
+  },
+  {
+   "at": "2026-11-18T09:58:05+00:00",
+   "mem_available_mb": 3062,
+   "mem_total_mb": 7880,
+   "load1": 0.28
+  },
+  {
+   "at": "2026-11-18T09:58:15+00:00",
+   "mem_available_mb": 3068,
+   "mem_total_mb": 7880,
+   "load1": 0.31
+  },
+  {
+   "at": "2026-11-18T09:58:25+00:00",
+   "mem_available_mb": 3069,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T09:58:35+00:00",
+   "mem_available_mb": 3075,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T09:58:45+00:00",
+   "mem_available_mb": 3070,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T09:58:55+00:00",
+   "mem_available_mb": 3057,
+   "mem_total_mb": 7880,
+   "load1": 0.3
+  },
+  {
+   "at": "2026-11-18T09:59:05+00:00",
+   "mem_available_mb": 3038,
+   "mem_total_mb": 7880,
+   "load1": 0.33
+  },
+  {
+   "at": "2026-11-18T09:59:15+00:00",
+   "mem_available_mb": 3002,
+   "mem_total_mb": 7880,
+   "load1": 0.28
+  },
+  {
+   "at": "2026-11-18T09:59:25+00:00",
+   "mem_available_mb": 3035,
+   "mem_total_mb": 7880,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-11-18T09:59:35+00:00",
+   "mem_available_mb": 3033,
+   "mem_total_mb": 7880,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-11-18T09:59:45+00:00",
+   "mem_available_mb": 3021,
+   "mem_total_mb": 7880,
+   "load1": 0.17
+  },
+  {
+   "at": "2026-11-18T09:59:55+00:00",
+   "mem_available_mb": 3016,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  }
+ ],
+ "snapshot_at": "2026-11-18T10:00:05+00:00"
+}
