@@ -13,6 +13,7 @@ qua danh tính rca-reader (`services/k8s.reader_client`).
 from __future__ import annotations
 
 import logging
+import math
 import re
 from datetime import UTC, datetime, timedelta
 
@@ -45,6 +46,11 @@ _EDGE_FAIL = "sum by (client, server) (increase(traces_service_graph_request_fai
 _EDGE_P99 = ("histogram_quantile(0.99, sum by (client, server, le) "
              "(rate(traces_service_graph_request_client_seconds_bucket[2m])))")
 EDGE_LATENCY_SIGNAL = "edge_latency_p99_seconds"
+# Tốc độ lời gọi và lời gọi lỗi theo cạnh (G3-07), cùng cách đo (span client) và cùng cửa sổ rate 2m để chia được cho nhau.
+_EDGE_REQ_RATE = "sum by (client, server) (rate(traces_service_graph_request_total[2m]))"
+_EDGE_FAIL_RATE = "sum by (client, server) (rate(traces_service_graph_request_failed_total[2m]))"
+EDGE_REQUEST_SIGNAL = "edge_request_rate"
+EDGE_FAILED_SIGNAL = "edge_failed_rate"
 
 # Tài nguyên theo pod (cAdvisor + kube-state-metrics), gom về service theo tên pod.
 # Container của Online Boutique đều tên "server" (redis-cart: "redis"), nên không gom theo container.
@@ -98,6 +104,24 @@ def _promql_service_filter(services: list[str] | None) -> str:
     if not services:
         return ""
     return '{service=~"' + "|".join(s.replace('"', "") for s in services) + '"}'
+
+
+def _edge_of(row: dict, wanted: set[str]) -> tuple[str, str] | None:
+    """(client, server) của một chuỗi service graph; None nếu thiếu nhãn, từ `user`, hoặc không chạm `wanted`."""
+    c, s = row["metric"].get("client"), row["metric"].get("server")
+    if not c or not s or c == "user" or (wanted and not ({c, s} & wanted)):
+        return None
+    return c, s
+
+
+def _finite(values: list) -> list[tuple[str, float]]:
+    """[(mốc, giá trị)] của các mẫu hữu hạn (bỏ NaN / ±Inf)."""
+    out = []
+    for t, v in values:
+        x = float(v)
+        if math.isfinite(x):
+            out.append((t, x))
+    return out
 
 
 class LiveDataSource:
@@ -181,13 +205,46 @@ class LiveDataSource:
         wanted = set(services or [])
         out: list[MetricSeries] = []
         for r in self.query_range(_EDGE_P99, window, _step_for(window)):
-            c, s = r["metric"].get("client"), r["metric"].get("server")
-            if not c or not s or c == "user" or (wanted and not ({c, s} & wanted)):
+            edge = _edge_of(r, wanted)
+            if edge is None:
                 continue
+            c, s = edge
             samples = [Sample(datetime.fromtimestamp(float(t), UTC), float(v))
                        for t, v in r.get("values", []) if v not in ("NaN", "+Inf", "-Inf")]
             if samples:
                 out.append(MetricSeries(service=f"{c}->{s}", signal=EDGE_LATENCY_SIGNAL, samples=samples))
+        return out
+
+    def edge_errors(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
+        """Lưu lượng và lời gọi lỗi theo cạnh client → server (đo phía client), mỗi cạnh một cặp series.
+
+        Cặp gồm `edge_request_rate` rồi `edge_failed_rate` (req/s, rate 2m), cùng `service` = "client->server" và cùng
+        mốc thời gian của chuỗi request: mẫu failed thiếu / NaN / cạnh chưa từng lỗi (Prometheus không có chuỗi) = 0.
+        Cạnh không có mẫu request hữu hạn nào thì bỏ. Cùng bộ lọc cạnh với `edge_latency`. Đúng 2 truy vấn.
+        """
+        wanted = set(services or [])
+        step = _step_for(window)
+        requests = self.query_range(_EDGE_REQ_RATE, window, step)
+        failed: dict[tuple[str, str], dict[float, float]] = {}
+        for r in self.query_range(_EDGE_FAIL_RATE, window, step):
+            edge = _edge_of(r, wanted)
+            if edge is not None:
+                failed[edge] = {float(t): v for t, v in _finite(r.get("values", []))}
+        out: list[MetricSeries] = []
+        for r in requests:
+            edge = _edge_of(r, wanted)
+            if edge is None:
+                continue
+            req = _finite(r.get("values", []))
+            if not req:
+                continue
+            fail = failed.get(edge, {})
+            name = f"{edge[0]}->{edge[1]}"
+            out.append(MetricSeries(name, EDGE_REQUEST_SIGNAL,
+                                    [Sample(datetime.fromtimestamp(float(t), UTC), v) for t, v in req]))
+            out.append(MetricSeries(name, EDGE_FAILED_SIGNAL,
+                                    [Sample(datetime.fromtimestamp(float(t), UTC), fail.get(float(t), 0.0))
+                                     for t, _ in req]))
         return out
 
     def resources(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
