@@ -227,7 +227,7 @@ flowchart LR
 | Executor restart / scale + dry-run + rollback | Chạy | `hitl/executor.py` |
 | Dashboard: tổng quan, incident, audit, nút tạo sự cố | Chạy | `web/app/` |
 | PostgreSQL lưu incident / proposal / audit | Đang làm — G3-13 | DB đã triển khai, backend chưa dùng |
-| WebSocket realtime | Chưa có | `api/ws.py` |
+| WebSocket realtime (G3-20) | Chạy (local), chờ đo trên k3s | `api/ws.py`, `services/events.py`, `web/lib/realtime.ts` |
 | RAG + memory trên pgvector (F9), post-mortem (F8) | Chưa có | `services/vector_store.py`, `services/postmortem.py` |
 | Replay RCAEval + benchmark (track A) | Chưa có, trước CP1 | `datasources/replay.py`, `eval/bench/` |
 | Self-consistency ×3 (F11), blast radius | Sau MVP (P1) | Luật 3 lần chạy đã có trong `grounding.py` |
