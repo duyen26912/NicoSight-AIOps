@@ -108,7 +108,7 @@ export function HistoryPanel({
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{c.title}</span>
                           <span className="block truncate text-xs text-muted-foreground">
-                            {relativeTime(c.updatedAt, now)} · {c.messages.length} tin
+                            {relativeTime(c.updatedAt, now)}, {c.messages.length} tin
                           </span>
                         </span>
                       </button>

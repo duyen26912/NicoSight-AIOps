@@ -51,8 +51,6 @@
   --color-high-foreground: var(--high-foreground);
   --color-progress: var(--progress);
   --color-progress-foreground: var(--progress-foreground);
-  --color-uncertain: var(--uncertain);
-  --color-uncertain-foreground: var(--uncertain-foreground);
   --shadow-card: 0 1px 2px 0 oklch(0.21 0.034 264.665 / 0.04), 0 1px 3px 0 oklch(0.21 0.034 264.665 / 0.05);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -77,7 +75,8 @@
   --secondary: oklch(0.968 0.007 247.896);
   --secondary-foreground: oklch(0.279 0.041 260.031);
   --muted: oklch(0.968 0.007 247.896);
-  --muted-foreground: oklch(0.554 0.046 257.417);
+  /* Chữ phụ: slate-600 (~7.5:1 trên nền trắng) — đậm hơn slate-500 cũ (~4.8:1) cho dễ đọc. */
+  --muted-foreground: oklch(0.446 0.043 257.281);
   --accent: oklch(0.955 0.026 254.6);
   --accent-foreground: oklch(0.488 0.217 264.376);
   --destructive: oklch(0.577 0.245 27.325);
@@ -98,9 +97,6 @@
   --high-foreground: oklch(0.985 0.01 41);
   --progress: oklch(0.541 0.247 293.009);
   --progress-foreground: oklch(0.985 0.01 293);
-  /* Uncertain (AI không chắc): xám xanh + viền đứt — tách khỏi cam Error / vàng Warning, Medium. */
-  --uncertain: oklch(0.5 0.035 257);
-  --uncertain-foreground: oklch(0.985 0.01 257);
   /* Dải xanh tuần tự (nhạt → đậm) cho biểu đồ tròn Phân bố trạng thái ở Tổng quan, cùng tông xanh thương hiệu. */
   --blue-1: oklch(0.87 0.06 248);
   --blue-2: oklch(0.77 0.1 251);
@@ -137,7 +133,7 @@
   --secondary: oklch(0.279 0.035 260);
   --secondary-foreground: oklch(0.968 0.007 247.896);
   --muted: oklch(0.279 0.035 260);
-  --muted-foreground: oklch(0.704 0.04 256.788);
+  --muted-foreground: oklch(0.76 0.035 256.788);
   --accent: oklch(0.3 0.06 262);
   --accent-foreground: oklch(0.882 0.059 254.128);
   --destructive: oklch(0.704 0.191 22.216);
@@ -156,8 +152,6 @@
   --high-foreground: oklch(0.2 0.05 50);
   --progress: oklch(0.714 0.203 305.504);
   --progress-foreground: oklch(0.2 0.05 300);
-  --uncertain: oklch(0.76 0.035 257);
-  --uncertain-foreground: oklch(0.2 0.03 257);
   --blue-1: oklch(0.92 0.04 248);
   --blue-2: oklch(0.83 0.08 251);
   --blue-3: oklch(0.73 0.12 255);

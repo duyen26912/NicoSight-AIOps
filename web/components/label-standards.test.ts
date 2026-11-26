@@ -49,9 +49,9 @@ describe("severity labels (D6)", () => {
 
 describe("enum labels are English backend terms", () => {
   it("incident status", () => {
-    expect(STATUS_LABEL.awaiting_approval).toBe("Awaiting approval");
+    expect(STATUS_LABEL.awaiting_approval).toBe("Pending approval");
     expect(Object.values(STATUS_LABEL)).toEqual([
-      "New", "Diagnosing", "Uncertain", "Awaiting approval", "Executing", "Resolved", "Rejected", "Expired", "Failed",
+      "New", "Diagnosing", "Uncertain", "Pending approval", "Executing", "Resolved", "Rejected", "Expired", "Failed",
     ]);
   });
 

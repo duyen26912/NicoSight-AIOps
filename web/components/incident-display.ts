@@ -21,7 +21,7 @@ export const STATUS_LABEL: Record<IncidentStatus, string> = {
   new: "New",
   diagnosing: "Diagnosing",
   uncertain: "Uncertain",
-  awaiting_approval: "Awaiting approval",
+  awaiting_approval: "Pending approval",
   executing: "Executing",
   resolved: "Resolved",
   rejected: "Rejected",
@@ -37,14 +37,12 @@ const TONE = {
   success: "border-success/30 bg-success/10 text-success",
   critical: "border-critical/30 bg-critical/10 text-critical",
   neutral: "border-border bg-muted text-muted-foreground",
-  /** Uncertain: xám xanh + viền đứt (Incident status và Confidence dùng chung). */
-  uncertain: "border-dashed border-uncertain/60 bg-uncertain/5 text-uncertain",
 } as const;
 
 export const STATUS_CLASS: Record<IncidentStatus, string> = {
   new: TONE.info,
   diagnosing: TONE.info,
-  uncertain: TONE.uncertain,
+  uncertain: TONE.neutral, // = Confidence Uncertain: xám, icon circle-help (cùng một kiểu ở mọi nơi)
   awaiting_approval: TONE.warning,
   executing: TONE.progress,
   resolved: TONE.success,

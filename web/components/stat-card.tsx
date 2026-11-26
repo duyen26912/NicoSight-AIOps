@@ -1,7 +1,9 @@
 // Ô KPI dùng chung (Dashboard, Chaos, chi tiết incident): nhãn, giá trị, icon trong ô màu theo token, chú thích.
-// layout "figure" (Tổng quan): chỉ nhãn · con số · mức thay đổi kèm mốc so sánh — không icon, không sparkline.
+// layout "figure" (Tổng quan): nhãn + icon nhỏ (16px, cùng icon / màu với badge trạng thái tương ứng, không ô nền),
+// con số, mức thay đổi kèm mốc so sánh — không sparkline.
 import type { LucideIcon } from "lucide-react";
 import { ArrowDownIcon, ArrowUpIcon, MinusIcon } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
@@ -22,10 +24,21 @@ const TONE_TILE: Record<Tone, string> = {
   neutral: "bg-muted text-muted-foreground",
 };
 
-export function IconTile({ icon: Icon, tone = "primary", className }: { icon: LucideIcon; tone?: Tone; className?: string }) {
+export function IconTile({
+  icon: Icon,
+  tone = "primary",
+  className,
+  iconClassName,
+}: {
+  icon: LucideIcon;
+  tone?: Tone;
+  className?: string;
+  /** Kiểu riêng của icon (vd. circle-check tô đặc cho Resolved). */
+  iconClassName?: string;
+}) {
   return (
     <span className={cn("flex size-10 shrink-0 items-center justify-center rounded-lg", TONE_TILE[tone], className)} aria-hidden>
-      <Icon className="size-5" />
+      <Icon className={cn("size-5", iconClassName)} />
     </span>
   );
 }
@@ -58,6 +71,7 @@ export function StatCard({
   label,
   value,
   icon,
+  iconClassName,
   tone = "primary",
   footnote,
   trend,
@@ -66,28 +80,42 @@ export function StatCard({
   loading = false,
   className,
   valueClassName,
+  href,
+  onClick,
+  pressed,
 }: {
   label: string;
   value: ReactNode;
-  /** Bắt buộc với layout "inline"; layout "figure" không vẽ icon. */
+  /** Bắt buộc với layout "inline"; layout "figure": icon 16px cạnh nhãn (tuỳ chọn). */
   icon?: LucideIcon;
+  /** Kiểu riêng của icon (vd. circle-check tô đặc). layout "figure": cả màu icon; layout "inline": màu theo `tone`. */
+  iconClassName?: string;
   tone?: Tone;
   footnote?: ReactNode;
   trend?: Trend;
-  /** inline: icon trong ô màu bên phải nhãn · figure: chỉ nhãn, con số, thay đổi (Tổng quan). */
+  /** inline: icon trong ô màu bên phải nhãn · figure: chỉ nhãn, con số, thay đổi (Chaos). */
   layout?: "inline" | "figure";
   size?: "default" | "sm";
   loading?: boolean;
   className?: string;
   valueClassName?: string;
+  /** Bấm cả thẻ để mở danh sách đã lọc (Grafana Stat panel link). */
+  href?: string;
+  /** Bấm cả thẻ để chạy một thao tác (vd. áp bộ lọc ngay trên trang); `pressed` = đang được chọn. */
+  onClick?: () => void;
+  pressed?: boolean;
 }) {
   const sm = size === "sm";
   if (layout === "figure") {
+    const FigureIcon = icon;
     return (
       <Card className={cn("gap-0 px-(--card-spacing)", className)}>
-        <p className="truncate text-sm text-muted-foreground" title={label}>
-          {label}
-        </p>
+        <div className="flex items-center justify-between gap-3">
+          <p className="truncate text-sm text-muted-foreground" title={label}>
+            {label}
+          </p>
+          {FigureIcon ? <FigureIcon className={cn("size-4 shrink-0 text-muted-foreground", iconClassName)} aria-hidden /> : null}
+        </div>
         {loading ? (
           <Skeleton className="mt-3 h-8 w-16" />
         ) : (
@@ -102,7 +130,7 @@ export function StatCard({
       </Card>
     );
   }
-  return (
+  const card = (
     <Card size={sm ? "sm" : "default"} className={cn("gap-0 px-(--card-spacing)", className)}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
@@ -123,7 +151,9 @@ export function StatCard({
             </div>
           )}
         </div>
-        {icon ? <IconTile icon={icon} tone={tone} className={sm ? "size-8 [&_svg]:size-4" : undefined} /> : null}
+        {icon ? (
+          <IconTile icon={icon} tone={tone} iconClassName={iconClassName} className={sm ? "size-8 [&_svg]:size-4" : undefined} />
+        ) : null}
       </div>
       {footnote || trend ? (
         <p className={cn("flex min-w-0 items-center gap-x-1.5 text-xs whitespace-nowrap text-muted-foreground", sm ? "mt-1" : "mt-3")}>
@@ -132,5 +162,30 @@ export function StatCard({
         </p>
       ) : null}
     </Card>
+  );
+  const wrap =
+    "block h-full w-full rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/40";
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={pressed}
+        aria-label={`${label}: lọc theo mục này`}
+        className={cn(wrap, pressed && "[&>[data-slot=card]]:ring-2 [&>[data-slot=card]]:ring-primary/40")}
+      >
+        {card}
+      </button>
+    );
+  }
+  if (!href) return card;
+  return (
+    <Link
+      href={href}
+      aria-label={`${label}: xem danh sách`}
+      className="block h-full rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/40"
+    >
+      {card}
+    </Link>
   );
 }

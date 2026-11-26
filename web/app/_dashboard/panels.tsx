@@ -19,13 +19,14 @@ import {
   ScanSearchIcon,
   SendIcon,
   SirenIcon,
+  TimerIcon,
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { SeverityBadge, SeverityText } from "@/components/incident-badges";
-import { CONFIDENCE_LABEL, incidentSummary, relativeTime, SEVERITY_LABEL } from "@/components/incident-display";
+import { countdown, formatDateTime, incidentSummary, relativeTime, SEVERITY_LABEL } from "@/components/incident-display";
 import type { Tone } from "@/components/stat-card";
 import { EmptyState } from "@/components/states/empty-state";
 import { MetaItem } from "@/components/update-status";
@@ -33,10 +34,13 @@ import { TablePagination, usePagination } from "@/components/table-pagination";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import type { Incident, Severity } from "@/lib/types";
+import type { Incident, IncidentDetail, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { useNow } from "@/app/incidents/[id]/hooks";
+
 import { rangePhrase, SEVERITY_RANK, type ActivityItem, type ServiceStat } from "./data";
+import { pendingDeadline } from "./metrics";
 
 function ViewAll({ href = "/incidents" }: { href?: string }) {
   return (
@@ -78,13 +82,54 @@ function ShowAllTime({ onClick }: { onClick?: () => void }) {
 // ---------- Cần Team Lead xử lý ----------
 
 /** Mô tả kết luận AI có sẵn trong GET /incidents (root cause + độ tin cậy); chi tiết đề xuất xem ở màn chi tiết. */
-function aiNote(inc: Incident): string {
-  if (!inc.root_cause) return "Đề xuất đang chờ Team Lead duyệt.";
-  const conf = inc.confidence ? ` (độ tin cậy ${CONFIDENCE_LABEL[inc.confidence]})` : "";
-  return `AI xác định root cause ${inc.root_cause}${conf}, đề xuất khắc phục đang chờ duyệt.`;
+function aiNote(inc: Incident): string | null {
+  return inc.root_cause ? `AI xác định root cause ${inc.root_cause}` : null;
 }
 
-export function PendingApprovalsCard({ items, now }: { items: Incident[]; now: number }) {
+/** Đồng hồ hạn duyệt của một dòng: vàng khi còn < 5 phút, xám "Đã hết hạn" khi quá hạn. */
+function Deadline({ expiresAt, count, nowMs }: { expiresAt: number | null; count: number; nowMs: number }) {
+  if (expiresAt === null) return null;
+  const left = countdown(new Date(expiresAt).toISOString(), nowMs);
+  const soon = left !== null && expiresAt - nowMs < 5 * 60_000;
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1.5 text-sm whitespace-nowrap tabular-nums",
+        !left ? "text-muted-foreground" : soon ? "font-medium text-warning" : "text-foreground",
+      )}
+      title={count > 1 ? `${count} đề xuất đang chờ duyệt; hiện hạn gần nhất` : "Hạn duyệt (15 phút kể từ khi gửi)"}
+    >
+      <TimerIcon className="size-4 shrink-0" aria-hidden />
+      {left ? (
+        <>
+          Còn <span className="font-mono">{left}</span>
+        </>
+      ) : (
+        "Đã hết hạn"
+      )}
+      {count > 1 ? <span className="text-muted-foreground">({count} đề xuất)</span> : null}
+    </span>
+  );
+}
+
+/**
+ * "Cần Team Lead xử lý" (SAP Fiori Worklist), nằm ngang dưới 4 thẻ KPI: mỗi dòng có thời gian mở và đồng hồ hạn duyệt
+ * (expires_at từ GET /incidents/{id}), gần hết hạn lên đầu. Quá hạn → nút Duyệt khoá (backend cũng trả 410).
+ * Duyệt vẫn ở trang chi tiết (HITL).
+ */
+export function PendingApprovalsCard({
+  items,
+  now,
+  details = {},
+}: {
+  items: Incident[];
+  now: number;
+  details?: Record<string, IncidentDetail>;
+}) {
+  const nowMs = useNow();
+  const rows = items
+    .map((inc) => ({ inc, ...pendingDeadline(details[inc.id]) }))
+    .sort((a, b) => (a.expiresAt ?? Infinity) - (b.expiresAt ?? Infinity));
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b py-4">
@@ -92,42 +137,43 @@ export function PendingApprovalsCard({ items, now }: { items: Incident[]; now: n
           <CardTitle className="text-base font-medium">Cần Team Lead xử lý</CardTitle>
           <CardDescription>Incident có đề xuất hành động và đang chờ phê duyệt</CardDescription>
         </div>
-        <CardAction className="self-center text-sm text-muted-foreground tabular-nums">
-          {items.length} đề xuất chờ duyệt
-        </CardAction>
       </CardHeader>
       <CardContent className="px-0">
-        {items.length ? (
+        {rows.length ? (
           <ul className="divide-y">
-            {items.map((inc) => {
+            {rows.map(({ inc, expiresAt, count }) => {
               const href = `/incidents/${encodeURIComponent(inc.id)}`;
+              const expired = expiresAt !== null && expiresAt <= nowMs;
               return (
-                <li key={inc.id} className="grid items-center gap-x-4 gap-y-2 px-4 py-3 md:grid-cols-[auto_minmax(0,14rem)_minmax(0,1fr)_auto]">
-                  <SeverityBadge severity={inc.severity} tone="soft" className="hidden md:inline-flex" />
-                  <div className="min-w-0">
-                    <p className="flex items-center gap-2 truncate font-medium">
-                      <span className="size-2 shrink-0 rounded-full bg-warning" title="Chờ duyệt" aria-hidden />
-                      <SeverityBadge severity={inc.severity} tone="soft" className="md:hidden" />
-                      {incidentSummary(inc) ?? inc.id}
-                    </p>
-                    <p className="flex min-w-0 items-center gap-x-3 truncate text-xs text-muted-foreground">
-                      <MetaItem icon={HashIcon}>
-                        <span className="font-mono">{inc.id}</span>
-                      </MetaItem>
-                      <MetaItem icon={ClockIcon}>{relativeTime(inc.opened_at, now)}</MetaItem>
-                    </p>
-                  </div>
-                  <p className="text-sm text-muted-foreground md:line-clamp-2">{aiNote(inc)}</p>
-                  <div className="flex gap-2">
+                // Một hàng, các phần cách đều 16px, KHÔNG cắt chữ. Màn rộng (xl): nút Xem / Duyệt cùng hàng với tên, câu AI
+                // co giãn ở giữa. Màn hẹp: phần không vừa xuống dòng nguyên khối thay vì bị che.
+                <li key={inc.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm whitespace-nowrap xl:flex-nowrap">
+                  <SeverityBadge severity={inc.severity} tone="soft" />
+                  <span className="font-mono text-muted-foreground">{inc.id}</span>
+                  <span className="font-medium">{incidentSummary(inc) ?? inc.id}</span>
+                  <span className="text-muted-foreground">
+                    <MetaItem icon={ClockIcon}>
+                      <span title={`Mở lúc ${formatDateTime(inc.opened_at)}`}>{relativeTime(inc.opened_at, now)}</span>
+                    </MetaItem>
+                  </span>
+                  {aiNote(inc) ? <span className="min-w-0 flex-1 whitespace-normal text-muted-foreground">{aiNote(inc)}</span> : <span className="flex-1" />}
+                  <Deadline expiresAt={expiresAt} count={count} nowMs={nowMs} />
+                  <div className="ml-auto flex gap-2">
                     <Link href={href} className={cn(buttonVariants({ variant: "outline", size: "lg" }), "bg-card")}>
                       <EyeIcon aria-hidden />
                       Xem chi tiết
                     </Link>
-                    {/* Duyệt trên màn chi tiết: người duyệt xem đủ dry-run / blast radius / rollback trước khi Accept (HITL). */}
-                    <Link href={`${href}#quyet-dinh`} className={cn(buttonVariants({ size: "lg" }), "px-4")}>
-                      <CheckIcon aria-hidden />
-                      Duyệt
-                    </Link>
+                    {expired ? (
+                      <Button size="lg" className="px-4" disabled title="Đề xuất đã hết hạn, SRE cần gửi duyệt lại">
+                        <CheckIcon aria-hidden />
+                        Duyệt
+                      </Button>
+                    ) : (
+                      <Link href={`${href}#quyet-dinh`} className={cn(buttonVariants({ size: "lg" }), "px-4")}>
+                        <CheckIcon aria-hidden />
+                        Duyệt
+                      </Link>
+                    )}
                   </div>
                 </li>
               );
@@ -175,7 +221,12 @@ export function TopServicesCard({
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-10 pl-3 text-xs text-muted-foreground">#</TableHead>
                 <TableHead className="w-full text-xs text-muted-foreground">Service</TableHead>
-                <TableHead className="text-center text-xs text-muted-foreground">Incidents</TableHead>
+                <TableHead className="text-center text-xs text-muted-foreground" title="Số incident service này là nguyên nhân gốc">
+                  Gây lỗi
+                </TableHead>
+                <TableHead className="text-center text-xs text-muted-foreground" title="Số incident service này chỉ bị lan sang">
+                  Bị ảnh hưởng
+                </TableHead>
                 <TableHead className="pr-3 text-center text-xs text-muted-foreground">Mức độ ảnh hưởng</TableHead>
               </TableRow>
             </TableHeader>
@@ -199,7 +250,10 @@ export function TopServicesCard({
                         <span className="truncate text-sm">{s.service}</span>
                       </Link>
                     </TableCell>
-                    <TableCell className="text-center font-medium tabular-nums">{s.incidents}</TableCell>
+                    <TableCell className={cn("text-center tabular-nums", s.asRoot ? "font-medium text-critical" : "text-muted-foreground")}>
+                      {s.asRoot}
+                    </TableCell>
+                    <TableCell className="text-center tabular-nums">{s.asAffected}</TableCell>
                     <TableCell className="pr-3 text-center">
                       <SeverityBadge
                         severity={imp.severity}
