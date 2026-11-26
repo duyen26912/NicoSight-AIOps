@@ -29,7 +29,7 @@ flowchart LR
         EVD["Evidence & Statistics<br/>topology · BARO → top-5<br/>code, không LLM"]
         AGENT["RCA Agent<br/>thu bằng chứng chỉ đọc<br/>1 lời gọi LLM · Verifier"]:::focus
         HITL["HITL / Policy<br/>RBAC · SoD · allowlist<br/>hạn 15 phút · dry-run"]:::focus
-        EXEC["Executor<br/>restart · scale 1–3<br/>rollback"]
+        EXEC["Executor<br/>restart · scale 1–3 · delete 1 pod<br/>rollback"]
         AUDIT[("Audit log<br/>hash chain")]
         INC --> EVD -->|top-5| AGENT -->|đề xuất draft| HITL -->|Team Lead đã duyệt| EXEC
         HITL -->|mọi hành động,<br/>kể cả bị chặn| AUDIT
@@ -170,7 +170,7 @@ flowchart TB
     VERIFY -->|ID không có trong sổ| DROP[bỏ, ghi vào summary]
     VERIFY -->|"< 2 nguồn về service liên quan,<br/>path ngoài topology,<br/>vượt 1 USD hoặc quá giờ"| UNC["Uncertain → giao SRE<br/>không gợi ý khắc phục"]
     VERIFY -->|đạt| OK["confidence theo luật<br/>1 lần chạy: medium"]
-    OK --> REC["gợi ý restart / scale 1–3<br/>chỉ giữ khi target là service có thật"]
+    OK --> REC["gợi ý restart / scale 1–3 / delete pod<br/>chỉ giữ khi target là service có thật, không bị cấm"]
     REC --> OUT[RCAResult]
     UNC --> OUT
 ```
@@ -200,7 +200,7 @@ flowchart LR
 | RBAC Kubernetes | 3 ServiceAccount, mỗi cái chỉ có đúng quyền của việc nó làm | `infra/manifests/rbac/rbac.yaml` |
 | Tách danh tính trong code | Chỉ `hitl/executor.py` nạp kubeconfig remediation-executor, chỉ `services/chaos.py` nạp chaos-injector | `tests/test_sa_isolation.py` (kiểm AST) |
 | HITL | SRE gửi duyệt, Team Lead ≠ requester duyệt trong 15 phút, backend chặn (không chỉ UI); agent chỉ tạo draft | `src/hitl/policy.py`, `src/hitl/proposals.py` |
-| Allowlist | `rollout_restart`, `scale` 1–3 replica, chỉ namespace `boutique`; kiểm ở schema, policy và lần nữa trong executor | `models/proposal.py`, `hitl/policy.py`, `hitl/executor.py` |
+| Allowlist | `rollout_restart`, `scale` 1–3 replica, `delete_pod` 1 pod (G4-16), chỉ namespace `boutique`; cấm mọi thao tác lên `loadgenerator`, scale / delete pod `redis-cart`; khai một chỗ ở `models/proposal.py`, kiểm ở schema, policy và lần nữa trong executor | `models/proposal.py`, `hitl/policy.py`, `hitl/executor.py` |
 | Dry-run | Cùng patch gửi với `dryRun=All` lúc tạo đề xuất và ngay trước khi chạy | `hitl/dry_run.py`, `hitl/executor.py` |
 | Rollback | Scale lỗi → về số replica cũ; restart / hoàn tác lỗi → escalate cho người | `hitl/rollback.py`, `hitl/executor.py` |
 | Audit | Append-only, hash chain, ghi cả lần bị chặn; script kiểm chuỗi | `hitl/audit.py`, `scripts/verify_audit_chain.py` |
@@ -224,7 +224,7 @@ flowchart LR
 | Tự chẩn đoán khi có incident → đề xuất draft | Chạy | `services/diagnosis_pipeline.py` |
 | Đăng nhập 3 tài khoản cố định | Chạy | `api/auth.py`, `services/auth.py` |
 | Gửi duyệt / duyệt / từ chối + SoD + audit hash chain | Chạy | `src/hitl/`, `api/proposals.py` |
-| Executor restart / scale + dry-run + rollback | Chạy | `hitl/executor.py` |
+| Executor restart / scale / delete pod + dry-run + rollback | Chạy | `hitl/executor.py` |
 | Dashboard: tổng quan, incident, audit, nút tạo sự cố | Chạy | `web/app/` |
 | PostgreSQL lưu incident / proposal / audit | Đang làm — G3-13 | DB đã triển khai, backend chưa dùng |
 | WebSocket realtime (G3-20) | Chạy (local), chờ đo trên k3s | `api/ws.py`, `services/events.py`, `web/lib/realtime.ts` |

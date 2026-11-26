@@ -183,10 +183,12 @@ export const PROPOSAL_STATUS_CLASS: Record<ProposalStatus, string> = {
 export const ACTION_LABEL: Record<ProposalAction, string> = {
   rollout_restart: "rollout restart",
   scale: "scale",
+  delete_pod: "delete pod",
 };
 
 /** Câu lệnh đọc được cho người duyệt, vd. "rollout restart deployment/paymentservice". */
-export function describeAction(p: Pick<Proposal, "action" | "target" | "replicas">): string {
+export function describeAction(p: Pick<Proposal, "action" | "target" | "replicas"> & Pick<Partial<Proposal>, "pod">): string {
+  if (p.action === "delete_pod") return `delete pod/${p.pod ?? "?"} (deployment/${p.target})`;
   const base = `${ACTION_LABEL[p.action]} deployment/${p.target}`;
   return p.action === "scale" ? `${base} --replicas=${p.replicas ?? "?"}` : base;
 }

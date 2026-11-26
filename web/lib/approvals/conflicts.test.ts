@@ -32,6 +32,14 @@ describe("findConflicts", () => {
     expect(findConflicts([a, b], NOW).get("p_b")?.[0].kind).toBe("conflict");
   });
 
+  it("delete_pod: same pod is a duplicate, different pods conflict", () => {
+    const a = mk("p_a", { action: "delete_pod", target: "paymentservice", replicas: null, pod: "paymentservice-x-1" });
+    const b = mk("p_b", { action: "delete_pod", target: "paymentservice", replicas: null, pod: "paymentservice-x-1" });
+    const c = mk("p_c", { action: "delete_pod", target: "paymentservice", replicas: null, pod: "paymentservice-x-2" });
+    expect(findConflicts([a, b], NOW).get("p_a")?.[0].kind).toBe("duplicate");
+    expect(findConflicts([a, c], NOW).get("p_a")?.[0].kind).toBe("conflict");
+  });
+
   it("different targets never conflict; exact match only (no case folding)", () => {
     const a = mk("p_a", { target: "paymentservice" });
     const b = mk("p_b", { target: "cartservice" });

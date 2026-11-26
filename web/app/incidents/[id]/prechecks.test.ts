@@ -36,4 +36,17 @@ describe("preChecks", () => {
     const s = state(preChecks({ ...p, requester: null, dry_run: null, expires_at: null }, null, NOW));
     expect(s).toMatchObject({ role: "unknown", sod: "unknown", expiry: "unknown", dry_run: "unknown" });
   });
+
+  it("G4-16: delete_pod needs exactly one pod; protected targets fail", () => {
+    const allow = (over: Partial<Proposal>) => preChecks({ ...p, replicas: null, ...over }, lead, NOW).find((c) => c.id === "allowlist")!;
+    expect(allow({ action: "delete_pod", target: "paymentservice", pod: "paymentservice-7d4f9c-aaaaa" })).toMatchObject({
+      state: "ok",
+      note: "xoá 1 pod (paymentservice-7d4f9c-aaaaa) · namespace boutique",
+    });
+    expect(allow({ action: "delete_pod", target: "paymentservice", pod: null }).state).toBe("fail");
+    expect(allow({ action: "delete_pod", target: "redis-cart", pod: "redis-cart-1-a" }).state).toBe("fail");
+    expect(allow({ action: "scale", target: "redis-cart", replicas: 2 }).state).toBe("fail");
+    expect(allow({ action: "rollout_restart", target: "loadgenerator" }).state).toBe("fail");
+    expect(allow({ action: "rollout_restart", target: "redis-cart" }).state).toBe("ok"); // restart vẫn được, qua HITL
+  });
 });

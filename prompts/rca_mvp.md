@@ -27,9 +27,10 @@ tham khảo tra từ kho (runbook, sự cố đã biết) nếu có.
 6. Trích ID tài liệu tham khảo (`references`) mà bạn thật sự dựa vào để chọn loại lỗi, phân biệt các lỗi
    giống nhau hoặc chọn hành động khắc phục. CHỈ dùng ID trong ngoặc vuông ở phần "Tri thức tham khảo",
    không tự đặt ID. Không dựa vào tài liệu nào thì để `[]`.
-7. Gợi ý MỘT hành động khắc phục (`recommendation`) nếu một trong hai hành động sau có thể giúp:
-   - `rollout_restart` một Deployment (khởi động lại pod);
-   - `scale` một Deployment về `replicas` từ 1 đến 3.
+7. Gợi ý MỘT hành động khắc phục (`recommendation`) nếu một trong các hành động sau có thể giúp:
+   - `rollout_restart` một Deployment (khởi động lại mọi pod của nó);
+   - `scale` một Deployment về `replicas` từ 1 đến 3;
+   - `delete_pod`: xoá MỘT pod hỏng của Deployment (hệ thống tự chọn pod, tự tạo pod mới), khi chỉ một pod có vấn đề.
    Không có hành động nào phù hợp (vd. lỗi mạng mà restart không giải quyết) thì để `null`.
    Đây chỉ là gợi ý; con người duyệt trước khi chạy.
 
@@ -89,4 +90,4 @@ Chỉ trả về MỘT object JSON, không kèm chữ nào khác, đúng các kh
 ```
 
 `ranking` tối đa 5 service, phần tử đầu là `root_cause`. `recommendation.replicas` là `null` với
-`rollout_restart`, là số 1–3 với `scale`.
+`rollout_restart` và `delete_pod`, là số 1–3 với `scale`.

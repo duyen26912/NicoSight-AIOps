@@ -313,6 +313,7 @@
       "action": "rollout_restart",
       "target": "paymentservice",
       "replicas": null,
+      "pod": null,
       "id": "p_1a2b3c4d",
       "incident_id": "inc-7f3a9c21d0",
       "namespace": "boutique",
