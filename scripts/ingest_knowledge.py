@@ -1,0 +1,293 @@
+"""Nạp runbook vào kho tri thức RAG (G4-06, F9). Chạy bằng aiops_app, như migration.
+
+    DATABASE_URL_APP=postgresql://aiops_app:... python scripts/ingest_knowledge.py
+    python scripts/ingest_knowledge.py --dry-run            # chỉ đọc + kiểm runbook, không cần DB
+    python scripts/ingest_knowledge.py --fake-embedding     # test / CI: embedding giả, không gọi mạng
+
+Quy ước (knowledge/README.md): mỗi mục `##` của runbook là một chunk, citation id `<id>#<mục>`; chunk mang
+tiêu đề `#` và đoạn mở đầu của runbook để đọc riêng vẫn hiểu. Metadata lấy từ frontmatter.
+
+Idempotent: chunk không đổi nội dung và đã có vector của đúng model thì bỏ qua; runbook bị xoá / đổi mục thì
+xoá chunk thừa. Embedding: OpenAI `MODEL_EMBEDDING` (mặc định text-embedding-3-small) khi có OPENAI_API_KEY.
+Không có key, hoặc `--non-fatal-embedding` mà gọi API lỗi: vẫn ghi nội dung (tìm theo từ khoá được), vector để
+trống và lần chạy sau điền tiếp. Init container `ingest-knowledge` (infra/manifests/aiops/backend.yaml) chạy
+script này sau `migrate` ở mỗi lần deploy.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sys
+import unicodedata
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import yaml  # noqa: E402
+
+from src.services.vector_store import (  # noqa: E402
+    Embedder,
+    HashEmbedder,
+    content_hash,
+    make_embedder,
+    vector_literal,
+)
+
+RUNBOOK_DIR = ROOT / "knowledge" / "runbooks"
+INGEST_LOCK = 31303
+FAULT_TYPES = {"cpu", "mem", "disk", "delay", "loss", "socket", "pod_failure", "code"}
+SIGNALS = {"latency", "errors", "traffic", "saturation", "availability"}
+ACTIONS = {"rollout_restart", "scale"}
+# 5 mục cố định theo thứ tự (knowledge/README.md) → phần sau dấu # của citation id.
+SECTIONS = {
+    "Triệu chứng": "trieu-chung",
+    "Cần xem": "can-xem",
+    "Phân biệt với lỗi giống": "phan-biet",
+    "Khắc phục (trong allowlist)": "khac-phuc",
+    "Khi nào đưa cho người": "dua-cho-nguoi",
+}
+REQUIRED_FIELDS = ("id", "title", "fault_type", "signals", "allowed_actions", "sources")
+
+
+class RunbookError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class Chunk:
+    id: str
+    source: str
+    title: str
+    content: str
+    metadata: dict = field(default_factory=dict)
+
+    @property
+    def metadata_json(self) -> str:
+        return json.dumps(self.metadata, ensure_ascii=False, sort_keys=True)
+
+    @property
+    def hash(self) -> str:
+        return content_hash(self.title, self.content, self.metadata_json)
+
+
+def slugify(text: str) -> str:
+    text = unicodedata.normalize("NFD", text.replace("đ", "d").replace("Đ", "D"))
+    text = "".join(c for c in text if unicodedata.category(c) != "Mn").lower()
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")
+
+
+def _as_list(value) -> list[str]:
+    if value is None:
+        return []
+    return [str(v) for v in (value if isinstance(value, list) else [value])]
+
+
+def parse_runbook(path: Path) -> list[Chunk]:
+    text = path.read_text(encoding="utf-8")
+    m = re.match(r"^---\n(.*?)\n---\n(.*)$", text, re.S)
+    if not m:
+        raise RunbookError(f"{path.name}: thiếu frontmatter YAML")
+    meta = yaml.safe_load(m.group(1)) or {}
+    body = m.group(2)
+    missing = [f for f in REQUIRED_FIELDS if f not in meta]
+    if missing:
+        raise RunbookError(f"{path.name}: frontmatter thiếu {missing}")
+    rb_id = str(meta["id"])
+    if rb_id != path.stem:
+        raise RunbookError(f"{path.name}: id '{rb_id}' phải trùng tên file")
+    faults, signals, actions = (_as_list(meta[k]) for k in ("fault_type", "signals", "allowed_actions"))
+    for name, values, allowed in (
+        ("fault_type", faults, FAULT_TYPES),
+        ("signals", signals, SIGNALS),
+        ("allowed_actions", actions, ACTIONS),
+    ):
+        bad = sorted(set(values) - allowed)
+        if bad:
+            raise RunbookError(f"{path.name}: {name} không hợp lệ {bad}")
+
+    parts = re.split(r"^## +(.+?)\s*$", body, flags=re.M)
+    head, sections = parts[0], list(zip(parts[1::2], parts[2::2], strict=True))
+    title_m = re.search(r"^# +(.+?)\s*$", head, re.M)
+    title = title_m.group(1) if title_m else str(meta["title"])
+    intro = re.sub(r"^# +.+$", "", head, count=1, flags=re.M).strip()
+    headings = [h for h, _ in sections]
+    if headings != list(SECTIONS):
+        raise RunbookError(f"{path.name}: cần đúng 5 mục ## theo thứ tự {list(SECTIONS)}, đang có {headings}")
+
+    source = path.relative_to(ROOT).as_posix() if path.is_relative_to(ROOT) else path.name
+    chunks = []
+    for heading, content in sections:
+        section = SECTIONS[heading]
+        chunk_text = f"# {title}\n\n{intro}\n\n## {heading}\n\n{content.strip()}".strip()
+        chunks.append(
+            Chunk(
+                id=f"{rb_id}#{section}",
+                source=source,
+                title=f"{title} · {heading}",
+                content=chunk_text,
+                metadata={
+                    "runbook_id": rb_id,
+                    "section": section,
+                    "fault_type": faults,
+                    "signals": signals,
+                    "allowed_actions": actions,
+                },
+            )
+        )
+    return chunks
+
+
+def load_runbooks(directory: Path = RUNBOOK_DIR) -> list[Chunk]:
+    paths = sorted(directory.glob("rb-*.md"))
+    if not paths:
+        raise RunbookError(f"Không có runbook nào trong {directory}")
+    chunks: list[Chunk] = []
+    for path in paths:
+        chunks.extend(parse_runbook(path))
+    ids = [c.id for c in chunks]
+    if len(ids) != len(set(ids)):
+        raise RunbookError("Trùng citation id giữa các runbook")
+    return chunks
+
+
+@dataclass
+class IngestReport:
+    written: int = 0
+    embedded: int = 0
+    deleted: int = 0
+    unchanged: int = 0
+    missing_embedding: int = 0
+    input_tokens: int = 0
+    cost_usd: float = 0.0
+    embedding_error: str = ""
+
+
+def ingest_runbooks(
+    conn, chunks: list[Chunk], embedder: Embedder | None, *, fatal_embedding: bool = True
+) -> IngestReport:
+    """Đồng bộ bảng `runbooks` với `chunks` trong một transaction của `conn` (aiops_app)."""
+    report = IngestReport()
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (INGEST_LOCK,))
+    existing = {
+        r[0]: (r[1], r[2], r[3])
+        for r in conn.execute("SELECT id, content_hash, embedding_model, embedding IS NOT NULL FROM runbooks")
+    }
+    model = embedder.model if embedder else None
+    changed = [c for c in chunks if existing.get(c.id, (None,))[0] != c.hash]
+    need_vec = [c for c in chunks if embedder and (c in changed or not existing[c.id][2] or existing[c.id][1] != model)]
+    vectors: dict[str, str] = {}
+    if need_vec:
+        try:
+            batch = embedder.embed([c.content for c in need_vec])
+            vectors = {c.id: vector_literal(v) for c, v in zip(need_vec, batch.vectors, strict=True)}
+            report.input_tokens, report.cost_usd = batch.input_tokens, batch.cost_usd
+        except Exception as exc:
+            if fatal_embedding:
+                raise
+            report.embedding_error = type(exc).__name__
+
+    for c in chunks:
+        vec = vectors.get(c.id)
+        if c in changed:
+            conn.execute(
+                "INSERT INTO runbooks (id, source, source_split, title, content, metadata, content_hash, "
+                "embedding, embedding_model, updated_at) "
+                "VALUES (%s, %s, 'runbook', %s, %s, %s::jsonb, %s, %s::vector, %s, now()) "
+                "ON CONFLICT (id) DO UPDATE SET source = EXCLUDED.source, title = EXCLUDED.title, "
+                "content = EXCLUDED.content, metadata = EXCLUDED.metadata, content_hash = EXCLUDED.content_hash, "
+                "embedding = EXCLUDED.embedding, embedding_model = EXCLUDED.embedding_model, updated_at = now()",
+                (c.id, c.source, c.title, c.content, c.metadata_json, c.hash, vec, model if vec else None),
+            )
+            report.written += 1
+        elif vec:
+            conn.execute(
+                "UPDATE runbooks SET embedding = %s::vector, embedding_model = %s, updated_at = now() WHERE id = %s",
+                (vec, model, c.id),
+            )
+        else:
+            report.unchanged += 1
+        if vec:
+            report.embedded += 1
+
+    keep = [c.id for c in chunks]
+    report.deleted = conn.execute("DELETE FROM runbooks WHERE NOT (id = ANY(%s))", (keep,)).rowcount
+    report.missing_embedding = (
+        conn.execute(
+            "SELECT count(*) FROM runbooks WHERE embedding IS NULL OR embedding_model IS DISTINCT FROM %s", (model,)
+        ).fetchone()[0]
+        if model
+        else len(chunks)
+    )
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--dir", type=Path, default=RUNBOOK_DIR, help="thư mục runbook (mặc định knowledge/runbooks)")
+    parser.add_argument("--dry-run", action="store_true", help="chỉ đọc và kiểm runbook, không ghi DB")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--fake-embedding", action="store_true", help="embedding giả tất định (test / CI)")
+    group.add_argument("--no-embedding", action="store_true", help="chỉ ghi nội dung, tìm theo từ khoá")
+    parser.add_argument(
+        "--non-fatal-embedding",
+        action="store_true",
+        help="gọi embedding lỗi thì vẫn ghi nội dung và thoát 0 (init container: không chặn deploy)",
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        chunks = load_runbooks(args.dir)
+    except RunbookError as exc:
+        print(f"Runbook không hợp lệ: {exc}", file=sys.stderr)
+        return 1
+    if args.dry_run:
+        print(f"OK: {len(chunks)} chunk từ {len({c.metadata['runbook_id'] for c in chunks})} runbook")
+        return 0
+
+    from dotenv import load_dotenv
+
+    load_dotenv(ROOT / ".env")
+    url = os.environ.get("DATABASE_URL_APP", "")
+    if not url:
+        print("Đặt DATABASE_URL_APP (role aiops_app)", file=sys.stderr)
+        return 2
+    if args.fake_embedding:
+        embedder: Embedder | None = HashEmbedder()
+    elif args.no_embedding:
+        embedder = None
+    else:
+        from src.config import Settings
+
+        embedder = make_embedder(Settings())
+        if embedder is None:
+            print("Không có OPENAI_API_KEY: chỉ ghi nội dung, RAG tìm theo từ khoá", file=sys.stderr)
+
+    from scripts.migrate_db import connect
+
+    try:
+        with connect(url) as conn:
+            if conn.execute("SELECT current_user").fetchone()[0] != "aiops_app":
+                print("Ingest cần role aiops_app (DATABASE_URL_APP)", file=sys.stderr)
+                return 2
+            report = ingest_runbooks(conn, chunks, embedder, fatal_embedding=not args.non_fatal_embedding)
+    except Exception as exc:
+        # Không in URL / mật khẩu.
+        print(f"Ingest lỗi ({type(exc).__name__})", file=sys.stderr)
+        return 1
+    print(
+        f"runbooks: {len(chunks)} chunk, ghi {report.written}, nhúng {report.embedded}, xoá {report.deleted}, "
+        f"không đổi {report.unchanged}, thiếu vector {report.missing_embedding}; "
+        f"{report.input_tokens} token, {report.cost_usd:.6f} USD"
+        + (f"; embedding lỗi ({report.embedding_error}), lần sau điền tiếp" if report.embedding_error else "")
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -122,7 +122,7 @@ Cài đặt một lần trên server (không cần sudo):
      hạn). Thu hồi / xoay vòng: `kubectl -n aiops delete secret remediation-executor-token
      chaos-injector-token`, chạy lại, rồi restart `aiops-backend`.
    - Từ laptop: `ssh khuathieu-server 'make -C ~/doan/infra aiops-llm-secret' < .env` → Secret
-     `aiops/aiops-llm`, chỉ giữ `OPENAI_API_KEY`, `LLM_BASE_URL`, `MODEL_RCA`, `LLM_PRICE_*`.
+     `aiops/aiops-llm`, chỉ giữ `OPENAI_API_KEY`, `LLM_BASE_URL`, `MODEL_RCA`, `MODEL_EMBEDDING`, `LLM_PRICE_*`.
    - `make aiops-auth-secret`: sinh mật khẩu ngẫu nhiên cho `sre1`, `sre2`, `lead1` → Secret `aiops/aiops-auth`
      (hash argon2 + `SESSION_SECRET`, nạp bằng envFrom) và `aiops/aiops-auth-passwords` (mật khẩu gốc, pod
      không nạp). `make urls` in mật khẩu. Đã có thì giữ nguyên; đổi mật khẩu: `kubectl -n aiops delete secret

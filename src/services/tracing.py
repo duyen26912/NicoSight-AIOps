@@ -24,7 +24,7 @@ Quy ước usage khi ghi generation (khớp `cost_from_usage`):
   input_cached_tokens = cached_tokens                 (giá LLM_PRICE_CACHED_INPUT_PER_MTOK)
   output             = completion_tokens              (giá LLM_PRICE_OUTPUT_PER_MTOK)
 Cost gửi kèm generation (`cost_details.total`) là đúng số backend đã tính (`LLMReply.cost_usd`, có thể lấy
-từ header của LiteLLM), nên cost trên Langfuse luôn bằng cost backend; giá model đã sync chỉ để đối chiếu.
+từ header của endpoint nếu có), nên cost trên Langfuse luôn bằng cost backend; giá model đã sync chỉ để đối chiếu.
 
 Chính sách dữ liệu (infra/README.md, mục Langfuse): trace không được chứa API key, kubeconfig, token,
 hash mật khẩu hay DATABASE_URL. `redact()` là lớp chặn cuối, áp lên mọi input/output gửi đi.
