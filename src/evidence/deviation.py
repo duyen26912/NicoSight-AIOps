@@ -70,6 +70,27 @@ def level(d: Deviation) -> int:
     return 2 if abs(d.z) >= Z_STRONG and (rel is None or rel >= REL_STRONG) else 1
 
 
+# Nền ~0 (median nền ≈ 0 → không có tỉ lệ): z chỉ còn là (sau − 0) / sàn thang 1e-3 nên bước nhảy nhỏ cũng z khổng lồ.
+# Khi đó chỉ coi là lệch với tín hiệu có ngưỡng tuyệt đối ở đây VÀ trung bình sau mốc ≥ ngưỡng; tín hiệu khác → không.
+# Trên RCAEval chỉ `diskio` có nền 0. Train: diskio nền 0 ở service không phải gốc có trung bình sau alert p90 4218,
+# p99 3.96e5; diskio của service gốc (disk stress) có median nền p50 1.8e5 → ngưỡng 1e5.
+ZERO_BASE_MIN = {"diskio": 1e5}
+
+
+def raised(d: Deviation, after_mean: float) -> bool:
+    """Tín hiệu lệch (`level ≥ 1`), có chặn nền ~0: không tỉ lệ thì cần ngưỡng `ZERO_BASE_MIN` của tín hiệu.
+
+    `after_mean` = trung bình sau mốc (cùng đại lượng `deviations` dùng). Dùng chung cho dấu `[bất thường]` của
+    `src/agents/collect.py` và gợi ý loại lỗi `src/evidence/fault_hint.py`.
+    """
+    if level(d) < 1:
+        return False
+    if d.ratio is None:
+        floor = ZERO_BASE_MIN.get(d.signal)
+        return floor is not None and after_mean >= floor
+    return True
+
+
 def describe(d: Deviation) -> str:
     label = SIGNAL_LABELS.get(d.signal, d.signal)
     lv = level(d)

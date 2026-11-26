@@ -21,7 +21,8 @@ from datetime import datetime
 from statistics import fmean, median
 
 from src.datasources.base import DataSource, LogLine, MetricSeries, TimeWindow
-from src.evidence.deviation import SIGNAL_LABELS, deviations, level
+from src.evidence.deviation import SIGNAL_LABELS, deviations, raised
+from src.evidence.fault_hint import hint_evidence
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.topology import UNINSTRUMENTED, ServiceGraph
 from src.models.incident import Alert
@@ -75,10 +76,16 @@ def collect_evidence(
             ref={"tool": "alert", "source": a.source, "dedup_key": a.dedup_key},
         )
 
-    guarded("metrics", lambda: _series_evidence(ds.metrics(window, services), split, ledger, "metrics.golden"))
+    read: dict[str, list[MetricSeries]] = {}  # chuỗi đã đọc, dùng lại cho gợi ý loại lỗi (không đọc nguồn lần 2)
+
+    def series_from(name: str, fetch, tool: str) -> None:
+        read[name] = fetch(window, services)
+        _series_evidence(read[name], split, ledger, tool)
+
+    guarded("metrics", lambda: series_from("metrics", ds.metrics, "metrics.golden"))
     resources = getattr(ds, "resources", None)
     if resources is not None:
-        guarded("resources", lambda: _series_evidence(resources(window, services), split, ledger, "metrics.resources"))
+        guarded("resources", lambda: series_from("resources", resources, "metrics.resources"))
     edge_latency = getattr(ds, "edge_latency", None)
     if edge_latency is not None:
         guarded("edges", lambda: _edge_latency_evidence(edge_latency(window, services), split, ledger))
@@ -95,6 +102,10 @@ def collect_evidence(
         else:
             guarded(f"traces {svc}", lambda svc=svc: _trace_evidence(ds, svc, window, ledger))
     guarded("topology", lambda: _edge_evidence(graph, set(services), ledger))
+    # Gợi ý loại lỗi thống kê (G4-11): replay đo tại alert_time như thẻ Train, live tại mốc chia của từng nghi phạm.
+    alert_time = getattr(ds, "alert_time", None)
+    cuts = {svc: alert_time for svc in services} if alert_time else split
+    guarded("fault_hint", lambda: hint_evidence(read.get("metrics", []) + read.get("resources", []), cuts, ledger))
     return report
 
 
@@ -134,7 +145,7 @@ _MIN_ABS = {"latency_p99_seconds": 0.05, "cpu_cores": 0.05, "memory_bytes": 20 *
 # Tín hiệu tài nguyên của replay RCAEval (`src/datasources/replay.py` giữ nguyên tên indicator, đơn vị chưa rõ nên
 # không gắn đơn vị; nhãn lấy từ `SIGNAL_LABELS` cho khớp thẻ Train). `error` của RCAEval không đưa vào: đã có
 # `error_ratio` từ trace.
-# Đo trên Train (4aeb3fc, trước khi thêm `_ZERO_BASE_MIN`): tín hiệu đúng loại lỗi ở service gốc được đánh dấu —
+# Đo trên Train (4aeb3fc, trước khi thêm `ZERO_BASE_MIN` của src/evidence/deviation.py): tín hiệu đúng loại lỗi ở service gốc được đánh dấu —
 # re1-ob cpu 25/25, mem 25/25; re2-ss cpu 15/15, disk 9/14, mem 15/15, socket 5/15. Tín hiệu thô của service không
 # phải gốc bị đánh dấu — cpu 76/838, diskio 5/239, socket 29/361, workload 18/449.
 _RAW_FMT = {
@@ -144,19 +155,12 @@ _RAW_FMT = {
     "workload": (SIGNAL_LABELS["workload"], lambda v: f"{v:.3g}"),
 }
 
-# Nền ~0 (median nền ≈ 0 → không có tỉ lệ): z chỉ còn là (sau − 0) / sàn thang 1e-3 nên bước nhảy nhỏ cũng z khổng lồ.
-# Khi đó chỉ đánh dấu tín hiệu có ngưỡng tuyệt đối ở đây VÀ trung bình sau mốc ≥ ngưỡng; tín hiệu khác → không dấu.
-# Trên RCAEval chỉ `diskio` có nền 0. Train: diskio nền 0 ở service không phải gốc có trung bình sau alert p90 4218,
-# p99 3.96e5; diskio của service gốc (disk stress) có median nền p50 1.8e5 → ngưỡng 1e5.
-_ZERO_BASE_MIN = {"diskio": 1e5}
-
-
 def _raw_anomaly(ms: MetricSeries, cut: datetime) -> tuple[bool, str]:
-    """Dấu `[bất thường]` và chuỗi `(×tỉ lệ)` cho tín hiệu replay, theo `level()` của `src.evidence.deviation`.
+    """Dấu `[bất thường]` và chuỗi `(×tỉ lệ)` cho tín hiệu replay, theo `raised()` của `src.evidence.deviation`.
 
     Cùng thước với thẻ sự cố Train (G4-07): z theo IQR của nền VÀ lệch tương đối ≥ 10%, nên không ăn theo ngưỡng
     tuyệt đối của tín hiệu live (đơn vị replay khác). Cố ý chỉ xét trung bình sau mốc chia (không xét giá trị
-    "hiện tại" như nhánh live), để cùng thước với thẻ Train. Nền ~0 (không có tỉ lệ) → theo `_ZERO_BASE_MIN`.
+    "hiện tại" như nhánh live), để cùng thước với thẻ Train. Nền ~0 (không có tỉ lệ) → theo `ZERO_BASE_MIN`.
     Nền < MIN_NORMAL điểm thì không đo được → không dấu, không tỉ lệ (dòng vẫn được ghi, vì `_series_evidence`
     chỉ cần ≥ 2 điểm nền).
     """
@@ -164,11 +168,8 @@ def _raw_anomaly(ms: MetricSeries, cut: datetime) -> tuple[bool, str]:
     if not devs:
         return False, ""
     d = devs[0]
-    if d.ratio is None:
-        floor = _ZERO_BASE_MIN.get(ms.signal)
-        after = fmean(s.value for s in ms.samples if s.ts >= cut)
-        return floor is not None and after >= floor and level(d) >= 1, ""
-    return level(d) >= 1, (f" (×{d.ratio:g})" if d.ratio > 0 else "")
+    anomalous = raised(d, fmean(s.value for s in ms.samples if s.ts >= cut))
+    return anomalous, (f" (×{d.ratio:g})" if d.ratio is not None and d.ratio > 0 else "")
 
 
 def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceLedger, tool: str) -> None:
