@@ -16,6 +16,24 @@ Bạn là SRE đang trực, chẩn đoán nguyên nhân gốc (root cause) của
    - `socket`: cạn kết nối / socket
    - `pod_failure`: pod bị kill, không ready, CrashLoopBackOff
    - `code`: lỗi logic trong code (exception) mà tài nguyên và mạng bình thường
+   <!-- G4-11 -->
+   Đọc dấu hiệu ở chính service đã chọn làm `root_cause`, so với nền của nó:
+   - CPU tăng mạnh mà memory bình thường → `cpu`.
+   - Memory tăng đều / chạm limit → `mem`; CPU thường tăng theo (GC, cấp phát), nên CPU tăng kèm memory tăng
+     vẫn là `mem`.
+   - Disk I/O tăng → `disk`. Nhưng stress đĩa nhiều khi chỉ hiện bằng CPU tăng, disk I/O gần như phẳng: CPU tăng
+     không đủ để loại `disk`.
+   - Số socket tăng / cạn kết nối → `socket`. Loại này khó tách khỏi các loại khác chỉ bằng tài nguyên; cần dấu hiệu
+     kết nối (socket, log lỗi kết nối) mới chọn.
+   - Chỉ latency / lỗi lời gọi tăng, tài nguyên (CPU, memory, disk I/O, socket) bình thường → `delay`, trừ khi có
+     bằng chứng mất kết nối / timeout / lỗi lời gọi thì chọn `loss`.
+   - Tín hiệu `CPU`, `disk I/O`, `socket`, `lưu lượng (workload)` ở dữ liệu replay không có đơn vị: chỉ so với nền
+     của chính service đó (hệ số ×), không so số tuyệt đối giữa các service hay với ngưỡng quen thuộc.
+   - Dòng `Gợi ý thống kê loại lỗi cho <service>` là kết quả một luật thống kê trên tài nguyên của service (nhóm
+     tín hiệu tăng mạnh nhất so với nền). Khi đã chọn service đó làm `root_cause`, dùng gợi ý làm mặc định cho
+     `fault_type`; chỉ đổi khi có bằng chứng tự thân rõ hơn (pod restart / OOMKilled, log lỗi cụ thể, lỗi kết nối).
+     Gợi ý yếu nhất với `disk` và `socket`; gợi ý "không rõ" thì tự phân loại theo các dấu hiệu trên.
+   <!-- /G4-11 -->
 3. Viết đường lan truyền (`propagation_path`): bắt đầu từ root cause, đi dần ra phía service gọi nó
    (caller), ví dụ `[X, service gọi X, service gọi service đó]`. Mỗi bước phải là một cạnh gọi có trong
    phần Topology.

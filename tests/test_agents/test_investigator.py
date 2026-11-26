@@ -222,3 +222,49 @@ def test_decide_confidence_three_runs():
     assert decide_confidence([ok] * 3, [rep(ok)] * 3) == ("high", None)
     assert decide_confidence([ok, ok, other], [rep(ok), rep(ok), rep(other)]) == ("medium", None)
     assert decide_confidence([ok, other, RunResult()], [rep(ok), rep(other), rep(RunResult())]) == ("uncertain", "no_consensus")
+
+
+# ---------------- G4-11: prompt taxonomy loại lỗi + gợi ý thống kê ----------------
+def test_render_context_includes_hint_and_cpu():
+    """Dòng CPU thô và dòng gợi ý thống kê đi qua ledger nguyên vẹn tới context LLM (không thêm trường vào Suspect)."""
+    from src.agents.collect import CollectReport
+    from src.agents.diagnose import InvestigationContext
+    from src.agents.investigator import render_context
+
+    ds = FakeDataSource()
+    w = ds.window()
+    graph = build_service_graph(ds.topology(w))
+    top5 = rank_suspects(ds, w, graph=graph)
+    ledger = EvidenceLedger()
+    cpu = ledger.add("metrics", f"{ROOT_CAUSE} CPU: nền 0.10 → gần đây 0.32 (×3.2), hiện tại 0.35, đỉnh 0.40 "
+                     "lúc 10:05:00 [bất thường]", service=ROOT_CAUSE)
+    hint = ledger.add("metrics", f"Gợi ý thống kê loại lỗi cho {ROOT_CAUSE}: cpu (cpu ×3.2) — chỉ là gợi ý, "
+                      "kiểm với bằng chứng khác", service=ROOT_CAUSE,
+                      ref={"tool": "fault_hint", "fault": "cpu", "strengths": {"cpu": 3.2}})
+    ctx = InvestigationContext(ds=ds, window=w, graph=graph, top5=top5, ledger=ledger, alerts=[], config=LLM)
+    out = render_context(ctx, CollectReport())
+    assert f"[{cpu.id}]" in out and f"[{hint.id}]" in out
+    assert "CPU: nền 0.10 → gần đây 0.32 (×3.2)" in out
+    assert f"Gợi ý thống kê loại lỗi cho {ROOT_CAUSE}: cpu" in out
+
+
+_G4_11_BLOCK = re.compile(r"<!-- G4-11 -->(.*?)<!-- /G4-11 -->", re.S)
+# Toàn bộ service Online Boutique (src/evidence/known_topology.py) trừ các tên đã có trong prompt trước G4-11.
+_OB_ALLOWED = {"cartservice", "adservice", "shippingservice", "redis-cart", "paymentservice", "currencyservice", "frontend"}
+_OB_ALL = {"frontend", "adservice", "cartservice", "checkoutservice", "currencyservice", "productcatalogservice",
+           "recommendationservice", "shippingservice", "emailservice", "paymentservice", "redis-cart",
+           "loadgenerator"}
+_DENY = ["re2-ob-", "re1-", "re2-ss", "re2-ob", "rcaeval", *sorted(_OB_ALL - _OB_ALLOWED)]
+
+
+def test_prompt_diff_has_no_case_specifics():
+    """Phần prompt G4-11 chỉ là taxonomy chung: không id / tên tập case, không tên service mới của Online Boutique."""
+    from src.agents.prompts import load_prompt
+
+    blocks = _G4_11_BLOCK.findall(load_prompt("rca_mvp.md"))
+    assert blocks, "thiếu khối <!-- G4-11 --> trong prompts/rca_mvp.md"
+    for block in blocks:
+        low = block.lower()
+        assert "gợi ý thống kê loại lỗi" in low
+        leaked = [w for w in _DENY if w in low]
+        assert not leaked, f"khối G4-11 lộ chi tiết case / service: {leaked}"

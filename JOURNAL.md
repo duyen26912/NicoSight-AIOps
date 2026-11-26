@@ -50,6 +50,15 @@
 -
 
 ### Quyết định
+- **26/11 — G4-11, taxonomy loại lỗi trong prompt:**
+  - Lịch sử prompt: `rca_mvp.md` sửa 26/11 (G4-11): taxonomy fault + cách dùng dòng gợi ý thống kê; căn cứ chỉ từ
+    thẻ / số đo Train (G4-07, fit fault_hint trên Train RE2-SS), không từ Dev. Phần thêm nằm giữa
+    `<!-- G4-11 -->` … `<!-- /G4-11 -->`; test chặn rò rỉ id case / tên tập / tên service mới trong khối đó.
+  - Hai câu "CPU tăng theo memory leak" và "stress đĩa nhiều khi chỉ hiện bằng CPU" lấy từ thống kê thẻ Train
+    (G4-07); "gợi ý yếu nhất với disk / socket" lấy từ fit trên Train (đúng 52/90, disk 3/15, socket 0/15; prompt
+    không ghi số hay tên tập).
+  - Chặt hơn quy ước 22/11 ("mọi chỉnh prompt / config chỉ dựa trên Dev"): ở G4-11 tham số được fit và chọn trên
+    Train, Dev chỉ chạy **một lần** để lấy số cuối, không dùng để chỉnh tiếp.
 - **26/11 — G4-07, thẻ sự cố tập Train cho RAG:**
   - Thẻ sinh **bằng code, không LLM** (`scripts/build_train_cards.py`) từ đề mù Train qua `ReplayDataSource` + đáp án
     Train, commit vào `knowledge/train_incidents/cards.jsonl` (215 thẻ) để init container `ingest-knowledge` nạp như
