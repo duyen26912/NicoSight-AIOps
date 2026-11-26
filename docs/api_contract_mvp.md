@@ -82,4 +82,6 @@ dạng của Events API v2). Mã FE cần xử lý:
   3 phút, không giữ request).
 - Thêm `GET /auth/me`, `GET /proposals/{id}`, `GET /chaos`, `GET /chaos/scenarios`.
 - Webhook Alertmanager giữ response hiện có (`{ok, results[]}`), chưa đổi sang `{incident_id, action, …}`.
-- MVP dùng polling 3 giây, `WS /ws` để sau.
+- G3-20: `WS /api/v1/ws` (cookie session, cùng origin) đẩy `incident.created` / `incident.updated` /
+  `proposal.updated` / `sync.required` để dashboard tải lại REST ngay; polling 3 giây giữ làm dự phòng.
+  Chỉ một chiều, không nhận lệnh. Chi tiết: `docs/realtime.md`.

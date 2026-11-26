@@ -108,6 +108,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm test:realtime   # G3-20: reconnect / backoff / heartbeat của WebSocket dashboard
       - run: pnpm build
 
   # Image backend (Dockerfile) cho k3s. PR: chỉ build + smoke test.
