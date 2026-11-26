@@ -11,6 +11,10 @@ Thẻ Train (`knowledge/train_incidents/cards.jsonl`, sinh bằng scripts/build_
 citation id = case_id. Chỉ nhận case của bộ Train (RE1-OB, RE2-SS); có `eval/splits/rcaeval.json` (máy dev, CI)
 thì đối chiếu thêm danh sách train. Image backend không chứa eval/, nên trong init container chỉ kiểm theo bộ.
 
+Chống rò rỉ (G4-09, `src/services/knowledge_guard.py`): mọi chunk (runbook lẫn thẻ) được quét id / nguồn / tiêu đề /
+nội dung / metadata trước khi ghi: nhắc mã case ngoài Train hoặc chứa `inject_time` → từ chối cả lô, exit 1, không
+ghi gì. DB có cùng luật (migration 003), nên ghi vòng qua script cũng bị chặn.
+
 Idempotent: chunk không đổi nội dung và đã có vector của đúng model thì bỏ qua; runbook bị xoá / đổi mục thì
 xoá chunk thừa. Embedding: OpenAI `MODEL_EMBEDDING` (mặc định text-embedding-3-small) khi có OPENAI_API_KEY.
 Không có key, hoặc `--non-fatal-embedding` mà gọi API lỗi: vẫn ghi nội dung (tìm theo từ khoá được), vector để
@@ -36,6 +40,7 @@ if str(ROOT) not in sys.path:
 import yaml  # noqa: E402
 from psycopg import sql  # noqa: E402
 
+from src.services.knowledge_guard import load_train_ids, record_leaks  # noqa: E402
 from src.services.vector_store import (  # noqa: E402
     Embedder,
     HashEmbedder,
@@ -180,7 +185,16 @@ def load_runbooks(directory: Path = RUNBOOK_DIR) -> list[Chunk]:
     ids = [c.id for c in chunks]
     if len(ids) != len(set(ids)):
         raise RunbookError("Trùng citation id giữa các runbook")
+    train_ids = load_train_ids(SPLITS)
+    leaks = [str(leak) for c in chunks for leak in _chunk_leaks("runbook", c, train_ids)]
+    if leaks:
+        raise RunbookError("Runbook rò rỉ đề đánh giá: " + "; ".join(leaks[:5]))
     return chunks
+
+
+def _chunk_leaks(kind: str, chunk: Chunk, train_ids):
+    return record_leaks(kind, chunk.id, source=chunk.source, title=chunk.title, content=chunk.content,
+                        metadata=chunk.metadata, train_ids=train_ids)
 
 
 @dataclass
@@ -236,6 +250,10 @@ def load_train_cards(path: Path = TRAIN_CARDS, splits: Path = SPLITS) -> list[Ch
     ids = [c.id for c in chunks]
     if len(ids) != len(set(ids)):
         raise TrainCardError(f"{path.name}: trùng case_id")
+    # Quét cả nội dung / metadata (vd. mục "service khác" hay title nhắc case Dev), không chỉ id.
+    leaks = [str(leak) for c in chunks for leak in _chunk_leaks("train_incident", c, train)]
+    if leaks:
+        raise TrainCardError(f"{path.name}: thẻ ngoài Train / rò rỉ đề đánh giá: " + "; ".join(leaks[:5]))
     return chunks
 
 

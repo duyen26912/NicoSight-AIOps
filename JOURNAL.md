@@ -50,6 +50,15 @@
 -
 
 ### Quyết định
+- **26/11 — G4-09, chống rò rỉ đề đánh giá vào RAG:**
+  - Luật một dòng: mọi mã case RCAEval trong kho phải thuộc bộ Train (re1-ob, re2-ss), và không có `inject_time`.
+    Đúng tuyệt đối vì Train = toàn bộ hai bộ này, còn Dev / Test (re2-ob) và Generalization (re2-tt, re3-ob) là bộ
+    khác; không cần file split nên chạy được trong image backend (không có `eval/`).
+  - Ba lớp: ingest quét cả nội dung / metadata (trước chỉ kiểm id thẻ, runbook không bị quét); **migration 003**
+    (CHECK trên 3 bảng, chặn cả backend ghi `rejection_reasons` lúc chạy, G4-10); `KnowledgeStore` bỏ hit vi phạm.
+    Migration áp được trên bảng đã có 250 dòng thật (kiểm local).
+  - Bộ an toàn thêm nhóm H, S47–S51 (CI chặn merge qua `safety_summary.py`). Cố ý thêm 1 thẻ Dev vào
+    `cards.jsonl`: S47 + S51 fail, ingest exit 1, `check_knowledge_leak.py` exit 1.
 - **26/11 — G4-08, RAG trong investigator single + citation:**
   - `search_knowledge(ctx, query, k, sources)` chỉ đọc ở `src/agents/tools/rag.py` (ReAct G4-12 gọi lại đúng hàm này).
     Mọi kết quả tra ghi vào sổ tra cứu của lượt chẩn đoán; **Verifier bỏ citation không có trong sổ** (ID bịa / nhớ
