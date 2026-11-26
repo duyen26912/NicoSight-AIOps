@@ -21,3 +21,7 @@ Cửa sổ phân tích: {{window}} (UTC).
 ## Ghi chú về dữ liệu thiếu
 
 {{notes}}
+
+## Tri thức tham khảo (RAG: runbook + sự cố đã biết; KHÔNG phải bằng chứng của sự cố này)
+
+{{knowledge}}

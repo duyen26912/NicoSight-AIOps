@@ -50,6 +50,19 @@
 -
 
 ### Quyết định
+- **26/11 — G4-08, RAG trong investigator single + citation:**
+  - `search_knowledge(ctx, query, k, sources)` chỉ đọc ở `src/agents/tools/rag.py` (ReAct G4-12 gọi lại đúng hàm này).
+    Mọi kết quả tra ghi vào sổ tra cứu của lượt chẩn đoán; **Verifier bỏ citation không có trong sổ** (ID bịa / nhớ
+    từ lần trước). Citation không ảnh hưởng confidence: tài liệu tham khảo, không phải bằng chứng.
+  - Bản single: code tự dựng truy vấn, mỗi nghi phạm một truy vấn "nếu X là gốc" sinh bằng **cùng hàm** với thẻ Train
+    (`deviations` / `describe` chuyển sang `src/evidence/signature.py`, thẻ sinh lại khớp từng byte); thẻ Train k=3
+    và runbook k=2 **tra riêng** (bài học G4-07). Kho lỗi → chẩn đoán vẫn chạy, không có tri thức.
+  - `RCAResult.citations[]` (source, ref, title, excerpt, location, score), schema gửi duyen (G4-13) trên ClickUp.
+    Chi phí embedding cộng vào chi phí incident. Bật / tắt: `RAG_ENABLED`, method bench `agent-norag`.
+  - Dev (cùng code, 30 case): service + fault **0.433 có RAG / 0.233 không RAG** (6 case hơn, 0 kém, p = 0.031; G3-17
+    0.300); service 0.933 / 0.967 (RAG mất `re2-ob-0061`); uncertain 3 / 7; path 0.900 / 0.767; 20/30 case có
+    citation, 0 bị Verifier bỏ; chi phí p50 0,0013 USD. Vẫn dưới `baro` ở service + fault (0.533); cpu / disk 0/5.
+    Chi tiết `eval/results/report.md`, mục G4-08. Giữ RAG bật mặc định.
 - **26/11 — G4-07, thẻ sự cố tập Train cho RAG:**
   - Thẻ sinh **bằng code, không LLM** (`scripts/build_train_cards.py`) từ đề mù Train qua `ReplayDataSource` + đáp án
     Train, commit vào `knowledge/train_incidents/cards.jsonl` (215 thẻ) để init container `ingest-knowledge` nạp như

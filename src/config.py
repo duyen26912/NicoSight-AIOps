@@ -52,6 +52,8 @@ class Settings(BaseSettings):
     # từ khoá (tsvector), không gọi mạng. Giá USD / 1M token input, cộng vào chi phí mỗi incident.
     model_embedding: str = "text-embedding-3-small"
     llm_price_embedding_per_mtok: float = Field(default=0.02, ge=0)
+    # G4-08: bật / tắt RAG trong chẩn đoán (ablation F9, so sánh trên Dev). Tắt → prompt không có tri thức tham khảo.
+    rag_enabled: bool = True
 
     # Langfuse Cloud (G3-10): thiếu một trong hai key → tắt tracing, agent vẫn chạy. Mỗi môi trường một
     # project: ncs-bench (eval offline, .env), ncs-staging / ncs-prod (k3s, Secret aiops-langfuse).

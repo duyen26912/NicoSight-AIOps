@@ -85,7 +85,7 @@ def _split_env(tmp_path):
 def test_run_bench_agent_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(agent, "INVESTIGATOR", _confident())
     # model khác "mock" để qua lớp chặn mock của main; INVESTIGATOR giả nên không gọi LLM
-    monkeypatch.setattr(agent, "default_config", lambda: DiagnoseConfig(model="fake-model"))
+    monkeypatch.setattr(agent, "default_config", lambda method="agent": DiagnoseConfig(model="fake-model"))
     flushed = []
     monkeypatch.setattr(agent, "flush", lambda: flushed.append(1))
     make_case(tmp_path)
@@ -101,7 +101,7 @@ def test_run_bench_agent_end_to_end(tmp_path, monkeypatch):
 
 
 def test_run_bench_agent_refuses_mock_without_flag(tmp_path, monkeypatch):
-    monkeypatch.setattr(agent, "default_config", lambda: DiagnoseConfig(model="mock"))
+    monkeypatch.setattr(agent, "default_config", lambda method="agent": DiagnoseConfig(model="mock"))
     make_case(tmp_path)
     args, out, _ = _split_env(tmp_path)
     assert run_bench.main(args) == 3 and not out.exists()
@@ -110,9 +110,22 @@ def test_run_bench_agent_refuses_mock_without_flag(tmp_path, monkeypatch):
 
 def test_run_bench_agent_bad_case_is_error_row(tmp_path, monkeypatch):
     monkeypatch.setattr(agent, "INVESTIGATOR", _confident())
-    monkeypatch.setattr(agent, "default_config", lambda: DiagnoseConfig(model="fake-model"))
+    monkeypatch.setattr(agent, "default_config", lambda method="agent": DiagnoseConfig(model="fake-model"))
     make_case(tmp_path, task_extra={"inject_time": 1})   # khóa lạ → ReplayDataSource.load từ chối
     args, out, _ = _split_env(tmp_path)
     assert run_bench.main(args) == 4                     # mọi case lỗi → mã 4, như baseline
     side = json.loads(next(out.glob("dev-agent-*.rca.jsonl")).read_text(encoding="utf-8").splitlines()[0])
     assert side["rca"] is None and side["error"]
+
+
+def test_agent_norag_variant_turns_rag_off(monkeypatch):
+    """G4-08: `agent-norag` = cùng agent, tắt RAG; tên method riêng để report giữ cả hai dòng."""
+    assert agent.default_config("agent-norag").use_rag is False
+    monkeypatch.setenv("RAG_ENABLED", "true")
+    from src.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        assert agent.default_config("agent").use_rag is True
+    finally:
+        get_settings.cache_clear()

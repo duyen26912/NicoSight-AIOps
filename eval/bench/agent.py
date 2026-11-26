@@ -21,12 +21,16 @@ import metrics
 # Đọc lúc gọi, không chụp lúc make_method, để monkeypatch có hiệu lực.
 INVESTIGATOR = None
 
+# Biến thể của method agent (G4-08): `agent` = cấu hình mặc định (RAG theo RAG_ENABLED, mặc định bật);
+# `agent-norag` = cùng agent, tắt RAG (ablation F9). Tên khác nhau để report giữ cả hai dòng.
+METHODS: dict[str, dict] = {"agent": {}, "agent-norag": {"use_rag": False}}
 
-def default_config():
+
+def default_config(method: str = "agent"):
     """Cấu hình thật của bench: model từ settings nếu có LLM key, không thì "mock"."""
     from src.agents.diagnose import DiagnoseConfig
 
-    return DiagnoseConfig.from_settings()
+    return DiagnoseConfig.from_settings(**METHODS[method])
 
 
 def make_method(*, split: str, config=None) -> Callable[[Path], baselines.CaseResult]:
@@ -43,7 +47,8 @@ def make_method(*, split: str, config=None) -> Callable[[Path], baselines.CaseRe
         ranks = metrics.agent_ranks(raw, baselines._task(case)["dataset"])
         extra = {"model": rca.model, "valid": metrics.is_valid_output(raw), "confidence": raw.get("confidence"),
                  "uncertain_reason": raw.get("uncertain_reason"), "cost_usd": raw.get("cost_usd"),
-                 "elapsed_s": raw.get("elapsed_s"), "trace_id": raw.get("trace_id")}
+                 "elapsed_s": raw.get("elapsed_s"), "trace_id": raw.get("trace_id"),
+                 "citations": [c["ref"] for c in raw.get("citations") or []]}
         return baselines.CaseResult(ranks=ranks, extra=extra, raw=raw)
 
     return method

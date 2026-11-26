@@ -121,6 +121,17 @@ export interface Recommendation {
   rationale: string;
 }
 
+/** Tài liệu RAG kết luận dựa vào (G4-08), đã qua Verifier: chỉ ID có trong kết quả tra cứu của lượt chạy.
+ *  Không phải bằng chứng của sự cố. Dashboard hiện ở trang chi tiết incident (G4-13). */
+export interface Citation {
+  source: "runbook" | "train_incident" | "rejection";
+  ref: string; // vd. rb-02-memory-oom#phan-biet, re1-ob-0002
+  title: string;
+  excerpt: string; // đoạn trích đúng như kết quả tra cứu (≤ 600 ký tự)
+  location: string; // vd. knowledge/runbooks/rb-02-memory-oom.md, rcaeval:re1-ob/re1-ob-0002
+  score: number | null; // độ tương đồng lúc tra
+}
+
 export interface RCAResult {
   incident_id: string;
   mode: "live" | "replay";
@@ -134,7 +145,8 @@ export interface RCAResult {
   propagation_path: string[];
   ruled_out: RuledOut[];
   summary: string;
-  references: string[];
+  references: string[]; // = citations[].ref
+  citations: Citation[];
   recommendation: Recommendation | null; // luôn null khi uncertain
   runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
   cost_usd: number;
