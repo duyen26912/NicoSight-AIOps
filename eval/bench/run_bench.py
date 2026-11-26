@@ -107,8 +107,8 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
     problem = held_out_problem(split, method, out, confirm=confirm, limit=limit, force_rerun=force_rerun)
     if problem:
         raise PermissionError(problem)
-    if method == "agent" and fn is None:  # chỗ duy nhất dựng method agent (cần split + config)
-        config = config or agent.default_config()
+    if method in agent.METHODS and fn is None:  # chỗ duy nhất dựng method agent (cần split + config)
+        config = config or agent.default_config(method)
         fn, raw, meta = agent.make_method(split=split, config=config), True, {**agent.run_meta(config), **(meta or {})}
     fn = fn or baselines.METHODS[method]
     if limit is not None and limit < 1:
@@ -168,7 +168,7 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
     finally:
         if side and not side.closed:
             side.close()
-    if method == "agent":
+    if method in agent.METHODS:
         agent.flush()
     if raw and stopped is None:
         meta = {**compare_with(out, split, preds, answers), **(meta or {})} if limit is None else meta
@@ -271,16 +271,21 @@ def render_agent_table(latest: dict[tuple[str, str], dict], order: dict[str, int
         "Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 "
         "service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có "
         "case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 3).", "",
-        "| Split | n | hợp lệ | grounding | path hợp lệ | cost p50 / p90 / tổng (USD) | "
+        "| Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | "
+        "cost p50 / p90 / tổng (USD) | "
         "thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
-    for (split, _), s in sorted(rows, key=lambda kv: (order.get(kv[0][0], 9), kv[0][1])):
+    for (split, method), s in sorted(rows, key=lambda kv: (order.get(kv[0][0], 9), kv[0][1])):
         a, vs = s["agent"], s.get("vs", {})
         c, t = a["cost_usd"], a["elapsed_s"]
+        unc = a["n"] - (a.get("uncertain_reasons") or {}).get("none", 0)
+        rag = a.get("rag")
+        cite = f"{rag['with_citation']}/{rag['n']}" if rag else "—"
         lines.append(
-            f"| {split} | {a['n']} | {a['valid_outputs']}/{a['n']} | {_pct(a['grounding_mean'])} | "
-            f"{_pct(a['path_valid_rate'])} | {_pct(c['p50'])} / {_pct(c['p90'])} / {c['total']:.3f} | "
+            f"| {split} | {method} | {a['n']} | {a['valid_outputs']}/{a['n']} | {unc}/{a['n']} | "
+            f"{_pct(a['grounding_mean'])} | "
+            f"{_pct(a['path_valid_rate'])} | {cite} | {_pct(c['p50'])} / {_pct(c['p90'])} / {c['total']:.3f} | "
             f"{_pct(t['p50'])} / {_pct(t['p90'])} | {_p_cell(vs, 'baro')} | {_p_cell(vs, 'baro-rcaeval')} | {_p_cell(vs, 'mmbaro')} | {s['git']} |")
     return lines
 
@@ -335,7 +340,7 @@ def update_report(report: Path, table: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--split", required=True, choices=splits.SPLIT_NAMES)
-    ap.add_argument("--method", required=True, choices=sorted([*baselines.METHODS, "agent"]))
+    ap.add_argument("--method", required=True, choices=sorted([*baselines.METHODS, *agent.METHODS]))
     ap.add_argument("--limit", type=int)
     ap.add_argument("--splits", type=Path, default=splits.SPLITS)
     ap.add_argument("--answers", type=Path, default=splits.ANSWERS)
@@ -356,8 +361,8 @@ def main(argv: list[str] | None = None) -> int:
         print(problem, file=sys.stderr)
         return 2
     config = None
-    if args.method == "agent":
-        config = agent.default_config()
+    if args.method in agent.METHODS:
+        config = agent.default_config(args.method)
         print(f"agent: model = {config.model}")
         if config.model == "mock" and not args.allow_mock:
             print("Thiếu OPENAI_API_KEY: agent sẽ chạy stub mock. Điền .env hoặc thêm --allow-mock "

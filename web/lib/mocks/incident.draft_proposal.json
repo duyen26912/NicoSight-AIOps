@@ -144,6 +144,7 @@
     ],
     "summary": "Độ trễ mạng ở productcatalogservice làm chậm frontend và recommendation.",
     "references": [],
+    "citations": [],
     "recommendation": {
       "action": "scale",
       "target": "productcatalogservice",

@@ -90,7 +90,8 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 | train | mmbaro | re1-ob | 125 | 0 | 0.712 [0.63, 0.79] | 0.928 [0.88, 0.97] | 0.888 | 0.576 [0.49, 0.66] | 0.779 | 278a9d1 |
 | train | mmbaro | re2-ss | 90 | 0 | 0.067 [0.02, 0.12] | 0.956 [0.91, 0.99] | 0.762 | 0.067 [0.02, 0.12] | 0.489 | 278a9d1 |
 | train | mmbaro | gộp | 215 | 0 | 0.442 [0.38, 0.51] | 0.940 [0.91, 0.97] | 0.835 | 0.363 [0.30, 0.43] | 0.658 | 278a9d1 |
-| dev | agent | re2-ob | 30 | 0 | 0.967 [0.90, 1.00] | 0.967 [0.90, 1.00] | 0.967 | 0.300 [0.13, 0.47] | 0.300 | b45b47f |
+| dev | agent | re2-ob | 30 | 0 | 0.933 [0.83, 1.00] | 1.000 [1.00, 1.00] | 0.987 | 0.433 [0.27, 0.60] | 0.433 | 90de963-dirty |
+| dev | agent-norag | re2-ob | 30 | 0 | 0.967 [0.90, 1.00] | 1.000 [1.00, 1.00] | 0.993 | 0.233 [0.10, 0.40] | 0.233 | 90de963-dirty |
 | dev | baro | re2-ob | 30 | 0 | 0.867 [0.73, 0.97] | 0.967 [0.90, 1.00] | 0.960 | 0.533 [0.37, 0.70] | 0.600 | 278a9d1 |
 | dev | baro-rcaeval | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.760 | 0.100 [0.00, 0.23] | 0.393 | 278a9d1 |
 | dev | mmbaro | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.740 | 0.100 [0.00, 0.23] | 0.353 | 278a9d1 |
@@ -99,9 +100,10 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 
 Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 3).
 
-| Split | n | hợp lệ | grounding | path hợp lệ | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
-|---|---|---|---|---|---|---|---|---|---|---|
-| dev | 30 | 29/30 | 1.000 | 0.724 | 0.001 / 0.001 / 0.028 | 21.965 / 31.202 | 0.375 (0.375) | 0.000 (0.000) | 0.000 (0.000) | b45b47f |
+| Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dev | agent | 30 | 30/30 | 3/30 | 1.000 | 0.900 | 20/30 | 0.001 / 0.002 / 0.039 | 19.710 / 23.232 | 0.625 (0.625) | 0.000 (0.000) | 0.000 (0.000) | 90de963-dirty |
+| dev | agent-norag | 30 | 30/30 | 7/30 | 1.000 | 0.767 | 0/30 | 0.001 / 0.001 / 0.030 | 14.643 / 23.398 | 0.250 (0.250) | 0.000 (0.000) | 0.000 (0.000) | 90de963-dirty |
 <!-- bench:end -->
 
 ### Đọc số agent trên Dev (G3-17, viết tay)
@@ -122,6 +124,37 @@ Lượt chạy duy nhất trên Dev, 24/11, `gpt-6-luna`, code `b45b47f`, 1 lầ
   9 loại lỗi; agent chỉ dùng hai loại (`mem` 13, `delay` 6, 1 không có), trong khi Dev có 6 loại × 5 case.
 - Path hợp lệ 0.724: mọi case có kết luận đều có đường lan truyền, cả 8 case trượt đều là uncertain (path rỗng).
 - Dev là số phát triển: không dùng làm số báo cáo cuối; mọi chỉnh sau này phải chạy lại bộ này và so với lượt này.
+
+### RAG trên Dev (G4-08, viết tay)
+
+26/11, `gpt-6-luna`, 1 lần / case, cùng code và prompt cho cả hai dòng (`git` ghi `90de963-dirty` vì chạy trên cây
+làm việc của PR G4-08; code không đổi sau lượt chạy). `agent` = bật RAG (thẻ Train k=3 / nghi phạm + runbook k=2, tra
+riêng từng nguồn, kho local nhúng bằng `text-embedding-3-small`); `agent-norag` = tắt RAG. Dòng G3-17 (`b45b47f`, 24/11)
+không còn trong bảng tự sinh (bảng chỉ giữ lần chạy mới nhất mỗi method), số của nó ở mục trên.
+
+| | G3-17 (24/11) | agent-norag | agent (RAG) |
+|---|---|---|---|
+| AC@1 service | 0.967 | 0.967 | 0.933 |
+| AC@1 service + fault | 0.300 | 0.233 | **0.433** |
+| Có kết luận (không uncertain) | 20/30 | 23/30 | **27/30** |
+| Kết luận đúng service / đúng cả fault | 20 / 9 | 22 / 6 | 25 / 12 |
+| Kết luận sai service | 0 | 1 | 2 |
+| Path hợp lệ | 0.724 | 0.767 | **0.900** |
+| Grounding | 1.000 | 1.000 | 1.000 |
+| Case có ≥ 1 citation | — | 0/30 | 20/30 (25 runbook, 15 thẻ Train) |
+| Citation bị Verifier bỏ | — | — | 0/40 |
+| Chi phí p50 / p90 (USD) | 0.0008 / 0.0012 | 0.0009 / 0.0014 | 0.0013 / 0.0016 |
+
+- **RAG giúp phân loại lỗi:** service + fault 13/30 so với 7/30 không RAG, cùng code, cùng 30 case: RAG đúng thêm 6
+  case, không mất case nào (McNemar exact p = 0.031). So với G3-17 (9/30), p = 0.125. Theo loại lỗi (đúng / 5):
+  delay 4 (không RAG 2), loss 2 (1), mem 5 (4), socket 2 (0); **cpu 0 và disk 0 ở cả hai bản**. Agent dùng
+  6 loại lỗi thay vì 2–3 (`mem` vẫn chiếm 13/27 kết luận).
+- **Vẫn thua `baro` ở mức service + fault** (0.433 so với 0.533). cpu / disk là chỗ cần làm tiếp.
+- **Service:** RAG mất 1 case (`re2-ob-0061`, kết luận sai `checkoutservice`), p = 1.0. Kết luận nhiều hơn (27 so
+  với 23) nhưng có 2 kết luận sai service so với 1: không coi RAG là trung tính ở mức service khi đọc số này.
+- **Citation:** 20/30 case trích ≥ 1 tài liệu; mọi ID agent trích đều có trong kết quả tra cứu (Verifier không phải
+  bỏ ID nào). Chi phí thêm ~0,0004 USD / case (prompt dài hơn; embedding truy vấn < 0,000001 USD), rất xa trần 0,10.
+- Dev là số phát triển; prompt mới (mục "Dùng tri thức tham khảo") viết trước lượt chạy, không chỉnh theo kết quả.
 
 <!-- MVP-19:BEGIN -->
 ## MVP live benchmark — đợt `b1` (dev)

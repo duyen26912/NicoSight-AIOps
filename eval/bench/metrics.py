@@ -194,4 +194,23 @@ def agent_quality(rcas: list[dict | None]) -> dict:
         "cost_usd": _spread([float(r.get("cost_usd") or 0.0) for r in present]),
         "elapsed_s": _spread([float(r.get("elapsed_s") or 0.0) for r in present]),
         "uncertain_reasons": reasons,
+        "rag": rag_quality(present),
     }
+
+
+def rag_quality(rcas: list[dict]) -> dict:
+    """Trích dẫn RAG (G4-08): tỉ lệ case có ≥ 1 citation qua Verifier, số citation theo nguồn, số ID bị Verifier bỏ
+    (agent trích ID không có trong kết quả tra cứu của lượt chạy)."""
+    by_source: dict[str, int] = {}
+    with_cite = dropped = asked = 0
+    for r in rcas:
+        cites = r.get("citations") or []
+        with_cite += bool(cites)
+        for c in cites:
+            by_source[c.get("source", "?")] = by_source.get(c.get("source", "?"), 0) + 1
+        kept = {c.get("ref") for c in cites}
+        refs = {ref for run in r.get("runs") or [] for ref in run.get("references") or []}
+        asked += len(refs)
+        dropped += len(refs - kept)
+    return {"with_citation": with_cite, "n": len(rcas), "by_source": by_source, "references": asked,
+            "dropped_references": dropped}

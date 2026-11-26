@@ -22,7 +22,7 @@ from src.models.auth import User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
-from src.models.rca import Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
+from src.models.rca import Citation, Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
 T0 = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)  # mốc giả cố định để file sinh ra ổn định
@@ -66,14 +66,26 @@ def incident_pending() -> IncidentDetail:
         ruled_out=[RuledOut(service="checkoutservice", reason="Lỗi chỉ ở lời gọi tới payment, CPU/memory bình thường",
                             evidence_ids=["t-1"])],
         summary="paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
+        references=["rb-02-memory-oom#phan-biet", "re1-ob-0002"],
         cost_usd=0.04, tokens=9800, iterations=1,
     )
+    # Citation RAG (G4-08): chỉ những ID agent trích VÀ có trong kết quả tra cứu của lượt chạy (Verifier).
+    cites = [
+        Citation(source="runbook", ref="rb-02-memory-oom#phan-biet", title="Memory leak và OOMKilled · Phân biệt với lỗi giống",
+                 excerpt="Pod failure: pod bị kill từ bên ngoài, lý do không phải OOMKilled, memory không tăng dần trước đó…",
+                 location="knowledge/runbooks/rb-02-memory-oom.md", score=0.5712),
+        Citation(source="train_incident", ref="re1-ob-0002", title="re1-ob-0002: mem tại productcatalogservice (Online Boutique)",
+                 excerpt="## Dấu hiệu ở service gốc\n- memory: tăng rất mạnh (z=+99, ×45.36 so với nền)\n"
+                         "- CPU: tăng rất mạnh (z=+99, ×7.38 so với nền)",
+                 location="rcaeval:re1-ob/re1-ob-0002", score=0.9133),
+    ]
     rca = RCAResult(
         incident_id=inc_id, mode="live", root_cause="paymentservice", fault_type="mem", confidence="high",
         top5=suspects(("paymentservice", 0.91), ("checkoutservice", 0.42), ("frontend", 0.31),
                       ("currencyservice", 0.08), ("cartservice", 0.05)),
         ranking=run.ranking, evidence=ev, propagation_path=run.propagation_path, ruled_out=run.ruled_out,
-        summary=run.summary, runs=[run], cost_usd=0.04, elapsed_s=48.2, model="gpt-6-luna",
+        summary=run.summary, references=run.references, citations=cites, runs=[run], cost_usd=0.04, elapsed_s=48.2,
+        model="gpt-6-luna",
         recommendation=Recommendation(action="rollout_restart", target="paymentservice",
                                       rationale="Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"),
         started_at=t(1), finished_at=t(1.8),
