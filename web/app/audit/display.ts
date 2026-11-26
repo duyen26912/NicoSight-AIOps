@@ -1,5 +1,5 @@
-// Nhãn tiếng Việt + màu cho màn Audit log (MVP-16), theo "Quy ước giao diện" (docs/g1/03_wireframe_ui_flow.md §3):
-// đỏ = bị chặn · cam = lỗi · xanh lá = thành công · tím = thực thi · vàng = từ chối / hết hạn.
+// Nhãn tiếng Việt + màu cho màn Audit log (MVP-16). Màu CHỈ cho kết quả (token): xanh lá = thành công, đỏ = bị chặn,
+// cam = lỗi. Badge hành động không tô màu theo loại (unslop 26/11/2026) — xem app/audit/badges.tsx.
 // Backend chỉ có `actor, action, target, outcome, detail` (src/models/audit.py); vai trò, loại resource và lý do
 // được suy ra ở đây từ `detail` / tiền tố `target` — không đổi contract.
 import { ROLE_LABEL } from "@/lib/auth";
@@ -16,9 +16,9 @@ export const OUTCOME_LABEL: Record<AuditOutcome, string> = {
 };
 
 export const OUTCOME_CLASS: Record<AuditOutcome, string> = {
-  ok: "border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-200",
-  blocked: "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200",
-  error: "border-orange-300 bg-orange-50 text-orange-800 dark:border-orange-800 dark:bg-orange-950 dark:text-orange-200",
+  ok: "border-success/30 bg-success/10 text-success",
+  blocked: "border-critical/30 bg-critical/10 text-critical",
+  error: "border-high/30 bg-high/10 text-high",
 };
 
 /** Action backend đang ghi (grep `audit.append` trong src/). Action lạ vẫn hiện nguyên mã. */
@@ -41,18 +41,6 @@ export function actionLabel(action: string): string {
 }
 
 /** Hành động quan trọng của luồng HITL được tô màu riêng để nhìn ra ngay trong bảng. */
-const ACTION_CLASS: Record<string, string> = {
-  "proposal.approve": "border-emerald-300 text-emerald-800 dark:border-emerald-700 dark:text-emerald-200",
-  "proposal.reject": "border-amber-300 text-amber-900 dark:border-amber-700 dark:text-amber-200",
-  "proposal.expire": "border-amber-300 text-amber-900 dark:border-amber-700 dark:text-amber-200",
-  "executor.run": "border-violet-300 text-violet-800 dark:border-violet-700 dark:text-violet-200",
-  "chaos.inject": "border-sky-300 text-sky-800 dark:border-sky-700 dark:text-sky-200",
-};
-
-export function actionClass(action: string): string {
-  return ACTION_CLASS[action] ?? "";
-}
-
 export type ResourceType = "proposal" | "incident" | "workload" | "chaos" | "account" | "other";
 
 export const RESOURCE_ORDER: ResourceType[] = ["proposal", "incident", "workload", "chaos", "account", "other"];
@@ -78,6 +66,9 @@ export function resourceType(r: Pick<AuditRecord, "action" | "target">): Resourc
 }
 
 const SYSTEM_ACTORS = new Set(["system", "agent", "alertmanager"]);
+
+/** Actor là tiến trình hệ thống (không phải người dùng). */
+export const isSystemActor = (actor: string) => SYSTEM_ACTORS.has(actor);
 
 /** Vai trò lúc thao tác: backend ghi vào `detail.role` khi biết; actor hệ thống không có vai trò người dùng. */
 export function roleLabel(r: Pick<AuditRecord, "actor" | "detail">): string | null {
@@ -121,10 +112,10 @@ export function summaryOf(r: AuditRecord): string | null {
   const chaos = str(d.chaos_id);
   if (chaos) parts.push(chaos);
   const recheck = d.recheck as { policy?: string; dry_run?: string } | undefined;
-  if (recheck && typeof recheck === "object") parts.push(`policy ${recheck.policy ?? "?"} · dry-run ${recheck.dry_run ?? "?"}`);
+  if (recheck && typeof recheck === "object") parts.push(`policy ${recheck.policy ?? "?"}, dry-run ${recheck.dry_run ?? "?"}`);
   const incident = incidentOf(r);
   if (incident && incident !== r.target) parts.push(incident);
-  return parts.length ? parts.join(" · ") : null;
+  return parts.length ? parts.join("; ") : null;
 }
 
 const pad = (n: number) => n.toString().padStart(2, "0");

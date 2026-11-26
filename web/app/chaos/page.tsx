@@ -7,8 +7,6 @@ import {
   AlertTriangleIcon,
   CloudOffIcon,
   FlaskConicalIcon,
-  HourglassIcon,
-  LayersIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
   RotateCcwIcon,
@@ -16,12 +14,12 @@ import {
   SearchXIcon,
   TimerIcon,
   XIcon,
-  ZapIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { toApiError } from "@/app/incidents/[id]/detail-api";
 import { useLoginRedirect } from "@/app/incidents/[id]/hooks";
+import { BADGE_BASE } from "@/components/incident-badges";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { EmptyTableRow } from "@/components/states/empty-state";
@@ -385,23 +383,22 @@ export default function ChaosPage() {
 
       <section aria-label="Trạng thái chaos" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
+          layout="figure"
           label="Sự cố đang chạy"
-          icon={ZapIcon}
-          tone={running || external.length > 0 ? "critical" : "neutral"}
           loading={!status && !loadError}
           value={(running ? 1 : 0) + external.length}
+          valueClassName={cn((running || external.length > 0) && "text-critical")}
           footnote={
             running
-              ? `${activeTitle} — ${active?.target}${finished ? " · lỗi đã kết thúc, chờ dọn" : ""}`
+              ? `${activeTitle} — ${active?.target}${finished ? ", lỗi đã kết thúc, chờ dọn" : ""}`
               : external.length > 0
                 ? `Tạo ngoài dashboard: ${external.join(", ")}`
                 : "Không có sự cố nào đang chạy"
           }
         />
         <StatCard
+          layout="figure"
           label="Tự xoá sau"
-          icon={TimerIcon}
-          tone="progress"
           loading={!status && !loadError}
           value={<span className="font-mono">{running ? mmss(activeLeft) : "—"}</span>}
           footnote={
@@ -411,20 +408,18 @@ export default function ChaosPage() {
           }
         />
         <StatCard
+          layout="figure"
           label="Lượt tạo tiếp theo"
-          icon={HourglassIcon}
-          tone={cooldownLeft > 0 ? "warning" : "success"}
           loading={!status && !loadError}
           value={cooldownLeft > 0 ? <span className="font-mono">{mmss(cooldownLeft)}</span> : "Sẵn sàng"}
           footnote={cooldownLeft > 0 ? "Tài khoản của bạn được tạo sự cố tiếp sau" : "Mỗi tài khoản 1 lần / 5 phút"}
         />
         <StatCard
+          layout="figure"
           label="Kịch bản"
-          icon={LayersIcon}
-          tone="info"
           loading={loading}
           value={scenarios.length}
-          footnote={`${Object.keys(faultItems).length - 1} loại lỗi · namespace boutique`}
+          footnote={`${Object.keys(faultItems).length - 1} loại lỗi trong namespace boutique`}
         />
       </section>
 
@@ -553,16 +548,18 @@ export default function ChaosPage() {
                     <TableCell className="hidden max-w-96 whitespace-normal text-muted-foreground lg:table-cell">{s.description}</TableCell>
                     <TableCell>
                       {isActive ? (
-                        <Badge variant="outline" className="border-progress/30 bg-progress/10 text-progress">
-                          <span className={cn("size-1.5 rounded-full bg-progress", !finished && "animate-pulse")} aria-hidden />
-                          {finished ? "Đã kết thúc, chờ dọn" : "Đang chạy"} · {mmss(activeLeft)}
+                        <Badge variant="outline" className={cn(BADGE_BASE, "border-progress/30 bg-progress/10 text-progress")}>
+                          <span className="size-1.5 shrink-0 rounded-full bg-progress" aria-hidden />
+                          {finished ? "Đã kết thúc, chờ dọn" : "Đang chạy"}
+                          <TimerIcon className="ml-1" aria-hidden />
+                          <span className="font-mono tabular-nums">{mmss(activeLeft)}</span>
                         </Badge>
                       ) : blocked ? (
-                        <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
+                        <Badge variant="outline" className={cn(BADGE_BASE, "border-border bg-muted text-muted-foreground")}>
                           Tạm khoá
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="border-success/30 bg-success/10 text-success">
+                        <Badge variant="outline" className={cn(BADGE_BASE, "border-success/30 bg-success/10 text-success")}>
                           Sẵn sàng
                         </Badge>
                       )}
@@ -574,7 +571,7 @@ export default function ChaosPage() {
                         onClick={() => setConfirm({ kind: "inject", scenario: s })}
                         disabled={blocked || busy !== null}
                       >
-                        {busy === s.id ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <ZapIcon aria-hidden />}
+                        {busy === s.id ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <FlaskConicalIcon aria-hidden />}
                         {busy === s.id ? "Đang tạo…" : "Tạo sự cố"}
                       </Button>
                     </TableCell>
@@ -588,8 +585,7 @@ export default function ChaosPage() {
         {filtered.length > 0 ? (
           <TablePagination {...pager} shown={pageRows.length} unit="kịch bản">
             {blocked ? (
-              <span className="ml-2 text-xs">
-                ·{" "}
+              <span className="ml-4 text-xs">
                 {running
                   ? "Đang có sự cố chạy — chờ tự xoá hoặc Team Lead reset."
                   : external.length > 0
@@ -605,7 +601,7 @@ export default function ChaosPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogMedia className={confirm?.kind === "reset" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}>
-              {confirm?.kind === "reset" ? <RotateCcwIcon /> : <ZapIcon />}
+              {confirm?.kind === "reset" ? <RotateCcwIcon /> : <FlaskConicalIcon />}
             </AlertDialogMedia>
             <AlertDialogTitle>{confirm?.kind === "reset" ? "Reset môi trường?" : "Tạo sự cố?"}</AlertDialogTitle>
             <AlertDialogDescription>

@@ -4,11 +4,11 @@
 // - Khung chung BADGE_BASE: cao 24px · padding ngang 8px · bo 6px · chữ 12px medium · icon Lucide OUTLINE 14px
 //   đặt TRƯỚC chữ, cách 6px. Trang dùng badge không tự đặt lại cao / padding / cỡ chữ (chỉ thêm khoảng cách bên ngoài).
 // - Cùng một trạng thái → cùng icon + màu ở mọi trang (Incident status ↔ Proposal status ↔ Confidence):
-//     Uncertain  (status) → CircleHelp, xám xanh viền đứt (token --uncertain)
+//     Uncertain  (status + confidence) → CircleHelp, xám (giống hệt nhau)
 //     Confidence → High circle-check xanh lá · Medium circle-minus cam · Uncertain circle-help xám
-//     Awaiting approval ↔ Pending      → Hourglass, vàng
-//     Resolved ↔ Executed              → CircleCheck, xanh lá
-//     Expired (incident + proposal)    → TimerOff, xám
+//     Pending approval ↔ Pending       → FileClock, vàng
+//     Resolved ↔ Executed              → CircleCheck TÔ ĐẶC (vòng tròn xanh lá, dấu tick màu nền), xanh lá
+//     Expired (incident + proposal)    → CalendarX, xám
 // - Severity: badge đặc (solid) ở danh sách / chi tiết, nhạt (soft) ở chỗ dày đặc; icon riêng cho từng mức để không
 //   phụ thuộc màu (người mù màu vẫn phân biệt được).
 import {
@@ -19,14 +19,14 @@ import {
   CircleDotIcon,
   CircleHelpIcon,
   CircleMinusIcon,
+  CalendarXIcon,
   CircleXIcon,
-  HourglassIcon,
+  FileClockIcon,
   InfoIcon,
   LoaderCircleIcon,
   OctagonAlertIcon,
   PencilLineIcon,
   PlayIcon,
-  TimerOffIcon,
   TriangleAlertIcon,
   Undo2Icon,
   type LucideIcon,
@@ -65,11 +65,11 @@ export const STATUS_ICON: Record<IncidentStatus, LucideIcon> = {
   new: CircleDotIcon,
   diagnosing: LoaderCircleIcon,
   uncertain: CircleHelpIcon,
-  awaiting_approval: HourglassIcon,
+  awaiting_approval: FileClockIcon,
   executing: PlayIcon,
   resolved: CircleCheckIcon,
   rejected: BanIcon,
-  expired: TimerOffIcon,
+  expired: CalendarXIcon,
   failed: CircleXIcon,
 };
 
@@ -149,13 +149,24 @@ export function SeverityText({ severity, className }: { severity: Severity; clas
   );
 }
 
+/**
+ * Resolved / Executed: vòng tròn TÔ ĐẶC bằng màu chữ (xanh lá), dấu tick vẽ bằng màu nền để nổi lên trên vòng tròn.
+ * (lucide circle-check = <circle> + <path> dấu tick.)
+ */
+const SOLID_CHECK = "fill-current [&>path]:stroke-background";
+
+export const STATUS_ICON_CLASS: Partial<Record<IncidentStatus, string>> = {
+  diagnosing: "motion-safe:animate-spin",
+  resolved: SOLID_CHECK,
+};
+
+export const PROPOSAL_STATUS_ICON_CLASS: Partial<Record<ProposalStatus, string>> = {
+  executed: SOLID_CHECK,
+};
+
 export function StatusBadge({ status, className }: { status: IncidentStatus; className?: string }) {
   return (
-    <StateBadge
-      icon={STATUS_ICON[status]}
-      className={cn(STATUS_CLASS[status], className)}
-      iconClassName={cn(status === "diagnosing" && "motion-safe:animate-spin")}
-    >
+    <StateBadge icon={STATUS_ICON[status]} className={cn(STATUS_CLASS[status], className)} iconClassName={STATUS_ICON_CLASS[status]}>
       {STATUS_LABEL[status]}
     </StateBadge>
   );
@@ -163,7 +174,11 @@ export function StatusBadge({ status, className }: { status: IncidentStatus; cla
 
 export function ProposalStatusBadge({ status, className }: { status: ProposalStatus; className?: string }) {
   return (
-    <StateBadge icon={PROPOSAL_STATUS_ICON[status]} className={cn(PROPOSAL_STATUS_CLASS[status], className)}>
+    <StateBadge
+      icon={PROPOSAL_STATUS_ICON[status]}
+      className={cn(PROPOSAL_STATUS_CLASS[status], className)}
+      iconClassName={PROPOSAL_STATUS_ICON_CLASS[status]}
+    >
       {PROPOSAL_STATUS_LABEL[status]}
     </StateBadge>
   );

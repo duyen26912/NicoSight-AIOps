@@ -138,7 +138,7 @@ function SuspectsTable({ suspects, root }: { suspects: Suspect[]; root: string |
                   </TableCell>
                   <TableCell className="min-w-44">
                     <div className="flex flex-wrap items-center gap-x-2">
-                      <span className={cn("font-mono text-xs", top && "font-bold text-critical")}>{s.service}</span>
+                      <span className={cn("font-mono text-sm", top && "font-semibold text-critical")}>{s.service}</span>
                       {/* Root cause do agent kết luận có thể khác hạng 1 của tầng thống kê: đánh dấu riêng. */}
                       {s.service === root && !top ? (
                         <span className="text-[11px] font-medium text-critical">· nguyên nhân gốc</span>
@@ -153,7 +153,7 @@ function SuspectsTable({ suspects, root }: { suspects: Suspect[]; root: string |
                   </TableCell>
                   <TableCell className={cn("text-right tabular-nums", top && "font-semibold")}>{fmt(s.score)}</TableCell>
                   <TableCell className="text-right tabular-nums">{fmt(s.per_method.baro)}</TableCell>
-                  <TableCell className="pr-3 text-xs whitespace-nowrap tabular-nums">
+                  <TableCell className="pr-3 text-sm whitespace-nowrap tabular-nums">
                     {s.first_anomaly_at ? formatDateTime(s.first_anomaly_at) : "—"}
                   </TableCell>
                 </TableRow>

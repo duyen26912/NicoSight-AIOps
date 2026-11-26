@@ -2,6 +2,8 @@
 import { isOpenIncident, STATUS_LABEL } from "@/components/incident-display";
 import type { Incident, IncidentStatus, Severity, TimelineEvent } from "@/lib/types";
 
+import { computeAiQuality, computeTiming, type AiQuality, type Timing } from "./metrics";
+
 export type RangeKey = "24h" | "7d" | "30d" | "all";
 
 export const RANGE_LABEL: Record<RangeKey, string> = {
@@ -48,6 +50,10 @@ export interface ServiceStat {
   service: string;
   incidents: number;
   bySeverity: Record<Severity, number>;
+  /** Số incident service này là nguyên nhân gốc (root_cause). */
+  asRoot: number;
+  /** Số incident service này chỉ bị ảnh hưởng (có trong services nhưng không phải root_cause). */
+  asAffected: number;
 }
 
 export interface ActivityItem {
@@ -72,14 +78,29 @@ export interface DashboardStats {
   topServices: ServiceStat[];
   pendingApprovals: Incident[];
   activity: ActivityItem[];
+  /** MTTR / MTTD-AI trong kỳ và kỳ trước (metrics.ts). */
+  timing: Timing;
+  /** Tỉ lệ confidence của chẩn đoán AI trong kỳ. */
+  ai: AiQuality;
+  /** Hàng đợi cần phân loại (SRE): New / Diagnosing / Uncertain, nặng trước, mới trước. */
+  triage: Incident[];
+  /** Incident chưa xử lý có sự kiện proposal_created — ứng viên có đề xuất nháp / hết hạn để SRE gửi duyệt. */
+  draftCandidates: Incident[];
 }
 
 const pad = (n: number) => n.toString().padStart(2, "0");
+const TRIAGE: IncidentStatus[] = ["new", "diagnosing", "uncertain"];
 
+/**
+ * Cột của biểu đồ phủ ĐÚNG khoảng [start, end] mà các thẻ / phân bố dùng (start = ref − kỳ): cột đầu là giờ / ngày chứa
+ * `start` (kể cả khi chỉ nằm trong kỳ một phần) → "7 ngày qua" có thể ra 8 cột, "24 giờ qua" 25 cột. Trước đây cột đầu
+ * bị bỏ nên incident đầu kỳ được đếm ở thẻ mà không hiện trên biểu đồ.
+ */
 function buckets(range: RangeKey, start: number, end: number): { start: number; size: number; label: (t: number) => string }[] {
   if (range === "24h") {
-    const first = Math.floor((end - DAY) / HOUR) * HOUR + HOUR;
-    return Array.from({ length: 24 }, (_, i) => ({
+    const first = Math.floor(start / HOUR) * HOUR;
+    const count = Math.floor((end - first) / HOUR) + 1;
+    return Array.from({ length: count }, (_, i) => ({
       start: first + i * HOUR,
       size: HOUR,
       label: (t: number) => `${pad(new Date(t).getHours())}:00`,
@@ -91,7 +112,7 @@ function buckets(range: RangeKey, start: number, end: number): { start: number; 
     return d.getTime();
   };
   const last = dayStart(end);
-  const days = range === "7d" ? 7 : range === "30d" ? 30 : Math.max(1, Math.round((last - dayStart(start)) / DAY) + 1);
+  const days = Math.max(1, Math.round((last - dayStart(start)) / DAY) + 1);
   // "Toàn bộ" dài quá 60 ngày → gom theo tuần cho biểu đồ dễ đọc.
   const size = days > 60 ? 7 * DAY : DAY;
   const count = Math.ceil(days / (size / DAY));
@@ -129,7 +150,7 @@ export function computeDashboard(incidents: Incident[], range: RangeKey, now: nu
   const prevResolved = finite ? incidents.filter((i) => ts(i.resolved_at) >= from - span && ts(i.resolved_at) < from) : null;
 
   const earliest = inRange.reduce((m, i) => Math.min(m, ts(i.opened_at)), ref);
-  const chart = buckets(range, earliest, ref).map((b) => {
+  const chart = buckets(range, finite ? from : earliest, ref).map((b) => {
     const opened = incidents.filter((i) => ts(i.opened_at) >= b.start && ts(i.opened_at) < b.start + b.size);
     return {
       key: String(b.start),
@@ -144,15 +165,24 @@ export function computeDashboard(incidents: Incident[], range: RangeKey, now: nu
   const svc = new Map<string, ServiceStat>();
   for (const i of inRange) {
     for (const name of new Set([...i.services, ...(i.root_cause ? [i.root_cause] : [])])) {
-      const s = svc.get(name) ?? { service: name, incidents: 0, bySeverity: { critical: 0, error: 0, warning: 0, info: 0 } };
+      const s = svc.get(name) ?? { service: name, incidents: 0, bySeverity: { critical: 0, error: 0, warning: 0, info: 0 }, asRoot: 0, asAffected: 0 };
       s.incidents += 1;
       s.bySeverity[i.severity] += 1;
+      if (i.root_cause === name) s.asRoot += 1;
+      else s.asAffected += 1;
       svc.set(name, s);
     }
   }
 
+  const bySeverityThenNewest = (a: Incident, b: Incident) =>
+    SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity] || ts(b.opened_at) - ts(a.opened_at);
+
   return {
     ref,
+    timing: computeTiming(incidents, ref, span),
+    ai: computeAiQuality(incidents, ref, span),
+    triage: incidents.filter((i) => TRIAGE.includes(i.status)).sort(bySeverityThenNewest),
+    draftCandidates: incidents.filter((i) => i.status !== "resolved" && i.timeline.some((e) => e.kind === "proposal_created")),
     newCount: inRange.length,
     prevNewCount: prev ? prev.length : null,
     openCount: open.length,

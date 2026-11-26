@@ -150,15 +150,15 @@ export function AlertsTable({ alerts }: { alerts: Alert[] }) {
                     <div className="font-medium wrap-break-word">{a.name}</div>
                     {a.summary ? <div className="text-xs wrap-break-word text-muted-foreground">{a.summary}</div> : null}
                   </TableCell>
-                  <TableCell className="font-mono text-xs">{a.service ?? "—"}</TableCell>
+                  <TableCell className="font-mono text-sm">{a.service ?? "—"}</TableCell>
                   <TableCell>
                     <SeverityBadge severity={a.severity} />
                   </TableCell>
                   <TableCell>
                     <AlertState alert={a} />
                   </TableCell>
-                  <TableCell className="text-xs text-muted-foreground">{a.source}</TableCell>
-                  <TableCell className="text-xs whitespace-nowrap tabular-nums">{formatDateTime(a.starts_at)}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{a.source}</TableCell>
+                  <TableCell className="text-sm whitespace-nowrap tabular-nums">{formatDateTime(a.starts_at)}</TableCell>
                   <TableCell className="pr-3 text-center">
                     <a
                       href={ALERTMANAGER_URL}
@@ -272,7 +272,7 @@ function EvidenceColumn({
       {items.length ? (
         items.map((ev) => <EvidenceCard key={ev.id} ev={ev} onOpen={onOpen} />)
       ) : (
-        <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">Không có evidence {EVIDENCE_SOURCE_LABEL[source].toLowerCase()}.</p>
+        <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Không có evidence {EVIDENCE_SOURCE_LABEL[source].toLowerCase()}.</p>
       )}
     </section>
   );
@@ -635,7 +635,7 @@ export function EvidenceGrid({ evidence, ruledOut = [] }: { evidence: Evidence[]
   // overflow-x-hidden: panel tab có overflow-y-auto nên trình duyệt tự bật cả cuộn ngang — chặn hẳn ở đây.
   return (
     <div className="space-y-5 overflow-x-hidden p-4">
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Mỗi evidence có ID để kiểm tra lại; evidence không có thật trong dữ liệu đã bị loại (grounding check). Bấm vào một
         evidence để xem chi tiết.
       </p>

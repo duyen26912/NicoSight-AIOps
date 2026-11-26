@@ -155,12 +155,12 @@ function Bubble({
           {m.text}
         </div>
         {m.needsApproval && stale ? (
-          <p className="px-1 text-xs text-muted-foreground">
+          <p className="px-1 text-sm text-muted-foreground">
             Yêu cầu phê duyệt từ phiên trước, không còn duyệt được ở đây. Gửi lại yêu cầu để agent hỏi duyệt lại.
           </p>
         ) : null}
         {m.needsApproval && !stale && !canDecide ? (
-          <p className="px-1 text-xs text-muted-foreground">Chỉ Team Lead được duyệt hành động rủi ro của agent.</p>
+          <p className="px-1 text-sm text-muted-foreground">Chỉ Team Lead được duyệt hành động rủi ro của agent.</p>
         ) : null}
         {m.needsApproval && !stale && canDecide ? (
           <div className="flex gap-2">
@@ -354,7 +354,7 @@ export function AgentChat() {
     <main className="flex h-[calc(100svh-var(--app-header-height))] flex-col gap-4 p-4 md:p-6 lg:p-8">
       <PageHeader
         title="AI Agent"
-        description={<>Hỏi đáp với agent về sự cố, dịch vụ và quy trình xử lý{USE_MOCKS ? " · dữ liệu mock" : ""}</>}
+        description={<>Hỏi đáp với agent về sự cố, dịch vụ và quy trình xử lý{USE_MOCKS ? " (dữ liệu mock)" : ""}</>}
         actions={
           <>
             <Button variant="outline" size="lg" className="bg-card lg:hidden" onClick={() => setHistoryOpen(true)}>
@@ -386,7 +386,7 @@ export function AgentChat() {
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6" aria-live="polite">
             {messages.length === 0 ? (
               <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center gap-5 text-center">
-                <span className="relative size-28 drop-shadow-[0_10px_24px_rgb(37_99_235/0.25)]" aria-hidden>
+                <span className="relative size-28" aria-hidden>
                   <Image src={AGENT_ICON} alt="" fill sizes="112px" priority className="object-contain" />
                 </span>
                 <div>

@@ -193,7 +193,7 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function RoleHint({ children }: { children: ReactNode }) {
-  return <p className="text-xs text-muted-foreground">{children}</p>;
+  return <p className="text-sm text-muted-foreground">{children}</p>;
 }
 
 // ---------------- tiến trình sau khi duyệt ----------------
@@ -260,7 +260,7 @@ function ExecutionSteps({ p }: { p: Proposal }) {
           {p.error}
         </pre>
       ) : null}
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         {p.finished_at ? <>Xong lúc {formatDateTime(p.finished_at)}. </> : null}Bước 1 hoặc 2 không đạt thì dừng, không thực
         thi.
       </p>
@@ -400,7 +400,7 @@ function DecisionArea({ p, incident, user, inline = false }: { p: Proposal; inci
           {incident.resolved_at ? <> lúc {formatDateTime(incident.resolved_at)}</> : null} (mọi alert đã resolved) trước khi đề
           xuất được gửi duyệt, nên đề xuất này không còn hiệu lực và không cần thao tác gì thêm.
         </p>
-        <p className="text-xs text-muted-foreground">
+        <p className="text-sm text-muted-foreground">
           Nếu sự cố quay lại, hệ thống mở incident mới và agent tạo đề xuất mới cho incident đó.
         </p>
       </Note>
@@ -1008,7 +1008,7 @@ function CreateProposalForm({
           </datalist>
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         Backend kiểm allowlist và chạy dry-run ngay khi tạo; đề xuất ở bản nháp cho tới khi SRE gửi duyệt.
         {!isSre ? " Chỉ SRE được tạo đề xuất; bấm vẫn gửi lên backend để kiểm tra." : null}
       </p>
