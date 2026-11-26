@@ -48,9 +48,62 @@ def test_networkpolicy_admits_backend_and_backup_only_by_label():
 
 
 def test_backend_loads_runtime_secret_only():
-    refs = [e["secretRef"]["name"] for e in BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]]
+    container = BACKEND["spec"]["template"]["spec"]["containers"][0]
+    refs = [e["secretRef"]["name"] for e in container["envFrom"]]
     assert "aiops-db" in refs
     assert "aiops-db-app" not in refs and "aiops-postgres" not in refs
+    # container backend không có secretKeyRef / volume nào trỏ tới secret của owner/superuser
+    key_refs = {e["valueFrom"]["secretKeyRef"]["name"] for e in container.get("env", []) if "valueFrom" in e}
+    assert not key_refs & {"aiops-db-app", "aiops-postgres"}
+    vols = {v.get("secret", {}).get("secretName") for v in BACKEND["spec"]["template"]["spec"]["volumes"]}
+    assert not vols & {"aiops-db-app", "aiops-postgres"}
+
+
+def test_backend_runs_migration_in_init_container():
+    """Migration tự chạy mỗi lần CD deploy: init container cùng image, chỉ nó có Secret aiops-db-app."""
+    spec = BACKEND["spec"]["template"]["spec"]
+    init, _ingest = spec["initContainers"]
+    assert init["command"] == ["python", "scripts/migrate_db.py"]
+    assert init["image"] == spec["containers"][0]["image"]  # deploy.yml thay tag cho cả hai dòng image
+    assert init["env"][0] == {
+        "name": "DATABASE_URL_APP",
+        "valueFrom": {"secretKeyRef": {"name": "aiops-db-app", "key": "DATABASE_URL"}},
+    }
+    assert "envFrom" not in init
+    # không token SA (như Job migration): thư mục token bị che bằng emptyDir, không mount kubeconfig của SA ghi
+    mounts = {m["mountPath"]: m["name"] for m in init["volumeMounts"]}
+    assert set(mounts) == {"/var/run/secrets/kubernetes.io/serviceaccount"}
+    vol = next(v for v in spec["volumes"] if v["name"] == mounts["/var/run/secrets/kubernetes.io/serviceaccount"])
+    assert "emptyDir" in vol
+    assert all(m["name"] != vol["name"] for m in spec["containers"][0]["volumeMounts"])
+    sc = init["securityContext"]
+    assert sc["readOnlyRootFilesystem"] is True and sc["allowPrivilegeEscalation"] is False
+    deploy = (ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8")
+    pattern = re.search(r's\|(image: ghcr\.io/\.\*/aiops-\$\{app\}:\.\*)\|', deploy).group(1)
+    regex = pattern.replace("${app}", "backend")
+    lines = (ROOT / "infra/manifests/aiops/backend.yaml").read_text(encoding="utf-8").splitlines()
+    assert sum(bool(re.search(regex, line)) for line in lines) == 3  # migrate, ingest-knowledge, backend
+
+
+def test_backend_ingests_knowledge_after_migration():
+    """G4-06: init container thứ hai nạp runbook bằng aiops_app, sau migrate, không token SA, không chặn deploy khi
+    OpenAI lỗi; container backend vẫn không thấy Secret của owner."""
+    spec = BACKEND["spec"]["template"]["spec"]
+    migrate, ingest = spec["initContainers"]
+    assert migrate["name"] == "migrate" and ingest["name"] == "ingest-knowledge"
+    assert ingest["command"] == ["python", "scripts/ingest_knowledge.py", "--non-fatal-embedding"]
+    assert ingest["image"] == spec["containers"][0]["image"]
+    assert ingest["env"][0] == migrate["env"][0]  # DATABASE_URL_APP từ aiops-db-app
+    assert [e["secretRef"]["name"] for e in ingest["envFrom"]] == ["aiops-llm"]
+    assert [m["mountPath"] for m in ingest["volumeMounts"]] == ["/var/run/secrets/kubernetes.io/serviceaccount"]
+    assert ingest["securityContext"]["readOnlyRootFilesystem"] is True
+
+
+def test_image_ships_runbooks():
+    """.dockerignore bỏ *.md nhưng phải giữ runbook cho init container ingest-knowledge."""
+    ignore = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert "*.md" in ignore and "!knowledge/runbooks/*.md" in ignore
+    assert ignore.index("!knowledge/runbooks/*.md") > ignore.index("*.md")
 
 
 def test_postgres_pod_has_no_sa_token_and_runs_non_root():
@@ -85,3 +138,19 @@ def test_only_langfuse_secret_is_optional():
     env_from = BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]
     optional = {e["secretRef"]["name"] for e in env_from if e["secretRef"].get("optional")}
     assert optional == {"aiops-langfuse"}
+
+
+def test_migration_job_uses_owner_secret_without_serviceaccount_token():
+    job = _docs(ROOT / "infra/jobs/aiops-db-migrate.yaml")[0]
+    template = job["spec"]["template"]
+    spec = template["spec"]
+    assert template["metadata"]["labels"]["aiops.io/db-client"] == "true"
+    assert spec["automountServiceAccountToken"] is False
+    assert spec["securityContext"]["runAsNonRoot"] is True
+    container = spec["containers"][0]
+    assert container["command"] == ["python", "scripts/migrate_db.py"]
+    assert container["env"][0] == {
+        "name": "DATABASE_URL_APP",
+        "valueFrom": {"secretKeyRef": {"name": "aiops-db-app", "key": "DATABASE_URL"}},
+    }
+    assert container["securityContext"]["readOnlyRootFilesystem"] is True

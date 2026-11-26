@@ -2,18 +2,20 @@
 
 // Màn Audit log (MVP-16): trạng thái hash chain + bộ lọc (giữ trên URL) + bảng bản ghi mới nhất trước + drawer chi tiết.
 // Chỉ đọc: GET /audit, không có thao tác sửa / xoá. Bố cục, bộ lọc, phân trang dùng chung với danh sách incident (MVP-11).
-import { AlertTriangleIcon, LockIcon, RefreshCwIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
+import { CloudOffIcon, HistoryIcon, LockIcon, RefreshCwIcon, ScrollTextIcon, SearchXIcon, ShieldAlertIcon, ShieldCheckIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { formatClock, formatDateTime } from "@/components/incident-display";
+import { formatDateTime } from "@/components/incident-display";
 import { PageHeader } from "@/components/page-header";
+import { EmptyTableRow } from "@/components/states/empty-state";
+import { ErrorBanner } from "@/components/states/error-state";
 import { TablePagination, usePagination } from "@/components/table-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { USE_MOCKS } from "@/lib/auth";
+import { MetaLine, UpdateStatus } from "@/components/update-status";
 import type { AuditLog, AuditRecord } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -32,14 +34,14 @@ import {
   summaryOf,
 } from "./display";
 import { applyAuditFilters, distinctValues, hasActiveFilters, useAuditFilters } from "./filters";
-import { AUDIT_POLL_MS, useAuditLog } from "./use-audit";
+import { useAuditLog } from "./use-audit";
 
 const COLUMNS = 7;
 const PAGE_SIZE = 15;
 
 export function AuditView() {
   const { filters, setFilter, clearFilters } = useAuditFilters();
-  const { data, error, loading, updatedAt, refresh } = useAuditLog();
+  const { data, error, loading, fetching, updatedAt, pollMs, limit, loadOlder, refresh } = useAuditLog();
   const [selected, setSelected] = useState<AuditRecord | null>(null);
 
   const items = useMemo(() => data?.items ?? [], [data]);
@@ -54,9 +56,10 @@ export function AuditView() {
         title="Audit log"
         description={
           <>
-            Lịch sử thao tác đăng nhập, đề xuất, duyệt, thực thi và chaos · tự làm mới mỗi {AUDIT_POLL_MS / 1000} giây
-            {updatedAt ? ` · cập nhật lúc ${formatClock(updatedAt)}` : ""}
-            {USE_MOCKS ? " · dữ liệu mock" : ""}
+            <span className="block">Lịch sử thao tác đăng nhập, đề xuất, duyệt, thực thi và chaos</span>
+            <MetaLine className="mt-1">
+              <UpdateStatus pollMs={pollMs} realtime={false} updatedAt={updatedAt} fetching={fetching && !loading} />
+            </MetaLine>
           </>
         }
         actions={
@@ -68,19 +71,17 @@ export function AuditView() {
       />
 
       {error ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-        >
-          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>
-            Không tải được audit log: {error.message}
-            {data ? " — đang hiển thị dữ liệu lần tải trước." : ""}
-          </span>
-        </div>
+        <ErrorBanner
+          error={error}
+          what="audit log"
+          staleSince={updatedAt}
+          hasData={data !== null}
+          onRetry={refresh}
+          retrying={fetching}
+        />
       ) : null}
 
-      <ChainStatus data={data} />
+      <ChainStatus data={data} limit={limit} />
 
       <Card className="gap-0 py-0">
         <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", AUDIT_FILTER_GRID)}>
@@ -142,22 +143,27 @@ export function AuditView() {
                 </TableRow>
               ))
             ) : rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={COLUMNS} className="py-10 text-center text-muted-foreground">
-                  {data === null ? (
-                    "Chưa có dữ liệu."
-                  ) : hasActiveFilters(filters) ? (
-                    <>
-                      Không có bản ghi khớp bộ lọc.{" "}
-                      <Button variant="link" size="sm" className="h-auto p-0" onClick={clearFilters}>
-                        Xoá bộ lọc
-                      </Button>
-                    </>
-                  ) : (
-                    "Chưa có bản ghi audit nào."
-                  )}
-                </TableCell>
-              </TableRow>
+              data === null ? (
+                <EmptyTableRow colSpan={COLUMNS} icon={CloudOffIcon}>
+                  Chưa tải được dữ liệu — xem thông báo lỗi phía trên.
+                </EmptyTableRow>
+              ) : hasActiveFilters(filters) ? (
+                <EmptyTableRow
+                  colSpan={COLUMNS}
+                  icon={SearchXIcon}
+                  action={
+                    <Button variant="outline" size="sm" onClick={clearFilters}>
+                      Xoá bộ lọc
+                    </Button>
+                  }
+                >
+                  Không có bản ghi khớp bộ lọc.
+                </EmptyTableRow>
+              ) : (
+                <EmptyTableRow colSpan={COLUMNS} icon={ScrollTextIcon}>
+                  Chưa có bản ghi audit nào.
+                </EmptyTableRow>
+              )
             ) : (
               pageRows.map((r) => (
                 <AuditRow key={r.id} r={r} broken={data?.broken_at === r.id} onOpen={() => setSelected(r)} />
@@ -167,6 +173,16 @@ export function AuditView() {
         </Table>
 
         {rows.length > 0 ? <TablePagination {...pager} shown={pageRows.length} unit="bản ghi" /> : null}
+        {/* Đang hiện đủ `limit` bản ghi → có thể còn bản ghi cũ hơn trên backend (GET /audit không có offset). */}
+        {data && data.items.length >= limit && loadOlder ? (
+          <div className="flex flex-wrap items-center justify-center gap-2 border-t px-4 py-3 text-sm text-muted-foreground">
+            Đang hiện {limit} bản ghi mới nhất.
+            <Button variant="outline" size="sm" onClick={loadOlder} disabled={fetching}>
+              <HistoryIcon aria-hidden />
+              Tải bản ghi cũ hơn
+            </Button>
+          </div>
+        ) : null}
       </Card>
 
       <AuditDetail record={selected} onClose={() => setSelected(null)} />
@@ -175,9 +191,9 @@ export function AuditView() {
 }
 
 /** Kết quả kiểm hash chain trên toàn bộ log (backend tính), kèm cảnh báo khi chỉ tải được phần mới nhất. */
-function ChainStatus({ data }: { data: AuditLog | null }) {
+function ChainStatus({ data, limit }: { data: AuditLog | null; limit: number }) {
   if (!data) return null;
-  const truncated = data.items.length >= AUDIT_LIMIT;
+  const truncated = data.items.length >= limit;
   if (!data.chain_ok) {
     return (
       <div
@@ -198,7 +214,8 @@ function ChainStatus({ data }: { data: AuditLog | null }) {
       <span>Hash chain hợp lệ: không bản ghi nào bị sửa hoặc xoá.</span>
       {truncated ? (
         <span className="text-emerald-700 dark:text-emerald-300">
-          · Bảng chỉ hiện {AUDIT_LIMIT} bản ghi mới nhất (backend giới hạn).
+          · Bảng chỉ hiện {limit} bản ghi mới nhất
+          {limit >= AUDIT_LIMIT ? " (backend giới hạn)" : ""}.
         </span>
       ) : null}
     </div>

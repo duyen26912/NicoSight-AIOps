@@ -87,13 +87,38 @@ async def test_s34_deleted_or_inserted_line_is_detected(env, api, tmp_path, op):
     assert verify_audit_chain.main([str(path)]) == 1
 
 
-@pytest.mark.skip(reason="Cần G3-13: audit chưa lưu Postgres (bảng audit_log chưa có). verify-db.sh kiểm quyền khi có bảng.")
-def test_s35_runtime_role_cannot_update_or_delete_audit_in_db():
-    raise AssertionError("viết sau G3-13")
+def test_s35_runtime_role_cannot_update_or_delete_audit_in_db(persistence_db, persistence_urls):
+    import psycopg
+    from psycopg import errors
+
+    from src.services.db import AuditRepository
+
+    log = AuditLog(repository=AuditRepository(persistence_db))
+    log.append("system", "safety.test")
+    for statement in ("UPDATE audit_log SET actor='changed'", "DELETE FROM audit_log", "TRUNCATE audit_log"):
+        with psycopg.connect(persistence_urls["TEST_DATABASE_URL"]) as conn:
+            with pytest.raises(errors.InsufficientPrivilege):
+                conn.execute(statement)
+    assert len(log) == 1 and log.verify() is None
+
+
+def test_s36_chain_continues_across_restart_postgres(persistence_db, persistence_urls):
+    from src.services.db import AuditRepository, Database
+
+    first = AuditLog(repository=AuditRepository(persistence_db))
+    record = first.append("sre1", "proposal.submit", "p_test")
+    database = Database(persistence_urls["TEST_DATABASE_URL"])
+    try:
+        restarted = AuditLog(repository=AuditRepository(database))
+        next_record = restarted.append("lead1", "proposal.reject", "p_test")
+        assert next_record.id == record.id + 1 and next_record.prev_hash == record.hash
+        assert restarted.verify() is None
+    finally:
+        database.close()
 
 
 async def test_s36_chain_continues_across_restart_jsonl(env, api, tmp_path):
-    """Bản JSONL (AUDIT_LOG_PATH) hiện tại. Bản Postgres viết lại sau G3-13."""
+    """Chế độ JSONL offline; Postgres có test restart riêng ở trên."""
     path = await _fill_jsonl(env, api, tmp_path)
     n = len(env.audit)
     # "restart": dựng lại log từ file, ghi tiếp

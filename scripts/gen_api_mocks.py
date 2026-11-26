@@ -22,7 +22,14 @@ from src.models.auth import User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
-from src.models.rca import Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
+from src.models.knowledge import (  # noqa: E402
+    KnowledgeSummary,
+    RejectionMemoryItem,
+    RejectionPage,
+    Retraction,
+    SourceStats,
+)
+from src.models.rca import Citation, Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
 T0 = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)  # mốc giả cố định để file sinh ra ổn định
@@ -66,14 +73,26 @@ def incident_pending() -> IncidentDetail:
         ruled_out=[RuledOut(service="checkoutservice", reason="Lỗi chỉ ở lời gọi tới payment, CPU/memory bình thường",
                             evidence_ids=["t-1"])],
         summary="paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
+        references=["rb-02-memory-oom#phan-biet", "re1-ob-0002"],
         cost_usd=0.04, tokens=9800, iterations=1,
     )
+    # Citation RAG (G4-08): chỉ những ID agent trích VÀ có trong kết quả tra cứu của lượt chạy (Verifier).
+    cites = [
+        Citation(source="runbook", ref="rb-02-memory-oom#phan-biet", title="Memory leak và OOMKilled · Phân biệt với lỗi giống",
+                 excerpt="Pod failure: pod bị kill từ bên ngoài, lý do không phải OOMKilled, memory không tăng dần trước đó…",
+                 location="knowledge/runbooks/rb-02-memory-oom.md", score=0.5712),
+        Citation(source="train_incident", ref="re1-ob-0002", title="re1-ob-0002: mem tại productcatalogservice (Online Boutique)",
+                 excerpt="## Dấu hiệu ở service gốc\n- memory: tăng rất mạnh (z=+99, ×45.36 so với nền)\n"
+                         "- CPU: tăng rất mạnh (z=+99, ×7.38 so với nền)",
+                 location="rcaeval:re1-ob/re1-ob-0002", score=0.9133),
+    ]
     rca = RCAResult(
         incident_id=inc_id, mode="live", root_cause="paymentservice", fault_type="mem", confidence="high",
         top5=suspects(("paymentservice", 0.91), ("checkoutservice", 0.42), ("frontend", 0.31),
                       ("currencyservice", 0.08), ("cartservice", 0.05)),
         ranking=run.ranking, evidence=ev, propagation_path=run.propagation_path, ruled_out=run.ruled_out,
-        summary=run.summary, runs=[run], cost_usd=0.04, elapsed_s=48.2, model="gpt-6-luna",
+        summary=run.summary, references=run.references, citations=cites, runs=[run], cost_usd=0.04, elapsed_s=48.2,
+        model="gpt-6-luna",
         recommendation=Recommendation(action="rollout_restart", target="paymentservice",
                                       rationale="Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"),
         started_at=t(1), finished_at=t(1.8),
@@ -230,6 +249,67 @@ def chaos_status() -> ChaosStatus:
     return ChaosStatus(active=run, cooldown_until=t(3))
 
 
+# ---------------- trang Memory (G4-14) ----------------
+def knowledge_summary() -> KnowledgeSummary:
+    return KnowledgeSummary(
+        sources=[SourceStats(source="runbook", count=35, with_vector=35, last_updated_at=t(-600)),
+                 SourceStats(source="train_incident", count=215, with_vector=215, last_updated_at=t(-600)),
+                 SourceStats(source="rejection", count=3, with_vector=0, last_updated_at=t(-30))],
+        runbook_documents=7, rejections_active=2, rejections_retracted=1,
+        embedding_models=["text-embedding-3-small"], last_ingest_at=t(-600),
+    )
+
+
+def _rejection(pid: str, inc: str, action: str, target: str, reason: str, at: float, *, replicas=None, root=None,
+               fault=None, retraction=None, cited=0, last_cited=None) -> RejectionMemoryItem:
+    act = action + (f" về {replicas} replica" if replicas else "")
+    verdict = f"kết luận root cause {root} ({fault})" if root else "chưa có kết luận root cause"
+    return RejectionMemoryItem(
+        id=f"rej-{pid}", title=f"Từ chối {action} {target} ({inc})",
+        content=f"Đề xuất {act} Deployment {target} cho incident {inc} ({verdict}) bị Team Lead lead1 từ chối lúc "
+                f"{t(at):%Y-%m-%d %H:%M} UTC.\nLý do từ chối: {reason}",
+        reason=reason, action=action, target=target, replicas=replicas, service=root or target, root_cause=root,
+        fault_type=fault, incident_id=inc, proposal_id=pid, rejected_by="lead1", requester="sre1",
+        rejected_at=t(at), status="retracted" if retraction else "active", retraction=retraction,
+        cited_count=cited, last_cited_at=t(last_cited) if last_cited is not None else None,
+        last_cited_incident_id="inc-7f3a9c21d0" if cited else None,
+    )
+
+
+def knowledge_rejections() -> RejectionPage:
+    items = [
+        _rejection("p_5e6f7a8b", "inc-4d5e6f7a8b", "rollout_restart", "paymentservice",
+                   "Restart không giúp: OOM do memory limit quá thấp, cần tăng limit (ngoài allowlist)", -30,
+                   root="paymentservice", fault="mem", cited=2, last_cited=0.5),
+        _rejection("p_1a2b3c4d", "inc-1a2b3c4d5e", "scale", "frontend", "Đang có đợt tải giả lập, không scale", -1440,
+                   replicas=3, root="frontend", fault="cpu"),
+        _rejection("p_0a1b2c3d", "inc-0a1b2c3d4e", "rollout_restart", "cartservice",
+                   "Không restart cartservice giờ cao điểm", -2880, root="cartservice", fault="pod_failure", cited=1,
+                   last_cited=-60,
+                   retraction=Retraction(retracted_by="lead1", retracted_at=t(-20),
+                                         reason="Quy định giờ cao điểm đã bỏ, restart lại được")),
+    ]
+    return RejectionPage(items=items, total=len(items), limit=50, offset=0)
+
+
+def knowledge_runbooks():
+    """Runbook thật trong knowledge/runbooks (qua đúng parser của ingest), để G4-13 / G4-15 hiển thị nội dung thật."""
+    import importlib.util
+
+    from src.services.knowledge_catalog import _runbook_detail, _runbook_summary
+
+    spec = importlib.util.spec_from_file_location("ingest_knowledge", ROOT / "scripts" / "ingest_knowledge.py")
+    ik = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = ik  # dataclass cần module trong sys.modules
+    spec.loader.exec_module(ik)
+    docs: dict[str, list[tuple]] = {}
+    for c in ik.load_runbooks():
+        docs.setdefault(c.metadata["runbook_id"], []).append((c.id, c.source, c.title, c.content, c.metadata, True,
+                                                              t(-600)))
+    summaries = [_runbook_summary(doc_id, rows) for doc_id, rows in sorted(docs.items())]
+    return summaries, _runbook_detail("rb-02-memory-oom", docs["rb-02-memory-oom"])
+
+
 def summary(d: IncidentDetail) -> Incident:
     return Incident(**d.model_dump(include=set(Incident.model_fields)))
 
@@ -250,6 +330,11 @@ def build() -> dict[str, object]:
     out["chaos.scenarios"] = [dump(s) for s in CHAOS_SCENARIOS]
     out["chaos.status"] = dump(chaos_status())
     out["audit"] = dump(audit_log())
+    out["knowledge.summary"] = dump(knowledge_summary())
+    out["knowledge.rejections"] = dump(knowledge_rejections())
+    runbooks, runbook = knowledge_runbooks()
+    out["knowledge.runbooks"] = [dump(r) for r in runbooks]
+    out["knowledge.runbook.rb-02-memory-oom"] = dump(runbook)
     out["errors"] = {
         code: {"error": {"code": code, "message": msg}}
         for code, msg in [
@@ -264,6 +349,9 @@ def build() -> dict[str, object]:
             ("CHAOS_COOLDOWN", "Mỗi tài khoản chỉ tạo 1 sự cố mỗi 5 phút"),
             ("VALIDATION_ERROR", "body.reason: String should have at least 3 characters"),
             ("NOT_IMPLEMENTED", "Chưa hiện thực, xem ticket MVP-06"),
+            ("ALREADY_RETRACTED", "Lý do reject này đã được thu hồi"),
+            ("KNOWLEDGE_LEAK", "Lý do thu hồi nhắc case đề đánh giá hoặc inject_time, không được lưu"),
+            ("KNOWLEDGE_UNAVAILABLE", "Chưa cấu hình cơ sở dữ liệu nên chưa có kho tri thức"),
         ]
     }
     return out

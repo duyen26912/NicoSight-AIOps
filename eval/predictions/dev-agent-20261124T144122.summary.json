@@ -1,0 +1,154 @@
+{
+  "n": 30,
+  "covered": 29,
+  "service": {
+    "ac@1": 0.9666666666666667,
+    "ac@3": 0.9666666666666667,
+    "ac@5": 0.9666666666666667,
+    "avg@5": 0.9666666666666666,
+    "ac@1_ci95": [
+      0.9,
+      1.0
+    ],
+    "ac@3_ci95": [
+      0.9,
+      1.0
+    ]
+  },
+  "indicator": {
+    "ac@1": 0.3,
+    "ac@3": 0.3,
+    "ac@5": 0.3,
+    "avg@5": 0.3,
+    "ac@1_ci95": [
+      0.13333333333333333,
+      0.4666666666666667
+    ],
+    "ac@3_ci95": [
+      0.13333333333333333,
+      0.4666666666666667
+    ]
+  },
+  "avg@5_by_fault": {
+    "cpu": 0.8,
+    "delay": 1.0,
+    "disk": 1.0,
+    "loss": 1.0,
+    "mem": 1.0,
+    "socket": 1.0
+  },
+  "errors": 0,
+  "by_dataset": {
+    "re2-ob": {
+      "n": 30,
+      "covered": 29,
+      "service": {
+        "ac@1": 0.9666666666666667,
+        "ac@3": 0.9666666666666667,
+        "ac@5": 0.9666666666666667,
+        "avg@5": 0.9666666666666666,
+        "ac@1_ci95": [
+          0.9,
+          1.0
+        ],
+        "ac@3_ci95": [
+          0.9,
+          1.0
+        ]
+      },
+      "indicator": {
+        "ac@1": 0.3,
+        "ac@3": 0.3,
+        "ac@5": 0.3,
+        "avg@5": 0.3,
+        "ac@1_ci95": [
+          0.13333333333333333,
+          0.4666666666666667
+        ],
+        "ac@3_ci95": [
+          0.13333333333333333,
+          0.4666666666666667
+        ]
+      },
+      "avg@5_by_fault": {
+        "cpu": 0.8,
+        "delay": 1.0,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "errors": 0
+    }
+  },
+  "split": "dev",
+  "method": "agent",
+  "git": "b45b47f",
+  "created": "20261124T144122",
+  "predictions": "dev-agent-20261124T144122.jsonl",
+  "limit": null,
+  "cost_usd_total": 0.027811,
+  "stopped": null,
+  "agent": {
+    "n": 30,
+    "valid_outputs": 29,
+    "grounding_mean": 1.0,
+    "path_valid_rate": 0.7241379310344828,
+    "cost_usd": {
+      "total": 0.027811,
+      "p50": 0.000842,
+      "p90": 0.001231
+    },
+    "elapsed_s": {
+      "total": 707.867,
+      "p50": 21.965,
+      "p90": 31.202
+    },
+    "uncertain_reasons": {
+      "insufficient_sources": 10,
+      "none": 20
+    }
+  },
+  "vs": {
+    "baro": {
+      "p": 0.375,
+      "agent_only": 4,
+      "baseline_only": 1,
+      "baseline_predictions": "dev-baro-20261123T062900.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 0.375
+    },
+    "baro-rcaeval": {
+      "p": 5.960464477539063e-08,
+      "agent_only": 25,
+      "baseline_only": 0,
+      "baseline_predictions": "dev-baro-rcaeval-20261123T062956.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 1.7881393432617188e-07
+    },
+    "mmbaro": {
+      "p": 5.960464477539063e-08,
+      "agent_only": 25,
+      "baseline_only": 0,
+      "baseline_predictions": "dev-mmbaro-20261123T062959.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 1.7881393432617188e-07
+    }
+  },
+  "vs_missing": [],
+  "vs_rejected": {},
+  "config": {
+    "runs": 1,
+    "budget_usd": 1.0,
+    "timeout_s": 150.0,
+    "max_iterations": 12,
+    "top_k": 5,
+    "use_rag": true,
+    "model": "gpt-6-luna"
+  },
+  "prompts_sha256": {
+    "rca_mvp.md": "72b669fa953ebc4d75d92be4c76237813c418b15c3f1c482373179259ae2cbb9",
+    "rca_mvp_context.md": "b267830838d1543ea59bcae875ccd79de45063cd820fca473ffc8e261db4259a",
+    "rca_output.md": "48e7076b4a609f98a6b66786b0a961aebc7b02f7c708aa9f620ad76259dd71c4"
+  }
+}

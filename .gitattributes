@@ -1,3 +1,6 @@
 # Script bash phải giữ LF kể cả trên Windows (core.autocrlf=true): CRLF làm bash lỗi cú pháp,
 # pre-push hook (scripts/guard_protected_push.sh) khi đó chặn MỌI lần push.
 *.sh text eol=lf
+# File chia tập RCAEval (MVP-23): giữ nguyên từng byte trên mọi máy để sha256 ghi trong JOURNAL khớp,
+# và scripts/make_splits.py so byte khi chạy lại (CRLF trên Windows sẽ bị coi là "file đã đổi").
+eval/splits/*.json -text

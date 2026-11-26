@@ -1,5 +1,5 @@
 // Menu chính của dashboard — dùng chung cho sidebar (theo nhóm, như template) và breadcrumb ở top bar.
-import { FlaskConicalIcon, LayoutDashboardIcon, ScrollTextIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
+import { BotIcon, FlaskConicalIcon, LayoutDashboardIcon, ScrollTextIcon, SettingsIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
 
 export interface NavItem {
   href: string;
@@ -28,11 +28,16 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/incidents", label: "Incidents", icon: TriangleAlertIcon, badge: "openIncidents" },
       { href: "/chaos", label: "Chaos Experiments", icon: FlaskConicalIcon },
+      { href: "/agent", label: "AI Agent", icon: BotIcon },
     ],
   },
 ];
 
-export const NAV: NavItem[] = NAV_GROUPS.flatMap((g) => g.items);
+/** Cài đặt: mở từ menu Tài khoản ở cuối sidebar (không nằm trong nhóm menu). */
+export const SETTINGS_NAV: NavItem = { href: "/settings", label: "Cài đặt", icon: SettingsIcon };
+
+/** Mọi trang có tên — breadcrumb ở top bar tra cứu ở đây. */
+export const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_NAV];
 
 /** Hướng dẫn sử dụng + liên hệ nhóm (README dự án — MVP-14: thông tin nhóm, luồng demo, chạy local). */
 export const HELP_URL = "https://github.com/AI20K-Build-Phase-Cohort-5/P-060#readme";

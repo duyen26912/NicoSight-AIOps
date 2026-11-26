@@ -24,7 +24,7 @@ Quy ước usage khi ghi generation (khớp `cost_from_usage`):
   input_cached_tokens = cached_tokens                 (giá LLM_PRICE_CACHED_INPUT_PER_MTOK)
   output             = completion_tokens              (giá LLM_PRICE_OUTPUT_PER_MTOK)
 Cost gửi kèm generation (`cost_details.total`) là đúng số backend đã tính (`LLMReply.cost_usd`, có thể lấy
-từ header của LiteLLM), nên cost trên Langfuse luôn bằng cost backend; giá model đã sync chỉ để đối chiếu.
+từ header của endpoint nếu có), nên cost trên Langfuse luôn bằng cost backend; giá model đã sync chỉ để đối chiếu.
 
 Chính sách dữ liệu (infra/README.md, mục Langfuse): trace không được chứa API key, kubeconfig, token,
 hash mật khẩu hay DATABASE_URL. `redact()` là lớp chặn cuối, áp lên mọi input/output gửi đi.
@@ -256,15 +256,20 @@ def traced_chat(chat: ChatFn, *, name: str = "llm", model: str = "") -> ChatFn:
     s = get_settings()
     calls = 0
 
-    async def chat_traced(messages: list[dict[str, str]]):
+    async def chat_traced(messages: list[dict[str, Any]]):
         nonlocal calls
         calls += 1
         with observe(
             name, as_type="generation", model=model or s.model_rca, input=messages, metadata={"call": calls}
         ) as gen:
             reply = await chat(messages)
+            calls_out = getattr(reply, "tool_calls", ())  # G4-02: native tool calling
+            output = reply.content if not calls_out else {
+                "content": reply.content,
+                "tool_calls": [{"name": c.name, "arguments": c.raw_arguments[:500]} for c in calls_out],
+            }
             gen.update(
-                output=reply.content,
+                output=output,
                 model=reply.model or model or s.model_rca,
                 usage_details=usage_details(reply.input_tokens, reply.output_tokens, reply.cached_input_tokens),
                 cost_details={"total": reply.cost_usd},

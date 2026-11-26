@@ -3,12 +3,12 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.api import alerts, audit, auth, chaos, incidents, proposals
+from src.api import alerts, audit, auth, chaos, incidents, knowledge, proposals, ws
 from src.api.errors import install_error_handlers
 from src.api.routes import router
 from src.config import get_settings
 from src.services import auth as auth_service
-from src.services import db, tracing
+from src.services import db, events, tracing
 
 
 @asynccontextmanager
@@ -20,9 +20,16 @@ async def lifespan(app: FastAPI):
         print("WARNING: ALERTMANAGER_WEBHOOK_TOKEN rỗng: webhook /api/v1/alerts/alertmanager từ chối mọi request")
     print(f"DB: {await db.check(settings)}")  # G3-09: không chặn khởi động; trạng thái hiện tại ở GET /health
     print(f"Langfuse: {_langfuse_status()}")  # G3-10: thiếu Secret aiops-langfuse → tracing tắt
+    # G3-20: có DB thì sự kiện đi qua pg_notify; mỗi worker một connection LISTEN đẩy vào WebSocket của nó.
+    bridge = events.PostgresEventBridge(settings.database_url, events.get_event_hub()) if settings.database_url else None
+    if bridge is not None:
+        bridge.start()
     yield
     print("Shutting down...")
+    if bridge is not None:
+        bridge.close()
     tracing.flush()  # G3-14: đẩy nốt trace chẩn đoán còn trong hàng đợi
+    db.close_pools()
 
 
 settings = get_settings()
@@ -45,7 +52,7 @@ install_error_handlers(app)  # lỗi dạng {"error": {"code", "message"}} (PRD 
 
 app.include_router(router, prefix="/api/v1")
 # Contract MVP (MVP-02): endpoint chưa làm trả 501 NOT_IMPLEMENTED kèm tên ticket.
-for module in (auth, alerts, incidents, proposals, audit, chaos):
+for module in (auth, alerts, incidents, proposals, audit, chaos, knowledge, ws):
     app.include_router(module.router, prefix="/api/v1")
 
 

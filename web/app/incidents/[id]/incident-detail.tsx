@@ -1,46 +1,44 @@
 "use client";
 
 // Màn 2.4 Chi tiết incident (MVP-12): alert đã gom, kết luận agent + top-5, evidence, đề xuất + Accept / Cancel.
-// Đọc GET /api/v1/incidents/{id} và poll 3 giây để thấy executing → executed / failed. NEXT_PUBLIC_USE_MOCKS=1 → mock.
+// Đọc GET /api/v1/incidents/{id}: tải lại ngay khi WebSocket báo thay đổi; poll dự phòng 3 s (đang chạy) / 15 s (yên),
+// 30 s khi có WebSocket; dừng khi Pause (lib/live-updates.tsx). NEXT_PUBLIC_USE_MOCKS=1 → mock.
 //
-// Bố cục một màn hình (desktop ≥ lg): chiều cao = 100dvh − top bar (--app-header-height), trang không cuộn.
-//   [Tiêu đề + badge + meta + làm mới]
+// Bố cục (mọi kích thước màn hình): trang cuộn dọc bình thường, các khu vực xếp dọc, rộng toàn trang.
+//   [Tiêu đề + badge + meta | làm mới + nút thao tác đề xuất (Gửi duyệt / Accept / Cancel) ở góc trên phải]
 //   [4 KPI chẩn đoán]
-//   [Tabs: Phân tích AI · Alert · Evidence · Timeline (cuộn trong)] | [Đề xuất khắc phục (cuộn trong, Quyết định ghim đáy)]
-// Tablet / mobile: xếp dọc tự nhiên, cho phép cuộn trang.
-import {
-  AlertTriangleIcon,
-  ArrowLeftIcon,
-  BellIcon,
-  FileSearchIcon,
-  HistoryIcon,
-  RefreshCwIcon,
-  SparklesIcon,
-} from "lucide-react";
+//   [Tabs: Phân tích AI · Alert · Evidence · Timeline] — cao cố định (480px, desktop 560px); nội dung dài thì cuộn
+//                                                         bên trong, tab header luôn ở trên, nội dung không đổi kích thước card.
+//   [Đề xuất khắc phục 65% | Thông tin incident 35%] — cao theo nội dung; màn hẹp xếp một cột.
+import { ArrowLeftIcon, BellIcon, FileSearchIcon, HistoryIcon, RefreshCwIcon, SearchXIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect } from "react";
 
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { formatClock, formatDateTime, incidentSummary } from "@/components/incident-display";
+import { alertCountLabel, formatShortDateTime, incidentSummary } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { ErrorBanner, errorMessage, ErrorState } from "@/components/states/error-state";
+import { DetailPageSkeleton } from "@/components/states/page-skeleton";
 import { Card } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth, USE_MOCKS } from "@/lib/auth";
+import { MetaLine, UpdateStatus } from "@/components/update-status";
 import type { IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { AlertsTable, EvidenceGrid, TimelineList } from "./evidence-cards";
-import { DETAIL_POLL_MS, useIncidentDetail } from "./hooks";
+import { useIncidentDetail } from "./hooks";
+import { IncidentInfoCard } from "./incident-info";
 import { setMockActor } from "./mock-backend";
-import { ProposalSection } from "./proposal-panel";
+import { ActionError, ProposalActions, ProposalSection, useProposalAction, type ProposalActionState } from "./proposal-panel";
 import { RcaAnalysis, RcaStats } from "./rca-panel";
 
-/** Khung trang: vừa khít viewport trên desktop, cuộn tự nhiên trên màn nhỏ. */
-// lg:flex-none: flex-1 (basis 0) sẽ bỏ qua height trong cột flex không cố định chiều cao → trang lại dài theo nội dung.
+/** Khung trang chi tiết. */
 const PAGE =
-  "flex flex-1 flex-col gap-4 p-4 md:p-6 lg:h-[calc(100dvh-var(--app-header-height))] lg:flex-none lg:py-5";
+  // gap-6 / lg:p-8 = khoảng cách của Tổng quan, Incidents, Chaos (space-y-6, lg:p-8): 32px từ thanh phân cách tới
+  // tiêu đề, 24px giữa các khu vực. Trang cuộn bình thường (không còn ép vừa một màn hình).
+  "flex flex-1 flex-col gap-6 p-4 md:p-6 lg:p-8";
 
 function BackLink() {
   return (
@@ -58,19 +56,59 @@ function upsertProposal(list: Proposal[], p: Proposal): Proposal[] {
   return list.some((x) => x.id === p.id) ? list.map((x) => (x.id === p.id ? p : x)) : [p, ...list];
 }
 
+/** Nút chính của trang lỗi / 404: về danh sách incident. */
+function BackToIncidents() {
+  return (
+    <Link href="/incidents" className={buttonVariants({ variant: "outline" })}>
+      <ArrowLeftIcon aria-hidden />
+      Về danh sách incident
+    </Link>
+  );
+}
+
+/** 404 (spec F7): trang không tìm thấy + nút về danh sách; tiêu đề tab đổi theo (metadata server chỉ biết id). */
+function IncidentNotFound({ id }: { id: string }) {
+  useEffect(() => {
+    const previous = document.title;
+    document.title = "Không tìm thấy incident · ITOPS-03";
+    return () => {
+      document.title = previous;
+    };
+  }, []);
+  return (
+    <main className={PAGE}>
+      <ErrorState
+        icon={SearchXIcon}
+        title="Không tìm thấy incident"
+        description={
+          <>
+            Không có incident <span className="font-mono">{id}</span>. Có thể mã bị gõ sai hoặc incident không còn trong hệ thống.
+          </>
+        }
+        action={<BackToIncidents />}
+      />
+    </main>
+  );
+}
+
 function Header({
   incident,
   updatedAt,
   loading,
+  fetching,
+  pollMs,
   onRefresh,
+  action,
 }: {
   incident: IncidentDetail;
   updatedAt: Date | null;
   loading: boolean;
+  fetching: boolean;
+  pollMs: number | null;
   onRefresh: () => void;
+  action: ProposalActionState;
 }) {
   const summary = incidentSummary(incident);
-  const sources = [...new Set(incident.alerts.map((a) => a.source))];
   return (
     <div className="flex shrink-0 flex-wrap items-start gap-3">
       <BackLink />
@@ -79,25 +117,27 @@ function Header({
           <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
             Incident <span className="font-mono">{incident.id}</span>
           </h1>
-          <SeverityBadge severity={incident.severity} className="h-6 px-2.5" />
-          <StatusBadge status={incident.status} className="h-6 px-2.5 text-sm" />
+          <SeverityBadge severity={incident.severity} />
+          <StatusBadge status={incident.status} />
         </div>
-        <p className="mt-0.5 truncate text-sm text-muted-foreground">
+        {/* Dạng gọn: "ServiceLatencyHigh · Detected Nov 20, 09:30 · 1 Alert" (không giây, không nguồn alert). */}
+        <p className="mt-1 truncate text-sm text-muted-foreground">
           {summary ? <span className="font-medium text-foreground">{summary}</span> : null}
           {summary ? " · " : null}
-          Bắt đầu {formatDateTime(incident.opened_at)} · {incident.alert_ids.length} alert đã gom
-          {sources.length ? ` · nguồn: ${sources.join(", ")}` : ""}
-          {incident.resolved_at ? ` · xử lý xong ${formatDateTime(incident.resolved_at)}` : ""}
+          Detected {formatShortDateTime(incident.opened_at)} · {alertCountLabel(incident.alert_ids.length)}
         </p>
       </div>
-      <div className="flex items-center gap-2">
-        <span className="hidden text-xs text-muted-foreground sm:inline">
-          {USE_MOCKS ? "Dữ liệu mẫu (mock)" : `Tự cập nhật mỗi ${DETAIL_POLL_MS / 1000} giây`}
-          {updatedAt ? ` · lần cuối ${formatClock(updatedAt)}` : null}
-        </span>
-        <Button variant="outline" size="icon" className="bg-card" onClick={onRefresh} aria-label="Làm mới" disabled={loading}>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <MetaLine className="hidden text-xs text-muted-foreground sm:inline-flex">
+          <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
+        </MetaLine>
+        <Button variant="outline" size="icon-lg" className="bg-card" onClick={onRefresh} aria-label="Làm mới" disabled={loading}>
           <RefreshCwIcon aria-hidden />
         </Button>
+        {/* đích của nút "Duyệt" ở trang Tổng quan (#quyet-dinh); rỗng khi đề xuất không còn việc để làm */}
+        <div id="quyet-dinh" className="flex items-center gap-2 empty:hidden">
+          <ProposalActions incident={incident} action={action} />
+        </div>
       </div>
     </div>
   );
@@ -111,28 +151,38 @@ function TabCount({ n }: { n: number }) {
   );
 }
 
-/** Tab nội dung chi tiết: mỗi tab cuộn bên trong khung trên desktop. */
+/**
+ * Khu vực Tabs: rộng toàn trang, CAO CỐ ĐỊNH (480px; desktop 560px) — nội dung không làm đổi kích thước card.
+ * Header tab cố định phía trên (shrink-0); nội dung tab dài hơn thì cuộn dọc bên trong panel.
+ */
+const TABS_HEIGHT = "h-120 lg:h-140"; // 480px · 560px
+
+/** Tab trigger: padding ngang rộng hơn (px-4 thay px-2) cho thoáng; chiều cao, khoảng cách, icon, font, trạng thái giữ nguyên. */
+const TAB_TRIGGER = "px-4";
+
 function DetailTabs({ incident, className }: { incident: IncidentDetail; className?: string }) {
   const evidence = incident.rca?.evidence ?? [];
-  const panel = "min-h-0 lg:overflow-y-auto";
+  const panel = "min-h-0 flex-1 overflow-y-auto";
   return (
-    <Card className={cn("gap-0 py-0", className)}>
+    <Card className={cn("gap-0 py-0", TABS_HEIGHT, className)}>
       <Tabs defaultValue="analysis" className="min-h-0 flex-1 gap-0">
-        <div className="shrink-0 overflow-x-auto border-b px-3">
+        {/* Header tab cố định phía trên. overflow-y-hidden: overflow-x-auto kéo theo cuộn dọc vì nội dung cao hơn 1px
+            → trình duyệt hiện mũi tên cuộn ▲▼ thừa ở cuối hàng tab. Màn hẹp vẫn cuộn ngang được. */}
+        <div className="shrink-0 overflow-x-auto overflow-y-hidden border-b px-3">
           <TabsList variant="line" className="h-11 gap-2">
-            <TabsTrigger value="analysis" className="px-2">
+            <TabsTrigger value="analysis" className={TAB_TRIGGER}>
               <SparklesIcon aria-hidden />
               Phân tích AI
             </TabsTrigger>
-            <TabsTrigger value="alerts" className="px-2">
+            <TabsTrigger value="alerts" className={TAB_TRIGGER}>
               <BellIcon aria-hidden />
               Alert <TabCount n={incident.alerts.length} />
             </TabsTrigger>
-            <TabsTrigger value="evidence" className="px-2">
+            <TabsTrigger value="evidence" className={TAB_TRIGGER}>
               <FileSearchIcon aria-hidden />
               Evidence <TabCount n={evidence.length} />
             </TabsTrigger>
-            <TabsTrigger value="timeline" className="px-2">
+            <TabsTrigger value="timeline" className={TAB_TRIGGER}>
               <HistoryIcon aria-hidden />
               Timeline <TabCount n={incident.timeline.length} />
             </TabsTrigger>
@@ -145,10 +195,10 @@ function DetailTabs({ incident, className }: { incident: IncidentDetail; classNa
           <AlertsTable alerts={incident.alerts} />
         </TabsContent>
         <TabsContent value="evidence" className={panel}>
-          <EvidenceGrid evidence={evidence} />
+          <EvidenceGrid evidence={evidence} ruledOut={incident.rca?.ruled_out ?? []} />
         </TabsContent>
         <TabsContent value="timeline" className={panel}>
-          <TimelineList events={incident.timeline} />
+          <TimelineList incident={incident} />
         </TabsContent>
       </Tabs>
     </Card>
@@ -157,7 +207,7 @@ function DetailTabs({ incident, className }: { incident: IncidentDetail; classNa
 
 export function IncidentDetailView({ id }: { id: string }) {
   const { user } = useAuth();
-  const { data, error, loading, updatedAt, refresh, mutate } = useIncidentDetail(id);
+  const { data, error, loading, fetching, updatedAt, pollMs, refresh, mutate } = useIncidentDetail(id);
 
   // Mock kiểm vai trò / SoD theo user đang đăng nhập (như cookie session ở backend thật).
   useEffect(() => {
@@ -171,75 +221,75 @@ export function IncidentDetailView({ id }: { id: string }) {
     },
     [mutate, refresh],
   );
+  // Trạng thái bận / lỗi của nút thao tác ở header (Gửi duyệt / Accept / Cancel).
+  const proposalAction = useProposalAction(onProposalChange);
 
   if (!data) {
+    if (loading) {
+      return (
+        <main className={PAGE}>
+          <DetailPageSkeleton back={<BackLink />} />
+        </main>
+      );
+    }
+    if (error?.status === 404) return <IncidentNotFound id={id} />;
     return (
       <main className={PAGE}>
-        {loading ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-4" aria-busy="true" aria-label="Đang tải incident">
-            <div className="flex items-center gap-3">
-              <BackLink />
-              <div className="space-y-2">
-                <Skeleton className="h-7 w-80 max-w-full" />
-                <Skeleton className="h-4 w-96 max-w-full" />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-              {Array.from({ length: 4 }, (_, i) => (
-                <Skeleton key={i} className="h-20" />
-              ))}
-            </div>
-            <div className="grid min-h-64 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]">
-              <Skeleton className="h-full min-h-64" />
-              <Skeleton className="h-full min-h-64" />
-            </div>
-          </div>
-        ) : (
-          <>
-            <BackLink />
-            <Card role="alert" className="max-w-xl gap-3 px-6">
-              <h1 className="text-xl font-semibold">{error?.status === 404 ? "Không tìm thấy incident" : "Không tải được incident"}</h1>
-              <p className="text-muted-foreground">
-                {error?.status === 404 ? (
-                  <>
-                    Không có incident <span className="font-mono">{id}</span>.
-                  </>
-                ) : (
-                  (error?.message ?? "Lỗi không xác định")
-                )}
-              </p>
-              {error?.status !== 404 ? (
-                <Button variant="outline" className="self-start" onClick={refresh}>
-                  <RefreshCwIcon aria-hidden />
-                  Thử lại
-                </Button>
-              ) : null}
-            </Card>
-          </>
-        )}
+        <ErrorState
+          title="Không tải được incident"
+          description={error ? errorMessage(error) : "Lỗi không xác định"}
+          error={error}
+          action={
+            <>
+              <Button variant="outline" onClick={refresh} disabled={fetching}>
+                <RefreshCwIcon className={cn(fetching && "animate-spin")} aria-hidden />
+                Thử lại
+              </Button>
+              <BackToIncidents />
+            </>
+          }
+        />
       </main>
     );
   }
 
   return (
     <main className={PAGE}>
-      <Header incident={data} updatedAt={updatedAt} loading={loading} onRefresh={refresh} />
+      <Header
+        incident={data}
+        updatedAt={updatedAt}
+        loading={loading}
+        fetching={fetching}
+        pollMs={pollMs}
+        onRefresh={refresh}
+        action={proposalAction}
+      />
+
+      {/* Lỗi Accept / Cancel đã hiện trong hộp thoại của nó; banner trang chỉ cho Gửi duyệt (nút ở header, không có hộp thoại). */}
+      {proposalAction.error && proposalAction.failed === "submit" ? (
+        <ActionError error={proposalAction.error} onDismiss={proposalAction.clearError} className="shrink-0" />
+      ) : null}
 
       {error ? (
-        <div
-          role="alert"
-          className="flex shrink-0 items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
-        >
-          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>Không cập nhật được ({error.message}). Đang hiển thị dữ liệu lần tải trước.</span>
-        </div>
+        <ErrorBanner
+          error={error}
+          what="incident"
+          staleSince={updatedAt}
+          hasData
+          onRetry={refresh}
+          retrying={fetching}
+          className="shrink-0"
+        />
       ) : null}
 
       <RcaStats incident={data} />
 
-      <div className="grid gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[minmax(0,1fr)_minmax(22rem,26rem)] lg:grid-rows-[minmax(0,1fr)] xl:grid-cols-[minmax(0,1fr)_minmax(24rem,30rem)]">
-        <DetailTabs incident={data} className="lg:min-h-0" />
-        <ProposalSection incident={data} onProposalChange={onProposalChange} className="lg:min-h-0" />
+      {/* Tabs rộng toàn trang, cao cố định. Bên dưới: Đề xuất khắc phục 65% | Thông tin incident 35%, căn thẳng phía
+          trên; gap-6 = spacing toàn trang. Màn hẹp (< lg) → một cột: Đề xuất trước, Thông tin incident sau. */}
+      <DetailTabs incident={data} />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
+        <ProposalSection incident={data} onProposalChange={onProposalChange} onRefresh={refresh} />
+        <IncidentInfoCard incident={data} />
       </div>
     </main>
   );

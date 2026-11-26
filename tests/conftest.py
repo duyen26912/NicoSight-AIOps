@@ -5,6 +5,7 @@ không cần monkeypatch ChatOpenAI — mock đúng tầng (tại seam), phần 
 được test thật 100%.
 """
 
+import os
 from unittest.mock import AsyncMock
 
 import pytest
@@ -12,8 +13,19 @@ import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 from langgraph.checkpoint.memory import MemorySaver
 
+# Unit/API tests must not inherit a developer's runtime DB from .env.
+# Real Postgres tests opt in explicitly via TEST_DATABASE_URL fixtures.
+os.environ["DATABASE_URL"] = ""
+# Cũng không kế thừa key thật trong .env của máy dev: test không được gọi OpenAI (tốn tiền, kết quả không tất định)
+# hay gửi trace lên Langfuse. Test cần key thì tự truyền Settings(openai_api_key=...) / monkeypatch.
+os.environ["OPENAI_API_KEY"] = ""
+os.environ["LANGFUSE_PUBLIC_KEY"] = ""
+os.environ["LANGFUSE_SECRET_KEY"] = ""
+
 from src.agents.graph import build_graph
 from src.models.schemas import AgentDecision, FinalAnswer
+
+pytest_plugins = ["tests.fixtures.postgres"]
 
 
 class ScriptedReasoner:

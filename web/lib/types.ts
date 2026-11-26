@@ -12,7 +12,8 @@ export type ErrorCode =
   | "UNAUTHENTICATED" | "INVALID_CREDENTIALS"
   | "ROLE_FORBIDDEN" | "SELF_APPROVAL_FORBIDDEN" | "ACTION_NOT_ALLOWED" | "FORBIDDEN"
   | "NOT_FOUND" | "INVALID_STATE" | "CHAOS_ALREADY_RUNNING"
-  | "PROPOSAL_EXPIRED" | "CHAOS_COOLDOWN" | "VALIDATION_ERROR" | "NOT_IMPLEMENTED";
+  | "PROPOSAL_EXPIRED" | "CHAOS_COOLDOWN" | "VALIDATION_ERROR" | "NOT_IMPLEMENTED"
+  | "ALREADY_RETRACTED" | "KNOWLEDGE_LEAK" | "KNOWLEDGE_UNAVAILABLE";
 
 // ---------- auth ----------
 export type Role = "sre" | "lead";
@@ -121,6 +122,17 @@ export interface Recommendation {
   rationale: string;
 }
 
+/** Tài liệu RAG kết luận dựa vào (G4-08), đã qua Verifier: chỉ ID có trong kết quả tra cứu của lượt chạy.
+ *  Không phải bằng chứng của sự cố. Dashboard hiện ở trang chi tiết incident (G4-13). */
+export interface Citation {
+  source: "runbook" | "train_incident" | "rejection";
+  ref: string; // vd. rb-02-memory-oom#phan-biet, re1-ob-0002
+  title: string;
+  excerpt: string; // đoạn trích đúng như kết quả tra cứu (≤ 600 ký tự)
+  location: string; // vd. knowledge/runbooks/rb-02-memory-oom.md, rcaeval:re1-ob/re1-ob-0002
+  score: number | null; // độ tương đồng lúc tra
+}
+
 export interface RCAResult {
   incident_id: string;
   mode: "live" | "replay";
@@ -134,7 +146,8 @@ export interface RCAResult {
   propagation_path: string[];
   ruled_out: RuledOut[];
   summary: string;
-  references: string[];
+  references: string[]; // = citations[].ref
+  citations: Citation[];
   recommendation: Recommendation | null; // luôn null khi uncertain
   runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
   cost_usd: number;
@@ -147,7 +160,8 @@ export interface RCAResult {
 }
 
 // ---------- proposal ----------
-export type ProposalAction = "rollout_restart" | "scale";
+// Nguồn: src/models/proposal.py (ProposalAction); test_contract.py giữ đồng bộ.
+export type ProposalAction = "rollout_restart" | "scale" | "delete_pod";
 export type ProposalStatus =
   | "draft" | "pending" | "executing" | "executed"
   | "rejected" | "expired" | "rolled_back" | "escalated";
@@ -155,7 +169,8 @@ export type ProposalStatus =
 export interface ProposalCreate {
   action: ProposalAction;
   target: string;
-  replicas: number | null; // scale: 1–3; rollout_restart: null
+  replicas: number | null; // scale: 1–3; hành động khác: null
+  pod?: string | null; // chỉ delete_pod: pod sẽ bị xoá; để trống thì backend chọn lúc tạo (G4-16)
 }
 
 export interface Proposal extends ProposalCreate {
@@ -240,4 +255,106 @@ export interface ChaosStatus {
   cooldown_until: string | null;
   /** Sự cố tạo ngoài dashboard (make chaos-*) còn hiệu lực, vd. "NetworkChaos/productcatalog-delay". */
   external: string[];
+}
+
+// ---------- knowledge / trang Memory (G4-14; giao diện G4-15, mở runbook từ citation G4-13) ----------
+// GET /knowledge/summary · GET /knowledge/rejections · GET /knowledge/runbooks[/{id}]: SRE và Team Lead.
+// POST /knowledge/rejections/{id}/retract: chỉ Team Lead (SRE → 403 ROLE_FORBIDDEN), body RetractRequest.
+// Kho cần DB: chạy không có DB → 503 KNOWLEDGE_UNAVAILABLE.
+export type KnowledgeSource = Citation["source"];
+export type RejectionStatus = "active" | "retracted";
+
+export interface SourceStats {
+  source: KnowledgeSource;
+  count: number; // runbook: số mục (mỗi mục là một chunk tra cứu)
+  with_vector: number; // số bản ghi đã có embedding; còn lại tra theo từ khoá
+  last_updated_at: string | null;
+}
+
+export interface KnowledgeSummary {
+  sources: SourceStats[];
+  runbook_documents: number; // số file runbook
+  rejections_active: number;
+  rejections_retracted: number;
+  embedding_models: string[];
+  last_ingest_at: string | null; // lần ingest runbook / sự cố Train gần nhất
+}
+
+export interface Retraction {
+  retracted_by: string;
+  retracted_at: string;
+  reason: string;
+}
+
+/** Một lý do reject trong memory. `id` = ref của Citation nguồn "rejection" (vd. rej-p_1a2b3c4d). */
+export interface RejectionMemoryItem {
+  id: string;
+  title: string;
+  content: string; // đúng đoạn agent đọc khi tra memory
+  reason: string; // lý do Team Lead ghi khi từ chối
+  action: string | null;
+  target: string | null;
+  replicas: number | null;
+  service: string | null; // service dùng để tra lại (root cause đã kết luận, không thì target)
+  root_cause: string | null;
+  fault_type: string | null;
+  incident_id: string | null;
+  proposal_id: string | null;
+  rejected_by: string | null;
+  requester: string | null;
+  rejected_at: string | null;
+  status: RejectionStatus; // retracted: agent không dùng nữa
+  retraction: Retraction | null;
+  cited_count: number; // số incident có RCA đang lưu trích lý do này
+  last_cited_at: string | null;
+  last_cited_incident_id: string | null;
+}
+
+/** GET /knowledge/rejections?service=&action=&rejected_by=&status=active|retracted&limit=50&offset=0 */
+export interface RejectionPage {
+  items: RejectionMemoryItem[];
+  total: number; // tổng số khớp bộ lọc, trước phân trang
+  limit: number;
+  offset: number;
+}
+
+export interface RetractRequest {
+  reason: string; // 3–1000 ký tự, bắt buộc
+}
+
+export interface RunbookSectionRef {
+  id: string; // ID citation của mục, vd. rb-02-memory-oom#phan-biet
+  section: string; // vd. phan-biet
+  heading: string; // vd. Phân biệt với lỗi giống
+}
+
+export interface RunbookSummary {
+  id: string; // vd. rb-02-memory-oom
+  title: string;
+  source: string; // vd. knowledge/runbooks/rb-02-memory-oom.md
+  fault_type: string[];
+  signals: string[];
+  allowed_actions: string[];
+  sections: RunbookSectionRef[];
+  with_vector: boolean;
+  updated_at: string | null;
+}
+
+export interface RunbookSection extends RunbookSectionRef {
+  body: string; // markdown của mục, không gồm dòng "## ..."
+}
+
+/** GET /knowledge/runbooks/{id}. Từ citation "rb-02-memory-oom#phan-biet": gọi id trước "#", cuộn tới section sau "#". */
+export interface RunbookDetail {
+  id: string;
+  title: string;
+  source: string;
+  fault_type: string[];
+  signals: string[];
+  allowed_actions: string[];
+  intro: string;
+  sections: RunbookSection[];
+  with_vector: boolean;
+  updated_at: string | null;
+  markdown: string; // toàn văn dựng lại, để hiển thị nhanh
 }

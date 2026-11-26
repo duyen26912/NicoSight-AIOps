@@ -1,0 +1,743 @@
+{
+ "items": [
+  {
+   "id": 50,
+   "at": "2026-11-18T12:03:36.852773Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "43a19fae83826c75d2dac643fb84196a29c67b961ebd7368a3d0c8e2ba961b66",
+   "hash": "81de0a36100e463734faed7e034f0136bfb4f3e76a3796ba278fb43b56431746"
+  },
+  {
+   "id": 49,
+   "at": "2026-11-18T11:58:37.025966Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "productcatalog-delay",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_df56361e"
+   },
+   "prev_hash": "676f2380a22b89dab0dda23f4422b999db310fc6898624193fd6474e14c48e17",
+   "hash": "43a19fae83826c75d2dac643fb84196a29c67b961ebd7368a3d0c8e2ba961b66"
+  },
+  {
+   "id": 48,
+   "at": "2026-11-18T11:48:36.022267Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "productcatalog-delay",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_df56361e",
+    "target": "productcatalogservice",
+    "fault_type": "delay"
+   },
+   "prev_hash": "bcae3e5677f900bee59539d39c03b509856aa03e247d12699f00f1ec86363ef3",
+   "hash": "676f2380a22b89dab0dda23f4422b999db310fc6898624193fd6474e14c48e17"
+  },
+  {
+   "id": 47,
+   "at": "2026-11-18T11:38:36.184176Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "redis-network-loss",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_e8fd0b71"
+   },
+   "prev_hash": "be11b22f633de00ba54c345bec0ea3527df43dbdd185d4421cb6e66484ffffdb",
+   "hash": "bcae3e5677f900bee59539d39c03b509856aa03e247d12699f00f1ec86363ef3"
+  },
+  {
+   "id": 46,
+   "at": "2026-11-18T11:28:35.180411Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "redis-network-loss",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_e8fd0b71",
+    "target": "redis-cart",
+    "fault_type": "loss"
+   },
+   "prev_hash": "e72dd03fe0f676ab3af9b47df0ceea23dd7de3950296f8ae851a5e06ba0955c5",
+   "hash": "be11b22f633de00ba54c345bec0ea3527df43dbdd185d4421cb6e66484ffffdb"
+  },
+  {
+   "id": 45,
+   "at": "2026-11-18T11:22:29.932503Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_248f5ce7",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-9d68bd5652",
+    "action": "scale",
+    "target": "checkoutservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "76cae6c3873fc186859861a9c38a96666d3b0e72cb378ccb3949bf23c93c32b2",
+   "hash": "e72dd03fe0f676ab3af9b47df0ceea23dd7de3950296f8ae851a5e06ba0955c5"
+  },
+  {
+   "id": 44,
+   "at": "2026-11-18T11:18:35.258462Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "cart-pod-kill",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_adda2edf"
+   },
+   "prev_hash": "1072992c45b929d5009cd6d6fb0fd481825b273460a935d536d6f79316de825a",
+   "hash": "76cae6c3873fc186859861a9c38a96666d3b0e72cb378ccb3949bf23c93c32b2"
+  },
+  {
+   "id": 43,
+   "at": "2026-11-18T11:10:37.771164Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_7c931cdc",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-5d3eeb4449",
+    "action": "scale",
+    "target": "cartservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "5db2cd6618392bbb6b5f34819f2ca6c526c77d4fa91dcf113f899936aa2113cf",
+   "hash": "1072992c45b929d5009cd6d6fb0fd481825b273460a935d536d6f79316de825a"
+  },
+  {
+   "id": 42,
+   "at": "2026-11-18T11:08:34.255358Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "cart-pod-kill",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_adda2edf",
+    "target": "cartservice",
+    "fault_type": "pod_failure"
+   },
+   "prev_hash": "14630a2fcb94662bc0e369a2ad4a0c476c7c372692d64019319a60351a11760b",
+   "hash": "5db2cd6618392bbb6b5f34819f2ca6c526c77d4fa91dcf113f899936aa2113cf"
+  },
+  {
+   "id": 41,
+   "at": "2026-11-18T10:58:34.440367Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "redis-network-loss",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_14d89583"
+   },
+   "prev_hash": "464adf5c505d2812de6ae0ff5498e6c5a73ad4df2065b3f1fd2805394dac2088",
+   "hash": "14630a2fcb94662bc0e369a2ad4a0c476c7c372692d64019319a60351a11760b"
+  },
+  {
+   "id": 40,
+   "at": "2026-11-18T10:48:33.437025Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "redis-network-loss",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_14d89583",
+    "target": "redis-cart",
+    "fault_type": "loss"
+   },
+   "prev_hash": "bb3603b72ba67a152ecaa9b0413c4b4b0ea494dde4e43dc06f8d2c41699cfede",
+   "hash": "464adf5c505d2812de6ae0ff5498e6c5a73ad4df2065b3f1fd2805394dac2088"
+  },
+  {
+   "id": 39,
+   "at": "2026-11-18T10:38:33.577328Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "recommendation-pod-failure",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_cfcca8e5"
+   },
+   "prev_hash": "790321a6033b4ece65d9e704d49b100219d6a04f7a209b30dbab059206fc7443",
+   "hash": "bb3603b72ba67a152ecaa9b0413c4b4b0ea494dde4e43dc06f8d2c41699cfede"
+  },
+  {
+   "id": 38,
+   "at": "2026-11-18T10:29:15.157564Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_a020155a",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-9f1288e0ed",
+    "action": "rollout_restart",
+    "target": "recommendationservice",
+    "replicas": null,
+    "dry_run_ok": true
+   },
+   "prev_hash": "d456a5c621bbe4431213e88785cac7e3f2bd5e220df6715c4b65efb617797cce",
+   "hash": "790321a6033b4ece65d9e704d49b100219d6a04f7a209b30dbab059206fc7443"
+  },
+  {
+   "id": 37,
+   "at": "2026-11-18T10:28:32.573915Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "recommendation-pod-failure",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_cfcca8e5",
+    "target": "recommendationservice",
+    "fault_type": "pod_failure"
+   },
+   "prev_hash": "5fb876b4e3a6a4184ba0b912b759b3ec71fa03c3911af2e65cfe74d257a3eaa7",
+   "hash": "d456a5c621bbe4431213e88785cac7e3f2bd5e220df6715c4b65efb617797cce"
+  },
+  {
+   "id": 36,
+   "at": "2026-11-18T10:18:32.795135Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "currency-cpu-stress",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_0c99b8f4"
+   },
+   "prev_hash": "0df98b746acf09af4ea05409fd561613d6d4c82e9db8764a8c6b7f7c72ec9721",
+   "hash": "5fb876b4e3a6a4184ba0b912b759b3ec71fa03c3911af2e65cfe74d257a3eaa7"
+  },
+  {
+   "id": 35,
+   "at": "2026-11-18T10:10:32.915163Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_c46648d9",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-1e1e460609",
+    "action": "scale",
+    "target": "currencyservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "5790b609149eee1e2c7c7aec14d4e6e7c6383cc97a583f30854e9692885401a5",
+   "hash": "0df98b746acf09af4ea05409fd561613d6d4c82e9db8764a8c6b7f7c72ec9721"
+  },
+  {
+   "id": 34,
+   "at": "2026-11-18T10:08:31.791930Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "currency-cpu-stress",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_0c99b8f4",
+    "target": "currencyservice",
+    "fault_type": "cpu"
+   },
+   "prev_hash": "4842c42158692a358a56f79919bd6ba9c8a48e588e0fda7e15417127c363fa47",
+   "hash": "5790b609149eee1e2c7c7aec14d4e6e7c6383cc97a583f30854e9692885401a5"
+  },
+  {
+   "id": 33,
+   "at": "2026-11-18T10:02:31.858755Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_9f0c90ef",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-fecb0e4535",
+    "action": "scale",
+    "target": "paymentservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "b98a0ed7f2ec3a6dbffad66c86c9ceae8f992aedea0d3433e389daaec058909b",
+   "hash": "4842c42158692a358a56f79919bd6ba9c8a48e588e0fda7e15417127c363fa47"
+  },
+  {
+   "id": 32,
+   "at": "2026-11-18T10:00:49.621113Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "e839a9a2bcc6851d4c21a2af6220bd87b2fb7e122e73cdbafb09853db3792fa7",
+   "hash": "b98a0ed7f2ec3a6dbffad66c86c9ceae8f992aedea0d3433e389daaec058909b"
+  },
+  {
+   "id": 31,
+   "at": "2026-11-18T09:55:05.958645Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "currency-cpu-stress",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_be8dacb8"
+   },
+   "prev_hash": "6cb05a57a1e25673762d5f5fca5e5e21b37d9e9bb32cba5c83260e7f40b5d000",
+   "hash": "e839a9a2bcc6851d4c21a2af6220bd87b2fb7e122e73cdbafb09853db3792fa7"
+  },
+  {
+   "id": 30,
+   "at": "2026-11-18T09:46:59.609510Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_7a47e879",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-2f59b8c82d",
+    "action": "scale",
+    "target": "currencyservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "35cd2db887615217f8e3e203a1a0aab3b5b2078a06332a9b476d0932f04b07dc",
+   "hash": "6cb05a57a1e25673762d5f5fca5e5e21b37d9e9bb32cba5c83260e7f40b5d000"
+  },
+  {
+   "id": 29,
+   "at": "2026-11-18T09:45:04.954969Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "currency-cpu-stress",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_be8dacb8",
+    "target": "currencyservice",
+    "fault_type": "cpu"
+   },
+   "prev_hash": "7153dc81fc91b89f7b7bdccb1423b26df03db2ab2db9d2e5cde66a01dd4e9361",
+   "hash": "35cd2db887615217f8e3e203a1a0aab3b5b2078a06332a9b476d0932f04b07dc"
+  },
+  {
+   "id": 28,
+   "at": "2026-11-18T09:11:30.558232Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_a169ba2e",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-29fd72cca9",
+    "action": "scale",
+    "target": "paymentservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "4760d59e45666290491a3d27a594994774e3b86b00c083ec3d9ae776a89830ef",
+   "hash": "7153dc81fc91b89f7b7bdccb1423b26df03db2ab2db9d2e5cde66a01dd4e9361"
+  },
+  {
+   "id": 27,
+   "at": "2026-11-18T09:10:04.476931Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "recommendation-pod-failure",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_74ed8893"
+   },
+   "prev_hash": "f5b1673cb7fa1f64a9a7a1429c6158b7699172c31496ef25e5ae4a982cd73687",
+   "hash": "4760d59e45666290491a3d27a594994774e3b86b00c083ec3d9ae776a89830ef"
+  },
+  {
+   "id": 26,
+   "at": "2026-11-18T09:01:10.976460Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_ea97d5b3",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-9f7dc6ca8d",
+    "action": "scale",
+    "target": "paymentservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "b0d047cbdd7fe1bcd6448b80fa6ae61fcfa3f1e463da08d500f618d2ab71ac8c",
+   "hash": "f5b1673cb7fa1f64a9a7a1429c6158b7699172c31496ef25e5ae4a982cd73687"
+  },
+  {
+   "id": 25,
+   "at": "2026-11-18T09:00:03.473143Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "recommendation-pod-failure",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_74ed8893",
+    "target": "recommendationservice",
+    "fault_type": "pod_failure"
+   },
+   "prev_hash": "b6c338be0099de509c838aa67d10a0010b6bc1d6771075f9405e33a58b790835",
+   "hash": "b0d047cbdd7fe1bcd6448b80fa6ae61fcfa3f1e463da08d500f618d2ab71ac8c"
+  },
+  {
+   "id": 24,
+   "at": "2026-11-18T08:50:03.794379Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "currency-cpu-stress",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_75eeffc5"
+   },
+   "prev_hash": "711cb045027e5dfacb99edfa0418ea59102ec0dba028c6fb2a48f1b25273904a",
+   "hash": "b6c338be0099de509c838aa67d10a0010b6bc1d6771075f9405e33a58b790835"
+  },
+  {
+   "id": 23,
+   "at": "2026-11-18T08:42:01.473432Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_7e12ee36",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-16bead95d2",
+    "action": "scale",
+    "target": "currencyservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "259a6d1599e02fea5cf46ad8f4fbb589ea7ca387a676d6cf0d9462b5fbab1dda",
+   "hash": "711cb045027e5dfacb99edfa0418ea59102ec0dba028c6fb2a48f1b25273904a"
+  },
+  {
+   "id": 22,
+   "at": "2026-11-18T08:40:02.791214Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "currency-cpu-stress",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_75eeffc5",
+    "target": "currencyservice",
+    "fault_type": "cpu"
+   },
+   "prev_hash": "b0b61b466b732761141889fad42c4bdb1aa2747ba4788c3acd1e4d5e645503fd",
+   "hash": "259a6d1599e02fea5cf46ad8f4fbb589ea7ca387a676d6cf0d9462b5fbab1dda"
+  },
+  {
+   "id": 21,
+   "at": "2026-11-18T08:30:03.118346Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "cart-pod-kill",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_c73d0461"
+   },
+   "prev_hash": "f95277c7d7825b907def7def65def06efb1a486330f65b6d233e369ee773e771",
+   "hash": "b0b61b466b732761141889fad42c4bdb1aa2747ba4788c3acd1e4d5e645503fd"
+  },
+  {
+   "id": 20,
+   "at": "2026-11-18T08:21:57.761375Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_5854f3b3",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-7a6580ea35",
+    "action": "rollout_restart",
+    "target": "checkoutservice",
+    "replicas": null,
+    "dry_run_ok": true
+   },
+   "prev_hash": "95bbf87a1f5f44987ec1d60ee2a6252e82ed7713f72f424ed55a10e844a0311f",
+   "hash": "f95277c7d7825b907def7def65def06efb1a486330f65b6d233e369ee773e771"
+  },
+  {
+   "id": 19,
+   "at": "2026-11-18T08:20:02.114641Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "cart-pod-kill",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_c73d0461",
+    "target": "cartservice",
+    "fault_type": "pod_failure"
+   },
+   "prev_hash": "cebc19a7003b181b9d64695ea7efa537b0baf813a8f8d0942a4560866da90ed6",
+   "hash": "95bbf87a1f5f44987ec1d60ee2a6252e82ed7713f72f424ed55a10e844a0311f"
+  },
+  {
+   "id": 18,
+   "at": "2026-11-18T08:10:02.467933Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "checkout-payment-partition",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_c7b67f3b"
+   },
+   "prev_hash": "af56dbdc4f67518c35f218bbb7ec0d58d0594e2828b0003bc849a1fee41aedd4",
+   "hash": "cebc19a7003b181b9d64695ea7efa537b0baf813a8f8d0942a4560866da90ed6"
+  },
+  {
+   "id": 17,
+   "at": "2026-11-18T08:03:24.529111Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_865e4d08",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-8433631adc",
+    "action": "scale",
+    "target": "paymentservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "53978be452f3afba9669f2699da6dc1929b3bb8c9f512558a6250ff6e0c2f381",
+   "hash": "af56dbdc4f67518c35f218bbb7ec0d58d0594e2828b0003bc849a1fee41aedd4"
+  },
+  {
+   "id": 16,
+   "at": "2026-11-18T08:00:01.464235Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "checkout-payment-partition",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_c7b67f3b",
+    "target": "checkoutservice",
+    "fault_type": "loss"
+   },
+   "prev_hash": "134a5d3d9d9150022cd2bf92b048cef9e9ed87d2871259b342986049efc62b2c",
+   "hash": "53978be452f3afba9669f2699da6dc1929b3bb8c9f512558a6250ff6e0c2f381"
+  },
+  {
+   "id": 15,
+   "at": "2026-11-18T07:48:31.811077Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "payment-memory-leak",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_fc480435"
+   },
+   "prev_hash": "8c03ec2ea4dcaedd4f2460b6ee5aa4984c04a39ff05d126e794c574f1df306f7",
+   "hash": "134a5d3d9d9150022cd2bf92b048cef9e9ed87d2871259b342986049efc62b2c"
+  },
+  {
+   "id": 14,
+   "at": "2026-11-18T07:41:45.611288Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_688cac42",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-fc3f246889",
+    "action": "rollout_restart",
+    "target": "paymentservice",
+    "replicas": null,
+    "dry_run_ok": true
+   },
+   "prev_hash": "7b27a63e1b1ab70c35b99e9f804573a1b7523652c619a729b9f6fea0268c4f57",
+   "hash": "8c03ec2ea4dcaedd4f2460b6ee5aa4984c04a39ff05d126e794c574f1df306f7"
+  },
+  {
+   "id": 13,
+   "at": "2026-11-18T07:38:30.807625Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "payment-memory-leak",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_fc480435",
+    "target": "paymentservice",
+    "fault_type": "mem"
+   },
+   "prev_hash": "5a9188b7552774c25af10cfdcc47c933c4889c540a2759278c9a930a54a2b04b",
+   "hash": "7b27a63e1b1ab70c35b99e9f804573a1b7523652c619a729b9f6fea0268c4f57"
+  },
+  {
+   "id": 12,
+   "at": "2026-11-18T07:28:31.200558Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "productcatalog-delay",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_a6e718ad"
+   },
+   "prev_hash": "f76e8e7ea7443b1b23ca579b11c9b7ec3db6919c51a55da9fcf1f322ae826f20",
+   "hash": "5a9188b7552774c25af10cfdcc47c933c4889c540a2759278c9a930a54a2b04b"
+  },
+  {
+   "id": 11,
+   "at": "2026-11-18T07:18:30.197045Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "productcatalog-delay",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_a6e718ad",
+    "target": "productcatalogservice",
+    "fault_type": "delay"
+   },
+   "prev_hash": "4899454cb11f18c844316ef55f63e58354a459d5c608305a0f1d27b079530a9c",
+   "hash": "f76e8e7ea7443b1b23ca579b11c9b7ec3db6919c51a55da9fcf1f322ae826f20"
+  },
+  {
+   "id": 10,
+   "at": "2026-11-18T07:07:30.484953Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "payment-memory-leak",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_15b6492b"
+   },
+   "prev_hash": "08f900cb6d5e2fa1c2f47e33502e4eee8d74df393ba8a10007daef1cca5575a1",
+   "hash": "4899454cb11f18c844316ef55f63e58354a459d5c608305a0f1d27b079530a9c"
+  },
+  {
+   "id": 9,
+   "at": "2026-11-18T07:01:36.697888Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_a4677acc",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-621f9f81b9",
+    "action": "rollout_restart",
+    "target": "paymentservice",
+    "replicas": null,
+    "dry_run_ok": true
+   },
+   "prev_hash": "59fdd55ad8976c1f8f276295fca96ce7feecb52e74203cfcfd510e4f251ff7ba",
+   "hash": "08f900cb6d5e2fa1c2f47e33502e4eee8d74df393ba8a10007daef1cca5575a1"
+  },
+  {
+   "id": 8,
+   "at": "2026-11-18T07:00:17.466926Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_59be99d4",
+   "outcome": "ok",
+   "detail": {
+    "incident_id": "inc-8231f9d723",
+    "action": "scale",
+    "target": "paymentservice",
+    "replicas": 2,
+    "dry_run_ok": true
+   },
+   "prev_hash": "1a848c0ca1fd5e37aaae04466f59fbd7c2b1422274d5dfeee5e89a174a84f967",
+   "hash": "59fdd55ad8976c1f8f276295fca96ce7feecb52e74203cfcfd510e4f251ff7ba"
+  },
+  {
+   "id": 7,
+   "at": "2026-11-18T06:57:29.469896Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "payment-memory-leak",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_15b6492b",
+    "target": "paymentservice",
+    "fault_type": "mem"
+   },
+   "prev_hash": "726ea5b6fa5f349e5ff46df232cbf257a7c74c81c8b6bf2d312c321cc4671be2",
+   "hash": "1a848c0ca1fd5e37aaae04466f59fbd7c2b1422274d5dfeee5e89a174a84f967"
+  },
+  {
+   "id": 6,
+   "at": "2026-11-18T06:52:29.193211Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "440796bea94d526fced7e3f62e8290e038bd064c4f19f18dfd161011d6a420b1",
+   "hash": "726ea5b6fa5f349e5ff46df232cbf257a7c74c81c8b6bf2d312c321cc4671be2"
+  },
+  {
+   "id": 5,
+   "at": "2026-11-18T06:49:25.422366Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "payment-memory-leak",
+   "outcome": "error",
+   "detail": {
+    "chaos_id": "ch_77f6bdef",
+    "error": "(403)\nReason: Forbidden\nHTTP response headers: HTTPHeaderDict({'Audit-Id': 'fc5ca80d-ee42-4c01-b6bf-9e162845976c', 'Cache-Control': 'no-cache, private', 'Content-Type': 'application/json', 'X-Kubernet"
+   },
+   "prev_hash": "8d6f2071191805809ef013cd1fcbfa6d1909b0e7c4af4550541cde07075cbcab",
+   "hash": "440796bea94d526fced7e3f62e8290e038bd064c4f19f18dfd161011d6a420b1"
+  },
+  {
+   "id": 4,
+   "at": "2026-11-18T06:44:25.145314Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "db44336b6d346b2273723627548ae92e82c4217faf611752951925b9fd9ad9e5",
+   "hash": "8d6f2071191805809ef013cd1fcbfa6d1909b0e7c4af4550541cde07075cbcab"
+  },
+  {
+   "id": 3,
+   "at": "2026-11-18T05:38:39.822082Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "checkout-payment-partition",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_2f0ab482"
+   },
+   "prev_hash": "d11db7badb54916f9feb9d93246e56982a39c83c26387ad846e314fa9af66acc",
+   "hash": "db44336b6d346b2273723627548ae92e82c4217faf611752951925b9fd9ad9e5"
+  },
+  {
+   "id": 2,
+   "at": "2026-11-18T05:28:38.815990Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "checkout-payment-partition",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_2f0ab482",
+    "target": "checkoutservice",
+    "fault_type": "loss"
+   },
+   "prev_hash": "2e598ae8a151846b9903df89e845904243759654bc0b60a3184cfac89b159949",
+   "hash": "d11db7badb54916f9feb9d93246e56982a39c83c26387ad846e314fa9af66acc"
+  },
+  {
+   "id": 1,
+   "at": "2026-11-18T05:23:38.355394Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+   "hash": "2e598ae8a151846b9903df89e845904243759654bc0b60a3184cfac89b159949"
+  }
+ ],
+ "chain_ok": true,
+ "broken_at": null
+}

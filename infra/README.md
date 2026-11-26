@@ -122,7 +122,7 @@ Cài đặt một lần trên server (không cần sudo):
      hạn). Thu hồi / xoay vòng: `kubectl -n aiops delete secret remediation-executor-token
      chaos-injector-token`, chạy lại, rồi restart `aiops-backend`.
    - Từ laptop: `ssh khuathieu-server 'make -C ~/doan/infra aiops-llm-secret' < .env` → Secret
-     `aiops/aiops-llm`, chỉ giữ `OPENAI_API_KEY`, `LLM_BASE_URL`, `MODEL_RCA`, `LLM_PRICE_*`.
+     `aiops/aiops-llm`, chỉ giữ `OPENAI_API_KEY`, `LLM_BASE_URL`, `MODEL_RCA`, `MODEL_EMBEDDING`, `LLM_PRICE_*`.
    - `make aiops-auth-secret`: sinh mật khẩu ngẫu nhiên cho `sre1`, `sre2`, `lead1` → Secret `aiops/aiops-auth`
      (hash argon2 + `SESSION_SECRET`, nạp bằng envFrom) và `aiops/aiops-auth-passwords` (mật khẩu gốc, pod
      không nạp). `make urls` in mật khẩu. Đã có thì giữ nguyên; đổi mật khẩu: `kubectl -n aiops delete secret
@@ -315,3 +315,12 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
 - Jaeger stores traces in memory (lost on restart); export incidents worth keeping.
 - `kubectl` on the server needs `KUBECONFIG=~/.kube/config` (the k3s wrapper defaults to
   the root-only `/etc/rancher/k3s/k3s.yaml`); the Makefile sets it.
+## Migration backend (G3-13)
+
+CD tự chạy migration mỗi lần deploy: init container `migrate` trong `manifests/aiops/backend.yaml` (cùng image với
+backend) chạy `scripts/migrate_db.py` bằng Secret `aiops-db-app` trước khi container backend lên. Chỉ init container
+có quyền owner và không có token SA (thư mục token bị che bằng emptyDir); container backend vẫn chỉ nạp `aiops-db` (`aiops_runtime`). Migration lỗi → pod không Ready → deploy đỏ
+(log: `kubectl -n aiops logs deploy/aiops-backend -c migrate`). Mỗi server cần sẵn Secret `aiops-db-app` (`make aiops-db`).
+Chạy tay khi cần (không qua CD): `make aiops-db-migrate IMAGE=<backend-image>` bằng kubeconfig operator.
+Migration đã push là bất biến: đổi schema bằng file số mới, không sửa file cũ (runner so sha256). Chi tiết và kiểm restart:
+[PostgreSQL persistence](../docs/postgres-persistence.md).

@@ -64,5 +64,23 @@
       "code": "NOT_IMPLEMENTED",
       "message": "Chưa hiện thực, xem ticket MVP-06"
     }
+  },
+  "ALREADY_RETRACTED": {
+    "error": {
+      "code": "ALREADY_RETRACTED",
+      "message": "Lý do reject này đã được thu hồi"
+    }
+  },
+  "KNOWLEDGE_LEAK": {
+    "error": {
+      "code": "KNOWLEDGE_LEAK",
+      "message": "Lý do thu hồi nhắc case đề đánh giá hoặc inject_time, không được lưu"
+    }
+  },
+  "KNOWLEDGE_UNAVAILABLE": {
+    "error": {
+      "code": "KNOWLEDGE_UNAVAILABLE",
+      "message": "Chưa cấu hình cơ sở dữ liệu nên chưa có kho tri thức"
+    }
   }
 }

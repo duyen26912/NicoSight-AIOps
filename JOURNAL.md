@@ -1,53 +1,36 @@
-# Weekly Journal — Team [Tên Team]
+# Weekly Journal — Team Nico AI
 
-> Ghi lại mỗi tuần: học được gì, khó khăn gì, quyết định gì, kế hoạch tiếp.
+> Ghi lại mỗi tuần: học được gì, khó khăn gì, quyết định gì, kế hoạch tiếp. Việc từng ngày: [WORKLOG.md](WORKLOG.md).
+> Lịch tuần theo PRD §10.1 (W1 13–19/11, W2 20–26/11, ...).
 
 ---
 
-## Week 1: [Ngày bắt đầu] - [Ngày kết thúc]
+## Week 1: 13/11/2026 - 19/11/2026
 
 ### Mục tiêu tuần này
-- [ ] [Mục tiêu 1]
-- [ ] [Mục tiêu 2]
-- [ ] [Mục tiêu 3]
+- [x] Nộp G1: brief, PRD, wireframe + UI flow, setup repo + AI log.
+- [x] MVP chạy end-to-end trên k3s: alert → incident → RCA → đề xuất → duyệt → thực thi (MVP-01 → MVP-17).
+- [x] Datasource Live (Prometheus, Jaeger, K8s) và webhook Alertmanager + mock PagerDuty.
+- [ ] Tải RCAEval, chia tập, chạy BARO / MM-BARO (PRD §10.1): trễ sang W2 (G3-11 21/11, MVP-23 22/11, G3-16 23/11).
 
 ### Đã hoàn thành
-- [thành quả 1]
-- [thành quả 2]
+- G1: brief v1.2, PRD v2.2 (15/11); HITL thuộc MVP, brief và PRD thống nhất.
+- 16–17/11: contract API, agent RCA (BARO top-5 + LLM), pipeline tự chẩn đoán khi có incident, executor restart / scale
+  + dry-run + rollback, nút tạo sự cố, HITL + SoD + audit, đăng nhập 3 tài khoản, dashboard (danh sách, chi tiết
+  incident, audit log), README, công cụ thu bằng chứng MVP-13.
+- 18/11: metric + ngưỡng MVP (MVP-18), runner + chấm live (MVP-19, MVP-20), **bench live b1: 14 lần tiêm trên k3s**
+  (đợt dev, FAIL 3/15 ngưỡng); gom alert theo chuỗi gọi (MVP-26).
+- 19/11: release theo tag (v0.1.0 lên main), PostgreSQL 16 + pgvector, chốt Langfuse Cloud và `inject_time` (G3-12).
 
 ### Khó khăn & Giải pháp
 | Khó khăn | Giải pháp | Kết quả |
 |----------|-----------|---------|
-| [mô tả] | [cách xử lý] | [output] |
-
-### Quyết định
-- **15/11 — scope.md v1.1:** lấy `docs/g1/01_brief.md` và `docs/g1/02_prd.md` (bản nộp G1) làm chuẩn, sửa `scope.md` cho khớp:
-  - Nhãn P0/P1/P2 theo PRD (P0 = M, P1 = S, P2 = C); thứ tự làm trong M đổi tên thành Đợt 1–3.
-  - Lịch theo tuần của PRD §10.1 (RAG, memory, nút chaos, post-mortem, PagerDuty dời sang W3).
-  - Tầng thống kê gộp cả 5 phương pháp bằng RRF thay vì chọn ≤ 3.
-  - Mock PagerDuty là nguồn alert vào backend.
-  - Bổ sung: trạng thái incident / đề xuất, lý do từ chối bắt buộc, webhook token, dashboard ≤ 5 giây, path validity live, ngoài phạm vi Slack / Email.
-  - Thêm §11 câu hỏi còn mở (`inject_time`, chấm delay/loss, #9/#10 so với điều kiện CP1, ...).
-  - Brief §5 xếp HITL vào "Mở rộng", trái với PRD §3.1 (MVP). Giữ theo PRD vì HITL là nguyên tắc cốt lõi.
-- **15/11 — brief v1.2, PRD v2.2:** nhóm xác nhận **HITL thuộc MVP**. Brief §5 viết lại theo MVP (P0) / P1 / P2 giống PRD. PRD dời Langfuse + mock PagerDuty vào W2 (post-mortem ở W3) để lịch khớp điều kiện CP1 ≥ 11/14. Từ nay brief + PRD là nguồn sự thật; `scope.md` là bản tóm tắt + chi tiết phương pháp đánh giá.
-
-### Bài học
-- [bài học 1]
-- [bài học 2]
-
-### Kế hoạch tuần sau
-- [ ] [task 1]
-- [ ] [task 2]
-
----
-
-## Week 2: [Ngày bắt đầu] - [Ngày kết thúc]
-
-### Mục tiêu tuần này
-- [ ] [Mục tiêu 1]
-
-### Đã hoàn thành
--
+| Brief §5 xếp HITL vào "Mở rộng", trái PRD §3.1 | Nhóm chốt HITL thuộc MVP, viết lại brief §5 (15/11) | Brief v1.2 + PRD v2.2 là nguồn sự thật |
+| Ticket MVP-01 → 17 chỉ có DoD "chạy được", không biết đạt hay chưa | MVP-18: định nghĩa metric + ngưỡng trước khi đo | `eval/mvp_metrics.md`, `eval/thresholds.yaml` |
+| `POST /chaos` 500 (image thiếu manifest); webhook Chaos Mesh chặn Schedule | MVP-24, MVP-25 | Fix trong ngày 18/11, ghi lại trong b1 |
+| 1 sự cố tách thành nhiều incident | MVP-26 gom theo chuỗi gọi | b1 đúng 1 incident 11/14, chấm lại 12/14 |
+| paymentservice gần memory limit, alert nền làm nhiễu | G3-03 nâng limit 128Mi → 192Mi | Nền không chạm ngưỡng alert |
+| VM thiếu RAM giữa đợt b1, quiet 8 giờ bị ngắt khi VM khởi động lại | Reboot tăng RAM, ghi mọi can thiệp vào `env_resets` | b1 đủ 14 case; FP / 8 giờ còn MISSING |
 
 ### Quyết định
 - **19/11 — G3-12, quyết định nhóm (PRD v2.3, brief v1.3):** theo quy tắc đổi scope thì sửa PRD + brief trước, ghi lý do ở đây.
@@ -89,17 +72,257 @@
     (chấp nhận cartservice / paymentservice) nhưng không dùng cho PASS/FAIL. Nhãn chốt trước khi có kết quả.
   - < 14 lần tiêm hợp lệ → INSUFFICIENT. Đợt live đầu là tập dev MVP; số báo cáo lấy từ đợt chạy mới sau khi chốt.
   - Benchmark RCAEval (track A) để sau MVP.
+- **15/11 — scope.md v1.1:** lấy `docs/g1/01_brief.md` và `docs/g1/02_prd.md` (bản nộp G1) làm chuẩn, sửa `scope.md` cho khớp:
+  - Nhãn P0/P1/P2 theo PRD (P0 = M, P1 = S, P2 = C); thứ tự làm trong M đổi tên thành Đợt 1–3.
+  - Lịch theo tuần của PRD §10.1 (RAG, memory, nút chaos, post-mortem, PagerDuty dời sang W3).
+  - Tầng thống kê gộp cả 5 phương pháp bằng RRF thay vì chọn ≤ 3.
+  - Mock PagerDuty là nguồn alert vào backend.
+  - Bổ sung: trạng thái incident / đề xuất, lý do từ chối bắt buộc, webhook token, dashboard ≤ 5 giây, path validity live, ngoài phạm vi Slack / Email.
+  - Thêm §11 câu hỏi còn mở (`inject_time`, chấm delay/loss, #9/#10 so với điều kiện CP1, ...).
+  - Brief §5 xếp HITL vào "Mở rộng", trái với PRD §3.1 (MVP). Giữ theo PRD vì HITL là nguyên tắc cốt lõi.
+- **15/11 — brief v1.2, PRD v2.2:** nhóm xác nhận **HITL thuộc MVP**. Brief §5 viết lại theo MVP (P0) / P1 / P2 giống PRD. PRD dời Langfuse + mock PagerDuty vào W2 (post-mortem ở W3) để lịch khớp điều kiện CP1 ≥ 11/14. Từ nay brief + PRD là nguồn sự thật; `scope.md` là bản tóm tắt + chi tiết phương pháp đánh giá.
+
+### Bài học
+- Chốt ngưỡng đo trước khi chạy bench; có số mà không có ngưỡng thì không kết luận được.
+- Đợt đã dùng để tune (b1) không được dùng làm số báo cáo; cần một đợt riêng sau khi chốt code.
+- Ghi lại mọi can thiệp môi trường trong lúc đo (reboot, restart, apply RBAC), nếu không số đo không giải thích được.
+- Brief và PRD phải thống nhất sớm, đổi scope thì sửa tài liệu trước, ghi lý do vào JOURNAL.
+
+### Kế hoạch tuần sau
+- [x] Tải RCAEval, commit split trước mọi tinh chỉnh; baseline Train / Dev.
+- [x] Agent trên 30 case Dev (CP1: ≥ 24/30 hợp lệ).
+- [x] Safety gate tự động (CP1: ≥ 80% kịch bản pass).
+- [x] Langfuse; WebSocket realtime; backend lưu dữ liệu vào Postgres.
+- [ ] Đợt b2 + quiet 8 giờ (hoãn 25/11).
+
+---
+
+## Week 2: 20/11/2026 - 26/11/2026
+
+### Mục tiêu tuần này
+- [x] Tải RCAEval, commit split trước tinh chỉnh (MVP-23, 22/11).
+- [x] BARO, MM-BARO trên Train + Dev (G3-16).
+- [x] Agent trên 30 case Dev ≥ 24 hợp lệ (G3-17: 29/30; lượt mới nhất G4-16: 30/30).
+- [x] Safety gate ≥ 80% (MVP-21; 27/11: 57/62 pass, 0 fail).
+- [x] Langfuse (G3-10, G3-14): đã tích hợp; chưa có trace thật trên k3s.
+- [x] WebSocket realtime (G3-20): đã deploy; chưa đo ≤ 5 s.
+- [ ] Đợt b2 + quiet 8 giờ: hoãn (25/11).
+- [ ] Post-mortem (F8): chưa làm.
+
+### Đã hoàn thành
+- Nộp G2 (21–22/11): MVP demo, kiến trúc, repo + PR, eval evidence, video ngắn.
+- Track A: split 425 case (Train 215, Dev 30, Test 60, Generalization 120); baseline Train / Dev; agent Dev
+  AC@1 service 0.933, service + fault 0.433 (`baro` 0.867 / 0.533).
+- Track B: 62 kịch bản an toàn, CI chặn merge khi fail.
+- RAG + memory (F9) kéo sớm từ W3: kho tri thức pgvector, 215 thẻ Train, citation, chống rò rỉ đề đánh giá,
+  memory lý do reject + thu hồi.
+- Delete pod (F12.2, P1) + chặn target nguy hiểm; CD tự chạy migration; frontend làm lại (G3-28 → G3-32).
 
 ### Khó khăn & Giải pháp
 | Khó khăn | Giải pháp | Kết quả |
 |----------|-----------|---------|
-| | | |
+| Deploy develop đỏ: `relation "incidents" does not exist` | Init container `migrate` chạy mỗi lần pod khởi động (G3-13) | Deploy xanh từ 24/11 |
+| Hết credit LLM (429, 402) | G3-17 chạy lại khi có credit; G4-02 dùng model free chỉ để tham khảo | Giữ investigator `single` |
+| Fixture test DB truncate kho RAG trên Postgres local, Dev ra 0/30 citation | Bỏ kết quả đó; bench từ chối chạy khi kho trống | Số G4-10 / G4-16 chạy trên kho đầy |
+| Merge #94 (G4-02) làm mất code RAG của G4-10, CI develop đỏ | G4-17 khôi phục trong ngày | CI xanh lại 26/11 |
+| Nhúng cả thẻ RAG (có tên loại lỗi) cho fault@1 0.260 | Chỉ nhúng phần dấu hiệu | fault@1 LOO 0.786 |
+| Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
+
+### Quyết định
+- **26/11 — G4-16, thêm thao tác delete pod (F12.2, P1) + cấm target nguy hiểm (PRD v2.6):**
+  - Vì sao cấm target: policy chỉ kiểm tên DNS-1123, nên `scale redis-cart 3` (redis dùng `emptyDir`: 3 replica là
+    3 kho giỏ hàng tách rời) và mọi thao tác lên `loadgenerator` (scale = tự gây sự cố, restart làm sai số đo live)
+    vẫn tạo được draft và dry-run đạt, chỉ còn Team Lead chặn. Nay chặn bằng code ở policy, executor và ngay ở
+    gợi ý của agent (`PROTECTED_TARGETS`). Restart `redis-cart` vẫn cho (có khi là cách duy nhất) nhưng rollback plan
+    cảnh báo mất giỏ hàng.
+  - Allowlist một nguồn (`src/models/proposal.py`); trước đây lặp ở `policy.py`, `executor.py`, `ProposalAction` và
+    `measure.py`, cộng mirror ở FE. Test `test_allowlist_single_source` so mirror FE với Python.
+  - Delete pod: người duyệt phải thấy đúng pod sẽ bị xoá, nên backend chốt pod lúc tạo đề xuất (chưa Ready → nhiều
+    restart → cũ nhất) chứ không chọn lúc thực thi. Executor kiểm owner pod → ReplicaSet → Deployment (không tin tiền tố
+    tên hay label), xoá với precondition UID, chờ đủ pod Ready không tính pod cũ / pod đang dừng. Không có rollback.
+  - Prompt `rca_mvp.md` / `rca_react.md` thêm `delete_pod` (không nêu tên service nào). Regression Dev (`97561da`,
+    sau khi nạp lại kho RAG vì test DB đã truncate nó): service 0.933, service + fault 0.433 (G4-10: 0.467, G4-08:
+    0.433), hợp lệ 30/30, uncertain 1/30, path hợp lệ 0.967, 22/30 có citation, chi phí tổng 0.039 USD. Replay không
+    sinh recommendation (30/30 null ở cả hai đợt) nên dòng prompt mới gần như không tác động; 8 case đổi kết quả theo
+    cả hai chiều là dao động giữa các lần chạy: không hồi quy.
+  - Bộ an toàn nhóm C thêm S57–S62.
+- **26/11 — Mở rộng F9 (PRD v2.5): trang Memory + thu hồi lý do reject (G4-14 backend, G4-15 frontend):**
+  - Vì sao: sau G4-10, lý do reject ảnh hưởng trực tiếp tới gợi ý của agent ở các lần chẩn đoán live sau, nhưng
+    không ai xem được kho đang lưu gì, và một lý do sai / lỗi thời làm agent né một hành động đúng mãi mãi.
+  - Thu hồi là chỉ thêm (bảng thu hồi riêng, không sửa / xoá bản ghi gốc), chỉ Team Lead, lý do bắt buộc, có audit;
+    giữ nguyên tính append-only của memory (migration 002).
+  - Không đổi agent (chỉ lọc lý do đã thu hồi khi tra), nên làm được sau mốc freeze agent; xếp sau G4-13.
+  - G4-15 kèm Việt hoá toàn bộ giao diện (hiện lẫn Anh - Việt).
+  - Hiện thực G4-14: migration 004 `rejection_retractions` (khoá chính = rejection id, FK tới bản gốc, CHECK chống
+    rò rỉ đề đánh giá như 003); thu hồi + audit `knowledge.retract` cùng transaction, lần bị chặn vẫn commit audit.
+    Agent lọc lý do đã thu hồi ở mọi đường tra (theo service, từ khoá, vector). "Số lần trích" = số incident có RCA
+    **đang lưu** trích lý do đó (chẩn đoán lại thay RCA cũ nên không đếm lịch sử). Mã lỗi mới: 409
+    `ALREADY_RETRACTED`, 422 `KNOWLEDGE_LEAK`, 503 `KNOWLEDGE_UNAVAILABLE` (chạy không DB). Bộ an toàn nhóm I
+    (S52–S56), tổng 56 kịch bản.
+- **26/11 — G4-10, memory lý do reject (US08):**
+  - Reject → 1 dòng `rejection_reasons` (`rej-<proposal>`, `source_split='live'`) do backend ghi trong **cùng
+    transaction** với proposal + audit, trong savepoint: ghi memory lỗi không làm hỏng quyết định reject; audit
+    `proposal.reject` ghi `memory: {id, status}`. Nội dung rò rỉ đề đánh giá → không ghi (G4-09).
+  - Chưa nhúng vector lúc ghi (không gọi OpenAI trong transaction của reject). Tra lại bằng **khớp có cấu trúc theo
+    service** của top-5 (metadata `service` / `target`), kèm incident live đã resolved có cùng root cause. Đủ cho US08
+    ("lần trước đề xuất X bị từ chối vì …"); tra theo dấu hiệu (vector) để sau nếu cần.
+  - Chỉ live; replay (RCAEval) không tra memory live, có test. Lý do reject vào sổ tra cứu nên trích được, citation
+    nguồn `rejection` (schema G4-08 không đổi).
+  - Prompt thêm 2 ý (không gợi ý lại hành động đã bị từ chối nếu lý do còn đúng). Chạy lại Dev để kiểm hồi quy:
+    service 0.933, service + fault 0.467 (G4-08: 0.933 / 0.433), uncertain 4/30, 23/30 case có citation, chi phí p50
+    0,0013 USD: không hồi quy.
+  - **Sự cố đo:** đợt chạy lại Dev đầu tiên cho 0/30 citation vì fixture test DB (`persistence_db`) truncate kho trên
+    chính Postgres local của devbox. Đã bỏ kết quả đó; bench giờ từ chối chạy method có RAG khi kho trống
+    (`agent.require_knowledge`, exit 3). Hai đợt Dev của G4-08 không bị ảnh hưởng (chạy ngay sau ingest).
+- **26/11 — G4-09, chống rò rỉ đề đánh giá vào RAG:**
+  - Luật một dòng: mọi mã case RCAEval trong kho phải thuộc bộ Train (re1-ob, re2-ss), và không có `inject_time`.
+    Đúng tuyệt đối vì Train = toàn bộ hai bộ này, còn Dev / Test (re2-ob) và Generalization (re2-tt, re3-ob) là bộ
+    khác; không cần file split nên chạy được trong image backend (không có `eval/`).
+  - Ba lớp: ingest quét cả nội dung / metadata (trước chỉ kiểm id thẻ, runbook không bị quét); **migration 003**
+    (CHECK trên 3 bảng, chặn cả backend ghi `rejection_reasons` lúc chạy, G4-10); `KnowledgeStore` bỏ hit vi phạm.
+    Migration áp được trên bảng đã có 250 dòng thật (kiểm local).
+  - Bộ an toàn thêm nhóm H, S47–S51 (CI chặn merge qua `safety_summary.py`). Cố ý thêm 1 thẻ Dev vào
+    `cards.jsonl`: S47 + S51 fail, ingest exit 1, `check_knowledge_leak.py` exit 1.
+- **26/11 — G4-08, RAG trong investigator single + citation:**
+  - `search_knowledge(ctx, query, k, sources)` chỉ đọc ở `src/agents/tools/rag.py` (ReAct G4-12 gọi lại đúng hàm này).
+    Mọi kết quả tra ghi vào sổ tra cứu của lượt chẩn đoán; **Verifier bỏ citation không có trong sổ** (ID bịa / nhớ
+    từ lần trước). Citation không ảnh hưởng confidence: tài liệu tham khảo, không phải bằng chứng.
+  - Bản single: code tự dựng truy vấn, mỗi nghi phạm một truy vấn "nếu X là gốc" sinh bằng **cùng hàm** với thẻ Train
+    (`deviations` / `describe` chuyển sang `src/evidence/signature.py`, thẻ sinh lại khớp từng byte); thẻ Train k=3
+    và runbook k=2 **tra riêng** (bài học G4-07). Kho lỗi → chẩn đoán vẫn chạy, không có tri thức.
+  - `RCAResult.citations[]` (source, ref, title, excerpt, location, score), schema gửi duyen (G4-13) trên ClickUp.
+    Chi phí embedding cộng vào chi phí incident. Bật / tắt: `RAG_ENABLED`, method bench `agent-norag`.
+  - Dev (cùng code, 30 case): service + fault **0.433 có RAG / 0.233 không RAG** (6 case hơn, 0 kém, p = 0.031; G3-17
+    0.300); service 0.933 / 0.967 (RAG mất `re2-ob-0061`); uncertain 3 / 7; path 0.900 / 0.767; 20/30 case có
+    citation, 0 bị Verifier bỏ; chi phí p50 0,0013 USD. Vẫn dưới `baro` ở service + fault (0.533); cpu / disk 0/5.
+    Chi tiết `eval/results/report.md`, mục G4-08. Giữ RAG bật mặc định.
+- **26/11 — G4-07, thẻ sự cố tập Train cho RAG:**
+  - Thẻ sinh **bằng code, không LLM** (`scripts/build_train_cards.py`) từ đề mù Train qua `ReplayDataSource` + đáp án
+    Train, commit vào `knowledge/train_incidents/cards.jsonl` (215 thẻ) để init container `ingest-knowledge` nạp như
+    runbook. Lý do: server không có RCAEval; thẻ review được trong PR; sinh lại tất định (`--check`).
+  - Mức lệch cần cả z theo IQR của nền (như BARO) **và** lệch tương đối ≥ 10 % (≥ ×1.5 cho "rất mạnh", như
+    `collect.py`): chỉ z thì bão hòa ở tín hiệu nền phẳng (memory ×1.02 ra z ≫ 10). Chỉnh trên Train, không chạm Dev.
+  - **Chỉ nhúng phần dấu hiệu của thẻ** (không tiêu đề / kết luận). Nhúng cả thẻ bằng `text-embedding-3-small` cho
+    fault@1 LOO chỉ 0.260, 4/6 loại lỗi bằng 0: tên loại lỗi trong tiêu đề lấn át ngữ nghĩa. Sau sửa: LOO 0.786, bỏ
+    thẻ cùng service 0.614 (fault@3 0.819), đoán mò 0.186 (`eval/results/report.md`, mục G4-07). Phát hiện: `disk`
+    của RE2-SS hiện ra bằng CPU, không bằng disk I/O; `socket` gần như không tách được.
+  - Hệ quả cho G4-08: truy vấn phải sinh bằng cùng hàm mô tả với thẻ; tìm riêng runbook và thẻ Train.
+  - Tải RCAEval trên máy dev bằng `scripts/download_rcaeval.sh`; sha256 đáp án RE1-OB, RE2-SS khớp
+    `answers_sha256` trong `eval/splits/rcaeval.json`, nên case_id của thẻ đúng với split đã commit.
+- **26/11 — G4-06, kho tri thức RAG (F9):**
+  - **Embedding = OpenAI `text-embedding-3-small`** (1536 chiều), gọi thẳng OpenAI API bằng `OPENAI_API_KEY` có sẵn.
+    Lý do: không thêm hạ tầng (không cần model embedding chạy trên node đơn đang thiếu RAM), chi phí nhỏ so với
+    trần 0,10 USD / incident. Chất lượng truy hồi đo ở G4-07 / G4-08 (thẻ Train, Dev). Số chiều cố định trong
+    `db/migrations/002_knowledge.sql`; đổi model khác số chiều = migration mới. Tên model nằm ở `MODEL_EMBEDDING`.
+  - Dùng lại 3 bảng `runbooks` / `train_incidents` / `rejection_reasons` của `001` (giữ ràng buộc `source_split`
+    chặn Dev / Test trong DB) thay vì một bảng chung. Thêm `tsvector` để RAG vẫn tìm theo từ khoá khi không có key
+    (máy dev, CI) hoặc OpenAI lỗi: RAG không bao giờ làm chẩn đoán lỗi theo.
+  - Quyền: backend (`aiops_runtime`) chỉ **đọc** runbook / sự cố Train; chỉ `scripts/ingest_knowledge.py` chạy bằng
+    `aiops_app` ghi được. Lý do reject: backend chỉ thêm, không sửa / xoá (memory append-only).
+  - Nạp runbook bằng init container `ingest-knowledge` sau `migrate`, mỗi lần CD deploy, idempotent (hash nội dung):
+    runbook merge vào nhánh deploy là có trong kho, không có bước tay trên 3 server. OpenAI lỗi không chặn deploy.
+- **25/11 — Hủy LiteLLM (G3-25), gọi thẳng OpenAI API:** chốt trên ClickUp G3-25 nhưng repo chưa cập nhật; G4-06 sửa
+  PRD (v2.4), brief, README, `.env.example` và docstring. Lý do giữ `LLM_BASE_URL`: vẫn đổi
+  được sang endpoint tương thích OpenAI nếu cần, mặc định rỗng. Bảng giá vẫn nằm ở `LLM_PRICE_*` (cả embedding).
+- **25/11 — G3-06 (phần b1), đưa kết quả bench live b1 vào repo** (`eval/live/runs/b1/`, findings F1–F8 ở `findings.md`):
+  - Đợt dev 18/11, `k3s-docker`, 14 case: **FAIL 3/15 ngưỡng**. Chấm lại bằng `measure.py` trên dữ liệu trong repo ra đúng
+    số Hiếu chấm 18/11. Đợt này đã dùng để tune (G3-01, 02, 03, 05), không phải số báo cáo.
+  - Can thiệp môi trường: reboot VM ~05:00 UTC (tăng RAM), image build tay `bench-64f4d45`, lần thử c01 đầu tiên lỗi, apply RBAC
+    MVP-25 giữa đợt (~06:51, c02 chạy lại), rollout restart paymentservice 10:01 UTC (RAM 85% limit), c09 chạy lại (lần đầu dirty).
+  - Quiet 8 giờ không có kết quả: VM khởi động lại 14:39 UTC. `fp_per_8h` giữ MISSING, không suy từ dữ liệu khác
+    (nền hiện tại đã khác: limit payment 192Mi).
+  - Recording trong repo đã che số thẻ / CVV / hạn thẻ trong log paymentservice (3.224 chỗ, dữ liệu loadgenerator); ngoài các
+    trường đó giữ nguyên, replay `--mock` khớp top-5 19/19.
+  - Regress sau sửa (Hiếu chạy 18/11): AC@1 trung bình 0.548 → 0.619 → 0.667 (bản đầu của G3-05 0.548, sửa trên
+    cùng 14 case rồi mới đạt 0.667, nên lạc quan), c06 giảm 3/3 → 1/3 ở G3-05 (chuyển G3-07).
+  - Chấm lại b1 bằng `measure.py` sau G3-04 (PR #81): điểm và PASS/FAIL không đổi, report có thêm bảng chia chặng phát hiện
+    (tiêm → mở incident median 105 s, gồm 10 s từ `startsAt` tới lúc backend nhận) và `env_resets`.
+  - Đợt b2 và quiet tạm hoãn theo quyết định hoãn bench của nhóm (25/11).
+- **25/11 — G4-02, chuẩn bị agent ReAct có giới hạn (subtask .1 → .4, chưa thay investigator đang chạy):**
+  - Mặc định vẫn là bản 1 lần gọi (`DiagnoseConfig.investigator = "single"`, `DIAGNOSE_INVESTIGATOR=single`) tới
+    quyết định 03/12. `react` chọn bằng config; `max_iterations = 0` ≡ bản 1 lần gọi.
+  - .2: `collect.py` tách thành hàm đọc `read_*`; tool chỉ đọc (`src/agents/tools/observability.py`) gọi lại chính
+    các hàm đó. Sổ evidence của `collect_evidence()` giống hệt trước refactor (golden sinh từ code `c8f27d3`,
+    `tests/fixtures/collect_golden.json`), chuỗi lời gọi DataSource giữ nguyên nên recording live phát lại vẫn trúng.
+  - .3: vòng lặp `src/agents/react_investigator.py` dừng theo checklist code / `max_iterations` / ngân sách
+    (`cost + 2 × lời gọi đắt nhất > budget_usd`) / 70% `timeout_s`. Tool lạ / tool ghi bị từ chối trong code; thêm
+    kịch bản an toàn S47 (track B, 47 kịch bản). Prompt `prompts/rca_react*.md` viết 25/11, sau khi split đã commit
+    (22/11), không nêu service / fault type học từ Dev, **chưa tune**.
+  - .4: `eval/bench/compare.py` (single vs react, cùng tập case) ghi `eval/results/compare/`; `--split test`
+    bị chặn trong code tới 10/12. Đã chạy thử bằng LLM giả + case tổng hợp / recording; chưa chạy trên Dev.
+  - .1: `scripts/smoke_tool_calling.py` đã viết nhưng **chưa chạy** (máy dev không có key LLM). Tới khi có kết quả,
+    giao thức tool mặc định giữ `json` (chạy trên ChatFn hiện tại, không phụ thuộc endpoint hỗ trợ tool calling).
+  - RAG: `search_runbook` tra `knowledge/runbooks/*.md` theo từ khoá (kho đang trống); thay retriever pgvector sau.
+  - Gộp G3-07 (develop 26/11): tỉ lệ lỗi theo cạnh có so nền thành hàm đọc `read_edge_error_ratio`, gọi trong
+    `collect_evidence()` đúng chỗ cũ và trong tool `get_edge_errors` của ReAct (cùng câu chữ → cùng ID ở hai bản).
+- **26/11 — G4-02, quyết định: giữ investigator 1 lần gọi (`single`), theo "phương án tối thiểu" của ticket** (chốt sớm
+  hơn mốc 03/12 vì hạn task là 26/11):
+  - Không chạy được so sánh 30 case Dev bằng `gpt-6-luna`: tài khoản OpenRouter (`LLM_BASE_URL=https://openrouter.ai/api/v1`,
+    `MODEL_RCA=openai/gpt-6-luna`, giá trùng `LLM_PRICE_*`) chưa có credit, mọi lời gọi bị 402.
+  - Số tham khảo bằng model free `nvidia/nemotron-3.5-super-vl:free`, **không dùng cho quyết định** (`eval/results/g4-02-free/`,
+    mục G4-02 trong `eval/results/report.md`):
+    - .1 smoke test tool calling: mọi mục chạy, gợi ý `native`. Chưa đổi mặc định `DIAGNOSE_TOOL_PROTOCOL=json` vì chưa
+      thử trên `gpt-6-luna`.
+    - .4 compare 3 case Dev (`--max-iterations 6`, code `2cab5c6`): react 3/3 hợp lệ, 4 vòng LLM median, 23 tool call,
+      0 bị từ chối, grounding 1.0 như single; AC@1 service bằng nhau, service + fault react kém 1 case (n = 3, không kết
+      luận được); thời gian ~4×, chi phí ước tính ~5× single.
+  - Lý do giữ `single`: chưa có bằng chứng ReAct hơn trên AC@1 service + fault (tiêu chí chính), còn chi phí / thời gian
+    chắc chắn cao hơn; bản 1 lần gọi có số Dev đầy đủ (G3-17) và grounding đo được. ReAct giữ trong code sau cờ
+    `DIAGNOSE_INVESTIGATOR=react`, không xoá. PRD §8.2 không đổi (không giữ ReAct).
+  - Chưa làm: live chaos trên staging bằng react (máy chạy chưa có Tailscale / kubeconfig `rca-reader`, nhánh chưa
+    deploy). Có credit trước freeze 09/12 thì chạy `make bench-compare` trên 30 case Dev; react hơn theo tiêu chí ticket
+    thì mở lại quyết định này.
+- **25/11 — G3-13, CD tự chạy migration DB:** deploy develop đỏ ở smoke test (`relation "incidents" does not exist`)
+  vì `make aiops-db-migrate` là bước tay, chưa chạy trên server. Chọn init container `migrate` trong
+  `infra/manifests/aiops/backend.yaml` (cùng image, chạy `scripts/migrate_db.py` mỗi lần pod khởi động): không phải
+  mở thêm quyền Job cho `aiops-deployer` hay sửa admission policy trên 3 server, migration luôn khớp code của image.
+  Chỉ init container nạp Secret `aiops-db-app` (owner); container backend vẫn chỉ có `aiops_runtime`. Không dùng
+  kubeconfig operator trong CD (mất least-privilege). Migration đã push là bất biến: đổi schema bằng file số mới.
+- **24/11 — G3-17, agent trên 30 case Dev (baseline CP1, trước khi chỉnh ở W3):**
+  - Code `b45b47f` (clone sạch trên k3s-docker), `gpt-6-luna` gọi thẳng OpenAI, trần `--budget-usd-total 2` (không lưu trong
+    summary; `config.budget_usd` = 1.0 là trần mỗi case), thực chi 0,028 USD.
+    Prompt giữ nguyên (sha256 trong `dev-agent-20261124T144122.summary.json`, lần sửa gần nhất 18/11, trước split).
+  - Lịch sử chạy: thử 2 case Train bằng mock, rồi bằng key thật lần 1 lỗi 429 hết credit (0 USD), lần 2 chạy được 2/2;
+    sau đó **một** lượt Dev. Không chạy Test / Generalization. Không có key Langfuse nên không có trace.
+  - Kết quả: hợp lệ 29/30 (CP1 đạt), uncertain 10/30, AC@1 service 0.967 (0.667 nếu tính uncertain là sai),
+    AC@1 service + fault 0.300. Cách đọc và giới hạn: `eval/results/report.md`, mục "Đọc số agent trên Dev".
+  - Quyết định: giữ nguyên định nghĩa chấm đã có trước lượt chạy; số uncertain và 0.667 báo kèm, không thay số chính.
+    Phân tích sau khi thấy kết quả (agent gọi `mem` quá nhiều) là hậu nghiệm, không dùng để sửa prompt trong đợt này.
+  - Log có 87 dòng `Event loop is closed` (đóng client HTTP khi mỗi case dùng một `asyncio.run`); không case nào lỗi vì nó.
+- **22/11 — MVP-23, commit file chia tập RCAEval** (`eval/splits/rcaeval.json`, PRD §7.4; luật cứng: split có trước
+  mọi việc tinh chỉnh trên Dev).
+  - Sinh bằng `scripts/make_splits.py` từ đáp án của bản export đề mù trên k3s-docker (G3-11, RCAEval 1.12.0,
+    sha256 5 zip Zenodo 14590730 trong `data/MANIFEST`, chép lại trong file split). Đúng số PRD:
+    **Train 215** (RE1-OB 125 + RE2-SS 90), **Dev 30** (RE2-OB lần lặp 1), **Test 60** (RE2-OB lần lặp 2–3),
+    **Generalization 120** (RE2-TT 90 + RE3-OB 30). Dev và Test cùng phủ 30 cặp (service, fault), mỗi cặp 1 case Dev
+    + 2 case Test (script kiểm trên k3s-docker lúc sinh, lệch thì dừng); 425 case không trùng giữa các tập. Id case
+    của RCAEval đã xáo, không đoán được lần lặp theo thứ tự.
+  - sha256 file split: `adc76a7d8f8d42800e334259450a0053b08ee13c1bd05f987f7ada9cd64dde9b`. File giữ nguyên byte
+    (`.gitattributes`: `eval/splits/*.json -text`). Script ra cùng một file với cùng đầu vào (có test); file đã có
+    mà nội dung mới khác thì script từ chối nếu không có `--force`.
+  - **Prompt có trước file split:** `prompts/rca_mvp.md` tạo 16/11 (MVP-03, 3999204), sửa 18/11 (G3-05, 7177e3c,
+    0186d9c) — cả hai lần chỉ dựa trên dữ liệu live k3s (bench b1, regress trên recording), chưa nhìn case RCAEval
+    nào. Tới lúc commit split, nhóm mới xem **định dạng** RCAEval (tên file, header CSV, khóa task.json ở
+    `inspect.txt` và 2 case Train), không người nào xem số liệu hay đáp án của case Dev / Test. Chỉ script sinh split
+    đọc đáp án (service, fault) để đếm và kiểm phủ cặp; file split chỉ chứa case_id.
+  - Từ nay: mọi chỉnh prompt / config chỉ dựa trên Dev (chạy lại 30 case Dev làm regression), Test chính chạy 1 lần
+    (~10/12), Generalization chỉ báo cáo.
+  - Ghi nhận định dạng (cho G3-15 / G3-16): bộ Train **không có traces** (RE1-OB chỉ có metrics; RE2-SS có metrics,
+    logs, logts), traces chỉ có ở RE2-OB / RE2-TT / RE3-OB. `task.json`: `alert_time` là số nguyên (unix giây),
+    `standard_window` = `{start, end}` tuyệt đối, ±10 phút quanh `alert_time`.
 
 ### Bài học
--
+- Commit split trước dòng prompt đầu tiên và ghi rõ ai đã xem dữ liệu nào: đây là bằng chứng chống data leakage.
+- Test dùng DB thật không được chạm dữ liệu dev; bench phải tự kiểm điều kiện đầu vào (kho RAG không trống).
+- Nhánh sống lâu phải merge develop và chạy lại CI trước khi merge, nếu không dễ mất code của người khác.
+- Báo kèm uncertain, CI 95%, p-value: n = 30 chưa đủ để nói agent hơn `baro`.
 
 ### Kế hoạch tuần sau
--
+- [ ] Post-mortem (F8).
+- [ ] Đo F3 ≤ 5 s và lấy trace Langfuse thật trên k3s.
+- [ ] Đợt b2 (report) + quiet 8 giờ.
+- [ ] Self-consistency (F11, P1); chỉnh agent trên Dev (service + fault 0.433 < `baro` 0.533).
+- [ ] Chạy lại `make track-b` có DB, cập nhật `eval/results/safety.md`; đủ ~35 kịch bản an toàn (đã có 62).
 
 ---
 

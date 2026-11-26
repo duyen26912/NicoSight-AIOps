@@ -59,6 +59,7 @@ jobs:
           port=$(docker port "$name" 5432/tcp | head -1 | sed 's/.*://')
           echo "url=postgresql://aiops_runtime:ci-runtime@127.0.0.1:${port}/aiops" >> "$GITHUB_OUTPUT"
           echo "url_app=postgresql://aiops_app:ci-app@127.0.0.1:${port}/aiops" >> "$GITHUB_OUTPUT"
+          echo "url_admin=postgresql://postgres:ci-postgres@127.0.0.1:${port}/aiops" >> "$GITHUB_OUTPUT"
           # bootstrap idempotent: chạy lại lần hai phải không lỗi
           docker exec -i "$name" psql -X -q -U postgres -d aiops -f - < infra/db/bootstrap.sql
 
@@ -69,6 +70,7 @@ jobs:
           OPENAI_API_KEY: test-key
           TEST_DATABASE_URL: ${{ steps.pg.outputs.url }}
           TEST_DATABASE_URL_APP: ${{ steps.pg.outputs.url_app }}
+          TEST_DATABASE_URL_ADMIN: ${{ steps.pg.outputs.url_admin }}
           REQUIRE_DB_TESTS: "1"   # thiếu Postgres thì test DB FAIL, không bỏ qua
 
       # MVP-21: tỉ lệ pass theo kịch bản an toàn (tests/safety/SCENARIOS.md). Test fail đã làm step trên đỏ;
@@ -106,6 +108,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm test:realtime   # G3-20: reconnect / backoff / heartbeat của WebSocket dashboard
       - run: pnpm build
 
   # Image backend (Dockerfile) cho k3s. PR: chỉ build + smoke test.

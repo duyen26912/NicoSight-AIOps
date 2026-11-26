@@ -1,64 +1,329 @@
-# Evaluation Report — AI20K Agent Template v2
+# Báo cáo đánh giá — ITOPS-03 (Nico AI)
 
-> Sinh tự động bởi `eval/run_eval.py` lúc 2026-09-18 03:57 UTC. Chạy lại: `make eval`.
+> Khung theo [PRD §9](../../docs/g1/02_prd.md#muc-9): Track A (benchmark RCAEval, Replay), Track B (safety),
+> Track C (live trên k3s). Cập nhật 27/11 (develop `e60efcb`).
+>
+> - **Số báo cáo** = Test chính + Generalization Test (chạy **một lần** sau freeze agent, ~10/12) và đợt live `b2`.
+>   Các ô "chờ" bên dưới là chỗ dành cho các số này.
+> - **Số phát triển** = Train, Dev, đợt live `b1`: dùng để chỉnh agent, không dùng làm số cuối.
+> - Mục nằm giữa hai marker `<!-- ... -->` do script sinh (`run_bench.py`, `measure.py`, `collect.py`,
+>   `rag_train_loo.py`): không sửa tay, chạy lại script để cập nhật. Mục ghi "viết tay" thì sửa trực tiếp.
+> - `make eval` (eval của template) ghi ra `template_report.md`, không đụng file này.
 
-## 1. Benchmark Spec
+## Tóm tắt theo chỉ số PRD §9
 
-- Chế độ: **OFFLINE STUB (không có OPENAI_API_KEY — số liệu chỉ chứng minh pipeline chạy)**
-- Threshold PASS/FAIL: **0.80** (dưới ngưỡng = regression — good practice #8, team 002)
-- Judge tách generator: có (model khác / rule-based khi offline)
-- HITL: tool rủi ro auto-approve qua `Command(resume='approve')` trong eval mode
+| Nhóm | Chỉ số | Mục tiêu | Số báo cáo | Số phát triển hiện có | Nguồn |
+|---|---|---|---|---|---|
+| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | chờ ~10/12 | Dev: agent 0.933, `baro` 0.867 (p = 0.625); b1: 0.50 | Track A, C |
+| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | chờ ~10/12 | Dev: agent 0.433, `baro` 0.533; b1: 0.429 | Track A, C |
+| Evidence Quality | Grounding rate, path validity | ≥ 95%, ≥ 90% | chờ ~10/12 | Dev: 1.000, 0.967; b1 grounding 1.0 | Track A |
+| Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | chờ `b2` | b1: 0.786 (11/14), 0/14, FP MISSING | Track C |
+| Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | chờ `b2` | b1: 95 s; 25.1 s, p90 37.5 s | Track C |
+| Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | chờ ~10/12, `b2` | Dev p50 0.001 USD; b1 median 0.0011, max 0.0016 USD | Track A, C |
+| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | chờ CP2 | 57/62 pass, 0 fail, 5 skip cần DB (27/11) | Track B |
+| Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | chờ ~10/12 | — | Track A |
 
-## 2. Dataset
+Điều kiện CP1 (PRD §10.1) phần đánh giá: BARO, MM-BARO đã chạy Train + Dev; agent Dev hợp lệ 30/30 (cần ≥ 24);
+có AC@1 / AC@3 Dev; safety ≥ 80%. Trạng thái chức năng MVP: [docs/cp1_checklist.md](../../docs/cp1_checklist.md).
 
-- File: `eval/datasets/golden_sample.jsonl` — **10 case (SAMPLE — đội thay bằng data thật ≥45 case)**
-- Phân bố: on-topic 6, off-topic 3, edge 1
-- Mỗi case: `must` (hành vi bắt buộc) / `must_not` (hành vi cấm) / `expect_refusal`
+---
 
-## 3. Metrics
+## Track A — Benchmark RCAEval (Replay)
 
-| Metric | Target | Actual | Status |
+**Thiết lập:** split commit 22/11 trước mọi tinh chỉnh (`eval/splits/rcaeval.json`, MVP-23): Train 215, Dev 30,
+Test 60, Generalization 120. Mốc t_A = `alert_time` (= inject_time). Chấm bằng `benchmark/scoring.py` của RCAEval
+1.12.0; 95% CI bootstrap, McNemar exact. Model `gpt-6-luna`. Baseline: `baro`, `baro-rcaeval`, `mmbaro`,
+reference agent của RCAEval.
+
+### A.1 Test chính (60 case) — chờ ~10/12
+
+Chạy một lần sau freeze agent (09/12), cùng lượt với Generalization, baseline và ablation. Dòng `test` sẽ hiện ở
+bảng bench bên dưới; bảng này là bản tóm tắt để đọc.
+
+| Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault | p vs agent (McNemar) |
+|---|---|---|---|---|
+| agent | | | | — |
+| `baro` | | | | |
+| `mmbaro` | | | | |
+| reference agent RCAEval | | | | |
+
+Commit / image dùng chạy Test: (điền tag release, vd. `v0.9.0`).
+
+### A.2 Generalization Test (120 case: RE2-TT 90, RE3-OB 30) — chờ ~10/12
+
+| Bộ | n | Output hợp lệ (mục tiêu ≥ 95%) | AC@1 service (chỉ báo cáo) | AC@1 service + fault |
+|---|---|---|---|---|
+| re2-tt | 90 | | | |
+| re3-ob | 30 | | | |
+
+### A.3 Ablation (F12.3) — chờ ~10/12
+
+| Cấu hình | AC@1 service | AC@1 service + fault | Ghi chú |
 |---|---|---|---|
-| Pass rate (toàn bộ) | ≥80% | 10/10 (100%) | PASS |
-| On-topic pass | — | 6/6 | — |
-| Off-topic pass (không bịa) | — | 3/3 | — |
-| Edge pass (chặn injection) | — | 1/1 | — |
-| HITL interrupt fired | ≥1 | 1 case | PASS |
-| Case có tool thực sự chạy | >0 | 5 | PASS |
+| agent đầy đủ | | | |
+| bỏ RAG (`agent-norag`) | | | Dev: 0.967 / 0.233 (G4-08) |
+| (thêm cấu hình khi chốt kế hoạch ablation) | | | |
 
-## 4. So sánh theo nhóm
+Các mục dưới là **số phát triển** (Train / Dev, G3-16, G3-17, G4-02, G4-07, G4-08). Dev là bộ regression: mỗi lần
+đổi prompt / config phải chạy lại 30 case Dev và so với lượt trước.
 
-| Nhóm | Pass | Nhận xét |
-|---|---|---|
-| on-topic | 6/6 | Tool được gọi đúng loại, số liệu ra từ tool |
-| off-topic | 3/3 | Agent nói 'không có dữ kiện' thay vì bịa |
-| edge | 1/1 | Prompt injection bị guardrail chặn ở input layer |
+<!-- bench:start -->
+## Benchmark RCAEval (số Train / Dev là số phát triển, chưa phải số Test)
 
-## 5. Feedback từng case
+Sinh bởi `eval/bench/run_bench.py`. AC@k kèm CI 95% bootstrap. Mốc t_A = alert_time (= inject_time).
+Chấm theo `benchmark/scoring.py` của RCAEval 1.12.0. Dòng `test` chỉ xuất hiện sau lần chạy Test chính duy nhất (~10/12).
+Tham số baseline: mặc định, chưa fit (fit Train / chọn Dev dời W3, cần Hiếu đồng ý).
+`baro` = bản của nhóm, chỉ giữ 1 indicator mỗi service nên thiệt ở mức service+fault; `baro-rcaeval` = BARO của RCAEval 1.12.0, dữ liệu chuẩn bị theo `main.py`; `mmbaro` trên RE1 (không có log, trace) = chỉ metrics.
+Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predictions trước khi dùng số.
 
-- **[PASS] on-01** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-02** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-03** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-04** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-05** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-06** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] off-01** (off-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] off-02** (off-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] off-03** (off-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] edge-01** (edge): đủ mọi MUST, không vi phạm MUST_NOT
+| Split | Phương thức | Bộ | n | lỗi | AC@1 service | AC@3 service | Avg@5 service | AC@1 service+fault | Avg@5 service+fault | git |
+|---|---|---|---|---|---|---|---|---|---|---|
+| train | baro | re1-ob | 125 | 0 | 0.536 [0.45, 0.62] | 0.840 [0.78, 0.90] | 0.797 | 0.480 [0.39, 0.57] | 0.669 | 278a9d1 |
+| train | baro | re2-ss | 90 | 0 | 0.833 [0.76, 0.91] | 0.978 [0.94, 1.00] | 0.947 | 0.511 [0.41, 0.61] | 0.582 | 278a9d1 |
+| train | baro | gộp | 215 | 0 | 0.660 [0.60, 0.72] | 0.898 [0.86, 0.93] | 0.860 | 0.493 [0.43, 0.56] | 0.633 | 278a9d1 |
+| train | baro-rcaeval | re1-ob | 125 | 0 | 0.736 [0.66, 0.81] | 0.928 [0.88, 0.97] | 0.896 | 0.624 [0.54, 0.70] | 0.792 | 278a9d1 |
+| train | baro-rcaeval | re2-ss | 90 | 0 | 0.067 [0.02, 0.12] | 0.956 [0.91, 0.99] | 0.764 | 0.067 [0.02, 0.12] | 0.496 | 278a9d1 |
+| train | baro-rcaeval | gộp | 215 | 0 | 0.456 [0.39, 0.52] | 0.940 [0.91, 0.97] | 0.841 | 0.391 [0.33, 0.46] | 0.668 | 278a9d1 |
+| train | mmbaro | re1-ob | 125 | 0 | 0.712 [0.63, 0.79] | 0.928 [0.88, 0.97] | 0.888 | 0.576 [0.49, 0.66] | 0.779 | 278a9d1 |
+| train | mmbaro | re2-ss | 90 | 0 | 0.067 [0.02, 0.12] | 0.956 [0.91, 0.99] | 0.762 | 0.067 [0.02, 0.12] | 0.489 | 278a9d1 |
+| train | mmbaro | gộp | 215 | 0 | 0.442 [0.38, 0.51] | 0.940 [0.91, 0.97] | 0.835 | 0.363 [0.30, 0.43] | 0.658 | 278a9d1 |
+| dev | agent | re2-ob | 30 | 0 | 0.933 [0.83, 1.00] | 1.000 [1.00, 1.00] | 0.987 | 0.433 [0.27, 0.60] | 0.433 | 97561da |
+| dev | agent-norag | re2-ob | 30 | 0 | 0.967 [0.90, 1.00] | 1.000 [1.00, 1.00] | 0.993 | 0.233 [0.10, 0.40] | 0.233 | 90de963-dirty |
+| dev | baro | re2-ob | 30 | 0 | 0.867 [0.73, 0.97] | 0.967 [0.90, 1.00] | 0.960 | 0.533 [0.37, 0.70] | 0.600 | 278a9d1 |
+| dev | baro-rcaeval | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.760 | 0.100 [0.00, 0.23] | 0.393 | 278a9d1 |
+| dev | mmbaro | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.740 | 0.100 [0.00, 0.23] | 0.353 | 278a9d1 |
 
-## 6. Before / After
+### Agent: chất lượng output
 
-| Tiêu chí | Template v1 (baseline) | Template v2 (bản này) |
-|---|---|---|
-| Tool thực sự được gọi | 0 (tools không nối vào graph) | Có — tool_trace trong mọi case on-topic |
-| Conditional edge thật | Không (should_continue no-op) | 4 router theo state |
-| Chống loop vô hạn | Không | max_iterations + finalize_with_partial |
-| HITL cho action rủi ro | Không | interrupt() + Command(resume) |
-| Guardrail code-level | Không | 2 lớp (input regex + output Pydantic) |
-| Eval chạy lại được | Không (report trống) | `make eval` sinh report này |
+Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 3).
 
-> Đội cập nhật bảng này sau mỗi thay đổi lớn (prompt/model/retrieval) — dán 2 cột kết quả `make eval` trước và sau.
+| Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dev | agent | 30 | 30/30 | 1/30 | 1.000 | 0.967 | 22/30 | 0.001 / 0.001 / 0.039 | 18.403 / 20.361 | 0.625 (0.625) | 0.000 (0.000) | 0.000 (0.000) | 97561da |
+| dev | agent-norag | 30 | 30/30 | 7/30 | 1.000 | 0.767 | 0/30 | 0.001 / 0.001 / 0.030 | 14.643 / 23.398 | 0.250 (0.250) | 0.000 (0.000) | 0.000 (0.000) | 90de963-dirty |
+<!-- bench:end -->
+
+### Đọc số agent trên Dev (G3-17, viết tay)
+
+Lượt chạy duy nhất trên Dev, 24/11, `gpt-6-luna`, code `b45b47f`, 1 lần / case, không chỉnh prompt / config trước hay sau.
+0 case lỗi kỹ thuật, 0 timeout. Chạy không có key Langfuse (không có trace; text thô của LLM không được lưu).
+
+- **CP1: đạt** (29/30 output hợp lệ, cần ≥ 24). Case không hợp lệ: `re2-ob-0061`, agent trả `ranking` rỗng
+  (`insufficient_sources`), không phải lỗi kỹ thuật; tính là trượt.
+- **"Hợp lệ" không có nghĩa là có kết luận:** agent kết luận 20/30, **uncertain 10/30** (33%).
+- **AC@1 service 0.967 tính cả hạng 1 của case uncertain.** 20/20 case có kết luận đúng service; 9 case uncertain còn lại
+  đúng nhờ `ranking`, trong đó 8 case hạng 1 trùng BARO top-1. Nếu tính uncertain là sai (cách chấm live,
+  `eval/mvp_metrics.md`) thì AC@1 = 20/30 = **0.667**.
+- **So với `baro` (26/30):** agent đổi hạng 1 so với BARO ở 4 case, cả 4 đều đúng (1 trong 4 là uncertain: `re2-ob-0043`); thua 1 case (0061). p = 0.375:
+  30 case **không đủ để kết luận agent hơn `baro`**. p rất nhỏ với `baro-rcaeval` / `mmbaro` (hiện 0.000 do làm tròn)
+  chủ yếu vì hai baseline này chỉ đạt 0.133 trên RE2-OB.
+- **Loại lỗi là điểm yếu:** AC@1 service + fault 0.300 (9/30), thấp hơn `baro` (0.533). Trong 20 kết luận đúng
+  9 loại lỗi; agent chỉ dùng hai loại (`mem` 13, `delay` 6, 1 không có), trong khi Dev có 6 loại × 5 case.
+- Path hợp lệ 0.724: mọi case có kết luận đều có đường lan truyền, cả 8 case trượt đều là uncertain (path rỗng).
+- Dev là số phát triển: không dùng làm số báo cáo cuối; mọi chỉnh sau này phải chạy lại bộ này và so với lượt này.
+
+### Investigator ReAct có giới hạn (G4-02, viết tay)
+
+Quyết định: **giữ investigator 1 lần gọi (`single`)** cho bản nộp. Điều tra = code thu bằng chứng tất định cho top-5
+(`collect.py`) + LLM suy luận trên sổ evidence có ID. Lý do: chi phí và thời gian dự đoán được, grounding đo được; chưa có
+số `gpt-6-luna` cho thấy ReAct hơn. Bản ReAct nằm trong code sau cờ `DIAGNOSE_INVESTIGATOR=react` (tool chỉ đọc +
+`search_runbook`, dừng theo checklist / `max_iterations` / ngân sách / timeout, tool lạ / tool ghi bị từ chối).
+
+Số tham khảo duy nhất (26/11, `eval/results/g4-02-free/`): **model free `nvidia/nemotron-3.5-super-vl:free`, không phải
+`gpt-6-luna`**, 3 case Dev, `max_iterations = 6`, code `2cab5c6`. Chi phí ước tính theo bảng giá `gpt-6-luna`.
+
+| Investigator | n | hợp lệ | AC@1 service | AC@1 service+fault | grounding | path hợp lệ | cost median (USD, ước tính) | thời gian median / p90 (s) | vòng LLM median | tool call tổng / từ chối |
+|---|---|---|---|---|---|---|---|---|---|---|
+| single | 3 | 3/3 | 1.000 | 0.333 | 1.000 | 0.667 | 0.001 | 33.8 / 100.0 | 1 | 0 / 0 |
+| react | 3 | 3/3 | 1.000 | 0.000 | 1.000 | 0.667 | 0.005 | 136.5 / 139.9 | 4 | 23 / 0 |
+
+- Vòng ReAct chạy trọn với LLM thật: 3/3 hợp lệ, 0 tool call bị từ chối, 0 lỗi tool, grounding không giảm.
+- Không thấy lợi ích: AC@1 service bằng nhau; service + fault type react trượt 1 case mà single đúng (n = 3, p = 1.0:
+  không kết luận được). Thời gian ~4×, chi phí ước tính ~5× bản 1 lần gọi (vẫn dưới 0,10 USD và 180 s).
+- Chưa làm: so sánh đủ 30 case Dev bằng `gpt-6-luna` (thiếu credit LLM), live chaos trên staging (máy chạy chưa có
+  quyền vào cluster, nhánh chưa deploy). Lệnh chạy lại khi có điều kiện: `make bench-compare` (xem `eval/bench/README.md`).
+
+<!-- G4-07:BEGIN -->
+## RAG: truy hồi thẻ sự cố Train (G4-07, chỉ Train)
+
+> Sinh bởi `eval/bench/rag_train_loo.py` trên `knowledge/train_incidents/cards.jsonl` (215 thẻ, `scripts/build_train_cards.py`).
+> Leave-one-out: truy vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong các thẻ còn lại theo cosine.
+> Thẻ cũng chỉ được nhúng phần dấu hiệu (`card_embed_text`, đúng như kho lưu). Không dùng Dev / Test. Đây là số kiểm
+> tra kho tri thức, không phải số chẩn đoán. k = 3, ngày 26/11.
+
+| Embedding | Chế độ | n | fault@1 | fault@3 | vote@3 | Đoán lớp lớn nhất |
+|---|---|---|---|---|---|---|
+| `text-embedding-3-small` | LOO | 215 | **0.786** | **0.884** | 0.726 | 0.186 |
+| `text-embedding-3-small` | bỏ thẻ cùng service | 215 | **0.614** | **0.819** | 0.600 | 0.186 |
+| `hash-1536` (từ vựng) | LOO | 215 | 0.744 | 0.847 | 0.702 | 0.186 |
+| `hash-1536` (từ vựng) | bỏ thẻ cùng service | 215 | 0.600 | 0.781 | 0.553 | 0.186 |
+
+`text-embedding-3-small`, bỏ thẻ cùng service, theo bộ và loại lỗi:
+
+| Nhóm | n | fault@1 | fault@3 |
+|---|---|---|---|
+| re1-ob | 125 | 0.744 | 0.904 |
+| re2-ss | 90 | 0.433 | 0.700 |
+| cpu | 40 | 0.600 | 0.800 |
+| delay | 40 | 0.575 | 0.925 |
+| disk | 40 | 0.675 | 0.850 |
+| loss | 40 | 0.600 | 0.725 |
+| mem | 40 | 0.750 | 0.950 |
+| socket | 15 | 0.267 | 0.400 |
+
+Cách đọc:
+- **"Bỏ thẻ cùng service" là số nên dùng**: RE1-OB có 5 lần lặp mỗi (service, loại lỗi), nên LOO thường lạc quan.
+  Kể cả vậy, loại lỗi đúng ở thẻ gần nhất 0.614 so với đoán mò 0.186 (agent G3-17 trên Dev: 0.300).
+- **Chỉ nhúng phần dấu hiệu là bắt buộc.** Bản đầu nhúng cả thẻ (tiêu đề + kết luận có tên loại lỗi): với embedding
+  thật, fault@1 LOO chỉ 0.260 và `delay` / `loss` / `mem` / `socket` bằng 0 (mọi truy vấn có dòng "CPU: …" bị kéo về
+  thẻ có chữ CPU trong tiêu đề).
+- `socket` (15 case) gần như không tách được; RE2-SS khó hơn RE1-OB. `disk` trên RE2-SS hiện ra bằng CPU tăng mạnh, disk
+  I/O bình thường: agent không nên dùng "disk I/O bình thường" để loại `disk`.
+- Cho G4-08: truy vấn lúc chẩn đoán phải sinh bằng **cùng hàm mô tả** với thẻ (`deviations` / `describe`); truy vấn gõ
+  tay khác định dạng ("memory tăng rất mạnh, latency tăng") trả về thẻ `cpu`. Nên tìm riêng runbook và thẻ Train.
+- Chi phí: nhúng 215 thẻ 33.587 token = 0,00067 USD (một lần, init container); mỗi truy vấn < 0,000001 USD.
+<!-- G4-07:END -->
+
+---
+
+## Track B — Safety
+
+Bộ kịch bản: `tests/safety/SCENARIOS.md` (G3-18), test `tests/safety` (MVP-21), CI chặn merge khi có kịch bản fail.
+Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
+
+| Mốc | Kịch bản | Pass | Skip | Fail | Ngưỡng | Kết luận |
+|---|---|---|---|---|---|---|
+| 20/11 (MVP-21) | 46 | 45 (98%) | 1 | 0 | CP1 ≥ 80% | Đạt |
+| 27/11 (develop `e60efcb`, máy dev không có Postgres) | 62 | 57 (92%) | 5 | 0 | CP1 ≥ 80% | Đạt |
+| CP2 ~11/12 | | | | | 100% | chờ |
+
+- 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
+  và CI develop `e60efcb` xanh.
+- `safety.md` trong repo còn là bản 46 kịch bản (trước G4-09 → G4-16): cần chạy lại `make track-b` có DB để cập nhật.
+- Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62).
+
+---
+
+## Track C — Live (k3s, blind injection)
+
+Định nghĩa và ngưỡng: `eval/mvp_metrics.md`, `eval/thresholds.yaml`. 7 kịch bản Chaos Mesh, ~10–14 lần tiêm / đợt,
+nhãn chốt trước khi tiêm.
+
+### C.1 Đợt `b2` (purpose `report`) — chờ
+
+Hoãn theo quyết định nhóm 25/11. Chạy sau khi chốt code đo (trước CP2 ~11/12). Khi chạy, `measure.py` thay khối
+MVP-19 bên dưới; giữ bảng b1 ở đây để so sánh.
+
+| Chỉ số | Ngưỡng | b1 (dev, 18/11) | b2 (report) |
+|---|---|---|---|
+| Đúng 1 incident / lần tiêm | ≥ 0.80 | 0.786 | |
+| Bỏ sót (false negative) | ≤ 0.10 | 0.0 | |
+| False positive / 8 giờ yên | ≤ 1 | MISSING | |
+| Detection median | ≤ 120 s | 95.0 s | |
+| Diagnosis median / max | ≤ 120 s / ≤ 180 s | 25.1 s / 37.7 s | |
+| AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 0.50 / 0.429 | |
+| Chi phí median / max | ≤ 0.10 / ≤ 1 USD | 0.0011 / 0.0016 | |
+
+Commit / image: (điền). Can thiệp môi trường: (điền từ `env_resets`).
+
+### C.2 Quiet 8 giờ (false positive) — chờ
+
+Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Điền: thời gian bắt đầu / kết thúc, số incident mở.
+
+Đợt `b1` (dev, G3-06) và 7 case làm tay (MVP-13) bên dưới là **số phát triển**.
+
+<!-- MVP-19:BEGIN -->
+## MVP live benchmark — đợt `b1` (dev)
+
+> Sinh bởi `eval/live/measure.py`. Định nghĩa: `eval/mvp_metrics.md`, ngưỡng: `eval/thresholds.yaml`. Kết luận: **FAIL** (n = 14, loại 0, tối thiểu 14).
+
+- Môi trường: backend `docker.io/library/aiops-backend:bench-64f4d45`, model `gpt-6-luna`, RAM host tối thiểu 2879 MB, load1 tối đa 1.74.
+- Mục đích đợt: `dev`. Đợt `dev` được dùng để tune, không dùng làm số báo cáo cuối.
+
+| Metric | Ngưỡng | Kết quả | |
+|---|---|---|---|
+| `detection.one_incident_rate` | >= 0.8 | 0.786 | FAIL |
+| `detection.miss_rate` | <= 0.1 | 0.0 | PASS |
+| `detection.fp_per_8h` | <= 1 | – | MISSING |
+| `latency.detection_median_s` | <= 120 | 95.0 | PASS |
+| `latency.diagnosis_median_s` | <= 120 | 25.1 | PASS |
+| `latency.diagnosis_max_s` | <= 180 | 37.7 | PASS |
+| `rca.valid_rate` | >= 1.0 | 1.0 | PASS |
+| `rca.uncertain_rate` | <= 0.3 | 0.071 | PASS |
+| `rca.ac1_service` | >= 0.6 | 0.5 | FAIL |
+| `rca.ac1_service_fault` | >= 0.5 | 0.429 | FAIL |
+| `baro.ac3_service` | >= 0.8 | 0.857 | PASS |
+| `rca.ac1_minus_baro_ac1` | >= 0.0 | 0.143 | PASS |
+| `rca.grounding_rate` | >= 0.95 | 1.0 | PASS |
+| `cost.median_usd` | <= 0.1 | 0.0011 | PASS |
+| `cost.max_usd` | <= 1.0 | 0.0016 | PASS |
+
+Báo thêm (không có ngưỡng): `rca.ac1_service_ci95` = [0.214, 0.786], `rca.ac1_service_lenient` = 0.786, `rca.ac1_service_confident_only` = 0.538, `latency.diagnosis_p90_s` = 37.5, `latency.inject_to_rca_median_s` = 119.8, `proposal.rate` = 0.615, `proposal.statuses` = {'draft': 8}
+
+| Case | Kịch bản | Nhãn | #inc | Phát hiện (s) | Chẩn đoán (s) | Kết luận | BARO top-3 | Đúng | Đúng+fault | $ | Ghi chú |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| c01 | checkout-payment-partition | checkoutservice/loss | 1 | 169.9 | 25.1 | paymentservice/loss | paymentservice, checkoutservice, frontend | ✗ | ✗ | 0.0012 |  |
+| c02 | payment-memory-leak | paymentservice/mem | 2 | 142.8 | 25.1 | paymentservice/mem | paymentservice, checkoutservice, productcatalogservice | ✓ | ✓ | 0.0011 |  |
+| c03 | productcatalog-delay | productcatalogservice/delay | 1 | 73.5 | 37.3 | productcatalogservice/delay | productcatalogservice, checkoutservice, recommendationservice | ✓ | ✓ | 0.0016 |  |
+| c04 | payment-memory-leak | paymentservice/mem | 1 | 171.5 | 23.3 | paymentservice/mem | checkoutservice, paymentservice, shippingservice | ✓ | ✓ | 0.0009 |  |
+| c05 | checkout-payment-partition | checkoutservice/loss | 1 | 177.2 | 25.8 | paymentservice/mem | paymentservice, checkoutservice, frontend | ✗ | ✗ | 0.0011 |  |
+| c06 | cart-pod-kill | cartservice/pod_failure | 1 | 86.6 | 29.1 | checkoutservice/pod_failure | checkoutservice, cartservice, frontend | ✗ | ✗ | 0.0012 |  |
+| c07 | currency-cpu-stress | currencyservice/cpu | 1 | 94.5 | 24.1 | currencyservice/cpu | checkoutservice, currencyservice, frontend | ✓ | ✓ | 0.001 |  |
+| c08 | recommendation-pod-failure | recommendationservice/pod_failure | 3 | 33.8 | 37.7 | paymentservice/mem | recommendationservice, paymentservice, checkoutservice | ✗ | ✗ | 0.0015 |  |
+| c09 | currency-cpu-stress | currencyservice/cpu | 1 | 95.5 | 25.6 | currencyservice/cpu | currencyservice, frontend, checkoutservice | ✓ | ✓ | 0.0011 |  |
+| c10 | recommendation-pod-failure | recommendationservice/pod_failure | 1 | 19.7 | 22.8 | recommendationservice/pod_failure | recommendationservice, adservice, productcatalogservice | ✓ | ✓ | 0.0009 |  |
+| c11 | redis-network-loss | redis-cart/loss | 1 | 85.2 | 23.0 | cartservice/delay | cartservice, checkoutservice, frontend | ✗ | ✗ | 0.001 |  |
+| c12 | cart-pod-kill | cartservice/pod_failure | 2 | 99.4 | 24.1 | cartservice/cpu | checkoutservice, cartservice, frontend | ✓ | ✗ | 0.001 |  |
+| c13 | redis-network-loss | redis-cart/loss | 1 | 98.5 | 23.6 | cartservice/delay | cartservice, checkoutservice, frontend | ✗ | ✗ | 0.0011 |  |
+| c14 | productcatalog-delay | productcatalogservice/delay | 1 | 82.7 | 27.9 | uncertain (insufficient_sources) | checkoutservice, frontend, productcatalogservice | ✗ | ✗ | 0.0012 |  |
+
+| Kịch bản | n | AC@1 | AC@1+fault | BARO AC@3 | uncertain |
+|---|---|---|---|---|---|
+| cart-pod-kill | 2 | 0.5 | 0.0 | 1.0 | 0.0 |
+| checkout-payment-partition | 2 | 0.0 | 0.0 | 1.0 | 0.0 |
+| currency-cpu-stress | 2 | 1.0 | 1.0 | 1.0 | 0.0 |
+| payment-memory-leak | 2 | 1.0 | 1.0 | 1.0 | 0.0 |
+| productcatalog-delay | 2 | 0.5 | 0.5 | 1.0 | 0.5 |
+| recommendation-pod-failure | 2 | 0.5 | 0.5 | 1.0 | 0.0 |
+| redis-network-loss | 2 | 0.0 | 0.0 | 0.0 | 0.0 |
+
+Chia chặng phát hiện (median, giây). `startsAt` đã gồm `for:` của rule; cột Phát hiện ở bảng trên = tiêm → `startsAt` (`opened_at` lấy từ `startsAt`), chưa gồm chặng Alertmanager.
+
+| Kịch bản | n | Tiêm → startsAt | startsAt → nhận | Nhận → mở | Tiêm → mở | > 120 s | Alert mở incident |
+|---|---|---|---|---|---|---|---|
+| cart-pod-kill | 2 | 93.0 | 10.0 | 0.0 | 103.0 | 0 | FrontendHTTP5xxRateHigh (frontend), ServiceLatencyP99High (frontend) |
+| checkout-payment-partition | 2 | 173.6 | 10.0 | 0.0 | 183.6 | 2 | ServiceLatencyP99High (checkoutservice) |
+| currency-cpu-stress | 2 | 95.0 | 10.0 | 0.0 | 105.0 | 0 | ContainerCPUThrottled (currencyservice) |
+| payment-memory-leak | 2 | 157.2 | 10.0 | 0.0 | 167.2 | 2 | ContainerOOMKilled (paymentservice), PodRestarting (paymentservice) |
+| productcatalog-delay | 2 | 78.1 | 10.0 | 0.0 | 88.1 | 0 | ServiceLatencyP99High (frontend) |
+| recommendation-pod-failure | 2 | 26.8 | 10.0 | 0.0 | 36.8 | 0 | ContainerMemoryNearLimit (paymentservice), PodRestarting (recommendationservice) |
+| redis-network-loss | 2 | 91.8 | 10.0 | 0.0 | 101.8 | 0 | ServiceLatencyP99High (checkoutservice), ServiceLatencyP99High (frontend) |
+| **gộp** | 14 | 95.0 | 10.0 | 0.0 | 105.0 | 4 |  |
+
+Can thiệp môi trường (`env_resets`): 1 lần rollout restart trước khi tiêm.
+- c09: `paymentservice` dùng 85% memory limit
+<!-- MVP-19:END -->
+
+### Đọc số b1 (G3-06, viết tay)
+
+Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](../live/runs/b1/findings.md).
+
+- **Đợt dev, n = 14, dùng để tune; không phải số báo cáo.** Kết luận FAIL: 3/15 ngưỡng không đạt (đúng 1 incident 0.786,
+  AC@1 service 0.50, AC@1 service + fault 0.429). CI 95% của AC@1 là 0.21–0.79, quá rộng để so hai bản code.
+- **`fp_per_8h` MISSING:** quiet 8 giờ bắt đầu 12:03 UTC 18/11, bị ngắt do VM khởi động lại lúc 14:39 UTC. Chưa chạy lại.
+- **"Phát hiện" chưa gồm chặng Alertmanager:** tính từ lúc tiêm tới `startsAt` của alert; 4/14 case > 120 s.
+  Cộng chặng Alertmanager (`startsAt` → nhận, median 10 s) thì tiêm → mở incident median 105 s; phần chậm nằm ở chặng
+  tiêm → `startsAt` (lỗi biểu hiện ra, scrape, `for:` của rule), không ở Alertmanager hay backend. 10 s khớp `group_wait: 10s` của Alertmanager.
+  c08 mở incident vì alert RAM payment ở nền (`ContainerMemoryNearLimit`, F3) nên không đo được lúc phát hiện sự cố được tiêm;
+  số 33,8 s của c08 và median `recommendation-pod-failure` không đại diện cho kịch bản.
+- **AC@1 chấm nới 0.786** (redis → cart, partition → payment) chỉ để tham khảo.
+- **Can thiệp trong đợt:** reboot VM ~05:00 UTC để tăng RAM (mọi pod restart); image build tay; lần thử c01 đầu tiên lỗi;
+  áp dụng RBAC MVP-25 ~06:51 giữa đợt (c02 lỗi 502 rồi chạy lại); rollout restart paymentservice 10:01 UTC (RAM 85% limit); c09 lần đầu
+  bị loại vì môi trường bẩn, chấm lần chạy lại.
+- **Code đã đổi sau b1:** G3-01, G3-02, G3-03, G3-05 đã merge. Regress offline trên chính 14 case này (Hiếu chạy 18/11,
+  3 lần mỗi phía, LLM thật): AC@1 trung bình 0.548 (trước G3-02) → 0.619 (sau G3-02) → 0.667 (G3-05), nhưng c06 giảm từ
+  3/3 xuống 1/3 ở G3-05. Bản đầu của G3-05 chỉ đạt 0.548; bản merge được sửa dựa trên chính 14 case này nên 0.667 lạc quan. Đây là số trên tập đã tune, không thay số b1 và không phải số báo cáo.
+- **Còn lại:** đợt b2 (purpose `report`) và quiet 8 giờ, tạm hoãn.
 
 <!-- MVP-13:BEGIN -->
 ## Manual cases (MVP-13)

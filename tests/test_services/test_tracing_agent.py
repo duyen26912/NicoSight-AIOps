@@ -258,7 +258,7 @@ def test_pipeline_real_diagnose_in_thread_stays_in_one_trace(mem: Mem, monkeypat
     import src.agents.diagnose as diagnose_mod
 
     monkeypatch.setattr(diagnose_mod.DiagnoseConfig, "from_settings", classmethod(lambda cls, **kw: LLM))
-    monkeypatch.setattr(diagnose_mod, "default_investigator", lambda: make_llm_investigator(ScriptedLLM(good_answer)))
+    monkeypatch.setattr(diagnose_mod, "default_investigator", lambda config=None: make_llm_investigator(ScriptedLLM(good_answer)))
     env = Env()
 
     def runner(fn):

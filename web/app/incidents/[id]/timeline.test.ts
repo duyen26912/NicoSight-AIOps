@@ -1,0 +1,60 @@
+// Tab Timeline: chỉ sự kiện backend có; người thực hiện lấy từ dữ liệu có cấu trúc, không đoán.
+import { describe, expect, it } from "vitest";
+
+import { mocks } from "@/lib/mocks";
+import type { IncidentDetail, Proposal } from "@/lib/types";
+
+import { buildTimeline } from "./timeline";
+
+const awaiting = mocks.incidentById["inc-7f3a9c21d0"];
+const resolved = mocks.incidentById["inc-9a0b1c2d3e"];
+
+describe("buildTimeline", () => {
+  it("never adds or drops events: one row per backend timeline event", () => {
+    expect(buildTimeline(awaiting)).toHaveLength(awaiting.timeline.length);
+    // resolved fixture has an executed proposal but no proposal events in its timeline → none are invented
+    expect(buildTimeline(resolved).map((r) => r.kind)).toEqual(["incident_opened", "incident_resolved"]);
+  });
+
+  it("orders oldest → newest and maps kinds to event names", () => {
+    const rows = buildTimeline(awaiting);
+    expect(rows.map((r) => r.label)).toEqual([
+      "Incident detected",
+      "Alert grouped",
+      "Alert grouped",
+      "Alert grouped",
+      "Diagnosis completed",
+      "Submitted for approval",
+    ]);
+    const times = rows.map((r) => Date.parse(r.at));
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+  });
+
+  it("actors come from structured data only", () => {
+    const rows = buildTimeline(awaiting);
+    expect(rows[0].actor).toBe("alertmanager"); // incident_opened → first alert's source
+    expect(rows[1].actor).toBe("alertmanager"); // alert_firing → alert.source via alert_id
+    expect(rows[4].actor).toBe("AI Agent"); // rca_completed
+    expect(rows[5].actor).toBe("sre1"); // proposal_submitted → requester (submitted_at matches)
+    expect(buildTimeline(resolved)[1].actor).toBe("System"); // incident_resolved
+  });
+
+  it("leaves the actor empty when no proposal timestamp is close enough (no guessing)", () => {
+    const p = awaiting.proposals[0] as Proposal;
+    const inc: IncidentDetail = {
+      ...awaiting,
+      proposals: [{ ...p, submitted_at: "2026-11-20T05:00:00Z" }], // e.g. overwritten by a later resubmit
+    };
+    expect(buildTimeline(inc).find((r) => r.kind === "proposal_submitted")?.actor).toBeNull();
+  });
+
+  it("categories for colour coding: Alert · AI Diagnosis · Approval · System", () => {
+    expect(buildTimeline(awaiting).map((r) => r.category)).toEqual(["system", "alert", "alert", "alert", "diagnosis", "approval"]);
+    expect(buildTimeline(awaiting)[1].alertId).toBe("al_1");
+  });
+
+  it("unknown kinds keep the raw kind as the name", () => {
+    const inc: IncidentDetail = { ...awaiting, timeline: [{ at: "2026-11-20T02:00:00Z", kind: "custom_kind", message: "", alert_id: null }] };
+    expect(buildTimeline(inc)[0]).toMatchObject({ label: "custom_kind", actor: null, description: null });
+  });
+});

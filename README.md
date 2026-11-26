@@ -80,7 +80,7 @@ Hệ thống gồm 6 lớp, đọc từ trên xuống (PRD §8.1, Hình 4):
   nên agent chạy giống nhau khi benchmark và khi chạy thật.
 - **Evidence & Statistical Layer** (`src/evidence/`, code, không LLM): gom alert thành incident, xếp hạng nghi
   phạm trên topology, chọn top-5 suspects.
-- **AI Agent Layer** (`src/agents/`): gọi gpt-6-luna qua LiteLLM, chỉ dùng read-only tools; **Verifier** kiểm lại
+- **AI Agent Layer** (`src/agents/`): gọi gpt-6-luna thẳng qua OpenAI API, chỉ dùng read-only tools; **Verifier** kiểm lại
   evidence trước khi trả kết quả.
 - **HITL / Policy Layer** (`src/hitl/`, code, không LLM): RBAC, SoD, allowlist, dry-run, rollback, hết hạn 15
   phút. Chỉ **Executor** được thay đổi cluster.
@@ -110,7 +110,7 @@ flowchart TB
     end
 
     subgraph L4["4. AI Agent Layer"]
-        LLM["LLM qua LiteLLM"]
+        LLM["LLM: OpenAI API"]
         AG["LangGraph ReAct agent<br/>read-only tools (đọc qua datasource interface)"]
         RAG["RAG (pgvector)<br/>runbook · sự cố Train · lý do bị từ chối"]
         VER["Verifier (code)<br/>grounding evidence · đường lan ∈ topology<br/>confidence theo luật"]
@@ -119,7 +119,7 @@ flowchart TB
     subgraph L5["5. HITL / Policy Layer (code, không LLM)"]
         POL["Policy<br/>RBAC · SoD · allowlist · hết hạn 15 phút"]
         DRY["Dry-run · rollback plan<br/>blast radius"]
-        EXE["Executor<br/>restart / scale, chỉ namespace boutique"]
+        EXE["Executor<br/>restart / scale / delete pod, chỉ namespace boutique"]
     end
 
     subgraph L6["6. Application & Observability"]
@@ -147,9 +147,9 @@ flowchart TB
     POL --> DRY --> EXE
 ```
 
-Sơ đồ trên là **thiết kế đích** trong PRD. Bản MVP hiện chạy: top-5 bằng BARO, 1 lời gọi LLM có Verifier, incident
-và đề xuất lưu trong bộ nhớ, audit log ghi file JSONL. RAG (pgvector), PostgreSQL, Langfuse, WebSocket là phần mở
-rộng. Thành phần đã chạy trên k3s, luồng demo và danh tính ServiceAccount:
+Sơ đồ trên là **thiết kế đích** trong PRD. Bản MVP hiện chạy: top-5 bằng BARO, 1 lời gọi LLM có Verifier.
+G3-13 bổ sung lưu incident, proposal, audit vào Postgres khi có `DATABASE_URL`; chế độ offline dùng bộ nhớ / JSONL.
+Chạy migration trước rollout backend ([hướng dẫn](docs/postgres-persistence.md)). Thành phần trên k3s, luồng demo và danh tính ServiceAccount:
 [docs/architecture_diagram.md](docs/architecture_diagram.md) (trạng thái từng thành phần ở mục 5).
 
 Thư mục chính (đầy đủ: [docs/project_structure.md](docs/project_structure.md)):
@@ -177,7 +177,7 @@ Thư mục chính (đầy đủ: [docs/project_structure.md](docs/project_struct
 | Docker | tuỳ chọn | `docker compose` |
 | k3s + Tailscale | tuỳ chọn | Chạy với cluster thật (xem [infra/README.md](infra/README.md)) |
 
-Chạy local **không cần** API key LLM, cluster hay database: incident, đề xuất và audit nằm trong bộ nhớ / file JSONL.
+Chạy local **không cần** API key LLM, cluster hay database: đặt `DATABASE_URL=` để incident, đề xuất và audit dùng bộ nhớ / file JSONL.
 
 <a id="muc-4"></a>
 
@@ -194,8 +194,9 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td><code>SESSION_TTL_MINUTES</code></td><td><code>480</code></td><td></td></tr>
 <tr><td><code>SESSION_COOKIE_SECURE</code></td><td><code>false</code></td><td><code>true</code> khi chạy sau HTTPS</td></tr>
 <tr><td rowspan="6" align="center"><b>LLM</b><br><sub>agent RCA</sub></td><td><code>OPENAI_API_KEY</code></td><td>rỗng</td><td>Không có thì agent không gọi LLM</td></tr>
-<tr><td><code>LLM_BASE_URL</code></td><td>rỗng = gọi thẳng OpenAI</td><td>LiteLLM proxy (OpenAI-compatible)</td></tr>
+<tr><td><code>LLM_BASE_URL</code></td><td>rỗng = gọi thẳng OpenAI</td><td>Endpoint tương thích OpenAI khác (thường để trống)</td></tr>
 <tr><td><code>MODEL_RCA</code></td><td><code>gpt-6-luna</code></td><td>Model khoá cho bản nộp</td></tr>
+<tr><td><code>MODEL_EMBEDDING</code></td><td><code>text-embedding-3-small</code></td><td>Embedding cho kho RAG (1536 chiều, khớp <code>db/migrations/002_knowledge.sql</code>)</td></tr>
 <tr><td><code>LLM_PRICE_INPUT_PER_MTOK</code><br><code>LLM_PRICE_CACHED_INPUT_PER_MTOK</code><br><code>LLM_PRICE_OUTPUT_PER_MTOK</code></td><td><code>0.10</code>, <code>0.01</code>, <code>0.50</code></td><td>Giá USD / 1M token của gpt-6-luna, tính <code>cost_usd</code> khi proxy không trả chi phí</td></tr>
 <tr><td><code>LANGFUSE_PUBLIC_KEY</code><br><code>LANGFUSE_SECRET_KEY</code></td><td>rỗng = tắt tracing</td><td>Project <code>ncs-bench</code> (eval), <code>ncs-staging</code> / <code>ncs-prod</code> (Secret <code>aiops-langfuse</code>). Kiểm: <code>python -m src.services.tracing ping</code></td></tr>
 <tr><td><code>LANGFUSE_BASE_URL</code><br><code>LANGFUSE_TRACING_ENVIRONMENT</code></td><td><code>https://jp.cloud.langfuse.com</code>, <code>development</code></td><td>Giá model trên Langfuse: <code>python -m src.services.tracing sync-price</code></td></tr>
@@ -414,3 +415,6 @@ Mỗi task một nhánh `feat/MVP-xx` từ `develop`, mở PR vào `develop` the
 ([CODEOWNERS](.github/CODEOWNERS)). Lỗ hổng bảo mật: xem [SECURITY.md](SECURITY.md).
 
 License: [MIT](LICENSE).
+## PostgreSQL persistence (G3-13)
+
+Migration, audit append-only, kiểm hash chain và hướng dẫn restart k3s: [docs/postgres-persistence.md](docs/postgres-persistence.md).

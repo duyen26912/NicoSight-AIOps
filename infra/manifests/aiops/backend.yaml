@@ -25,12 +25,14 @@
 # NetworkPolicy aiops-postgres. Trạng thái kết nối: GET /health -> "db".
 # Langfuse (G3-10): Secret aiops-langfuse (`make aiops-langfuse-secret`), TUỲ CHỌN: chỉ staging (project ncs-staging)
 # và production (ncs-prod) có; testing không có → tracing tắt, GET /health -> "langfuse": "off".
+# Migration (G3-13): init container `migrate` chạy scripts/migrate_db.py bằng Secret aiops-db-app (role aiops_app)
+# trước khi backend lên; container backend vẫn chỉ có aiops_runtime.
 # Bốn Secret còn lại là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
 apiVersion: apps/v1
 kind: Deployment
 metadata: { name: aiops-backend, namespace: aiops, labels: { app: aiops-backend } }
 spec:
-  replicas: 1                      # incident lưu trong bộ nhớ: KHÔNG scale > 1 trước khi có DB
+  replicas: 1                      # G3-13: dữ liệu đã ở DB; đổi replicas/kiểm scale là việc riêng
   strategy: { type: Recreate }
   selector: { matchLabels: { app: aiops-backend } }
   template:
@@ -40,6 +42,55 @@ spec:
       imagePullSecrets: [{ name: ghcr-pull }]   # GHCR private: make ghcr-pull-secret (infra/README.md, mục CD)
       automountServiceAccountToken: true
       securityContext: { runAsNonRoot: true, runAsUser: 10001, runAsGroup: 10001, fsGroup: 10001, seccompProfile: { type: RuntimeDefault } }
+      # Migration DB tự chạy mỗi lần deploy, trước khi backend lên (thay bước tay `make aiops-db-migrate`).
+      # Chỉ init container nạp Secret aiops-db-app (role owner aiops_app); container backend không thấy env này.
+      # Idempotent: advisory lock + sha256 trong schema_migrations; file đã chạy bị sửa -> init lỗi, rollout đỏ.
+      initContainers:
+        - name: migrate
+          image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main   # deploy.yml thay cùng tag với backend
+          imagePullPolicy: Always
+          command: [python, scripts/migrate_db.py]
+          env:
+            - name: DATABASE_URL_APP
+              valueFrom:
+                secretKeyRef: { name: aiops-db-app, key: DATABASE_URL }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          # Pod bật automount token (backend cần rca-reader) và token được mount vào MỌI container; migration không cần
+          # API Kubernetes nên che thư mục token bằng emptyDir rỗng (tương đương automountServiceAccountToken: false của Job).
+          volumeMounts:
+            - { name: no-sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
+        # G4-06 (RAG F9): nạp knowledge/runbooks/*.md trong image vào bảng runbooks (role aiops_app, như migration;
+        # backend chỉ có quyền đọc bảng này). Idempotent: runbook không đổi thì không gọi embedding lại.
+        # Embedding text-embedding-3-small cần OPENAI_API_KEY (Secret aiops-llm). --non-fatal-embedding: OpenAI lỗi
+        # thì vẫn ghi nội dung (RAG tìm theo từ khoá) và deploy không đỏ; lần deploy sau điền vector còn thiếu.
+        # Lỗi DB / runbook sai định dạng vẫn làm init lỗi, rollout đỏ.
+        - name: ingest-knowledge
+          image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main   # deploy.yml thay cùng tag với backend
+          imagePullPolicy: Always
+          command: [python, scripts/ingest_knowledge.py, --non-fatal-embedding]
+          env:
+            - name: DATABASE_URL_APP
+              valueFrom:
+                secretKeyRef: { name: aiops-db-app, key: DATABASE_URL }
+            - { name: PYTHONDONTWRITEBYTECODE, value: "1" }
+          envFrom:
+            - secretRef: { name: aiops-llm }   # OPENAI_API_KEY, LLM_BASE_URL, MODEL_EMBEDDING, LLM_PRICE_*
+          resources:
+            requests: { cpu: 25m, memory: 64Mi }
+            limits: { memory: 256Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: no-sa-token, mountPath: /var/run/secrets/kubernetes.io/serviceaccount, readOnly: true }
       containers:
         - name: backend
           image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main
@@ -83,6 +134,7 @@ spec:
       volumes:
         - { name: tmp, emptyDir: {} }
         - { name: data, emptyDir: {} }
+        - { name: no-sa-token, emptyDir: { sizeLimit: 1Mi } }   # chỉ init container migrate mount (che token SA)
         - name: sa-kubeconfigs
           secret: { secretName: aiops-sa-kubeconfigs, defaultMode: 0440 }   # đọc được nhờ fsGroup 10001
 ---
