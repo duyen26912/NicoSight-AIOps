@@ -1,5 +1,5 @@
 // Số liệu Tổng quan — tính hoàn toàn từ GET /incidents (không có số liệu giả).
-import { isOpenIncident } from "@/components/incident-display";
+import { isOpenIncident, STATUS_LABEL } from "@/components/incident-display";
 import type { Incident, IncidentStatus, Severity, TimelineEvent } from "@/lib/types";
 
 export type RangeKey = "24h" | "7d" | "30d" | "all";
@@ -12,6 +12,11 @@ export const RANGE_LABEL: Record<RangeKey, string> = {
 };
 
 /** Nhãn ngắn cho tab biểu đồ / tiêu đề KPI, vd. "Resolved (7 ngày)". */
+/** Cụm trạng ngữ cho câu mô tả: "trong 7 ngày qua", "từ trước tới nay" (thay cho kiểu "… · 7 ngày qua"). */
+export function rangePhrase(label: string): string {
+  return label === RANGE_LABEL.all ? "từ trước tới nay" : `trong ${label.toLowerCase()}`;
+}
+
 export const RANGE_SHORT: Record<RangeKey, string> = { "24h": "24h", "7d": "7 ngày", "30d": "30 ngày", all: "toàn bộ" };
 
 const HOUR = 3_600_000;
@@ -26,9 +31,9 @@ export interface ChartPoint {
   label: string;
   opened: number;
   resolved: number;
-  /** Incident critical mở trong khoảng — sparkline KPI Critical. */
+  /** Incident critical mở trong khoảng (theo mốc của biểu đồ). */
   critical: number;
-  /** Incident mở trong khoảng hiện đang chờ duyệt — sparkline KPI Pending. */
+  /** Incident mở trong khoảng hiện đang chờ duyệt (theo mốc của biểu đồ). */
   awaiting: number;
 }
 
@@ -100,12 +105,13 @@ function buckets(range: RangeKey, start: number, end: number): { start: number; 
   }));
 }
 
+// Nhóm một trạng thái dùng đúng nhãn enum (STATUS_LABEL, spec F5); nhóm gộp nhiều trạng thái giữ tên nhóm.
 const PIPELINE: Omit<PipelineStage, "count">[] = [
   { key: "triage", label: "Investigating", statuses: ["new", "diagnosing"] },
-  { key: "uncertain", label: "Uncertain", statuses: ["uncertain"] },
-  { key: "awaiting", label: "Pending Approval", statuses: ["awaiting_approval"] },
-  { key: "executing", label: "Executing", statuses: ["executing"] },
-  { key: "resolved", label: "Resolved", statuses: ["resolved"] },
+  { key: "uncertain", label: STATUS_LABEL.uncertain, statuses: ["uncertain"] },
+  { key: "awaiting", label: STATUS_LABEL.awaiting_approval, statuses: ["awaiting_approval"] },
+  { key: "executing", label: STATUS_LABEL.executing, statuses: ["executing"] },
+  { key: "resolved", label: STATUS_LABEL.resolved, statuses: ["resolved"] },
   { key: "closed", label: "Failed / Closed", statuses: ["failed", "rejected", "expired"] },
 ];
 
