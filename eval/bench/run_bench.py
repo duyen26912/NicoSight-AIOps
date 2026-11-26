@@ -368,6 +368,12 @@ def main(argv: list[str] | None = None) -> int:
             print("Thiếu OPENAI_API_KEY: agent sẽ chạy stub mock. Điền .env hoặc thêm --allow-mock "
                   "nếu chỉ thử đường ống.", file=sys.stderr)
             return 3
+    if config is not None:
+        try:
+            agent.require_knowledge(config)
+        except baselines.SetupError as exc:
+            print(f"Không chạy được '{args.method}': {exc}", file=sys.stderr)
+            return 3
     ids = splits.load_split(args.split, args.splits)
     answers = splits.load_answers(args.answers, ids)
     try:

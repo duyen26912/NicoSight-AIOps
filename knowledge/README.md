@@ -76,6 +76,17 @@ dòng JSON. Citation id = case_id (vd. `re1-ob-0002`).
 - **Chặn rò rỉ:** script sinh chỉ đọc split train; script ingest từ chối thẻ không thuộc bộ Train, không có trong
   split train (khi có file split) hoặc chứa `inject_time`.
 
+## Memory lý do reject (G4-10)
+
+Team Lead từ chối một đề xuất (lý do bắt buộc) → backend ghi 1 dòng `rejection_reasons` (`id = rej-<proposal>`,
+`source_split = 'live'`) trong cùng transaction với proposal + audit (`src/services/rejection_memory.py`). Metadata:
+incident, proposal, action, target, replicas, root cause / loại lỗi đã kết luận, người từ chối, lý do. Audit
+`proposal.reject` ghi `memory: {id, status}`; ghi memory lỗi không làm hỏng quyết định reject.
+
+Lần chẩn đoán **live** sau tra theo service của top-5 (khớp có cấu trúc, không cần embedding): lý do reject của cùng
+service và incident live đã resolved có cùng root cause, đặt đầu mục "Tri thức tham khảo" của prompt. Lý do reject
+trích được (`rej-…`, citation nguồn `rejection`). **Replay (RCAEval) không tra memory live.**
+
 ## Chống rò rỉ đề đánh giá (G4-09)
 
 Kho (cả runbook, thẻ Train, lý do reject) không được nhắc case Dev / Test / Generalization hay chứa `inject_time`.

@@ -86,6 +86,7 @@ def test_run_bench_agent_end_to_end(tmp_path, monkeypatch):
     monkeypatch.setattr(agent, "INVESTIGATOR", _confident())
     # model khác "mock" để qua lớp chặn mock của main; INVESTIGATOR giả nên không gọi LLM
     monkeypatch.setattr(agent, "default_config", lambda method="agent": DiagnoseConfig(model="fake-model"))
+    monkeypatch.setattr(agent, "require_knowledge", lambda config: None)
     flushed = []
     monkeypatch.setattr(agent, "flush", lambda: flushed.append(1))
     make_case(tmp_path)
@@ -111,6 +112,7 @@ def test_run_bench_agent_refuses_mock_without_flag(tmp_path, monkeypatch):
 def test_run_bench_agent_bad_case_is_error_row(tmp_path, monkeypatch):
     monkeypatch.setattr(agent, "INVESTIGATOR", _confident())
     monkeypatch.setattr(agent, "default_config", lambda method="agent": DiagnoseConfig(model="fake-model"))
+    monkeypatch.setattr(agent, "require_knowledge", lambda config: None)
     make_case(tmp_path, task_extra={"inject_time": 1})   # khóa lạ → ReplayDataSource.load từ chối
     args, out, _ = _split_env(tmp_path)
     assert run_bench.main(args) == 4                     # mọi case lỗi → mã 4, như baseline
@@ -127,5 +129,23 @@ def test_agent_norag_variant_turns_rag_off(monkeypatch):
     get_settings.cache_clear()
     try:
         assert agent.default_config("agent").use_rag is True
+    finally:
+        get_settings.cache_clear()
+
+
+def test_require_knowledge_refuses_rag_run_without_store(monkeypatch):
+    """G4-10: RAG bật mà không có kho → SetupError, không chạy ra số giả. Mock / tắt RAG thì không kiểm."""
+    import baselines
+    import pytest
+
+    monkeypatch.setenv("DATABASE_URL", "")
+    from src.config import get_settings
+
+    get_settings.cache_clear()
+    try:
+        with pytest.raises(baselines.SetupError, match="DATABASE_URL"):
+            agent.require_knowledge(DiagnoseConfig(model="gpt-6-luna"))
+        agent.require_knowledge(DiagnoseConfig(model="gpt-6-luna", use_rag=False))
+        agent.require_knowledge(DiagnoseConfig(model="mock"))
     finally:
         get_settings.cache_clear()
