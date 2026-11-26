@@ -177,6 +177,22 @@ Báo thêm (không có ngưỡng): `rca.ac1_service_ci95` = [0.214, 0.786], `rca
 | productcatalog-delay | 2 | 0.5 | 0.5 | 1.0 | 0.5 |
 | recommendation-pod-failure | 2 | 0.5 | 0.5 | 1.0 | 0.0 |
 | redis-network-loss | 2 | 0.0 | 0.0 | 0.0 | 0.0 |
+
+Chia chặng phát hiện (median, giây). `startsAt` đã gồm `for:` của rule; cột Phát hiện ở bảng trên = tiêm → `startsAt` (`opened_at` lấy từ `startsAt`), chưa gồm chặng Alertmanager.
+
+| Kịch bản | n | Tiêm → startsAt | startsAt → nhận | Nhận → mở | Tiêm → mở | > 120 s | Alert mở incident |
+|---|---|---|---|---|---|---|---|
+| cart-pod-kill | 2 | 93.0 | 10.0 | 0.0 | 103.0 | 0 | FrontendHTTP5xxRateHigh (frontend), ServiceLatencyP99High (frontend) |
+| checkout-payment-partition | 2 | 173.6 | 10.0 | 0.0 | 183.6 | 2 | ServiceLatencyP99High (checkoutservice) |
+| currency-cpu-stress | 2 | 95.0 | 10.0 | 0.0 | 105.0 | 0 | ContainerCPUThrottled (currencyservice) |
+| payment-memory-leak | 2 | 157.2 | 10.0 | 0.0 | 167.2 | 2 | ContainerOOMKilled (paymentservice), PodRestarting (paymentservice) |
+| productcatalog-delay | 2 | 78.1 | 10.0 | 0.0 | 88.1 | 0 | ServiceLatencyP99High (frontend) |
+| recommendation-pod-failure | 2 | 26.8 | 10.0 | 0.0 | 36.8 | 0 | ContainerMemoryNearLimit (paymentservice), PodRestarting (recommendationservice) |
+| redis-network-loss | 2 | 91.8 | 10.0 | 0.0 | 101.8 | 0 | ServiceLatencyP99High (checkoutservice), ServiceLatencyP99High (frontend) |
+| **gộp** | 14 | 95.0 | 10.0 | 0.0 | 105.0 | 4 |  |
+
+Can thiệp môi trường (`env_resets`): 1 lần rollout restart trước khi tiêm.
+- c09: `paymentservice` dùng 85% memory limit
 <!-- MVP-19:END -->
 
 ### Đọc số b1 (G3-06, viết tay)
@@ -187,6 +203,10 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
   AC@1 service 0.50, AC@1 service + fault 0.429). CI 95% của AC@1 là 0.21–0.79, quá rộng để so hai bản code.
 - **`fp_per_8h` MISSING:** quiet 8 giờ bắt đầu 12:03 UTC 18/11, bị ngắt do VM khởi động lại lúc 14:39 UTC. Chưa chạy lại.
 - **"Phát hiện" chưa gồm chặng Alertmanager:** tính từ lúc tiêm tới `startsAt` của alert; 4/14 case > 120 s.
+  Cộng chặng Alertmanager (`startsAt` → nhận, median 10 s) thì tiêm → mở incident median 105 s; phần chậm nằm ở chặng
+  tiêm → `startsAt` (lỗi biểu hiện ra, scrape, `for:` của rule), không ở Alertmanager hay backend. 10 s khớp `group_wait: 10s` của Alertmanager.
+  c08 mở incident vì alert RAM payment ở nền (`ContainerMemoryNearLimit`, F3) nên không đo được lúc phát hiện sự cố được tiêm;
+  số 33,8 s của c08 và median `recommendation-pod-failure` không đại diện cho kịch bản.
 - **AC@1 chấm nới 0.786** (redis → cart, partition → payment) chỉ để tham khảo.
 - **Can thiệp trong đợt:** reboot VM ~05:00 UTC để tăng RAM (mọi pod restart); image build tay; lần thử c01 đầu tiên lỗi;
   áp dụng RBAC MVP-25 ~06:51 giữa đợt (c02 lỗi 502 rồi chạy lại); rollout restart paymentservice 10:01 UTC (RAM 85% limit); c09 lần đầu
