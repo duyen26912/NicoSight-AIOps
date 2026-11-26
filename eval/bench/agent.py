@@ -87,7 +87,8 @@ def run_extra(rca, raw: dict, trace: list[dict], config) -> dict:
             "elapsed_s": raw.get("elapsed_s"), "trace_id": raw.get("trace_id"),
             "investigator": getattr(config, "investigator", "single"),
             "iterations": sum(r.get("iterations") or 0 for r in raw.get("runs") or []),
-            "tool_calls": len(trace), "tool_errors": sum(1 for t in trace if not t.get("ok"))}
+            "tool_calls": len(trace), "tool_errors": sum(1 for t in trace if not t.get("ok")),
+            "citations": [c["ref"] for c in raw.get("citations") or []]}
 
 
 def make_method(*, split: str, config=None) -> Callable[[Path], baselines.CaseResult]:

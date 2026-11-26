@@ -318,11 +318,25 @@ RUNBOOK_SEARCH: Callable[[str, int], list[RunbookHit]] = keyword_search
 def _search_runbook(ctx, sink, query: str, k: int = 3) -> list[str]:
     if not ctx.config.use_rag:
         raise _RagDisabledError
-    hits = RUNBOOK_SEARCH(query, max(1, min(int(k), 5)))
+    k = max(1, min(int(k), 5))
+    hits = RUNBOOK_SEARCH(query, k)
     sink.references.extend(h.doc_id for h in hits)
+    _record_retrievals(ctx, query, k, hits)
     if not hits:
         return ["Không có runbook nào khớp (kho runbook chưa có tài liệu liên quan)."]
     return [f"[{h.doc_id}] {h.title}\n{h.text[:600]}" for h in hits]
+
+
+def _record_retrievals(ctx, query: str, k: int, hits: list[RunbookHit]) -> None:
+    """Ghi hit vào sổ tra cứu của lượt chẩn đoán (G4-08): Verifier chỉ giữ reference có trong sổ, và sinh citation
+    từ đó. Thiếu bước này thì reference runbook hợp lệ của vòng ReAct bị Verifier bỏ."""
+    from src.services.vector_store import KnowledgeHit, SearchResult
+
+    ctx.retrievals.record(query, k, ["runbook"], SearchResult(
+        hits=[KnowledgeHit(id=h.doc_id, kind="runbook", source=h.doc_id.split("#")[0].removeprefix("rb:"),
+                           title=h.title, content=h.text, score=1.0) for h in hits],
+        mode="keyword",
+    ))
 
 
 class _RagDisabledError(Exception):
