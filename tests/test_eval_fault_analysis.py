@@ -47,13 +47,25 @@ def _make_case(tmp_path: Path) -> Path:
 def test_analyze_case_reports_missing_cpu(tmp_path):
     case = _make_case(tmp_path)
     row = fault_analysis.analyze_case(case, {"case_id": CASE, "service": "svc", "fault": "cpu"}, ["svc_mem"])
-    assert row["case_id"] == CASE and row["fault"] == "cpu"
+    assert row["case_id"] == CASE and row["fault"] == "cpu" and row["target_indicator"] == "cpu"
     assert row["predicted_fault"] == "mem"
     assert row["root_in_top5"] is True
     assert row["baro_best_signal"] == "cpu"
     assert row["root_devs"]["cpu"] > 10
     # Lỗi hiện tại (Task 2 sửa): replay gọi tín hiệu là `cpu`, collect chỉ biết `cpu_cores` → evidence thiếu CPU.
     assert "memory_bytes" in row["ledger_signals"] and "cpu" not in row["ledger_signals"]
+
+
+def test_delay_fault_targets_latency_indicator(tmp_path, capsys):
+    # Agent ghi delay / loss thành `<svc>_latency` (metrics.indicator_for), nên "đúng fault" so với indicator đích.
+    case = _make_case(tmp_path)
+    answer = {"case_id": CASE, "dataset": "re2-ob", "service": "SVC", "fault": "delay"}
+    row = fault_analysis.analyze_case(case, answer, ["svc_latency", "other_cpu"])
+    assert row["predicted_fault"] == "latency" and row["target_indicator"] == "latency"
+    assert row["root_in_top5"] is True  # so tên đã chuẩn hóa (chữ thường, bỏ -db) như chấm AC@k
+    assert row["baro_best_signal"] == "cpu" and "memory_bytes" in row["ledger_signals"] and row["root_devs"]["cpu"] > 10
+    cells = [c.strip() for c in fault_analysis._row(row).strip("|").split("|")]
+    assert cells[:5] == [CASE, "delay", "latency", "latency", "có"]
 
 
 def test_predicted_fault_parsing():
@@ -80,11 +92,11 @@ def _env(tmp_path: Path) -> list[str]:
 def test_cli_prints_markdown_table(tmp_path, capsys):
     assert fault_analysis.main(["--split", "dev", *_env(tmp_path)]) == 0
     out = capsys.readouterr().out
-    assert "| case_id | fault | predicted_fault | đúng fault |" in out
+    assert "| case_id | fault | indicator đích | predicted_fault | đúng fault |" in out
     line = next(ln for ln in out.splitlines() if ln.startswith(f"| {CASE} |"))
     cells = [c.strip() for c in line.strip("|").split("|")]
-    assert cells[:6] == [CASE, "cpu", "mem", "không", "có", "cpu"]
-    assert cells[7].startswith("cpu=")
+    assert cells[:7] == [CASE, "cpu", "cpu", "mem", "không", "có", "cpu"]
+    assert cells[8].startswith("cpu=")
 
 
 def test_cli_refuses_test_split(tmp_path, capsys):
