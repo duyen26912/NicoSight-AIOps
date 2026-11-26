@@ -123,6 +123,27 @@ Lượt chạy duy nhất trên Dev, 24/11, `gpt-6-luna`, code `b45b47f`, 1 lầ
 - Path hợp lệ 0.724: mọi case có kết luận đều có đường lan truyền, cả 8 case trượt đều là uncertain (path rỗng).
 - Dev là số phát triển: không dùng làm số báo cáo cuối; mọi chỉnh sau này phải chạy lại bộ này và so với lượt này.
 
+### Investigator ReAct có giới hạn (G4-02, viết tay)
+
+Quyết định: **giữ investigator 1 lần gọi (`single`)** cho bản nộp. Điều tra = code thu bằng chứng tất định cho top-5
+(`collect.py`) + LLM suy luận trên sổ evidence có ID. Lý do: chi phí và thời gian dự đoán được, grounding đo được; chưa có
+số `gpt-6-luna` cho thấy ReAct hơn. Bản ReAct nằm trong code sau cờ `DIAGNOSE_INVESTIGATOR=react` (tool chỉ đọc +
+`search_runbook`, dừng theo checklist / `max_iterations` / ngân sách / timeout, tool lạ / tool ghi bị từ chối).
+
+Số tham khảo duy nhất (26/11, `eval/results/g4-02-free/`): **model free `nvidia/nemotron-3.5-super-vl:free`, không phải
+`gpt-6-luna`**, 3 case Dev, `max_iterations = 6`, code `2cab5c6`. Chi phí ước tính theo bảng giá `gpt-6-luna`.
+
+| Investigator | n | hợp lệ | AC@1 service | AC@1 service+fault | grounding | path hợp lệ | cost median (USD, ước tính) | thời gian median / p90 (s) | vòng LLM median | tool call tổng / từ chối |
+|---|---|---|---|---|---|---|---|---|---|---|
+| single | 3 | 3/3 | 1.000 | 0.333 | 1.000 | 0.667 | 0.001 | 33.8 / 100.0 | 1 | 0 / 0 |
+| react | 3 | 3/3 | 1.000 | 0.000 | 1.000 | 0.667 | 0.005 | 136.5 / 139.9 | 4 | 23 / 0 |
+
+- Vòng ReAct chạy trọn với LLM thật: 3/3 hợp lệ, 0 tool call bị từ chối, 0 lỗi tool, grounding không giảm.
+- Không thấy lợi ích: AC@1 service bằng nhau; service + fault type react trượt 1 case mà single đúng (n = 3, p = 1.0:
+  không kết luận được). Thời gian ~4×, chi phí ước tính ~5× bản 1 lần gọi (vẫn dưới 0,10 USD và 180 s).
+- Chưa làm: so sánh đủ 30 case Dev bằng `gpt-6-luna` (thiếu credit LLM), live chaos trên staging (máy chạy chưa có
+  quyền vào cluster, nhánh chưa deploy). Lệnh chạy lại khi có điều kiện: `make bench-compare` (xem `eval/bench/README.md`).
+
 <!-- MVP-19:BEGIN -->
 ## MVP live benchmark — đợt `b1` (dev)
 
