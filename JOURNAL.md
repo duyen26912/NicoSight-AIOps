@@ -50,6 +50,19 @@
 -
 
 ### Quyết định
+- **26/11 — Mở rộng F9 (PRD v2.5): trang Memory + thu hồi lý do reject (G4-14 backend, G4-15 frontend):**
+  - Vì sao: sau G4-10, lý do reject ảnh hưởng trực tiếp tới gợi ý của agent ở các lần chẩn đoán live sau, nhưng
+    không ai xem được kho đang lưu gì, và một lý do sai / lỗi thời làm agent né một hành động đúng mãi mãi.
+  - Thu hồi là chỉ thêm (bảng thu hồi riêng, không sửa / xoá bản ghi gốc), chỉ Team Lead, lý do bắt buộc, có audit;
+    giữ nguyên tính append-only của memory (migration 002).
+  - Không đổi agent (chỉ lọc lý do đã thu hồi khi tra), nên làm được sau mốc freeze agent; xếp sau G4-13.
+  - G4-15 kèm Việt hoá toàn bộ giao diện (hiện lẫn Anh - Việt).
+  - Hiện thực G4-14: migration 004 `rejection_retractions` (khoá chính = rejection id, FK tới bản gốc, CHECK chống
+    rò rỉ đề đánh giá như 003); thu hồi + audit `knowledge.retract` cùng transaction, lần bị chặn vẫn commit audit.
+    Agent lọc lý do đã thu hồi ở mọi đường tra (theo service, từ khoá, vector). "Số lần trích" = số incident có RCA
+    **đang lưu** trích lý do đó (chẩn đoán lại thay RCA cũ nên không đếm lịch sử). Mã lỗi mới: 409
+    `ALREADY_RETRACTED`, 422 `KNOWLEDGE_LEAK`, 503 `KNOWLEDGE_UNAVAILABLE` (chạy không DB). Bộ an toàn nhóm I
+    (S52–S56), tổng 56 kịch bản.
 - **26/11 — G4-10, memory lý do reject (US08):**
   - Reject → 1 dòng `rejection_reasons` (`rej-<proposal>`, `source_split='live'`) do backend ghi trong **cùng
     transaction** với proposal + audit, trong savepoint: ghi memory lỗi không làm hỏng quyết định reject; audit

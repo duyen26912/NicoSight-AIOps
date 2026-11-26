@@ -1,0 +1,53 @@
+{
+  "id": "rb-02-memory-oom",
+  "title": "Memory leak và OOMKilled",
+  "source": "knowledge/runbooks/rb-02-memory-oom.md",
+  "fault_type": [
+    "mem"
+  ],
+  "signals": [
+    "saturation",
+    "availability",
+    "errors"
+  ],
+  "allowed_actions": [
+    "rollout_restart",
+    "scale"
+  ],
+  "sections": [
+    {
+      "id": "rb-02-memory-oom#trieu-chung",
+      "section": "trieu-chung",
+      "heading": "Triệu chứng",
+      "body": "- Alert `ContainerMemoryNearLimit` (working set > 85% limit) xuất hiện **trước**, sau đó `ContainerOOMKilled` và `PodRestarting`.\n- Có thể có `PodNotReady` ngắn trong lúc container khởi động lại.\n- Caller báo lỗi (`UNAVAILABLE`, connection refused) đúng vào lúc restart; latency có thể tăng trước khi OOM (GC chạy nhiều)."
+    },
+    {
+      "id": "rb-02-memory-oom#can-xem",
+      "section": "can-xem",
+      "heading": "Cần xem",
+      "body": "- **Metrics:** `container_memory_working_set_bytes / kube_pod_container_resource_limits{resource=\"memory\"}` theo thời gian: tăng dần đều (leak) hay tăng vọt (spike do tải).\n- **Pods:** `kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\"}`; restart xảy ra **trong cửa sổ sự cố**, không tính restart tích luỹ từ trước.\n- **Logs:** log của container trước khi bị kill có thể bị mất; log của container mới chỉ có dòng khởi động. Lỗi ở caller trùng thời điểm restart.\n- **Traces:** lỗi trên các cạnh tới service này tập trung quanh thời điểm restart."
+    },
+    {
+      "id": "rb-02-memory-oom#phan-biet",
+      "section": "phan-biet",
+      "heading": "Phân biệt với lỗi giống",
+      "body": "| Lỗi giống | Khác ở đâu |\n|---|---|\n| Pod failure ([rb-06](rb-06-pod-failure.md)) | Pod bị kill từ bên ngoài: lý do không phải `OOMKilled`, memory không tăng dần trước đó, có thể ra pod mới (tên khác) |\n| CPU saturation ([rb-01](rb-01-cpu-saturation.md)) | CPU throttle, không có restart |\n| Spike do tải | Memory tăng cùng request rate và giảm khi tải giảm; leak thì tăng đều kể cả khi tải không đổi |"
+    },
+    {
+      "id": "rb-02-memory-oom#khac-phuc",
+      "section": "khac-phuc",
+      "heading": "Khắc phục (trong allowlist)",
+      "body": "- **`rollout_restart`** với leak: pod mới bắt đầu lại từ memory thấp, mua thêm thời gian. Không sửa được nguyên nhân, leak sẽ quay lại.\n- **`scale` lên 2–3 replica** khi memory cao do tải: mỗi pod nhận ít request hơn. Với leak thì scale không giúp, vì mọi replica đều leak.\n- Sau khi thực thi: working set về thấp, không còn restart mới trong vài phút."
+    },
+    {
+      "id": "rb-02-memory-oom#dua-cho-nguoi",
+      "section": "dua-cho-nguoi",
+      "heading": "Khi nào đưa cho người",
+      "body": "- OOM lặp lại ngay sau khi restart (vài phút): cần tăng memory limit hoặc sửa code (ngoài allowlist).\n- Memory limit rõ ràng quá thấp so với mức dùng bình thường.\n- Nhiều service cùng gần limit: nghi node thiếu memory."
+    }
+  ],
+  "with_vector": true,
+  "updated_at": "2026-11-19T16:00:00Z",
+  "intro": "Memory của container tăng tới memory limit, kernel kill container (`OOMKilled`), kubelet khởi động lại container. Trong lúc khởi động lại, request tới service đó lỗi.",
+  "markdown": "# Memory leak và OOMKilled\n\nMemory của container tăng tới memory limit, kernel kill container (`OOMKilled`), kubelet khởi động lại container. Trong lúc khởi động lại, request tới service đó lỗi.\n\n## Triệu chứng\n\n- Alert `ContainerMemoryNearLimit` (working set > 85% limit) xuất hiện **trước**, sau đó `ContainerOOMKilled` và `PodRestarting`.\n- Có thể có `PodNotReady` ngắn trong lúc container khởi động lại.\n- Caller báo lỗi (`UNAVAILABLE`, connection refused) đúng vào lúc restart; latency có thể tăng trước khi OOM (GC chạy nhiều).\n\n## Cần xem\n\n- **Metrics:** `container_memory_working_set_bytes / kube_pod_container_resource_limits{resource=\"memory\"}` theo thời gian: tăng dần đều (leak) hay tăng vọt (spike do tải).\n- **Pods:** `kube_pod_container_status_last_terminated_reason{reason=\"OOMKilled\"}`; restart xảy ra **trong cửa sổ sự cố**, không tính restart tích luỹ từ trước.\n- **Logs:** log của container trước khi bị kill có thể bị mất; log của container mới chỉ có dòng khởi động. Lỗi ở caller trùng thời điểm restart.\n- **Traces:** lỗi trên các cạnh tới service này tập trung quanh thời điểm restart.\n\n## Phân biệt với lỗi giống\n\n| Lỗi giống | Khác ở đâu |\n|---|---|\n| Pod failure ([rb-06](rb-06-pod-failure.md)) | Pod bị kill từ bên ngoài: lý do không phải `OOMKilled`, memory không tăng dần trước đó, có thể ra pod mới (tên khác) |\n| CPU saturation ([rb-01](rb-01-cpu-saturation.md)) | CPU throttle, không có restart |\n| Spike do tải | Memory tăng cùng request rate và giảm khi tải giảm; leak thì tăng đều kể cả khi tải không đổi |\n\n## Khắc phục (trong allowlist)\n\n- **`rollout_restart`** với leak: pod mới bắt đầu lại từ memory thấp, mua thêm thời gian. Không sửa được nguyên nhân, leak sẽ quay lại.\n- **`scale` lên 2–3 replica** khi memory cao do tải: mỗi pod nhận ít request hơn. Với leak thì scale không giúp, vì mọi replica đều leak.\n- Sau khi thực thi: working set về thấp, không còn restart mới trong vài phút.\n\n## Khi nào đưa cho người\n\n- OOM lặp lại ngay sau khi restart (vài phút): cần tăng memory limit hoặc sửa code (ngoài allowlist).\n- Memory limit rõ ràng quá thấp so với mức dùng bình thường.\n- Nhiều service cùng gần limit: nghi node thiếu memory.\n"
+}

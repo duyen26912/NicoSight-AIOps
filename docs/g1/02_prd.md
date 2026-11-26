@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.4 | Ngày cập nhật | 26/11/2026 |
+| Phiên bản | v2.5 | Ngày cập nhật | 26/11/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -379,6 +379,9 @@ stateDiagram-v2
 **Tiêu chí nghiệm thu:**
 - Kho RAG (pgvector) chỉ chứa runbook, sự cố tập Train và lý do bị từ chối; **không bao giờ** chứa case Dev / Test.
 - Kết luận ghi rõ đã tham khảo tài liệu nào. Đóng góp của RAG được đo bằng cách so bản đầy đủ với bản bỏ RAG.
+- Lý do bị từ chối chỉ dùng cho chẩn đoán live; benchmark RCAEval (replay) không tra memory live.
+- *(v2.5)* Dashboard có trang Memory: SRE và Team Lead xem kho đang lưu gì (lý do bị từ chối kèm incident / đề xuất gốc và số lần agent đã trích, runbook, thống kê sự cố Train).
+- *(v2.5)* Team Lead thu hồi được một lý do bị từ chối sai hoặc lỗi thời, lý do thu hồi bắt buộc, có audit. Thu hồi là **chỉ thêm** (bản ghi gốc không bị sửa / xoá); agent không dùng lý do đã thu hồi.
 
 **Ví dụ:** Team Lead từng từ chối "scale payment lên 3" vì "memory leak thì scale không giải quyết được" → lần sau agent đề xuất restart.
 
@@ -712,6 +715,8 @@ flowchart TD
 | `POST /proposals/{id}/submit` | SRE | Gửi duyệt, người gọi trở thành requester |
 | `POST /proposals/{id}/approve` · `/reject` | Team Lead | Duyệt (kiểm tra lại rồi thực thi) hoặc từ chối kèm lý do |
 | `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain |
+| `GET /knowledge/summary` · `GET /knowledge/rejections` · `GET /knowledge/runbooks[/{id}]` | SRE, Team Lead | Xem kho tri thức / memory (v2.5, [F9](#f9)): số bản ghi theo nguồn, lý do bị từ chối (lọc, số lần được trích), nội dung runbook |
+| `POST /knowledge/rejections/{id}/retract` | Team Lead | Thu hồi một lý do bị từ chối, lý do thu hồi bắt buộc, có audit; chỉ thêm, agent bỏ qua lý do đã thu hồi (v2.5) |
 | `POST /chaos` · `POST /chaos/reset` | Người dùng / Team Lead | Inject 1 trong 7 kịch bản; reset môi trường (chỉ Team Lead) |
 | `WS /ws` | Dashboard | Đẩy sự kiện realtime: incident, RCA, đề xuất, audit |
 
@@ -1015,4 +1020,5 @@ gantt
 | 15/11/2026 | 2.1 | Sửa sau khi rà soát: thêm Hình 6 (Gantt); gắn mã chức năng scope.md cho danh sách MVP và điều kiện CP1; sửa ví dụ rollback theo scope.md §8.1; điền số metrics từng bộ RCAEval; đồng bộ Hình 2, Hình 4; ghi rõ nguồn số ITBench-AA | Nguyễn Đức Huân |
 | 15/11/2026 | 2.2 | Đồng bộ với brief v1.2 và scope.md v1.1: Langfuse + mock PagerDuty vào W2 để đạt điều kiện CP1; allowlist ghi rõ delete pod ở P1; mock PagerDuty là nguồn alert vào; thêm mức tự chủ theo hành động vào P2 | Khuất Duy Hiếu |
 | 19/11/2026 | 2.3 | Ghi quyết định nhóm 19/11 (G3-12): Langfuse dùng bản Cloud (8.1, 8.4, 10.2); đóng câu hỏi inject_time, agent thấy mốc này dưới tên `alert_time` (7.3, 7.4, Phụ lục); thứ tự cắt scope khi W2 không kịp: giữ Langfuse, cắt WebSocket trước (5, 10.3); sửa số phiên bản ở đầu tài liệu | Nguyễn Thị Duyên |
+| 26/11/2026 | 2.5 | F9: thêm trang Memory trên dashboard (xem lý do bị từ chối, runbook, sự cố Train) và thu hồi lý do bị từ chối (Team Lead, chỉ thêm, có audit); ghi rõ memory live không dùng cho replay; thêm 2 dòng endpoint `/knowledge/*` ở 8.3. Ticket G4-14 (backend), G4-15 (frontend). Không có dòng changelog cho v2.4 ở đầu tài liệu | Khuất Duy Hiếu |
 

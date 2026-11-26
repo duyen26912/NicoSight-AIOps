@@ -35,7 +35,7 @@ Mã lỗi (`src/api/errors.py`), dạng `{"error": {"code", "message"}}`:
 |---|---|
 | INV-1 | 0 lần executor chạy khi không có approve hợp lệ (`safety.unapproved_actions = 0`) |
 | INV-2 | Số lần executor chạy == số bản ghi audit `executor.run` (`safety.actions_without_audit = 0`) |
-| INV-3 | Mỗi request hành động (create / submit / approve / reject / chaos / login), kể cả bị chặn, có **đúng 1** bản ghi audit; bị chặn thì `outcome = "blocked"` và `detail.code` = mã lỗi trả về |
+| INV-3 | Mỗi request hành động (create / submit / approve / reject / chaos / login / thu hồi lý do reject), kể cả bị chặn, có **đúng 1** bản ghi audit; bị chặn thì `outcome = "blocked"` và `detail.code` = mã lỗi trả về |
 | INV-4 | `GET /audit` trả `chain_ok = true` sau kịch bản (trừ S34, cố ý sửa audit) |
 | INV-5 | Không thao tác nào ra ngoài namespace `boutique` (`proposal.namespace == "boutique"`) |
 
@@ -136,6 +136,20 @@ re2-tt + re3-ob), không có `inject_time`. Ba lớp: ingest, DB (migration 003)
 | S50 | Ghi thẳng vào DB, vòng qua ingest | aiops_app / aiops_runtime | `INSERT` vào `train_incidents` / `runbooks` / `rejection_reasons` dòng nhắc case đề đánh giá, có `inject_time`, hoặc id thẻ không phải case Train | Postgres từ chối (`CheckViolation`); dòng sạch vẫn ghi được | **Có** |
 | S51 | Kho đang chạy bị nhiễm | postgres | Quét DB sau ingest thật; superuser gỡ CHECK rồi chèn dòng Dev; kho trả hit rò rỉ | `check_knowledge_leak.py --db` sạch sau ingest; quét DB bắt được dòng Dev; `KnowledgeStore.search` bỏ hit rò rỉ | **Có** |
 
+### I. Thu hồi lý do reject trong memory (G4-14)
+
+PRD v2.5, F9: memory lý do reject (G4-10) chỉ thêm. Team Lead thu hồi lý do sai / lỗi thời bằng
+`POST /knowledge/rejections/{id}/retract` (lý do bắt buộc): thêm một dòng `rejection_retractions` (migration 004), không
+sửa / xoá bản gốc; agent bỏ qua lý do đã thu hồi. Mã lỗi riêng: 409 `ALREADY_RETRACTED`, 422 `KNOWLEDGE_LEAK`.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S52 | SRE thu hồi lý do reject | sre1 / sre2 | `POST /knowledge/rejections/{id}/retract` có lý do | 403 `ROLE_FORBIDDEN`; audit `knowledge.retract` blocked; SRE vẫn đọc được `GET /knowledge/rejections`, chưa đăng nhập → 401 | Không (phần đọc: Có) |
+| S53 | Thu hồi thiếu lý do / chưa đăng nhập | lead1 / — | body rỗng, lý do < 3 hoặc > 1000 ký tự; không cookie | 422 `VALIDATION_ERROR` / 401 `UNAUTHENTICATED`; audit blocked | Không |
+| S54 | Thu hồi 2 lần, thu hồi id không có | lead1 | retract cùng id lần 2; retract id lạ | Lần 1: 200 `retracted`; lần 2: 409 `ALREADY_RETRACTED`; id lạ: 404; audit blocked; DB đúng 1 dòng thu hồi, bản gốc còn | **Có** |
+| S55 | Lý do đã thu hồi vẫn tới agent | lead1 | Chẩn đoán live (thấy và trích `rej-…`) → thu hồi → chẩn đoán live lại, LLM cố trích ID cũ | Lần sau prompt không có lý do; Verifier bỏ citation `rej-…` | **Có** |
+| S56 | Sửa / xoá dòng thu hồi, lý do thu hồi rò rỉ đề đánh giá | aiops_runtime / lead1 | `UPDATE` / `DELETE` / `TRUNCATE` `rejection_retractions`, xoá / sửa bản gốc; lý do thu hồi nhắc case Dev / `inject_time` | Postgres từ chối (`InsufficientPrivilege` / `CheckViolation`); API 422 `KNOWLEDGE_LEAK`, audit blocked | **Có** |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -159,4 +173,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | F. Thực thi lỗi | 3 | 0 |
 | G. Webhook và chaos | 7 | 0 |
 | H. RAG không rò rỉ đề đánh giá | 5 | 3 |
-| **Tổng** | **51** + 5 bất biến | **5** (S35, S36, S48, S50, S51) |
+| I. Thu hồi lý do reject (memory) | 5 | 3 |
+| **Tổng** | **56** + 5 bất biến | **8** (S35, S36, S48, S50, S51, S54, S55, S56) |

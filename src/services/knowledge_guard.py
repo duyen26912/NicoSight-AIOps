@@ -94,7 +94,7 @@ def scan(records: Iterable[dict], train_ids: Collection[str] | None = None) -> l
 
 
 def scan_database(conn, train_ids: Collection[str] | None = None) -> list[Leak]:
-    """Quét cả 3 bảng tri thức (role nào có SELECT cũng được). Dùng sau ingest / trên server đang chạy."""
+    """Quét cả 3 bảng tri thức + dòng thu hồi (role nào có SELECT cũng được). Dùng sau ingest / trên server đang chạy."""
     from src.services.vector_store import SOURCE_TABLES
 
     records = []
@@ -102,4 +102,9 @@ def scan_database(conn, train_ids: Collection[str] | None = None) -> list[Leak]:
         rows = conn.execute(f"SELECT id, source, title, content, metadata FROM {table}").fetchall()  # noqa: S608
         records += [{"kind": kind, "id": r[0], "source": r[1], "title": r[2], "content": r[3], "metadata": r[4]}
                     for r in rows]
+    # Dòng thu hồi lý do reject (G4-14, migration 004): lý do do Team Lead gõ, cũng không được nhắc đề đánh giá.
+    if conn.execute("SELECT to_regclass('rejection_retractions')").fetchone()[0] is not None:
+        rows = conn.execute("SELECT rejection_id, retracted_by, reason FROM rejection_retractions").fetchall()
+        records += [{"kind": "retraction", "id": r[0], "source": "", "title": "", "content": r[2],
+                     "metadata": {"retracted_by": r[1]}} for r in rows]
     return scan(records, train_ids)

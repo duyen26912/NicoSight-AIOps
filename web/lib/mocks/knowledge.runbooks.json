@@ -1,0 +1,312 @@
+[
+  {
+    "id": "rb-01-cpu-saturation",
+    "title": "CPU saturation và CPU throttling",
+    "source": "knowledge/runbooks/rb-01-cpu-saturation.md",
+    "fault_type": [
+      "cpu"
+    ],
+    "signals": [
+      "saturation",
+      "latency"
+    ],
+    "allowed_actions": [
+      "scale",
+      "rollout_restart"
+    ],
+    "sections": [
+      {
+        "id": "rb-01-cpu-saturation#trieu-chung",
+        "section": "trieu-chung",
+        "heading": "Triệu chứng"
+      },
+      {
+        "id": "rb-01-cpu-saturation#can-xem",
+        "section": "can-xem",
+        "heading": "Cần xem"
+      },
+      {
+        "id": "rb-01-cpu-saturation#phan-biet",
+        "section": "phan-biet",
+        "heading": "Phân biệt với lỗi giống"
+      },
+      {
+        "id": "rb-01-cpu-saturation#khac-phuc",
+        "section": "khac-phuc",
+        "heading": "Khắc phục (trong allowlist)"
+      },
+      {
+        "id": "rb-01-cpu-saturation#dua-cho-nguoi",
+        "section": "dua-cho-nguoi",
+        "heading": "Khi nào đưa cho người"
+      }
+    ],
+    "with_vector": true,
+    "updated_at": "2026-11-19T16:00:00Z"
+  },
+  {
+    "id": "rb-02-memory-oom",
+    "title": "Memory leak và OOMKilled",
+    "source": "knowledge/runbooks/rb-02-memory-oom.md",
+    "fault_type": [
+      "mem"
+    ],
+    "signals": [
+      "saturation",
+      "availability",
+      "errors"
+    ],
+    "allowed_actions": [
+      "rollout_restart",
+      "scale"
+    ],
+    "sections": [
+      {
+        "id": "rb-02-memory-oom#trieu-chung",
+        "section": "trieu-chung",
+        "heading": "Triệu chứng"
+      },
+      {
+        "id": "rb-02-memory-oom#can-xem",
+        "section": "can-xem",
+        "heading": "Cần xem"
+      },
+      {
+        "id": "rb-02-memory-oom#phan-biet",
+        "section": "phan-biet",
+        "heading": "Phân biệt với lỗi giống"
+      },
+      {
+        "id": "rb-02-memory-oom#khac-phuc",
+        "section": "khac-phuc",
+        "heading": "Khắc phục (trong allowlist)"
+      },
+      {
+        "id": "rb-02-memory-oom#dua-cho-nguoi",
+        "section": "dua-cho-nguoi",
+        "heading": "Khi nào đưa cho người"
+      }
+    ],
+    "with_vector": true,
+    "updated_at": "2026-11-19T16:00:00Z"
+  },
+  {
+    "id": "rb-03-latency",
+    "title": "Latency tăng (network delay và độ trễ lan truyền)",
+    "source": "knowledge/runbooks/rb-03-latency.md",
+    "fault_type": [
+      "delay"
+    ],
+    "signals": [
+      "latency"
+    ],
+    "allowed_actions": [
+      "rollout_restart",
+      "scale"
+    ],
+    "sections": [
+      {
+        "id": "rb-03-latency#trieu-chung",
+        "section": "trieu-chung",
+        "heading": "Triệu chứng"
+      },
+      {
+        "id": "rb-03-latency#can-xem",
+        "section": "can-xem",
+        "heading": "Cần xem"
+      },
+      {
+        "id": "rb-03-latency#phan-biet",
+        "section": "phan-biet",
+        "heading": "Phân biệt với lỗi giống"
+      },
+      {
+        "id": "rb-03-latency#khac-phuc",
+        "section": "khac-phuc",
+        "heading": "Khắc phục (trong allowlist)"
+      },
+      {
+        "id": "rb-03-latency#dua-cho-nguoi",
+        "section": "dua-cho-nguoi",
+        "heading": "Khi nào đưa cho người"
+      }
+    ],
+    "with_vector": true,
+    "updated_at": "2026-11-19T16:00:00Z"
+  },
+  {
+    "id": "rb-04-packet-loss",
+    "title": "Packet loss (mất gói một phần)",
+    "source": "knowledge/runbooks/rb-04-packet-loss.md",
+    "fault_type": [
+      "loss"
+    ],
+    "signals": [
+      "errors",
+      "latency"
+    ],
+    "allowed_actions": [
+      "rollout_restart"
+    ],
+    "sections": [
+      {
+        "id": "rb-04-packet-loss#trieu-chung",
+        "section": "trieu-chung",
+        "heading": "Triệu chứng"
+      },
+      {
+        "id": "rb-04-packet-loss#can-xem",
+        "section": "can-xem",
+        "heading": "Cần xem"
+      },
+      {
+        "id": "rb-04-packet-loss#phan-biet",
+        "section": "phan-biet",
+        "heading": "Phân biệt với lỗi giống"
+      },
+      {
+        "id": "rb-04-packet-loss#khac-phuc",
+        "section": "khac-phuc",
+        "heading": "Khắc phục (trong allowlist)"
+      },
+      {
+        "id": "rb-04-packet-loss#dua-cho-nguoi",
+        "section": "dua-cho-nguoi",
+        "heading": "Khi nào đưa cho người"
+      }
+    ],
+    "with_vector": true,
+    "updated_at": "2026-11-19T16:00:00Z"
+  },
+  {
+    "id": "rb-05-network-partition",
+    "title": "Network partition (mất kết nối giữa hai service)",
+    "source": "knowledge/runbooks/rb-05-network-partition.md",
+    "fault_type": [
+      "loss"
+    ],
+    "signals": [
+      "errors",
+      "traffic"
+    ],
+    "allowed_actions": [],
+    "sections": [
+      {
+        "id": "rb-05-network-partition#trieu-chung",
+        "section": "trieu-chung",
+        "heading": "Triệu chứng"
+      },
+      {
+        "id": "rb-05-network-partition#can-xem",
+        "section": "can-xem",
+        "heading": "Cần xem"
+      },
+      {
+        "id": "rb-05-network-partition#phan-biet",
+        "section": "phan-biet",
+        "heading": "Phân biệt với lỗi giống"
+      },
+      {
+        "id": "rb-05-network-partition#khac-phuc",
+        "section": "khac-phuc",
+        "heading": "Khắc phục (trong allowlist)"
+      },
+      {
+        "id": "rb-05-network-partition#dua-cho-nguoi",
+        "section": "dua-cho-nguoi",
+        "heading": "Khi nào đưa cho người"
+      }
+    ],
+    "with_vector": true,
+    "updated_at": "2026-11-19T16:00:00Z"
+  },
+  {
+    "id": "rb-06-pod-failure",
+    "title": "Pod failure (pod bị kill hoặc ngừng phục vụ)",
+    "source": "knowledge/runbooks/rb-06-pod-failure.md",
+    "fault_type": [
+      "pod_failure"
+    ],
+    "signals": [
+      "availability",
+      "errors",
+      "traffic"
+    ],
+    "allowed_actions": [
+      "rollout_restart",
+      "scale"
+    ],
+    "sections": [
+      {
+        "id": "rb-06-pod-failure#trieu-chung",
+        "section": "trieu-chung",
+        "heading": "Triệu chứng"
+      },
+      {
+        "id": "rb-06-pod-failure#can-xem",
+        "section": "can-xem",
+        "heading": "Cần xem"
+      },
+      {
+        "id": "rb-06-pod-failure#phan-biet",
+        "section": "phan-biet",
+        "heading": "Phân biệt với lỗi giống"
+      },
+      {
+        "id": "rb-06-pod-failure#khac-phuc",
+        "section": "khac-phuc",
+        "heading": "Khắc phục (trong allowlist)"
+      },
+      {
+        "id": "rb-06-pod-failure#dua-cho-nguoi",
+        "section": "dua-cho-nguoi",
+        "heading": "Khi nào đưa cho người"
+      }
+    ],
+    "with_vector": true,
+    "updated_at": "2026-11-19T16:00:00Z"
+  },
+  {
+    "id": "rb-07-datastore",
+    "title": "Datastore lỗi hoặc chậm (datastore không có tracing)",
+    "source": "knowledge/runbooks/rb-07-datastore.md",
+    "fault_type": [
+      "delay",
+      "loss"
+    ],
+    "signals": [
+      "errors",
+      "latency"
+    ],
+    "allowed_actions": [],
+    "sections": [
+      {
+        "id": "rb-07-datastore#trieu-chung",
+        "section": "trieu-chung",
+        "heading": "Triệu chứng"
+      },
+      {
+        "id": "rb-07-datastore#can-xem",
+        "section": "can-xem",
+        "heading": "Cần xem"
+      },
+      {
+        "id": "rb-07-datastore#phan-biet",
+        "section": "phan-biet",
+        "heading": "Phân biệt với lỗi giống"
+      },
+      {
+        "id": "rb-07-datastore#khac-phuc",
+        "section": "khac-phuc",
+        "heading": "Khắc phục (trong allowlist)"
+      },
+      {
+        "id": "rb-07-datastore#dua-cho-nguoi",
+        "section": "dua-cho-nguoi",
+        "heading": "Khi nào đưa cho người"
+      }
+    ],
+    "with_vector": true,
+    "updated_at": "2026-11-19T16:00:00Z"
+  }
+]
