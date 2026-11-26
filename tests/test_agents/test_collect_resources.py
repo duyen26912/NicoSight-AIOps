@@ -44,9 +44,22 @@ def test_replay_cpu_reaches_ledger():
 def test_diskio_zero_baseline_no_crash():
     flat = _lines([_ms("diskio", [0.0] * 10, [0.0] * 5)]).all()
     assert len(flat) == 1 and "[bất thường]" not in flat[0].text and "disk I/O" in flat[0].text
-    jump = _lines([_ms("diskio", [0.0] * 10, [50.0] * 5)]).all()
-    assert len(jump) == 1 and "[bất thường]" in jump[0].text
-    assert "×" not in jump[0].text  # nền 0 → không có tỉ lệ
+    # Nền 0: không có tỉ lệ, z khổng lồ chỉ do sàn thang 1e-3 → chỉ đánh dấu khi trung bình sau mốc ≥ _ZERO_BASE_MIN.
+    small = _lines([_ms("diskio", [0.0] * 10, [50.0] * 5)]).all()
+    assert len(small) == 1 and "[bất thường]" not in small[0].text
+    assert "×" not in small[0].text  # nền 0 → không có tỉ lệ
+
+
+def test_zero_baseline_tiny_step_not_tagged():
+    tiny = _lines([_ms("diskio", [0.0] * 10, [0.01] * 5)]).all()
+    assert len(tiny) == 1 and "[bất thường]" not in tiny[0].text
+    sock = _lines([_ms("socket", [0.0] * 10, [1.0] * 5)]).all()  # socket không có ngưỡng nền 0 → không dấu
+    assert len(sock) == 1 and "[bất thường]" not in sock[0].text
+
+
+def test_diskio_zero_baseline_real_stress_tagged():
+    items = _lines([_ms("diskio", [0.0] * 10, [2e5] * 5)]).all()
+    assert len(items) == 1 and "[bất thường]" in items[0].text and "×" not in items[0].text
 
 
 def test_socket_flat_not_anomalous():
@@ -85,8 +98,12 @@ _LIVE_EXPECTED = (
 )  # chụp từ code trước G4-11 (3b8d692)
 
 
+def _base10(v: float) -> list[float]:
+    return [v] * 10
+
+
 def _live_fixture() -> list[MetricSeries]:
-    base10 = lambda v: [v] * 10  # noqa: E731
+    base10 = _base10
     return [
         _ms("latency_p99_seconds", base10(0.02), [0.4, 0.5, 0.45, 0.6, 0.5]),
         _ms("error_ratio", base10(0.001), [0.05, 0.1, 0.08, 0.07, 0.09]),
