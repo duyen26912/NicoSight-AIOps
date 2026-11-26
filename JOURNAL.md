@@ -59,6 +59,8 @@
     không ghi số hay tên tập).
   - Chặt hơn quy ước 22/11 ("mọi chỉnh prompt / config chỉ dựa trên Dev"): ở G4-11 tham số được fit và chọn trên
     Train, Dev chỉ chạy **một lần** để lấy số cuối, không dùng để chỉnh tiếp.
+  - Sửa thêm sau lượt Train agent (chỉ dùng đáp án Train): LLM bỏ gợi ý ở 15/161 case và sai cả 15 (chủ yếu
+    delay→disk); prompt buộc theo gợi ý trừ khi có bằng chứng tự thân khác loại.
 - **26/11 — G4-07, thẻ sự cố tập Train cho RAG:**
   - Thẻ sinh **bằng code, không LLM** (`scripts/build_train_cards.py`) từ đề mù Train qua `ReplayDataSource` + đáp án
     Train, commit vào `knowledge/train_incidents/cards.jsonl` (215 thẻ) để init container `ingest-knowledge` nạp như
