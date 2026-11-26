@@ -61,8 +61,11 @@
   - Delete pod: người duyệt phải thấy đúng pod sẽ bị xoá, nên backend chốt pod lúc tạo đề xuất (chưa Ready → nhiều
     restart → cũ nhất) chứ không chọn lúc thực thi. Executor kiểm owner pod → ReplicaSet → Deployment (không tin tiền tố
     tên hay label), xoá với precondition UID, chờ đủ pod Ready không tính pod cũ / pod đang dừng. Không có rollback.
-  - Prompt `rca_mvp.md` / `rca_react.md` thêm `delete_pod` (không nêu tên service nào). Đổi prompt → cần chạy lại
-    regression 30 case Dev trước agent freeze.
+  - Prompt `rca_mvp.md` / `rca_react.md` thêm `delete_pod` (không nêu tên service nào). Regression Dev (`97561da`,
+    sau khi nạp lại kho RAG vì test DB đã truncate nó): service 0.933, service + fault 0.433 (G4-10: 0.467, G4-08:
+    0.433), hợp lệ 30/30, uncertain 1/30, path hợp lệ 0.967, 22/30 có citation, chi phí tổng 0.039 USD. Replay không
+    sinh recommendation (30/30 null ở cả hai đợt) nên dòng prompt mới gần như không tác động; 8 case đổi kết quả theo
+    cả hai chiều là dao động giữa các lần chạy: không hồi quy.
   - Bộ an toàn nhóm C thêm S57–S62.
 - **26/11 — Mở rộng F9 (PRD v2.5): trang Memory + thu hồi lý do reject (G4-14 backend, G4-15 frontend):**
   - Vì sao: sau G4-10, lý do reject ảnh hưởng trực tiếp tới gợi ý của agent ở các lần chẩn đoán live sau, nhưng
