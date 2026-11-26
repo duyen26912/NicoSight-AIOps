@@ -56,7 +56,7 @@ split, dựng `ranks` từ `RCAResult` (`root_cause` + `fault_type` → `<servic
 của `ranking`). Case timeout / lỗi / not_implemented là **output không hợp lệ** (`ranks: []`): `diagnose` trả
 ranking BARO dự phòng cho các case này, nhưng không được tính là điểm của agent.
 
-`.env` của máy chạy cần `OPENAI_API_KEY` / cấu hình LiteLLM và key Langfuse project `ncs-bench` (không ghi giá trị
+`.env` của máy chạy cần `OPENAI_API_KEY` và key Langfuse project `ncs-bench` (không ghi giá trị
 vào repo). Thứ tự chạy:
 
 ```bash

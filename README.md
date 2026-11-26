@@ -80,7 +80,7 @@ Hệ thống gồm 6 lớp, đọc từ trên xuống (PRD §8.1, Hình 4):
   nên agent chạy giống nhau khi benchmark và khi chạy thật.
 - **Evidence & Statistical Layer** (`src/evidence/`, code, không LLM): gom alert thành incident, xếp hạng nghi
   phạm trên topology, chọn top-5 suspects.
-- **AI Agent Layer** (`src/agents/`): gọi gpt-6-luna qua LiteLLM, chỉ dùng read-only tools; **Verifier** kiểm lại
+- **AI Agent Layer** (`src/agents/`): gọi gpt-6-luna thẳng qua OpenAI API, chỉ dùng read-only tools; **Verifier** kiểm lại
   evidence trước khi trả kết quả.
 - **HITL / Policy Layer** (`src/hitl/`, code, không LLM): RBAC, SoD, allowlist, dry-run, rollback, hết hạn 15
   phút. Chỉ **Executor** được thay đổi cluster.
@@ -110,7 +110,7 @@ flowchart TB
     end
 
     subgraph L4["4. AI Agent Layer"]
-        LLM["LLM qua LiteLLM"]
+        LLM["LLM: OpenAI API"]
         AG["LangGraph ReAct agent<br/>read-only tools (đọc qua datasource interface)"]
         RAG["RAG (pgvector)<br/>runbook · sự cố Train · lý do bị từ chối"]
         VER["Verifier (code)<br/>grounding evidence · đường lan ∈ topology<br/>confidence theo luật"]
@@ -194,8 +194,9 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td><code>SESSION_TTL_MINUTES</code></td><td><code>480</code></td><td></td></tr>
 <tr><td><code>SESSION_COOKIE_SECURE</code></td><td><code>false</code></td><td><code>true</code> khi chạy sau HTTPS</td></tr>
 <tr><td rowspan="6" align="center"><b>LLM</b><br><sub>agent RCA</sub></td><td><code>OPENAI_API_KEY</code></td><td>rỗng</td><td>Không có thì agent không gọi LLM</td></tr>
-<tr><td><code>LLM_BASE_URL</code></td><td>rỗng = gọi thẳng OpenAI</td><td>LiteLLM proxy (OpenAI-compatible)</td></tr>
+<tr><td><code>LLM_BASE_URL</code></td><td>rỗng = gọi thẳng OpenAI</td><td>Endpoint tương thích OpenAI khác (thường để trống)</td></tr>
 <tr><td><code>MODEL_RCA</code></td><td><code>gpt-6-luna</code></td><td>Model khoá cho bản nộp</td></tr>
+<tr><td><code>MODEL_EMBEDDING</code></td><td><code>text-embedding-3-small</code></td><td>Embedding cho kho RAG (1536 chiều, khớp <code>db/migrations/002_knowledge.sql</code>)</td></tr>
 <tr><td><code>LLM_PRICE_INPUT_PER_MTOK</code><br><code>LLM_PRICE_CACHED_INPUT_PER_MTOK</code><br><code>LLM_PRICE_OUTPUT_PER_MTOK</code></td><td><code>0.10</code>, <code>0.01</code>, <code>0.50</code></td><td>Giá USD / 1M token của gpt-6-luna, tính <code>cost_usd</code> khi proxy không trả chi phí</td></tr>
 <tr><td><code>LANGFUSE_PUBLIC_KEY</code><br><code>LANGFUSE_SECRET_KEY</code></td><td>rỗng = tắt tracing</td><td>Project <code>ncs-bench</code> (eval), <code>ncs-staging</code> / <code>ncs-prod</code> (Secret <code>aiops-langfuse</code>). Kiểm: <code>python -m src.services.tracing ping</code></td></tr>
 <tr><td><code>LANGFUSE_BASE_URL</code><br><code>LANGFUSE_TRACING_ENVIRONMENT</code></td><td><code>https://jp.cloud.langfuse.com</code>, <code>development</code></td><td>Giá model trên Langfuse: <code>python -m src.services.tracing sync-price</code></td></tr>

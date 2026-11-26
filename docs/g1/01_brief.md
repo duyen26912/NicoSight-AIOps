@@ -234,7 +234,7 @@ flowchart TB
     end
 
     subgraph L4["4. AI Agent Layer"]
-        LLM["LLM qua LiteLLM"]
+        LLM["LLM: OpenAI API"]
         AG["LangGraph ReAct agent<br/>read-only tools"]
         RAG["RAG (pgvector)<br/>runbook · sự cố Train · lý do bị từ chối"]
         VER["Verifier (code)<br/>grounding evidence · đường lan ∈ topology<br/>confidence theo luật"]
@@ -340,7 +340,7 @@ flowchart TB
 | Nhóm | Công nghệ |
 |---|---|
 | Frontend / Backend | Next.js 16 · FastAPI, Python 3.11, Pydantic v2, WebSocket |
-| AI Agent / LLM | LangGraph 1.x, LangChain 1.x, LLM qua LiteLLM, Langfuse Cloud (LLM observability) |
+| AI Agent / LLM | LangGraph 1.x, LangChain 1.x, OpenAI API (gpt-6-luna; embedding text-embedding-3-small), Langfuse Cloud (LLM observability) |
 | Database | PostgreSQL + pgvector |
 | Monitoring | Prometheus, Alertmanager, OpenTelemetry Collector, Jaeger v2, Grafana |
 | Infra / Testing | k3s, helmfile, Docker, GitHub Actions, Chaos Mesh, pytest, hypothesis |

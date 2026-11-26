@@ -1,4 +1,4 @@
-.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-bootstrap db-psql test-db db-migrate web-dev web-build release
+.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-bootstrap db-psql test-db db-migrate kb-ingest kb-train-cards web-dev web-build release
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -76,10 +76,19 @@ test-db:
 	TEST_DATABASE_URL=postgresql://aiops_runtime:$${AIOPS_RUNTIME_PASSWORD:-aiops_runtime}@127.0.0.1:5432/aiops \
 	TEST_DATABASE_URL_APP=postgresql://aiops_app:$${AIOPS_APP_PASSWORD:-aiops_app}@127.0.0.1:5432/aiops \
 	TEST_DATABASE_URL_ADMIN=postgresql://postgres:$${POSTGRES_PASSWORD:-postgres}@127.0.0.1:5432/aiops \
-	REQUIRE_DB_TESTS=1 pytest tests/test_services/test_db.py tests/test_services/test_persistence.py tests/safety/test_e_audit.py -v
+	REQUIRE_DB_TESTS=1 pytest tests/test_services/test_db.py tests/test_services/test_persistence.py tests/test_services/test_vector_store.py tests/safety/test_e_audit.py -v
 
 db-migrate:
 	python scripts/migrate_db.py
+
+# G4-06: nạp knowledge/runbooks vào kho RAG (DATABASE_URL_APP; có OPENAI_API_KEY thì nhúng text-embedding-3-small)
+kb-ingest:
+	python scripts/ingest_knowledge.py
+
+# G4-07: sinh lại thẻ sự cố Train từ RCAEval (cần data/rcaeval, scripts/download_rcaeval.sh) và đo truy hồi trên Train
+kb-train-cards:
+	python scripts/build_train_cards.py
+	python eval/bench/rag_train_loo.py
 
 web-dev:
 	cd web && pnpm dev

@@ -236,3 +236,44 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
   3 lần mỗi phía, LLM thật): AC@1 trung bình 0.548 (trước G3-02) → 0.619 (sau G3-02) → 0.667 (G3-05), nhưng c06 giảm từ
   3/3 xuống 1/3 ở G3-05. Bản đầu của G3-05 chỉ đạt 0.548; bản merge được sửa dựa trên chính 14 case này nên 0.667 lạc quan. Đây là số trên tập đã tune, không thay số b1 và không phải số báo cáo.
 - **Còn lại:** đợt b2 (purpose `report`) và quiet 8 giờ, tạm hoãn.
+
+<!-- G4-07:BEGIN -->
+## RAG: truy hồi thẻ sự cố Train (G4-07, chỉ Train)
+
+> Sinh bởi `eval/bench/rag_train_loo.py` trên `knowledge/train_incidents/cards.jsonl` (215 thẻ, `scripts/build_train_cards.py`).
+> Leave-one-out: truy vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong các thẻ còn lại theo cosine.
+> Thẻ cũng chỉ được nhúng phần dấu hiệu (`card_embed_text`, đúng như kho lưu). Không dùng Dev / Test. Đây là số kiểm
+> tra kho tri thức, không phải số chẩn đoán. k = 3, ngày 26/11.
+
+| Embedding | Chế độ | n | fault@1 | fault@3 | vote@3 | Đoán lớp lớn nhất |
+|---|---|---|---|---|---|---|
+| `text-embedding-3-small` | LOO | 215 | **0.786** | **0.884** | 0.726 | 0.186 |
+| `text-embedding-3-small` | bỏ thẻ cùng service | 215 | **0.614** | **0.819** | 0.600 | 0.186 |
+| `hash-1536` (từ vựng) | LOO | 215 | 0.744 | 0.847 | 0.702 | 0.186 |
+| `hash-1536` (từ vựng) | bỏ thẻ cùng service | 215 | 0.600 | 0.781 | 0.553 | 0.186 |
+
+`text-embedding-3-small`, bỏ thẻ cùng service, theo bộ và loại lỗi:
+
+| Nhóm | n | fault@1 | fault@3 |
+|---|---|---|---|
+| re1-ob | 125 | 0.744 | 0.904 |
+| re2-ss | 90 | 0.433 | 0.700 |
+| cpu | 40 | 0.600 | 0.800 |
+| delay | 40 | 0.575 | 0.925 |
+| disk | 40 | 0.675 | 0.850 |
+| loss | 40 | 0.600 | 0.725 |
+| mem | 40 | 0.750 | 0.950 |
+| socket | 15 | 0.267 | 0.400 |
+
+Cách đọc:
+- **"Bỏ thẻ cùng service" là số nên dùng**: RE1-OB có 5 lần lặp mỗi (service, loại lỗi), nên LOO thường lạc quan.
+  Kể cả vậy, loại lỗi đúng ở thẻ gần nhất 0.614 so với đoán mò 0.186 (agent G3-17 trên Dev: 0.300).
+- **Chỉ nhúng phần dấu hiệu là bắt buộc.** Bản đầu nhúng cả thẻ (tiêu đề + kết luận có tên loại lỗi): với embedding
+  thật, fault@1 LOO chỉ 0.260 và `delay` / `loss` / `mem` / `socket` bằng 0 (mọi truy vấn có dòng "CPU: …" bị kéo về
+  thẻ có chữ CPU trong tiêu đề).
+- `socket` (15 case) gần như không tách được; RE2-SS khó hơn RE1-OB. `disk` trên RE2-SS hiện ra bằng CPU tăng mạnh, disk
+  I/O bình thường: agent không nên dùng "disk I/O bình thường" để loại `disk`.
+- Cho G4-08: truy vấn lúc chẩn đoán phải sinh bằng **cùng hàm mô tả** với thẻ (`deviations` / `describe`); truy vấn gõ
+  tay khác định dạng ("memory tăng rất mạnh, latency tăng") trả về thẻ `cpu`. Nên tìm riêng runbook và thẻ Train.
+- Chi phí: nhúng 215 thẻ 33.587 token = 0,00067 USD (một lần, init container); mỗi truy vấn < 0,000001 USD.
+<!-- G4-07:END -->

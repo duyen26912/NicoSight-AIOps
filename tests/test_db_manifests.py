@@ -62,7 +62,7 @@ def test_backend_loads_runtime_secret_only():
 def test_backend_runs_migration_in_init_container():
     """Migration tự chạy mỗi lần CD deploy: init container cùng image, chỉ nó có Secret aiops-db-app."""
     spec = BACKEND["spec"]["template"]["spec"]
-    (init,) = spec["initContainers"]
+    init, _ingest = spec["initContainers"]
     assert init["command"] == ["python", "scripts/migrate_db.py"]
     assert init["image"] == spec["containers"][0]["image"]  # deploy.yml thay tag cho cả hai dòng image
     assert init["env"][0] == {
@@ -82,7 +82,28 @@ def test_backend_runs_migration_in_init_container():
     pattern = re.search(r's\|(image: ghcr\.io/\.\*/aiops-\$\{app\}:\.\*)\|', deploy).group(1)
     regex = pattern.replace("${app}", "backend")
     lines = (ROOT / "infra/manifests/aiops/backend.yaml").read_text(encoding="utf-8").splitlines()
-    assert sum(bool(re.search(regex, line)) for line in lines) == 2
+    assert sum(bool(re.search(regex, line)) for line in lines) == 3  # migrate, ingest-knowledge, backend
+
+
+def test_backend_ingests_knowledge_after_migration():
+    """G4-06: init container thứ hai nạp runbook bằng aiops_app, sau migrate, không token SA, không chặn deploy khi
+    OpenAI lỗi; container backend vẫn không thấy Secret của owner."""
+    spec = BACKEND["spec"]["template"]["spec"]
+    migrate, ingest = spec["initContainers"]
+    assert migrate["name"] == "migrate" and ingest["name"] == "ingest-knowledge"
+    assert ingest["command"] == ["python", "scripts/ingest_knowledge.py", "--non-fatal-embedding"]
+    assert ingest["image"] == spec["containers"][0]["image"]
+    assert ingest["env"][0] == migrate["env"][0]  # DATABASE_URL_APP từ aiops-db-app
+    assert [e["secretRef"]["name"] for e in ingest["envFrom"]] == ["aiops-llm"]
+    assert [m["mountPath"] for m in ingest["volumeMounts"]] == ["/var/run/secrets/kubernetes.io/serviceaccount"]
+    assert ingest["securityContext"]["readOnlyRootFilesystem"] is True
+
+
+def test_image_ships_runbooks():
+    """.dockerignore bỏ *.md nhưng phải giữ runbook cho init container ingest-knowledge."""
+    ignore = (ROOT / ".dockerignore").read_text(encoding="utf-8").splitlines()
+    assert "*.md" in ignore and "!knowledge/runbooks/*.md" in ignore
+    assert ignore.index("!knowledge/runbooks/*.md") > ignore.index("*.md")
 
 
 def test_postgres_pod_has_no_sa_token_and_runs_non_root():

@@ -206,8 +206,9 @@ def test_verify_db_script_detects_superuser_tampering(persistence_db, persistenc
 
 @pytest.mark.parametrize("table", ["runbooks", "train_incidents", "rejection_reasons"])
 @pytest.mark.parametrize("split", ["dev", "test"])
-def test_vector_tables_reject_dev_test_sources(persistence_db, table, split):
-    with persistence_db.transaction() as conn, pytest.raises(errors.CheckViolation):
+def test_vector_tables_reject_dev_test_sources(persistence_urls, persistence_db, table, split):
+    # G4-06: runbooks / train_incidents chỉ aiops_app ghi được (ingest), nên kiểm ràng buộc split bằng role đó.
+    with psycopg.connect(persistence_urls["TEST_DATABASE_URL_APP"]) as conn, pytest.raises(errors.CheckViolation):
         conn.execute(
             sql.SQL("INSERT INTO {} (id,content,source,source_split) VALUES ('x','text','case',%s)").format(
                 sql.Identifier(table)

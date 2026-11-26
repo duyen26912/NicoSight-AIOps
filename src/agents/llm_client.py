@@ -1,11 +1,11 @@
 """Một lời gọi chat LLM trả JSON, kèm token và chi phí (MVP-03).
 
-Gọi qua API tương thích OpenAI, nên chạy được cả qua LiteLLM proxy (đặt `LLM_BASE_URL`) lẫn
-gọi thẳng. Model mặc định `gpt-6-luna` (khóa cho bản nộp, PRD §6). Agent chỉ phụ thuộc vào kiểu
+Gọi thẳng OpenAI API (không dùng LiteLLM: G3-25 đã hủy 25/11); `LLM_BASE_URL` chỉ đặt khi cần endpoint
+tương thích OpenAI khác. Model mặc định `gpt-6-luna` (khóa cho bản nộp, PRD §6). Agent chỉ phụ thuộc vào kiểu
 `ChatFn`, nên test và ablation thay bằng hàm giả, không cần mạng.
 
-Chi phí: ưu tiên header `x-litellm-response-cost` của LiteLLM proxy; không có thì tính theo
-`LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_CACHED_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK`.
+Chi phí: tính theo `LLM_PRICE_INPUT_PER_MTOK` / `LLM_PRICE_CACHED_INPUT_PER_MTOK` / `LLM_PRICE_OUTPUT_PER_MTOK`.
+Header `x-litellm-response-cost` vẫn được đọc nếu endpoint có trả (tương thích ngược), OpenAI không trả.
 
 G4-02: `openai_chat(tools=...)` bật native tool calling (schema từ `tools/observability.py`); tool call model
 trả về nằm ở `LLMReply.tool_calls`. Không truyền `tools` thì hành vi y như bản 1 lần gọi.
