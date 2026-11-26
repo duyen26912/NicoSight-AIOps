@@ -44,7 +44,7 @@ def _make_case(tmp_path: Path) -> Path:
     return case
 
 
-def test_analyze_case_reports_missing_cpu(tmp_path):
+def test_analyze_case_sees_cpu(tmp_path):
     case = _make_case(tmp_path)
     row = fault_analysis.analyze_case(case, {"case_id": CASE, "service": "svc", "fault": "cpu"}, ["svc_mem"])
     assert row["case_id"] == CASE and row["fault"] == "cpu" and row["target_indicator"] == "cpu"
@@ -52,8 +52,8 @@ def test_analyze_case_reports_missing_cpu(tmp_path):
     assert row["root_in_top5"] is True
     assert row["baro_best_signal"] == "cpu"
     assert row["root_devs"]["cpu"] > 10
-    # Lỗi hiện tại (Task 2 sửa): replay gọi tín hiệu là `cpu`, collect chỉ biết `cpu_cores` → evidence thiếu CPU.
-    assert "memory_bytes" in row["ledger_signals"] and "cpu" not in row["ledger_signals"]
+    # G4-11 Task 2: tín hiệu `cpu` của replay đã vào evidence (trước đó collect chỉ biết `cpu_cores` → thiếu CPU).
+    assert "memory_bytes" in row["ledger_signals"] and "cpu" in row["ledger_signals"]
 
 
 def test_delay_fault_targets_latency_indicator(tmp_path, capsys):

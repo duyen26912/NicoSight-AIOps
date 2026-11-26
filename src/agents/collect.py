@@ -5,7 +5,7 @@ Agent MVP không tự gọi tool: code đọc sẵn mọi nguồn cho 5 nghi ph�
 - mọi evidence trong kết luận đều truy ngược được dữ liệu thật (grounding đo tự động);
 - số lời gọi LLM cố định (1, tối đa 2 khi phải sửa JSON) → chi phí và thời gian dự đoán được.
 
-Nguồn: golden signals (`ds.metrics`), tài nguyên + số restart (`ds.resources`, chỉ live), trạng thái pod
+Nguồn: golden signals (`ds.metrics`), tài nguyên (`ds.resources`: live cpu_cores / memory / restart…; replay cpu / memory / diskio / socket / workload), trạng thái pod
 (`ds.pods`, chỉ live), log lỗi (`ds.logs`), trace (`ds.traces`), cạnh gọi lỗi (service graph: tổng lỗi cả cửa sổ, p99 theo cạnh `ds.edge_latency`,
 tỉ lệ lỗi theo cạnh có so nền `ds.edge_errors`), alert.
 Lỗi đọc một nguồn không chặn các nguồn khác: ghi vào `notes` để LLM biết thiếu gì.
@@ -21,6 +21,7 @@ from datetime import datetime
 from statistics import fmean, median
 
 from src.datasources.base import DataSource, LogLine, MetricSeries, TimeWindow
+from src.evidence.deviation import deviations, level
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.topology import UNINSTRUMENTED, ServiceGraph
 from src.models.incident import Alert
@@ -130,8 +131,36 @@ def _is_anomalous(signal: str, base: float, recent: float, peak: float) -> bool:
 
 _MIN_ABS = {"latency_p99_seconds": 0.05, "cpu_cores": 0.05, "memory_bytes": 20 * 2**20}
 
+# Tín hiệu tài nguyên của replay RCAEval (`src/datasources/replay.py` giữ nguyên tên indicator, đơn vị chưa rõ nên
+# không gắn đơn vị). `error` của RCAEval không đưa vào: đã có `error_ratio` từ trace.
+_RAW_FMT = {
+    "cpu": ("CPU", lambda v: f"{v:.2f}"),
+    "diskio": ("disk I/O", lambda v: f"{v:.3g}"),
+    "socket": ("socket", lambda v: f"{v:.0f}"),
+    "workload": ("lưu lượng (workload)", lambda v: f"{v:.3g}"),
+}
+
+
+def _raw_anomaly(ms: MetricSeries, cut: datetime) -> tuple[bool, str]:
+    """Dấu `[bất thường]` và chuỗi `(×tỉ lệ)` cho tín hiệu replay, theo `level()` của `src.evidence.deviation`.
+
+    Cùng thước với thẻ sự cố Train (G4-07): z theo IQR của nền VÀ lệch tương đối ≥ 10%, nên không ăn theo ngưỡng
+    tuyệt đối của tín hiệu live (đơn vị replay khác). Nền < MIN_NORMAL điểm thì không đo được → không dấu, không tỉ lệ
+    (dòng vẫn được ghi, vì `_series_evidence` chỉ cần ≥ 2 điểm nền).
+    """
+    devs = deviations([ms], cut)
+    if not devs:
+        return False, ""
+    d = devs[0]
+    return level(d) >= 1, (f" (×{d.ratio:g})" if d.ratio is not None and d.ratio > 0 else "")
+
 
 def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceLedger, tool: str) -> None:
+    """Một dòng evidence / (service, tín hiệu): nền (median trước mốc chia) → gần đây (trung bình), hiện tại, đỉnh.
+
+    Tín hiệu live (`_FMT`) đánh dấu theo `_is_anomalous`; tín hiệu tài nguyên của replay (`_RAW_FMT`: cpu, diskio,
+    socket, workload) đánh dấu theo `level()` (xem `_raw_anomaly`) và ghi thêm `(×tỉ lệ)` sau giá trị gần đây.
+    """
     for ms in sorted(series, key=lambda m: (m.service, m.signal)):
         cut = split.get(ms.service)
         if cut is None:
@@ -146,17 +175,24 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
                 ledger.add("metrics", f"{ms.service} restart {delta:.0f} lần trong cửa sổ", service=ms.service,
                            observed_at=recent[-1].ts, ref={"tool": tool, "signal": "restarts"})
             continue
-        if ms.signal not in _FMT:
+        if ms.signal in _FMT:
+            label, fmt = _FMT[ms.signal]
+        elif ms.signal in _RAW_FMT:
+            label, fmt = _RAW_FMT[ms.signal]
+        else:
             continue
-        label, fmt = _FMT[ms.signal]
         b, r, last = median(base), fmean(s.value for s in recent), recent[-1].value
         peak = max(recent, key=lambda s: s.value)
-        # Xét cả giá trị mới nhất: lỗi đang tăng dần (rò rỉ memory) bị trung bình "gần đây" che mất.
-        anomalous = _is_anomalous(ms.signal, b, r, peak.value) or _is_anomalous(ms.signal, b, last, peak.value)
+        ratio = ""
+        if ms.signal in _FMT:
+            # Xét cả giá trị mới nhất: lỗi đang tăng dần (rò rỉ memory) bị trung bình "gần đây" che mất.
+            anomalous = _is_anomalous(ms.signal, b, r, peak.value) or _is_anomalous(ms.signal, b, last, peak.value)
+        else:
+            anomalous, ratio = _raw_anomaly(ms, cut)
         tag = " [bất thường]" if anomalous else ""
         ledger.add(
             "metrics",
-            f"{ms.service} {label}: nền {fmt(b)} → gần đây {fmt(r)}, hiện tại {fmt(last)}, "
+            f"{ms.service} {label}: nền {fmt(b)} → gần đây {fmt(r)}{ratio}, hiện tại {fmt(last)}, "
             f"đỉnh {fmt(peak.value)} lúc {peak.ts:%H:%M:%S}{tag}",
             service=ms.service,
             observed_at=peak.ts,
