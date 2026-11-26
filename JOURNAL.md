@@ -142,6 +142,40 @@
   - Chấm lại b1 bằng `measure.py` sau G3-04 (PR #81): điểm và PASS/FAIL không đổi, report có thêm bảng chia chặng phát hiện
     (tiêm → mở incident median 105 s, gồm 10 s từ `startsAt` tới lúc backend nhận) và `env_resets`.
   - Đợt b2 và quiet tạm hoãn theo quyết định hoãn bench của nhóm (25/11).
+- **25/11 — G4-02, chuẩn bị agent ReAct có giới hạn (subtask .1 → .4, chưa thay investigator đang chạy):**
+  - Mặc định vẫn là bản 1 lần gọi (`DiagnoseConfig.investigator = "single"`, `DIAGNOSE_INVESTIGATOR=single`) tới
+    quyết định 03/12. `react` chọn bằng config; `max_iterations = 0` ≡ bản 1 lần gọi.
+  - .2: `collect.py` tách thành hàm đọc `read_*`; tool chỉ đọc (`src/agents/tools/observability.py`) gọi lại chính
+    các hàm đó. Sổ evidence của `collect_evidence()` giống hệt trước refactor (golden sinh từ code `c8f27d3`,
+    `tests/fixtures/collect_golden.json`), chuỗi lời gọi DataSource giữ nguyên nên recording live phát lại vẫn trúng.
+  - .3: vòng lặp `src/agents/react_investigator.py` dừng theo checklist code / `max_iterations` / ngân sách
+    (`cost + 2 × lời gọi đắt nhất > budget_usd`) / 70% `timeout_s`. Tool lạ / tool ghi bị từ chối trong code; thêm
+    kịch bản an toàn S47 (track B, 47 kịch bản). Prompt `prompts/rca_react*.md` viết 25/11, sau khi split đã commit
+    (22/11), không nêu service / fault type học từ Dev, **chưa tune**.
+  - .4: `eval/bench/compare.py` (single vs react, cùng tập case) ghi `eval/results/compare/`; `--split test`
+    bị chặn trong code tới 10/12. Đã chạy thử bằng LLM giả + case tổng hợp / recording; chưa chạy trên Dev.
+  - .1: `scripts/smoke_tool_calling.py` đã viết nhưng **chưa chạy** (máy dev không có key LLM). Tới khi có kết quả,
+    giao thức tool mặc định giữ `json` (chạy trên ChatFn hiện tại, không phụ thuộc endpoint hỗ trợ tool calling).
+  - RAG: `search_runbook` tra `knowledge/runbooks/*.md` theo từ khoá (kho đang trống); thay retriever pgvector sau.
+  - Gộp G3-07 (develop 26/11): tỉ lệ lỗi theo cạnh có so nền thành hàm đọc `read_edge_error_ratio`, gọi trong
+    `collect_evidence()` đúng chỗ cũ và trong tool `get_edge_errors` của ReAct (cùng câu chữ → cùng ID ở hai bản).
+- **26/11 — G4-02, quyết định: giữ investigator 1 lần gọi (`single`), theo "phương án tối thiểu" của ticket** (chốt sớm
+  hơn mốc 03/12 vì hạn task là 26/11):
+  - Không chạy được so sánh 30 case Dev bằng `gpt-6-luna`: tài khoản OpenRouter (`LLM_BASE_URL=https://openrouter.ai/api/v1`,
+    `MODEL_RCA=openai/gpt-6-luna`, giá trùng `LLM_PRICE_*`) chưa có credit, mọi lời gọi bị 402.
+  - Số tham khảo bằng model free `nvidia/nemotron-3.5-super-vl:free`, **không dùng cho quyết định** (`eval/results/g4-02-free/`,
+    mục G4-02 trong `eval/results/report.md`):
+    - .1 smoke test tool calling: mọi mục chạy, gợi ý `native`. Chưa đổi mặc định `DIAGNOSE_TOOL_PROTOCOL=json` vì chưa
+      thử trên `gpt-6-luna`.
+    - .4 compare 3 case Dev (`--max-iterations 6`, code `2cab5c6`): react 3/3 hợp lệ, 4 vòng LLM median, 23 tool call,
+      0 bị từ chối, grounding 1.0 như single; AC@1 service bằng nhau, service + fault react kém 1 case (n = 3, không kết
+      luận được); thời gian ~4×, chi phí ước tính ~5× single.
+  - Lý do giữ `single`: chưa có bằng chứng ReAct hơn trên AC@1 service + fault (tiêu chí chính), còn chi phí / thời gian
+    chắc chắn cao hơn; bản 1 lần gọi có số Dev đầy đủ (G3-17) và grounding đo được. ReAct giữ trong code sau cờ
+    `DIAGNOSE_INVESTIGATOR=react`, không xoá. PRD §8.2 không đổi (không giữ ReAct).
+  - Chưa làm: live chaos trên staging bằng react (máy chạy chưa có Tailscale / kubeconfig `rca-reader`, nhánh chưa
+    deploy). Có credit trước freeze 09/12 thì chạy `make bench-compare` trên 30 case Dev; react hơn theo tiêu chí ticket
+    thì mở lại quyết định này.
 - **25/11 — G3-13, CD tự chạy migration DB:** deploy develop đỏ ở smoke test (`relation "incidents" does not exist`)
   vì `make aiops-db-migrate` là bước tay, chưa chạy trên server. Chọn init container `migrate` trong
   `infra/manifests/aiops/backend.yaml` (cùng image, chạy `scripts/migrate_db.py` mỗi lần pod khởi động): không phải
