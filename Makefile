@@ -7,7 +7,7 @@ test:
 	pytest tests/ -v
 
 # Eval regression — chạy agent qua golden dataset, judge tách generator,
-# xuất eval/results/report.md (good practice #8/#9: team 002 + 008).
+# xuất eval/results/template_report.md (eval của template; báo cáo dự án: eval/results/report.md).
 # Không cần API key (offline stub mode); có key là chạy LLM thật.
 eval:
 	python3 eval/run_eval.py
