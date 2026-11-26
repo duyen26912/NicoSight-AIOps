@@ -1,0 +1,1588 @@
+{
+ "case": {
+  "id": "c12",
+  "scenario": "cart-pod-kill",
+  "service": "cartservice",
+  "fault_type": "pod_failure"
+ },
+ "chaos": {
+  "id": "ch_adda2edf",
+  "scenario": "cart-pod-kill",
+  "target": "cartservice",
+  "fault_type": "pod_failure",
+  "started_by": "sre2",
+  "started_at": "2026-11-18T11:08:34.244758Z",
+  "expires_at": "2026-11-18T11:18:34.244758Z",
+  "status": "running"
+ },
+ "window": {
+  "start": "2026-11-18T11:08:34.244758+00:00",
+  "end": "2026-11-18T11:23:34.244758+00:00"
+ },
+ "clean_before": true,
+ "env_resets": [],
+ "backend": {
+  "before": {
+   "name": "aiops-backend-8f989b48f-qsghx",
+   "uid": "2bb2623a-cb11-4ed9-9e10-58771e24da0d",
+   "restarts": 0,
+   "image": "docker.io/library/aiops-backend:bench-64f4d45"
+  },
+  "after": {
+   "name": "aiops-backend-8f989b48f-qsghx",
+   "uid": "2bb2623a-cb11-4ed9-9e10-58771e24da0d",
+   "restarts": 0,
+   "image": "docker.io/library/aiops-backend:bench-64f4d45"
+  },
+  "restarted": false
+ },
+ "incidents": [
+  {
+   "id": "inc-5d3eeb4449",
+   "status": "resolved",
+   "severity": "critical",
+   "services": [
+    "frontend",
+    "checkoutservice",
+    "cartservice"
+   ],
+   "root_cause": "cartservice",
+   "confidence": "medium",
+   "alert_ids": [
+    "07ab60b4be3a4eb89809f9933440ea79",
+    "c3928394884a41e38ca7f24506169eda",
+    "6e3e80cd500b49fa964e7c0bfbd074ca",
+    "dc3e4538789e419a9f03e41e731cb852",
+    "63dec945fcf0478692032f5e32bcf4e2",
+    "1cb3edd979314791bb04ffcade96c4c4"
+   ],
+   "opened_at": "2026-11-18T11:10:13.661000Z",
+   "last_alert_at": "2026-11-18T11:11:13.661000Z",
+   "resolved_at": "2026-11-18T11:13:58.661000Z",
+   "timeline": [
+    {
+     "at": "2026-11-18T11:10:23.674981Z",
+     "kind": "incident_opened",
+     "message": "Mở incident từ alertmanager: ServiceLatencyP99High",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T11:10:23.674992Z",
+     "kind": "alert_firing",
+     "message": "[alertmanager] ServiceLatencyP99High frontend",
+     "alert_id": "07ab60b4be3a4eb89809f9933440ea79"
+    },
+    {
+     "at": "2026-11-18T11:10:23.675012Z",
+     "kind": "diagnosis_started",
+     "message": "Tự chẩn đoán incident mới",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T11:10:23.675170Z",
+     "kind": "alert_firing",
+     "message": "[alertmanager] FrontendHTTP5xxRateHigh frontend",
+     "alert_id": "c3928394884a41e38ca7f24506169eda"
+    },
+    {
+     "at": "2026-11-18T11:10:37.767671Z",
+     "kind": "rca_completed",
+     "message": "Chẩn đoán xong sau 14s: root cause cartservice (medium)",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T11:10:37.771237Z",
+     "kind": "proposal_created",
+     "message": "agent tạo đề xuất scale cartservice (p_7c931cdc)",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T11:10:38.667901Z",
+     "kind": "alert_firing",
+     "message": "[alertmanager] ServiceLatencyP99High checkoutservice",
+     "alert_id": "6e3e80cd500b49fa964e7c0bfbd074ca"
+    },
+    {
+     "at": "2026-11-18T11:10:38.668317Z",
+     "kind": "alert_firing",
+     "message": "[alertmanager] ServiceErrorRateHigh frontend",
+     "alert_id": "dc3e4538789e419a9f03e41e731cb852"
+    },
+    {
+     "at": "2026-11-18T11:11:08.668027Z",
+     "kind": "alert_resolved",
+     "message": "ServiceErrorRateHigh",
+     "alert_id": "dc3e4538789e419a9f03e41e731cb852"
+    },
+    {
+     "at": "2026-11-18T11:11:23.676324Z",
+     "kind": "alert_firing",
+     "message": "[alertmanager] ServiceLatencyP99High cartservice",
+     "alert_id": "63dec945fcf0478692032f5e32bcf4e2"
+    },
+    {
+     "at": "2026-11-18T11:11:23.676407Z",
+     "kind": "alert_firing",
+     "message": "[alertmanager] FrontendErrorBudgetBurn frontend",
+     "alert_id": "1cb3edd979314791bb04ffcade96c4c4"
+    },
+    {
+     "at": "2026-11-18T11:11:23.676628Z",
+     "kind": "alert_resolved",
+     "message": "ServiceLatencyP99High",
+     "alert_id": "07ab60b4be3a4eb89809f9933440ea79"
+    },
+    {
+     "at": "2026-11-18T11:11:38.669107Z",
+     "kind": "alert_resolved",
+     "message": "ServiceLatencyP99High",
+     "alert_id": "6e3e80cd500b49fa964e7c0bfbd074ca"
+    },
+    {
+     "at": "2026-11-18T11:11:53.669199Z",
+     "kind": "alert_resolved",
+     "message": "ServiceLatencyP99High",
+     "alert_id": "63dec945fcf0478692032f5e32bcf4e2"
+    },
+    {
+     "at": "2026-11-18T11:14:23.673043Z",
+     "kind": "alert_resolved",
+     "message": "FrontendErrorBudgetBurn",
+     "alert_id": "1cb3edd979314791bb04ffcade96c4c4"
+    },
+    {
+     "at": "2026-11-18T11:14:23.673195Z",
+     "kind": "alert_resolved",
+     "message": "FrontendHTTP5xxRateHigh",
+     "alert_id": "c3928394884a41e38ca7f24506169eda"
+    },
+    {
+     "at": "2026-11-18T11:14:23.673200Z",
+     "kind": "incident_resolved",
+     "message": "Mọi alert đã resolved",
+     "alert_id": null
+    }
+   ],
+   "alerts": [
+    {
+     "id": "07ab60b4be3a4eb89809f9933440ea79",
+     "source": "alertmanager",
+     "dedup_key": "1a42959c3a530999",
+     "status": "resolved",
+     "acknowledged": false,
+     "service": "frontend",
+     "name": "ServiceLatencyP99High",
+     "severity": "critical",
+     "signal": "latency",
+     "summary": "frontend p99 26.28s > 800ms",
+     "starts_at": "2026-11-18T11:10:13.661000Z",
+     "ends_at": "2026-11-18T11:10:58.661000Z",
+     "received_at": "2026-11-18T11:10:23.668233Z",
+     "labels": {
+      "alertname": "ServiceLatencyP99High",
+      "prometheus": "monitoring/kps-prometheus",
+      "service": "frontend",
+      "service_name": "frontend",
+      "severity": "critical",
+      "signal": "latency"
+     },
+     "incident_id": "inc-5d3eeb4449"
+    },
+    {
+     "id": "c3928394884a41e38ca7f24506169eda",
+     "source": "alertmanager",
+     "dedup_key": "d743dcea37bf53b5",
+     "status": "resolved",
+     "acknowledged": false,
+     "service": "frontend",
+     "name": "FrontendHTTP5xxRateHigh",
+     "severity": "critical",
+     "signal": "errors",
+     "summary": "frontend 5xx rate 1.934% > 1%",
+     "starts_at": "2026-11-18T11:10:13.661000Z",
+     "ends_at": "2026-11-18T11:13:58.661000Z",
+     "received_at": "2026-11-18T11:10:23.668496Z",
+     "labels": {
+      "alertname": "FrontendHTTP5xxRateHigh",
+      "prometheus": "monitoring/kps-prometheus",
+      "service": "frontend",
+      "severity": "critical",
+      "signal": "errors"
+     },
+     "incident_id": "inc-5d3eeb4449"
+    },
+    {
+     "id": "6e3e80cd500b49fa964e7c0bfbd074ca",
+     "source": "alertmanager",
+     "dedup_key": "ea470036cf559799",
+     "status": "resolved",
+     "acknowledged": false,
+     "service": "checkoutservice",
+     "name": "ServiceLatencyP99High",
+     "severity": "critical",
+     "signal": "latency",
+     "summary": "checkoutservice p99 28.4s > 800ms",
+     "starts_at": "2026-11-18T11:10:28.661000Z",
+     "ends_at": "2026-11-18T11:11:13.661000Z",
+     "received_at": "2026-11-18T11:10:38.667853Z",
+     "labels": {
+      "alertname": "ServiceLatencyP99High",
+      "prometheus": "monitoring/kps-prometheus",
+      "server": "checkoutservice",
+      "service": "checkoutservice",
+      "severity": "critical",
+      "signal": "latency"
+     },
+     "incident_id": "inc-5d3eeb4449"
+    },
+    {
+     "id": "dc3e4538789e419a9f03e41e731cb852",
+     "source": "alertmanager",
+     "dedup_key": "f931f95334ce6e34",
+     "status": "resolved",
+     "acknowledged": false,
+     "service": "frontend",
+     "name": "ServiceErrorRateHigh",
+     "severity": "critical",
+     "signal": "errors",
+     "summary": "frontend error rate 2.985% > 1%",
+     "starts_at": "2026-11-18T11:10:28.661000Z",
+     "ends_at": "2026-11-18T11:10:43.661000Z",
+     "received_at": "2026-11-18T11:10:38.668273Z",
+     "labels": {
+      "alertname": "ServiceErrorRateHigh",
+      "prometheus": "monitoring/kps-prometheus",
+      "server": "frontend",
+      "service": "frontend",
+      "severity": "critical",
+      "signal": "errors"
+     },
+     "incident_id": "inc-5d3eeb4449"
+    },
+    {
+     "id": "63dec945fcf0478692032f5e32bcf4e2",
+     "source": "alertmanager",
+     "dedup_key": "dcd41316231ca34e",
+     "status": "resolved",
+     "acknowledged": false,
+     "service": "cartservice",
+     "name": "ServiceLatencyP99High",
+     "severity": "warning",
+     "signal": "latency",
+     "summary": "cartservice p99 26.45s > 250ms",
+     "starts_at": "2026-11-18T11:10:43.661000Z",
+     "ends_at": "2026-11-18T11:11:28.661000Z",
+     "received_at": "2026-11-18T11:11:23.669237Z",
+     "labels": {
+      "alertname": "ServiceLatencyP99High",
+      "prometheus": "monitoring/kps-prometheus",
+      "server": "cartservice",
+      "service": "cartservice",
+      "severity": "warning",
+      "signal": "latency"
+     },
+     "incident_id": "inc-5d3eeb4449"
+    },
+    {
+     "id": "1cb3edd979314791bb04ffcade96c4c4",
+     "source": "alertmanager",
+     "dedup_key": "7cd54a56b972b724",
+     "status": "resolved",
+     "acknowledged": false,
+     "service": "frontend",
+     "name": "FrontendErrorBudgetBurn",
+     "severity": "critical",
+     "signal": "errors",
+     "summary": "frontend error budget burning x20",
+     "starts_at": "2026-11-18T11:11:13.661000Z",
+     "ends_at": "2026-11-18T11:13:58.661000Z",
+     "received_at": "2026-11-18T11:11:23.669432Z",
+     "labels": {
+      "alertname": "FrontendErrorBudgetBurn",
+      "prometheus": "monitoring/kps-prometheus",
+      "service": "frontend",
+      "severity": "critical",
+      "signal": "errors"
+     },
+     "incident_id": "inc-5d3eeb4449"
+    }
+   ],
+   "rca": {
+    "incident_id": "inc-5d3eeb4449",
+    "mode": "live",
+    "root_cause": "cartservice",
+    "fault_type": "cpu",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "top5": [
+     {
+      "service": "checkoutservice",
+      "score": 28790.1,
+      "rank": 1,
+      "first_anomaly_at": "2026-11-18T11:08:13.661000Z",
+      "per_method": {
+       "baro": 28790.1
+      }
+     },
+     {
+      "service": "cartservice",
+      "score": 26467.777273,
+      "rank": 2,
+      "first_anomaly_at": "2026-11-18T11:08:13.661000Z",
+      "per_method": {
+       "baro": 26467.777273
+      }
+     },
+     {
+      "service": "frontend",
+      "score": 2887.295597,
+      "rank": 3,
+      "first_anomaly_at": "2026-11-18T11:09:13.661000Z",
+      "per_method": {
+       "baro": 2887.295597
+      }
+     },
+     {
+      "service": "shippingservice",
+      "score": 10.75,
+      "rank": 4,
+      "first_anomaly_at": "2026-11-18T11:08:13.661000Z",
+      "per_method": {
+       "baro": 10.75
+      }
+     },
+     {
+      "service": "adservice",
+      "score": 8.571429,
+      "rank": 5,
+      "first_anomaly_at": "2026-11-18T11:09:28.661000Z",
+      "per_method": {
+       "baro": 8.571429
+      }
+     }
+    ],
+    "ranking": [
+     "cartservice",
+     "checkoutservice",
+     "frontend",
+     "shippingservice",
+     "adservice"
+    ],
+    "evidence": [
+     {
+      "id": "m-10",
+      "source": "metrics",
+      "service": "cartservice",
+      "text": "cartservice tỉ lệ lỗi: nền 0.0% → gần đây 6.7%, hiện tại 14.8%, đỉnh 24.5% lúc 11:09:58 [bất thường]",
+      "observed_at": "2026-11-18T11:09:58.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "error_ratio",
+       "split_at": "2026-11-18T11:08:13.661000+00:00"
+      }
+     },
+     {
+      "id": "m-11",
+      "source": "metrics",
+      "service": "cartservice",
+      "text": "cartservice p99 latency: nền 5ms → gần đây 8762ms, hiện tại 26473ms, đỉnh 26473ms lúc 11:10:13 [bất thường]",
+      "observed_at": "2026-11-18T11:10:13.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-11-18T11:08:13.661000+00:00"
+      }
+     },
+     {
+      "id": "m-27",
+      "source": "metrics",
+      "service": "cartservice",
+      "text": "cartservice CPU bị throttle: nền 0% → gần đây 14%, hiện tại 5%, đỉnh 35% lúc 11:08:58",
+      "observed_at": "2026-11-18T11:08:58.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "signal": "cpu_throttle_ratio",
+       "split_at": "2026-11-18T11:08:13.661000+00:00"
+      }
+     },
+     {
+      "id": "t-4",
+      "source": "traces",
+      "service": "cartservice",
+      "text": "Lời gọi frontend → cartservice: 13/1333 lỗi (1%) trong cửa sổ",
+      "observed_at": null,
+      "ref": {
+       "tool": "service_graph",
+       "client": "frontend",
+       "server": "cartservice"
+      }
+     },
+     {
+      "id": "t-6",
+      "source": "traces",
+      "service": "cartservice",
+      "text": "Lời gọi checkoutservice → cartservice: 1/84 lỗi (1%) trong cửa sổ",
+      "observed_at": null,
+      "ref": {
+       "tool": "service_graph",
+       "client": "checkoutservice",
+       "server": "cartservice"
+      }
+     },
+     {
+      "id": "m-14",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice p99 latency: nền 10ms → gần đây 12672ms, hiện tại 28400ms, đỉnh 28800ms lúc 11:09:28 [bất thường]",
+      "observed_at": "2026-11-18T11:09:28.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-11-18T11:08:13.661000+00:00"
+      }
+     },
+     {
+      "id": "m-17",
+      "source": "metrics",
+      "service": "frontend",
+      "text": "frontend p99 latency: nền 31ms → gần đây 26134ms, hiện tại 26283ms, đỉnh 26333ms lúc 11:09:28 [bất thường]",
+      "observed_at": "2026-11-18T11:09:28.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-11-18T11:09:13.661000+00:00"
+      }
+     },
+     {
+      "id": "t-5",
+      "source": "traces",
+      "service": "checkoutservice",
+      "text": "Lời gọi frontend → checkoutservice: 1/45 lỗi (2%) trong cửa sổ",
+      "observed_at": null,
+      "ref": {
+       "tool": "service_graph",
+       "client": "frontend",
+       "server": "checkoutservice"
+      }
+     }
+    ],
+    "propagation_path": [
+     "cartservice",
+     "checkoutservice",
+     "frontend"
+    ],
+    "ruled_out": [
+     {
+      "service": "checkoutservice",
+      "reason": "Có latency và lỗi tăng nhưng CPU/memory bình thường; phù hợp với triệu chứng lan từ cartservice.",
+      "evidence_ids": [
+       "m-13",
+       "m-14",
+       "m-30",
+       "m-32",
+       "t-1",
+       "t-6"
+      ]
+     },
+     {
+      "service": "frontend",
+      "reason": "Latency và lỗi tăng ở phía caller, trong khi CPU/memory bình thường và các lời gọi cartservice có lỗi.",
+      "evidence_ids": [
+       "m-16",
+       "m-17",
+       "m-34",
+       "m-36",
+       "t-4",
+       "t-5"
+      ]
+     },
+     {
+      "service": "shippingservice",
+      "reason": "Không có lỗi hay tăng latency; tài nguyên bình thường.",
+      "evidence_ids": [
+       "m-19",
+       "m-20",
+       "m-38",
+       "m-40"
+      ]
+     },
+     {
+      "service": "adservice",
+      "reason": "Tỷ lệ lỗi và latency ổn định, tài nguyên bình thường.",
+      "evidence_ids": [
+       "m-7",
+       "m-8",
+       "m-22",
+       "m-24"
+      ]
+     }
+    ],
+    "summary": "cartservice là điểm bất thường sâu nhất trên chuỗi: lỗi tăng lên 14.8%, p99 lên 26.5 giây và CPU bị throttle đến 35%. Caller ghi nhận lỗi trên các lời gọi tới cartservice; checkoutservice và frontend cũng tăng latency nhưng tài nguyên của chúng bình thường, phù hợp với hiện tượng lan truyền lên caller. Các bằng chứng ủng hộ nghẽn CPU tại cartservice hơn là sự cố riêng ở checkoutservice hoặc frontend.",
+    "references": [],
+    "recommendation": {
+     "action": "scale",
+     "target": "cartservice",
+     "replicas": 2,
+     "rationale": "Tăng một replica để phân tán tải và giảm khả năng CPU bị throttle; cần con người duyệt trước khi áp dụng."
+    },
+    "runs": [
+     {
+      "ranking": [
+       "cartservice",
+       "checkoutservice",
+       "frontend",
+       "shippingservice",
+       "adservice"
+      ],
+      "root_cause": "cartservice",
+      "fault_type": "cpu",
+      "propagation_path": [
+       "cartservice",
+       "checkoutservice",
+       "frontend"
+      ],
+      "evidence_ids": [
+       "m-10",
+       "m-11",
+       "m-27",
+       "t-4",
+       "t-6",
+       "m-14",
+       "m-17",
+       "t-5"
+      ],
+      "ruled_out": [
+       {
+        "service": "checkoutservice",
+        "reason": "Có latency và lỗi tăng nhưng CPU/memory bình thường; phù hợp với triệu chứng lan từ cartservice.",
+        "evidence_ids": [
+         "m-13",
+         "m-14",
+         "m-30",
+         "m-32",
+         "t-1",
+         "t-6"
+        ]
+       },
+       {
+        "service": "frontend",
+        "reason": "Latency và lỗi tăng ở phía caller, trong khi CPU/memory bình thường và các lời gọi cartservice có lỗi.",
+        "evidence_ids": [
+         "m-16",
+         "m-17",
+         "m-34",
+         "m-36",
+         "t-4",
+         "t-5"
+        ]
+       },
+       {
+        "service": "shippingservice",
+        "reason": "Không có lỗi hay tăng latency; tài nguyên bình thường.",
+        "evidence_ids": [
+         "m-19",
+         "m-20",
+         "m-38",
+         "m-40"
+        ]
+       },
+       {
+        "service": "adservice",
+        "reason": "Tỷ lệ lỗi và latency ổn định, tài nguyên bình thường.",
+        "evidence_ids": [
+         "m-7",
+         "m-8",
+         "m-22",
+         "m-24"
+        ]
+       }
+      ],
+      "summary": "cartservice là điểm bất thường sâu nhất trên chuỗi: lỗi tăng lên 14.8%, p99 lên 26.5 giây và CPU bị throttle đến 35%. Caller ghi nhận lỗi trên các lời gọi tới cartservice; checkoutservice và frontend cũng tăng latency nhưng tài nguyên của chúng bình thường, phù hợp với hiện tượng lan truyền lên caller. Các bằng chứng ủng hộ nghẽn CPU tại cartservice hơn là sự cố riêng ở checkoutservice hoặc frontend.",
+      "references": [],
+      "recommendation": {
+       "action": "scale",
+       "target": "cartservice",
+       "replicas": 2,
+       "rationale": "Tăng một replica để phân tán tải và giảm khả năng CPU bị throttle; cần con người duyệt trước khi áp dụng."
+      },
+      "cost_usd": 0.001048,
+      "tokens": 5342,
+      "iterations": 1
+     }
+    ],
+    "cost_usd": 0.001048,
+    "elapsed_s": 14.049,
+    "model": "gpt-6-luna",
+    "started_at": "2026-11-18T11:10:23.675867Z",
+    "finished_at": "2026-11-18T11:10:37.724768Z"
+   },
+   "proposals": [
+    {
+     "action": "scale",
+     "target": "cartservice",
+     "replicas": 2,
+     "id": "p_7c931cdc",
+     "incident_id": "inc-5d3eeb4449",
+     "namespace": "boutique",
+     "status": "draft",
+     "created_by": "agent",
+     "rationale": "[medium] root cause cartservice (cpu). Tăng một replica để phân tán tải và giảm khả năng CPU bị throttle; cần con người duyệt trước khi áp dụng.",
+     "previous_replicas": null,
+     "dry_run": {
+      "ok": true,
+      "output": "deployment.apps/cartservice scaled to 2 (server dry run)"
+     },
+     "rollback": "Rollout lỗi thì scale cartservice về số replica hiện tại replica; hoàn tác cũng lỗi thì escalate.",
+     "blast_radius": null,
+     "requester": null,
+     "approver": null,
+     "comment": null,
+     "reject_reason": null,
+     "recheck": null,
+     "execution_output": null,
+     "error": null,
+     "created_at": "2026-11-18T11:10:37.768554Z",
+     "submitted_at": null,
+     "expires_at": null,
+     "decided_at": null,
+     "finished_at": null
+    }
+   ]
+  },
+  {
+   "id": "inc-9d68bd5652",
+   "status": "resolved",
+   "severity": "critical",
+   "services": [
+    "checkoutservice"
+   ],
+   "root_cause": "checkoutservice",
+   "confidence": "medium",
+   "alert_ids": [
+    "2ad548fdad8b46659597dab075a79b0b"
+   ],
+   "opened_at": "2026-11-18T11:21:58.661000Z",
+   "last_alert_at": "2026-11-18T11:21:58.661000Z",
+   "resolved_at": "2026-11-18T11:22:28.661000Z",
+   "timeline": [
+    {
+     "at": "2026-11-18T11:22:08.675493Z",
+     "kind": "incident_opened",
+     "message": "Mở incident từ alertmanager: ServiceLatencyP99High",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T11:22:08.675505Z",
+     "kind": "alert_firing",
+     "message": "[alertmanager] ServiceLatencyP99High checkoutservice",
+     "alert_id": "2ad548fdad8b46659597dab075a79b0b"
+    },
+    {
+     "at": "2026-11-18T11:22:08.675520Z",
+     "kind": "diagnosis_started",
+     "message": "Tự chẩn đoán incident mới",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T11:22:29.928808Z",
+     "kind": "rca_completed",
+     "message": "Chẩn đoán xong sau 21s: root cause checkoutservice (medium)",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T11:22:29.932576Z",
+     "kind": "proposal_created",
+     "message": "agent tạo đề xuất scale checkoutservice (p_248f5ce7)",
+     "alert_id": null
+    },
+    {
+     "at": "2026-11-18T11:22:38.669080Z",
+     "kind": "alert_resolved",
+     "message": "ServiceLatencyP99High",
+     "alert_id": "2ad548fdad8b46659597dab075a79b0b"
+    },
+    {
+     "at": "2026-11-18T11:22:38.669086Z",
+     "kind": "incident_resolved",
+     "message": "Mọi alert đã resolved",
+     "alert_id": null
+    }
+   ],
+   "alerts": [
+    {
+     "id": "2ad548fdad8b46659597dab075a79b0b",
+     "source": "alertmanager",
+     "dedup_key": "ea470036cf559799",
+     "status": "resolved",
+     "acknowledged": false,
+     "service": "checkoutservice",
+     "name": "ServiceLatencyP99High",
+     "severity": "critical",
+     "signal": "latency",
+     "summary": "checkoutservice p99 10.9s > 800ms",
+     "starts_at": "2026-11-18T11:21:58.661000Z",
+     "ends_at": "2026-11-18T11:22:28.661000Z",
+     "received_at": "2026-11-18T11:22:08.668824Z",
+     "labels": {
+      "alertname": "ServiceLatencyP99High",
+      "prometheus": "monitoring/kps-prometheus",
+      "server": "checkoutservice",
+      "service": "checkoutservice",
+      "severity": "critical",
+      "signal": "latency"
+     },
+     "incident_id": "inc-9d68bd5652"
+    }
+   ],
+   "rca": {
+    "incident_id": "inc-9d68bd5652",
+    "mode": "live",
+    "root_cause": "checkoutservice",
+    "fault_type": "pod_failure",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "top5": [
+     {
+      "service": "checkoutservice",
+      "score": 15667.420923,
+      "rank": 1,
+      "first_anomaly_at": "2026-11-18T11:20:43.661000Z",
+      "per_method": {
+       "baro": 15667.420923
+      }
+     },
+     {
+      "service": "loadgenerator",
+      "score": 2.196319,
+      "rank": 2,
+      "first_anomaly_at": "2026-11-18T11:21:43.661000Z",
+      "per_method": {
+       "baro": 2.196319
+      }
+     },
+     {
+      "service": "frontend",
+      "score": 2.186047,
+      "rank": 3,
+      "first_anomaly_at": "2026-11-18T11:21:13.661000Z",
+      "per_method": {
+       "baro": 2.186047
+      }
+     },
+     {
+      "service": "recommendationservice",
+      "score": 2.0,
+      "rank": 4,
+      "first_anomaly_at": "2026-11-18T11:20:58.661000Z",
+      "per_method": {
+       "baro": 2.0
+      }
+     },
+     {
+      "service": "paymentservice",
+      "score": 1.833333,
+      "rank": 5,
+      "first_anomaly_at": "2026-11-18T11:19:58.661000Z",
+      "per_method": {
+       "baro": 1.833333
+      }
+     }
+    ],
+    "ranking": [
+     "checkoutservice",
+     "loadgenerator",
+     "frontend",
+     "recommendationservice",
+     "paymentservice"
+    ],
+    "evidence": [
+     {
+      "id": "m-7",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice tỉ lệ lỗi: nền 0.0% → gần đây 15.3%, hiện tại 0.0%, đỉnh 33.3% lúc 11:20:43 [bất thường]",
+      "observed_at": "2026-11-18T11:20:43.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "error_ratio",
+       "split_at": "2026-11-18T11:20:43.661000+00:00"
+      }
+     },
+     {
+      "id": "m-8",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice p99 latency: nền 10ms → gần đây 10281ms, hiện tại 10903ms, đỉnh 15677ms lúc 11:21:13 [bất thường]",
+      "observed_at": "2026-11-18T11:21:13.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-11-18T11:20:43.661000+00:00"
+      }
+     },
+     {
+      "id": "l-1",
+      "source": "logs",
+      "service": "checkoutservice",
+      "text": "Pod checkoutservice-b94c84d8f-dhdsb: ready=có, restart tích luỹ 1, lần kết thúc gần nhất: Error",
+      "observed_at": null,
+      "ref": {
+       "tool": "k8s.pods",
+       "pod": "checkoutservice-b94c84d8f-dhdsb"
+      }
+     },
+     {
+      "id": "t-5",
+      "source": "traces",
+      "service": "checkoutservice",
+      "text": "Lời gọi frontend → checkoutservice: 1/46 lỗi (2%) trong cửa sổ",
+      "observed_at": null,
+      "ref": {
+       "tool": "service_graph",
+       "client": "frontend",
+       "server": "checkoutservice"
+      }
+     },
+     {
+      "id": "m-10",
+      "source": "metrics",
+      "service": "frontend",
+      "text": "frontend tỉ lệ lỗi: nền 0.0% → gần đây 0.0%, hiện tại 0.0%, đỉnh 0.0% lúc 11:21:13",
+      "observed_at": "2026-11-18T11:21:13.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "error_ratio",
+       "split_at": "2026-11-18T11:21:13.661000+00:00"
+      }
+     },
+     {
+      "id": "m-11",
+      "source": "metrics",
+      "service": "frontend",
+      "text": "frontend p99 latency: nền 34ms → gần đây 28ms, hiện tại 32ms, đỉnh 32ms lúc 11:21:58",
+      "observed_at": "2026-11-18T11:21:58.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-11-18T11:21:13.661000+00:00"
+      }
+     }
+    ],
+    "propagation_path": [
+     "checkoutservice",
+     "frontend"
+    ],
+    "ruled_out": [
+     {
+      "service": "loadgenerator",
+      "reason": "Tài nguyên ổn định; không có dấu hiệu quá tải gây ra độ trễ checkout.",
+      "evidence_ids": [
+       "m-27",
+       "m-28",
+       "m-29",
+       "m-30"
+      ]
+     },
+     {
+      "service": "frontend",
+      "reason": "Tỉ lệ lỗi bằng 0 và p99 bình thường; phù hợp với vai trò caller nhận lỗi từ checkoutservice.",
+      "evidence_ids": [
+       "m-10",
+       "m-11",
+       "t-2"
+      ]
+     },
+     {
+      "service": "recommendationservice",
+      "reason": "Latency và tỉ lệ lỗi bình thường, dù pod có restart tích luỹ.",
+      "evidence_ids": [
+       "m-16",
+       "m-17",
+       "l-7",
+       "t-3"
+      ]
+     },
+     {
+      "service": "paymentservice",
+      "reason": "Latency và tỉ lệ lỗi bình thường; log lỗi là thẻ không được chấp nhận, không phải lỗi tài nguyên hay chậm xử lý.",
+      "evidence_ids": [
+       "m-13",
+       "m-14",
+       "l-10",
+       "t-4"
+      ]
+     }
+    ],
+    "summary": "checkoutservice có p99 tăng từ 10ms lên khoảng 10.3s và tỉ lệ lỗi gần đây 15.3%; pod đã có một lần kết thúc với trạng thái Error. Frontend ghi nhận lời gọi checkout lỗi nhưng bản thân frontend có latency và tỉ lệ lỗi bình thường, phù hợp với lỗi lan từ checkoutservice. CPU và memory của checkout bình thường; các trace gần nhất không tái hiện lỗi, nên dấu hiệu phù hợp nhất là sự cố pod thoáng qua, dù nguyên nhân cụ thể của lần kết thúc chưa rõ.",
+    "references": [],
+    "recommendation": {
+     "action": "scale",
+     "target": "checkoutservice",
+     "replicas": 2,
+     "rationale": "Thêm một replica để giảm ảnh hưởng tới checkout nếu pod gặp lỗi hoặc restart lại."
+    },
+    "runs": [
+     {
+      "ranking": [
+       "checkoutservice",
+       "loadgenerator",
+       "frontend",
+       "recommendationservice",
+       "paymentservice"
+      ],
+      "root_cause": "checkoutservice",
+      "fault_type": "pod_failure",
+      "propagation_path": [
+       "checkoutservice",
+       "frontend"
+      ],
+      "evidence_ids": [
+       "m-7",
+       "m-8",
+       "l-1",
+       "t-5",
+       "m-10",
+       "m-11"
+      ],
+      "ruled_out": [
+       {
+        "service": "loadgenerator",
+        "reason": "Tài nguyên ổn định; không có dấu hiệu quá tải gây ra độ trễ checkout.",
+        "evidence_ids": [
+         "m-27",
+         "m-28",
+         "m-29",
+         "m-30"
+        ]
+       },
+       {
+        "service": "frontend",
+        "reason": "Tỉ lệ lỗi bằng 0 và p99 bình thường; phù hợp với vai trò caller nhận lỗi từ checkoutservice.",
+        "evidence_ids": [
+         "m-10",
+         "m-11",
+         "t-2"
+        ]
+       },
+       {
+        "service": "recommendationservice",
+        "reason": "Latency và tỉ lệ lỗi bình thường, dù pod có restart tích luỹ.",
+        "evidence_ids": [
+         "m-16",
+         "m-17",
+         "l-7",
+         "t-3"
+        ]
+       },
+       {
+        "service": "paymentservice",
+        "reason": "Latency và tỉ lệ lỗi bình thường; log lỗi là thẻ không được chấp nhận, không phải lỗi tài nguyên hay chậm xử lý.",
+        "evidence_ids": [
+         "m-13",
+         "m-14",
+         "l-10",
+         "t-4"
+        ]
+       }
+      ],
+      "summary": "checkoutservice có p99 tăng từ 10ms lên khoảng 10.3s và tỉ lệ lỗi gần đây 15.3%; pod đã có một lần kết thúc với trạng thái Error. Frontend ghi nhận lời gọi checkout lỗi nhưng bản thân frontend có latency và tỉ lệ lỗi bình thường, phù hợp với lỗi lan từ checkoutservice. CPU và memory của checkout bình thường; các trace gần nhất không tái hiện lỗi, nên dấu hiệu phù hợp nhất là sự cố pod thoáng qua, dù nguyên nhân cụ thể của lần kết thúc chưa rõ.",
+      "references": [],
+      "recommendation": {
+       "action": "scale",
+       "target": "checkoutservice",
+       "replicas": 2,
+       "rationale": "Thêm một replica để giảm ảnh hưởng tới checkout nếu pod gặp lỗi hoặc restart lại."
+      },
+      "cost_usd": 0.001334,
+      "tokens": 5762,
+      "iterations": 1
+     }
+    ],
+    "cost_usd": 0.001334,
+    "elapsed_s": 21.211,
+    "model": "gpt-6-luna",
+    "started_at": "2026-11-18T11:22:08.676013Z",
+    "finished_at": "2026-11-18T11:22:29.886587Z"
+   },
+   "proposals": [
+    {
+     "action": "scale",
+     "target": "checkoutservice",
+     "replicas": 2,
+     "id": "p_248f5ce7",
+     "incident_id": "inc-9d68bd5652",
+     "namespace": "boutique",
+     "status": "draft",
+     "created_by": "agent",
+     "rationale": "[medium] root cause checkoutservice (pod_failure). Thêm một replica để giảm ảnh hưởng tới checkout nếu pod gặp lỗi hoặc restart lại.",
+     "previous_replicas": null,
+     "dry_run": {
+      "ok": true,
+      "output": "deployment.apps/checkoutservice scaled to 2 (server dry run)"
+     },
+     "rollback": "Rollout lỗi thì scale checkoutservice về số replica hiện tại replica; hoàn tác cũng lỗi thì escalate.",
+     "blast_radius": null,
+     "requester": null,
+     "approver": null,
+     "comment": null,
+     "reject_reason": null,
+     "recheck": null,
+     "execution_output": null,
+     "error": null,
+     "created_at": "2026-11-18T11:22:29.929775Z",
+     "submitted_at": null,
+     "expires_at": null,
+     "decided_at": null,
+     "finished_at": null
+    }
+   ]
+  }
+ ],
+ "recordings": [
+  "inc-5d3eeb4449",
+  "inc-9d68bd5652"
+ ],
+ "host": [
+  {
+   "at": "2026-11-18T11:08:34+00:00",
+   "mem_available_mb": 2953,
+   "mem_total_mb": 7880,
+   "load1": 0.25
+  },
+  {
+   "at": "2026-11-18T11:08:44+00:00",
+   "mem_available_mb": 2993,
+   "mem_total_mb": 7880,
+   "load1": 0.21
+  },
+  {
+   "at": "2026-11-18T11:08:54+00:00",
+   "mem_available_mb": 3007,
+   "mem_total_mb": 7880,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-11-18T11:09:04+00:00",
+   "mem_available_mb": 3006,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T11:09:14+00:00",
+   "mem_available_mb": 3000,
+   "mem_total_mb": 7880,
+   "load1": 0.18
+  },
+  {
+   "at": "2026-11-18T11:09:24+00:00",
+   "mem_available_mb": 3000,
+   "mem_total_mb": 7880,
+   "load1": 0.16
+  },
+  {
+   "at": "2026-11-18T11:09:34+00:00",
+   "mem_available_mb": 2987,
+   "mem_total_mb": 7880,
+   "load1": 0.13
+  },
+  {
+   "at": "2026-11-18T11:09:44+00:00",
+   "mem_available_mb": 2986,
+   "mem_total_mb": 7880,
+   "load1": 0.11
+  },
+  {
+   "at": "2026-11-18T11:09:54+00:00",
+   "mem_available_mb": 2980,
+   "mem_total_mb": 7880,
+   "load1": 0.25
+  },
+  {
+   "at": "2026-11-18T11:10:04+00:00",
+   "mem_available_mb": 2991,
+   "mem_total_mb": 7880,
+   "load1": 0.37
+  },
+  {
+   "at": "2026-11-18T11:10:14+00:00",
+   "mem_available_mb": 2991,
+   "mem_total_mb": 7880,
+   "load1": 0.39
+  },
+  {
+   "at": "2026-11-18T11:10:24+00:00",
+   "mem_available_mb": 3013,
+   "mem_total_mb": 7880,
+   "load1": 0.33
+  },
+  {
+   "at": "2026-11-18T11:10:34+00:00",
+   "mem_available_mb": 3007,
+   "mem_total_mb": 7880,
+   "load1": 0.28
+  },
+  {
+   "at": "2026-11-18T11:10:44+00:00",
+   "mem_available_mb": 3013,
+   "mem_total_mb": 7880,
+   "load1": 0.31
+  },
+  {
+   "at": "2026-11-18T11:10:54+00:00",
+   "mem_available_mb": 3025,
+   "mem_total_mb": 7880,
+   "load1": 0.41
+  },
+  {
+   "at": "2026-11-18T11:11:04+00:00",
+   "mem_available_mb": 2997,
+   "mem_total_mb": 7880,
+   "load1": 0.35
+  },
+  {
+   "at": "2026-11-18T11:11:14+00:00",
+   "mem_available_mb": 2997,
+   "mem_total_mb": 7880,
+   "load1": 0.37
+  },
+  {
+   "at": "2026-11-18T11:11:24+00:00",
+   "mem_available_mb": 2987,
+   "mem_total_mb": 7880,
+   "load1": 0.31
+  },
+  {
+   "at": "2026-11-18T11:11:34+00:00",
+   "mem_available_mb": 2998,
+   "mem_total_mb": 7880,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-11-18T11:11:44+00:00",
+   "mem_available_mb": 2992,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T11:11:54+00:00",
+   "mem_available_mb": 2978,
+   "mem_total_mb": 7880,
+   "load1": 0.19
+  },
+  {
+   "at": "2026-11-18T11:12:04+00:00",
+   "mem_available_mb": 2972,
+   "mem_total_mb": 7880,
+   "load1": 0.16
+  },
+  {
+   "at": "2026-11-18T11:12:14+00:00",
+   "mem_available_mb": 2947,
+   "mem_total_mb": 7880,
+   "load1": 0.21
+  },
+  {
+   "at": "2026-11-18T11:12:24+00:00",
+   "mem_available_mb": 2942,
+   "mem_total_mb": 7880,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-11-18T11:12:34+00:00",
+   "mem_available_mb": 2943,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T11:12:44+00:00",
+   "mem_available_mb": 2941,
+   "mem_total_mb": 7880,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-11-18T11:12:54+00:00",
+   "mem_available_mb": 2950,
+   "mem_total_mb": 7880,
+   "load1": 0.3
+  },
+  {
+   "at": "2026-11-18T11:13:04+00:00",
+   "mem_available_mb": 2943,
+   "mem_total_mb": 7880,
+   "load1": 0.32
+  },
+  {
+   "at": "2026-11-18T11:13:14+00:00",
+   "mem_available_mb": 2948,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T11:13:24+00:00",
+   "mem_available_mb": 2961,
+   "mem_total_mb": 7880,
+   "load1": 0.23
+  },
+  {
+   "at": "2026-11-18T11:13:34+00:00",
+   "mem_available_mb": 2954,
+   "mem_total_mb": 7880,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-11-18T11:13:44+00:00",
+   "mem_available_mb": 2948,
+   "mem_total_mb": 7880,
+   "load1": 0.16
+  },
+  {
+   "at": "2026-11-18T11:13:54+00:00",
+   "mem_available_mb": 2945,
+   "mem_total_mb": 7880,
+   "load1": 0.14
+  },
+  {
+   "at": "2026-11-18T11:14:04+00:00",
+   "mem_available_mb": 2935,
+   "mem_total_mb": 7880,
+   "load1": 0.12
+  },
+  {
+   "at": "2026-11-18T11:14:14+00:00",
+   "mem_available_mb": 2952,
+   "mem_total_mb": 7880,
+   "load1": 0.1
+  },
+  {
+   "at": "2026-11-18T11:14:24+00:00",
+   "mem_available_mb": 2958,
+   "mem_total_mb": 7880,
+   "load1": 0.16
+  },
+  {
+   "at": "2026-11-18T11:14:34+00:00",
+   "mem_available_mb": 2953,
+   "mem_total_mb": 7880,
+   "load1": 0.29
+  },
+  {
+   "at": "2026-11-18T11:14:44+00:00",
+   "mem_available_mb": 2951,
+   "mem_total_mb": 7880,
+   "load1": 0.32
+  },
+  {
+   "at": "2026-11-18T11:14:54+00:00",
+   "mem_available_mb": 2961,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T11:15:04+00:00",
+   "mem_available_mb": 2950,
+   "mem_total_mb": 7880,
+   "load1": 0.23
+  },
+  {
+   "at": "2026-11-18T11:15:14+00:00",
+   "mem_available_mb": 2959,
+   "mem_total_mb": 7880,
+   "load1": 0.19
+  },
+  {
+   "at": "2026-11-18T11:15:24+00:00",
+   "mem_available_mb": 2958,
+   "mem_total_mb": 7880,
+   "load1": 0.16
+  },
+  {
+   "at": "2026-11-18T11:15:34+00:00",
+   "mem_available_mb": 2938,
+   "mem_total_mb": 7880,
+   "load1": 0.14
+  },
+  {
+   "at": "2026-11-18T11:15:44+00:00",
+   "mem_available_mb": 2938,
+   "mem_total_mb": 7880,
+   "load1": 0.12
+  },
+  {
+   "at": "2026-11-18T11:15:54+00:00",
+   "mem_available_mb": 2934,
+   "mem_total_mb": 7880,
+   "load1": 0.1
+  },
+  {
+   "at": "2026-11-18T11:16:04+00:00",
+   "mem_available_mb": 2925,
+   "mem_total_mb": 7880,
+   "load1": 0.08
+  },
+  {
+   "at": "2026-11-18T11:16:14+00:00",
+   "mem_available_mb": 2919,
+   "mem_total_mb": 7880,
+   "load1": 0.07
+  },
+  {
+   "at": "2026-11-18T11:16:24+00:00",
+   "mem_available_mb": 2912,
+   "mem_total_mb": 7880,
+   "load1": 0.13
+  },
+  {
+   "at": "2026-11-18T11:16:34+00:00",
+   "mem_available_mb": 2905,
+   "mem_total_mb": 7880,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-11-18T11:16:44+00:00",
+   "mem_available_mb": 2908,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T11:16:54+00:00",
+   "mem_available_mb": 2904,
+   "mem_total_mb": 7880,
+   "load1": 0.18
+  },
+  {
+   "at": "2026-11-18T11:17:04+00:00",
+   "mem_available_mb": 2903,
+   "mem_total_mb": 7880,
+   "load1": 0.16
+  },
+  {
+   "at": "2026-11-18T11:17:14+00:00",
+   "mem_available_mb": 2897,
+   "mem_total_mb": 7880,
+   "load1": 0.13
+  },
+  {
+   "at": "2026-11-18T11:17:24+00:00",
+   "mem_available_mb": 2904,
+   "mem_total_mb": 7880,
+   "load1": 0.11
+  },
+  {
+   "at": "2026-11-18T11:17:34+00:00",
+   "mem_available_mb": 2890,
+   "mem_total_mb": 7880,
+   "load1": 0.09
+  },
+  {
+   "at": "2026-11-18T11:17:44+00:00",
+   "mem_available_mb": 2888,
+   "mem_total_mb": 7880,
+   "load1": 0.15
+  },
+  {
+   "at": "2026-11-18T11:17:54+00:00",
+   "mem_available_mb": 2898,
+   "mem_total_mb": 7880,
+   "load1": 0.13
+  },
+  {
+   "at": "2026-11-18T11:18:04+00:00",
+   "mem_available_mb": 2910,
+   "mem_total_mb": 7880,
+   "load1": 0.11
+  },
+  {
+   "at": "2026-11-18T11:18:14+00:00",
+   "mem_available_mb": 2927,
+   "mem_total_mb": 7880,
+   "load1": 0.09
+  },
+  {
+   "at": "2026-11-18T11:18:24+00:00",
+   "mem_available_mb": 2960,
+   "mem_total_mb": 7880,
+   "load1": 0.08
+  },
+  {
+   "at": "2026-11-18T11:18:34+00:00",
+   "mem_available_mb": 2967,
+   "mem_total_mb": 7880,
+   "load1": 0.15
+  },
+  {
+   "at": "2026-11-18T11:18:44+00:00",
+   "mem_available_mb": 2972,
+   "mem_total_mb": 7880,
+   "load1": 0.12
+  },
+  {
+   "at": "2026-11-18T11:18:54+00:00",
+   "mem_available_mb": 2981,
+   "mem_total_mb": 7880,
+   "load1": 0.1
+  },
+  {
+   "at": "2026-11-18T11:19:04+00:00",
+   "mem_available_mb": 2980,
+   "mem_total_mb": 7880,
+   "load1": 0.46
+  },
+  {
+   "at": "2026-11-18T11:19:14+00:00",
+   "mem_available_mb": 2976,
+   "mem_total_mb": 7880,
+   "load1": 0.39
+  },
+  {
+   "at": "2026-11-18T11:19:24+00:00",
+   "mem_available_mb": 2985,
+   "mem_total_mb": 7880,
+   "load1": 0.47
+  },
+  {
+   "at": "2026-11-18T11:19:34+00:00",
+   "mem_available_mb": 2979,
+   "mem_total_mb": 7880,
+   "load1": 0.4
+  },
+  {
+   "at": "2026-11-18T11:19:44+00:00",
+   "mem_available_mb": 2973,
+   "mem_total_mb": 7880,
+   "load1": 0.34
+  },
+  {
+   "at": "2026-11-18T11:19:54+00:00",
+   "mem_available_mb": 2972,
+   "mem_total_mb": 7880,
+   "load1": 0.29
+  },
+  {
+   "at": "2026-11-18T11:20:04+00:00",
+   "mem_available_mb": 2971,
+   "mem_total_mb": 7880,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-11-18T11:20:14+00:00",
+   "mem_available_mb": 2975,
+   "mem_total_mb": 7880,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-11-18T11:20:24+00:00",
+   "mem_available_mb": 2975,
+   "mem_total_mb": 7880,
+   "load1": 0.25
+  },
+  {
+   "at": "2026-11-18T11:20:34+00:00",
+   "mem_available_mb": 2979,
+   "mem_total_mb": 7880,
+   "load1": 0.21
+  },
+  {
+   "at": "2026-11-18T11:20:44+00:00",
+   "mem_available_mb": 2977,
+   "mem_total_mb": 7880,
+   "load1": 0.17
+  },
+  {
+   "at": "2026-11-18T11:20:54+00:00",
+   "mem_available_mb": 2976,
+   "mem_total_mb": 7880,
+   "load1": 0.15
+  },
+  {
+   "at": "2026-11-18T11:21:04+00:00",
+   "mem_available_mb": 2975,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T11:21:14+00:00",
+   "mem_available_mb": 2976,
+   "mem_total_mb": 7880,
+   "load1": 0.23
+  },
+  {
+   "at": "2026-11-18T11:21:24+00:00",
+   "mem_available_mb": 2980,
+   "mem_total_mb": 7880,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-11-18T11:21:34+00:00",
+   "mem_available_mb": 2978,
+   "mem_total_mb": 7880,
+   "load1": 0.23
+  },
+  {
+   "at": "2026-11-18T11:21:44+00:00",
+   "mem_available_mb": 2977,
+   "mem_total_mb": 7880,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-11-18T11:21:54+00:00",
+   "mem_available_mb": 2985,
+   "mem_total_mb": 7880,
+   "load1": 0.16
+  },
+  {
+   "at": "2026-11-18T11:22:04+00:00",
+   "mem_available_mb": 2956,
+   "mem_total_mb": 7880,
+   "load1": 0.3
+  },
+  {
+   "at": "2026-11-18T11:22:14+00:00",
+   "mem_available_mb": 2948,
+   "mem_total_mb": 7880,
+   "load1": 0.25
+  },
+  {
+   "at": "2026-11-18T11:22:24+00:00",
+   "mem_available_mb": 2936,
+   "mem_total_mb": 7880,
+   "load1": 0.21
+  },
+  {
+   "at": "2026-11-18T11:22:34+00:00",
+   "mem_available_mb": 2931,
+   "mem_total_mb": 7880,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-11-18T11:22:44+00:00",
+   "mem_available_mb": 2930,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T11:22:54+00:00",
+   "mem_available_mb": 2933,
+   "mem_total_mb": 7880,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-11-18T11:23:04+00:00",
+   "mem_available_mb": 2958,
+   "mem_total_mb": 7880,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-11-18T11:23:14+00:00",
+   "mem_available_mb": 2950,
+   "mem_total_mb": 7880,
+   "load1": 0.18
+  },
+  {
+   "at": "2026-11-18T11:23:24+00:00",
+   "mem_available_mb": 2951,
+   "mem_total_mb": 7880,
+   "load1": 0.16
+  }
+ ],
+ "snapshot_at": "2026-11-18T11:23:34+00:00"
+}

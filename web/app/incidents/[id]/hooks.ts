@@ -7,10 +7,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "@/lib/api";
 import { LOGIN_PATH } from "@/lib/auth";
 import type { IncidentDetail } from "@/lib/types";
+import { useIncidentEvents } from "@/lib/use-incident-events";
 
 import { getIncident, toApiError } from "./detail-api";
 
-/** Poll dày để thấy executing → executed / failed sớm (MVP-11/12: 3 giây). WebSocket để sau MVP (US03). */
+/** Poll dày để thấy executing → executed / failed sớm (MVP-11/12: 3 giây). G3-20: WebSocket báo thay đổi của
+ *  incident này thì tải lại ngay; polling giữ làm dự phòng khi mất socket. */
 export const DETAIL_POLL_MS = 3000;
 
 /** Cookie hết hạn giữa phiên (API trả 401) → về /login, nhớ trang đang mở. */
@@ -40,21 +42,41 @@ export function useIncidentDetail(id: string, intervalMs = DETAIL_POLL_MS): Inci
   const [loading, setLoading] = useState(true);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const inFlight = useRef(false);
+  const again = useRef(false); // sự kiện tới khi đang GET: tải thêm đúng một lượt sau đó
+  const current = useRef(id); // chuyển sang incident khác: bỏ kết quả của incident cũ
 
-  const load = useCallback(async () => {
-    if (inFlight.current) return; // backend chậm hơn chu kỳ poll: bỏ lượt, không chồng request
+  useEffect(() => {
+    current.current = id;
+    return () => {
+      current.current = "";
+    };
+  }, [id]);
+
+  const load = useCallback(async (queue = false): Promise<void> => {
+    if (inFlight.current) {
+      if (queue) again.current = true; // sự kiện realtime: không bỏ, xếp một lượt sau GET đang chạy
+      return; // backend chậm hơn chu kỳ poll: bỏ lượt, không chồng request
+    }
     inFlight.current = true;
     try {
-      setData(await getIncident(id));
-      setError(null);
-      setUpdatedAt(new Date());
-    } catch (e) {
-      const err = toApiError(e);
-      if (err.status === 401) toLogin();
-      setError(err);
+      do {
+        again.current = false;
+        try {
+          const detail = await getIncident(id);
+          if (current.current !== id) return;
+          setData(detail);
+          setError(null);
+          setUpdatedAt(new Date());
+        } catch (e) {
+          if (current.current !== id) return;
+          const err = toApiError(e);
+          if (err.status === 401) toLogin();
+          setError(err);
+        }
+      } while (again.current && current.current === id);
     } finally {
       inFlight.current = false;
-      setLoading(false);
+      if (current.current === id) setLoading(false);
     }
   }, [id, toLogin]);
 
@@ -75,6 +97,8 @@ export function useIncidentDetail(id: string, intervalMs = DETAIL_POLL_MS): Inci
   }, [load, intervalMs]);
 
   const refresh = useCallback(() => void load(), [load]);
+  const onEvent = useCallback(() => void load(true), [load]);
+  useIncidentEvents(onEvent, id);
   const mutate = useCallback(
     (update: (prev: IncidentDetail | null) => IncidentDetail | null) => setData(update),
     [],

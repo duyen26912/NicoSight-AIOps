@@ -38,6 +38,11 @@ Tất cả tính trên các lần tiêm hợp lệ của một đợt chạy (`n
 | `detection.fp_per_8h` | Số incident mở trong thời gian yên, quy về 8 giờ |
 | `latency.detection_median_s` | Median của `incident.opened_at − injection.started_at` (giây), incident đầu tiên trong cửa sổ |
 
+Báo thêm, không có ngưỡng (G3-04): **chia chặng phát hiện** theo kịch bản: tiêm → `startsAt` (gồm `for:` của rule)
+→ backend nhận → event `incident_opened`. `opened_at` được gán bằng `startsAt` của alert, nên
+`latency.detection_median_s` chỉ là chặng đầu, chưa gồm Alertmanager; định nghĩa và ngưỡng giữ nguyên để so được với b1.
+Report cũng nêu `env_resets`, `settle_s` và case tiêm khi tín hiệu chưa về nền (không loại khỏi tập chấm).
+
 Lần tiêm ra ≥ 2 incident: incident đầu tiên dùng để chấm thời gian và RCA, các incident sau tính là phân mảnh.
 
 ### Chẩn đoán (F2)

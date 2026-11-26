@@ -50,6 +50,20 @@
 -
 
 ### Quyết định
+- **25/11 — G3-06 (phần b1), đưa kết quả bench live b1 vào repo** (`eval/live/runs/b1/`, findings F1–F8 ở `findings.md`):
+  - Đợt dev 18/11, `k3s-docker`, 14 case: **FAIL 3/15 ngưỡng**. Chấm lại bằng `measure.py` trên dữ liệu trong repo ra đúng
+    số Hiếu chấm 18/11. Đợt này đã dùng để tune (G3-01, 02, 03, 05), không phải số báo cáo.
+  - Can thiệp môi trường: reboot VM ~05:00 UTC (tăng RAM), image build tay `bench-64f4d45`, lần thử c01 đầu tiên lỗi, apply RBAC
+    MVP-25 giữa đợt (~06:51, c02 chạy lại), rollout restart paymentservice 10:01 UTC (RAM 85% limit), c09 chạy lại (lần đầu dirty).
+  - Quiet 8 giờ không có kết quả: VM khởi động lại 14:39 UTC. `fp_per_8h` giữ MISSING, không suy từ dữ liệu khác
+    (nền hiện tại đã khác: limit payment 192Mi).
+  - Recording trong repo đã che số thẻ / CVV / hạn thẻ trong log paymentservice (3.224 chỗ, dữ liệu loadgenerator); ngoài các
+    trường đó giữ nguyên, replay `--mock` khớp top-5 19/19.
+  - Regress sau sửa (Hiếu chạy 18/11): AC@1 trung bình 0.548 → 0.619 → 0.667 (bản đầu của G3-05 0.548, sửa trên
+    cùng 14 case rồi mới đạt 0.667, nên lạc quan), c06 giảm 3/3 → 1/3 ở G3-05 (chuyển G3-07).
+  - Chấm lại b1 bằng `measure.py` sau G3-04 (PR #81): điểm và PASS/FAIL không đổi, report có thêm bảng chia chặng phát hiện
+    (tiêm → mở incident median 105 s, gồm 10 s từ `startsAt` tới lúc backend nhận) và `env_resets`.
+  - Đợt b2 và quiet tạm hoãn theo quyết định hoãn bench của nhóm (25/11).
 - **25/11 — G4-02, chuẩn bị agent ReAct có giới hạn (subtask .1 → .4, chưa thay investigator đang chạy):**
   - Mặc định vẫn là bản 1 lần gọi (`DiagnoseConfig.investigator = "single"`, `DIAGNOSE_INVESTIGATOR=single`) tới
     quyết định 03/12. `react` chọn bằng config; `max_iterations = 0` ≡ bản 1 lần gọi.
@@ -65,6 +79,8 @@
   - .1: `scripts/smoke_tool_calling.py` đã viết nhưng **chưa chạy** (máy dev không có key LLM). Tới khi có kết quả,
     giao thức tool mặc định giữ `json` (chạy trên ChatFn hiện tại, không phụ thuộc endpoint hỗ trợ tool calling).
   - RAG: `search_runbook` tra `knowledge/runbooks/*.md` theo từ khoá (kho đang trống); thay retriever pgvector sau.
+  - Gộp G3-07 (develop 26/11): tỉ lệ lỗi theo cạnh có so nền thành hàm đọc `read_edge_error_ratio`, gọi trong
+    `collect_evidence()` đúng chỗ cũ và trong tool `get_edge_errors` của ReAct (cùng câu chữ → cùng ID ở hai bản).
 - **25/11 — G3-13, CD tự chạy migration DB:** deploy develop đỏ ở smoke test (`relation "incidents" does not exist`)
   vì `make aiops-db-migrate` là bước tay, chưa chạy trên server. Chọn init container `migrate` trong
   `infra/manifests/aiops/backend.yaml` (cùng image, chạy `scripts/migrate_db.py` mỗi lần pod khởi động): không phải

@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.agents.collect import (
     LOG_LIMIT,
+    read_edge_error_ratio,
     read_edge_errors,
     read_edge_latency,
     read_golden_signals,
@@ -258,7 +259,9 @@ def _edge_errors(ctx, sink, service: str, start: str | None = None, end: str | N
     split.setdefault(service, split_point(w, _first_anomaly(ctx, service)))
     if sub:
         split = {k: split_point(w, _first_anomaly(ctx, k)) for k in split}
-    has_latency = read_edge_latency(ctx.ds, w, _query_services(ctx, service, sub), split, sink, touching=service)
+    queried = _query_services(ctx, service, sub)
+    has_latency = read_edge_latency(ctx.ds, w, queried, split, sink, touching=service)
+    read_edge_error_ratio(ctx.ds, w, queried, split, sink, touching=service)  # G3-07: tỉ lệ lỗi cạnh có so nền
     if sink.ids:
         return []
     return [f"Không có cạnh gọi nào tới / từ {service} bị lỗi"

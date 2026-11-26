@@ -1,0 +1,42 @@
+inc-16bead95d2:
+  fault_type: cpu
+  service: currencyservice
+inc-1e1e460609:
+  fault_type: cpu
+  service: currencyservice
+inc-450b9cfd11:
+  fault_type: delay
+  service: productcatalogservice
+inc-54a886ff9b:
+  fault_type: loss
+  service: redis-cart
+inc-5d3eeb4449:
+  fault_type: pod_failure
+  service: cartservice
+inc-6892a9156b:
+  fault_type: delay
+  service: productcatalogservice
+inc-7a6580ea35:
+  fault_type: pod_failure
+  service: cartservice
+inc-8231f9d723:
+  fault_type: mem
+  service: paymentservice
+inc-8433631adc:
+  fault_type: loss
+  service: checkoutservice
+inc-90060120e3:
+  fault_type: pod_failure
+  service: recommendationservice
+inc-9f1288e0ed:
+  fault_type: pod_failure
+  service: recommendationservice
+inc-d245cea190:
+  fault_type: loss
+  service: checkoutservice
+inc-fc3f246889:
+  fault_type: mem
+  service: paymentservice
+inc-fde6eeb475:
+  fault_type: loss
+  service: redis-cart

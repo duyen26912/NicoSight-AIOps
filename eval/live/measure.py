@@ -43,6 +43,39 @@ def dt(s: str | None) -> datetime | None:
 
 
 # ---------------- từng case ----------------
+STAGES = ("alert_s", "delivery_s", "open_s", "total_s")
+
+
+def detection_stages(first: dict, started: datetime) -> dict | None:
+    """Chia chặng tiêm → incident mở (G3-04), theo alert mở incident đầu tiên; thiếu dữ liệu → None.
+
+    `alert_s`    tiêm → `startsAt` (metric vượt ngưỡng + thời gian `for:` của rule Prometheus)
+    `delivery_s` `startsAt` → backend nhận webhook (Alertmanager: group_wait, gửi)
+    `open_s`     nhận → event `incident_opened`
+    `total_s`    tiêm → event `incident_opened`
+
+    `opened_at` = `startsAt` của alert (incident_service), nên `detection_s` chỉ gồm `alert_s`: mốc mở thật lấy
+    ở timeline. `received_at` bị ghi đè mỗi lần Alertmanager gửi lại alert đang firing, nên lấy mốc sớm nhất trong
+    `received_at` và event timeline: lần nhận đầu không thể muộn hơn lúc mở incident.
+    """
+    tl = first.get("timeline") or []
+    opened = next((e for e in tl if e["kind"] == "incident_opened"), None)
+    firing = next((e for e in tl if e["kind"] == "alert_firing" and e.get("alert_id")), None)
+    alert = next((a for a in first.get("alerts") or [] if firing and a["id"] == firing["alert_id"]), None)
+    if not (opened and alert and alert.get("starts_at") and alert.get("received_at")):
+        return None
+    starts, opened_at, got = dt(alert["starts_at"]), dt(opened["at"]), dt(alert["received_at"])
+    received = min(got, opened_at)
+
+    def secs(a: datetime, b: datetime) -> float:
+        return round((b - a).total_seconds(), 1)
+
+    return {"alert": alert.get("name"), "alert_service": alert.get("service"),
+            "alert_s": secs(started, starts), "delivery_s": secs(starts, received),
+            "open_s": secs(received, opened_at), "total_s": secs(started, opened_at),
+            "received_overwritten": got > opened_at}
+
+
 def score_case(snap: dict) -> dict:
     case = snap["case"]
     label, fault = case["service"], case["fault_type"]
@@ -54,6 +87,11 @@ def score_case(snap: dict) -> dict:
     if snap.get("backend", {}).get("restarted"):
         reasons.append("backend restart trong cửa sổ (mất incident trong bộ nhớ)")
     row["excluded"] = "; ".join(reasons) or None
+    settle = snap.get("settle") or {}
+    row["settle_s"] = snap.get("settle_s")
+    row["baseline"] = settle.get("baseline")
+    row["deviations"] = settle.get("deviations") or []
+    row["env_resets"] = snap.get("env_resets") or []
 
     started = dt(snap["chaos"]["started_at"])
     incidents = sorted(snap["incidents"], key=lambda i: i["opened_at"])
@@ -65,6 +103,7 @@ def score_case(snap: dict) -> dict:
     rca = first.get("rca")
     row["incident"] = first["id"]
     row["detection_s"] = round((dt(first["opened_at"]) - started).total_seconds(), 1)
+    row["stages"] = detection_stages(first, started)
     row["diagnosis_s"] = (round((dt(rca["finished_at"]) - dt(first["opened_at"])).total_seconds(), 1)
                           if rca and rca.get("finished_at") else NO_RCA_DIAGNOSIS_S)
     row["status"] = first["status"]
@@ -232,8 +271,62 @@ def render(batch: str, plan: dict, rows: list[dict], metrics: dict, extra: dict,
         lines.append(f"| {sc} | {len(rs)} | {_rate([bool(r.get('ac1')) for r in rs])} | "
                      f"{_rate([bool(r.get('ac1_fault')) for r in rs])} | {_rate([r['baro_ac3'] for r in rs])} | "
                      f"{_rate([r['uncertain'] for r in rs])} |")
+    lines += render_stages(rows) + render_environment(rows, env)
     lines.append(REPORT_END)
     return "\n".join(lines)
+
+
+def render_stages(rows: list[dict]) -> list[str]:
+    """Bảng chia chặng phát hiện theo kịch bản (median, giây; case hợp lệ có incident)."""
+    by: dict[str, list[dict]] = {}
+    for r in rows:
+        if not r["excluded"] and r["n_incidents"]:
+            by.setdefault(r["scenario"], []).append(r)
+    if not any(r.get("stages") for rs in by.values() for r in rs):
+        return ["", "Chia chặng phát hiện: không có (snapshot thiếu `timeline` / `alerts`)."]
+    out = ["", "Chia chặng phát hiện (median, giây). `startsAt` đã gồm `for:` của rule; cột Phát hiện ở bảng trên "
+           "= tiêm → `startsAt` (`opened_at` lấy từ `startsAt`), chưa gồm chặng Alertmanager.", "",
+           "| Kịch bản | n | Tiêm → startsAt | startsAt → nhận | Nhận → mở | Tiêm → mở | > 120 s | Alert mở incident |",
+           "|---|---|---|---|---|---|---|---|"]
+
+    def line(name: str, rs: list[dict], alerts: str | None = None) -> str:
+        st = [r["stages"] for r in rs if r.get("stages")]
+        med = [_fmt(round(statistics.median(s[k] for s in st), 1) if st else None) for k in STAGES]
+        if alerts is None:
+            alerts = ", ".join(sorted({f"{s['alert']} ({s['alert_service'] or '?'})" for s in st})) or "–"
+        n = str(len(st)) if len(st) == len(rs) else f"{len(st)}/{len(rs)}"
+        return f"| {name} | {n} | {' | '.join(med)} | {sum(s['total_s'] > 120 for s in st)} | {alerts} |"
+
+    out += [line(sc, rs) for sc, rs in sorted(by.items())]
+    every = [r for rs in by.values() for r in rs]
+    out.append(line("**gộp**", every, alerts=""))
+    over = sum(bool(r.get("stages") and r["stages"]["received_overwritten"]) for r in every)
+    if over:
+        out += ["", f"`received_at` đã bị ghi đè khi Alertmanager gửi lại ở {over} case: mốc nhận lấy theo timeline."]
+    return out
+
+
+def render_environment(rows: list[dict], env: dict) -> list[str]:
+    """Can thiệp và trạng thái môi trường trước mỗi case: env_resets, thời gian chờ, chưa về nền."""
+    resets = [(r["case"], x) for r in rows for x in r["env_resets"]]
+    out = ["", f"Can thiệp môi trường (`env_resets`): {len(resets)} lần rollout restart trước khi tiêm."]
+    for cid, x in resets:
+        ratio = x.get("memory_limit_ratio")
+        out.append(f"- {cid}: `{x['deployment']}`" + (f" dùng {ratio:.0%} memory limit" if ratio is not None else "")
+                   + ("" if x.get("ok", True) else " — **restart lỗi**"))
+    waits = [r["settle_s"] for r in rows if r["settle_s"] is not None]
+    if waits:
+        out += ["", f"Chờ trước khi tiêm (`settle_s`): median {round(statistics.median(waits), 1)} s, "
+                    f"tối đa {max(waits)} s."]
+    if env.get("baseline_suspect"):
+        out.append("- **Nền của đợt không đáng tin**: có incident / chaos trong 30 phút lấy nền.")
+    for r in rows:
+        if r["baseline"] == "timeout":
+            devs = "; ".join(r["deviations"][:5]) + (" …" if len(r["deviations"]) > 5 else "")
+            out.append(f"- {r['case']}: tiêm khi chưa về nền ({devs or 'chưa đủ 2 lần đo liên tiếp'}).")
+        elif r["baseline"] in ("unavailable", "not_checked"):
+            out.append(f"- {r['case']}: không kiểm nền (`{r['baseline']}`; tắt bằng --no-baseline, thiếu nền hoặc Prometheus lỗi).")
+    return out
 
 
 def update_report(path: Path, section: str) -> None:
@@ -287,6 +380,8 @@ def main(argv: list[str] | None = None) -> int:
     status = check(metrics, thresholds)
     result = verdict(metrics, status, thresholds)
     env = environment(snaps, rows)
+    base_p = bdir / "baseline.json"
+    env["baseline_suspect"] = bool(base_p.exists() and json.loads(base_p.read_text(encoding="utf-8")).get("suspect"))
     batch = plan["batch"]
 
     (bdir / "score.json").write_text(json.dumps(
