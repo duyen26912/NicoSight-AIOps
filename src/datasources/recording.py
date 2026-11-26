@@ -35,8 +35,8 @@ from src.datasources.base import (
 FORMAT_VERSION = 1
 
 # Phương thức được ghi. `resources` / `pods` là khả năng tùy chọn (chỉ live có).
-RECORDED_METHODS = ("metrics", "topology", "logs", "traces", "resources", "pods", "edge_latency")
-_OPTIONAL = ("resources", "pods", "edge_latency")
+RECORDED_METHODS = ("metrics", "topology", "logs", "traces", "resources", "pods", "edge_latency", "edge_errors")
+_OPTIONAL = ("resources", "pods", "edge_latency", "edge_errors")
 
 
 # ---------------- (de)serialize ----------------
@@ -74,6 +74,7 @@ _DECODERS = {
     "metrics": lambda items: [_series(d) for d in items],
     "resources": lambda items: [_series(d) for d in items],
     "edge_latency": lambda items: [_series(d) for d in items],
+    "edge_errors": lambda items: [_series(d) for d in items],
     "topology": lambda items: [EdgeSample(**d) for d in items],
     "logs": lambda items: [LogLine(**d) for d in items],
     "traces": lambda items: [TraceSummary(**{**d, "start": _dt(d["start"])}) for d in items],
@@ -140,6 +141,9 @@ class RecordingDataSource:
     def edge_latency(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
         return self._record("edge_latency", self.inner.edge_latency(window, services), window=window,
                             services=services)
+
+    def edge_errors(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
+        return self._record("edge_errors", self.inner.edge_errors(window, services), window=window, services=services)
 
 
 def save_recording(
@@ -246,3 +250,6 @@ class RecordedDataSource:
 
     def edge_latency(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
         return self._get("edge_latency", window=window, services=services)
+
+    def edge_errors(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
+        return self._get("edge_errors", window=window, services=services)
