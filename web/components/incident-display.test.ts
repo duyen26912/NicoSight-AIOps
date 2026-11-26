@@ -61,6 +61,12 @@ describe("describeAction", () => {
       "scale deployment/productcatalogservice --replicas=2",
     );
   });
+
+  it("delete_pod nêu đúng pod và Deployment sở hữu", () => {
+    expect(
+      describeAction({ action: "delete_pod", target: "paymentservice", replicas: null, pod: "paymentservice-7d4f9c-aaaaa" }),
+    ).toBe("delete pod/paymentservice-7d4f9c-aaaaa (deployment/paymentservice)");
+  });
 });
 
 describe("isActiveProposal", () => {

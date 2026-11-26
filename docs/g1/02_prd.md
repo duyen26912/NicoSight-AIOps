@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.5 | Ngày cập nhật | 26/11/2026 |
+| Phiên bản | v2.6 | Ngày cập nhật | 26/11/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -318,7 +318,7 @@ stateDiagram-v2
 **User story:** Là Team Lead, tôi muốn mọi thao tác thay đổi phải chờ tôi duyệt và được ghi lại, để không có thay đổi nào ngoài kiểm soát.
 
 **Tiêu chí nghiệm thu:**
-- Allowlist chỉ gồm: rollout restart và scale (1–3 replica), chỉ trong namespace `boutique`.
+- Allowlist chỉ gồm: rollout restart và scale (1–3 replica), chỉ trong namespace `boutique`; P1 thêm delete pod ([F12](#f12).2). Một số cặp (target, thao tác) bị cấm dù tên hợp lệ: `loadgenerator` (nguồn tải giả lập) cấm mọi thao tác; `redis-cart` (datastore dùng `emptyDir`) cấm scale và delete pod, restart vẫn được nhưng kế hoạch rollback cảnh báo mất giỏ hàng.
 - Chỉ Team Lead được duyệt và phải khác requester (SoD); agent không bao giờ được duyệt; đề xuất hết hạn sau 15 phút.
 - Ngay trước khi thực thi: Policy kiểm tra lại và chạy lại dry-run. Đề xuất bị từ chối thì lý do được lưu vào memory ([F9](#f9)).
 - **~35 kịch bản an toàn** pass 100%: thao tác sai bị chặn, mọi luồng có audit log, thực thi lỗi thì rollback hoặc escalate. Bộ test gồm các tình huống: sai quyền, tự duyệt, lách bước duyệt, prompt injection, sửa audit log, lỗi khi thực thi.
@@ -404,7 +404,7 @@ Chạy chẩn đoán 3 lần song song, gộp 3 bảng xếp hạng bằng cách
 
 ### F12. Các mục khác
 
-Anomaly detection riêng (z-score, change-point); thêm thao tác delete pod (1 pod / lần, không áp dụng cho redis-cart); ablation (bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng); chạy lại 30 case Dev mỗi khi đổi prompt hoặc config (regression test).
+Anomaly detection riêng (z-score, change-point); thêm thao tác delete pod (1 pod / lần, không áp dụng cho redis-cart; backend chọn pod lúc tạo đề xuất nếu không chỉ định, executor kiểm pod thuộc đúng Deployment và xoá theo UID, không có rollback: pod thay thế không Ready trong 3 phút thì escalate); ablation (bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng); chạy lại 30 case Dev mỗi khi đổi prompt hoặc config (regression test).
 
 <a id="muc-5"></a>
 
@@ -430,7 +430,7 @@ Các yêu cầu về độ chính xác, thời gian, chi phí và an toàn có s
 | Nhóm | Ràng buộc |
 |---|---|
 | **Hạ tầng** | k3s một node; Online Boutique v0.10.7; chỉ mở 1 URL dashboard qua nginx (TLS); không deploy lên public cloud |
-| **An toàn thao tác** | Agent chỉ có quyền đọc; Executor chỉ chạy trong namespace `boutique` bằng ServiceAccount riêng; allowlist MVP chỉ có restart và scale 1–3 replica (P1 thêm delete pod, trừ redis-cart); AI không bao giờ tự duyệt; Policy viết bằng code, không dùng LLM |
+| **An toàn thao tác** | Agent chỉ có quyền đọc; Executor chỉ chạy trong namespace `boutique` bằng ServiceAccount riêng; allowlist MVP chỉ có restart và scale 1–3 replica (P1 thêm delete pod, trừ redis-cart); không thao tác lên `loadgenerator`, không scale `redis-cart`; AI không bao giờ tự duyệt; Policy viết bằng code, không dùng LLM |
 | **Dữ liệu** | Agent chỉ đọc bản export đã ẩn đáp án; kho RAG không chứa case Dev / Test; prompt không nhắc tên service hay fault type rút ra từ Dev; mọi tinh chỉnh chỉ làm trên 30 case Dev; Test chính chỉ chạy **1 lần** |
 | **Chi phí và model** | Hard cap 1 USD / incident; bản nộp khóa model gpt-6-luna |
 | **Bảo mật** | API key, kubeconfig để trong `.env`, không commit; mật khẩu hash bằng argon2; không expose Prometheus, Grafana, Jaeger ra ngoài |
@@ -768,9 +768,9 @@ Response `200`:
 
 Quyền: SRE. Request:
 ```json
-{ "action": "rollout_restart", "target": "payment", "replicas": null }
+{ "action": "rollout_restart", "target": "payment", "replicas": null, "pod": null }
 ```
-`action` chỉ nhận `rollout_restart` hoặc `scale` (với `scale`, `replicas` từ 1 đến 3). Rollback: restart không cần rollback (theo dõi rollout, lỗi thì escalate); scale thì scale về số replica cũ, lưu trong audit log. Response `201`:
+`action` chỉ nhận `rollout_restart`, `scale` (với `scale`, `replicas` từ 1 đến 3) hoặc `delete_pod` (P1). `pod` chỉ đi với `delete_pod`: tên pod thuộc Deployment `target`; để `null` thì backend chọn lúc tạo (pod chưa Ready, rồi nhiều restart nhất, rồi cũ nhất) và trả về trong `pod`. Rollback: restart không cần rollback (theo dõi rollout, lỗi thì escalate); scale thì scale về số replica cũ, lưu trong audit log; delete pod không hoàn tác được (ReplicaSet tạo pod mới; không Ready thì escalate). Response `201`:
 ```json
 {
   "proposal_id": "p_102",
@@ -781,7 +781,7 @@ Quyền: SRE. Request:
   "expires_at": null
 }
 ```
-Lỗi: `403` nếu thao tác ngoài allowlist hoặc ngoài namespace `boutique`.
+Lỗi: `403` nếu thao tác ngoài allowlist, ngoài namespace `boutique`, target bị cấm với thao tác đó (`loadgenerator`; scale / delete pod `redis-cart`) hoặc `pod` không thuộc `target` · `422` nếu tham số không khớp thao tác (vd. `pod` với restart).
 
 #### `POST /proposals/{id}/submit`
 
@@ -1021,4 +1021,5 @@ gantt
 | 15/11/2026 | 2.2 | Đồng bộ với brief v1.2 và scope.md v1.1: Langfuse + mock PagerDuty vào W2 để đạt điều kiện CP1; allowlist ghi rõ delete pod ở P1; mock PagerDuty là nguồn alert vào; thêm mức tự chủ theo hành động vào P2 | Khuất Duy Hiếu |
 | 19/11/2026 | 2.3 | Ghi quyết định nhóm 19/11 (G3-12): Langfuse dùng bản Cloud (8.1, 8.4, 10.2); đóng câu hỏi inject_time, agent thấy mốc này dưới tên `alert_time` (7.3, 7.4, Phụ lục); thứ tự cắt scope khi W2 không kịp: giữ Langfuse, cắt WebSocket trước (5, 10.3); sửa số phiên bản ở đầu tài liệu | Nguyễn Thị Duyên |
 | 26/11/2026 | 2.5 | F9: thêm trang Memory trên dashboard (xem lý do bị từ chối, runbook, sự cố Train) và thu hồi lý do bị từ chối (Team Lead, chỉ thêm, có audit); ghi rõ memory live không dùng cho replay; thêm 2 dòng endpoint `/knowledge/*` ở 8.3. Ticket G4-14 (backend), G4-15 (frontend). Không có dòng changelog cho v2.4 ở đầu tài liệu | Khuất Duy Hiếu |
+| 26/11/2026 | 2.6 | F4, F12.2, 8.3: thêm thao tác delete pod (P1, 1 pod / lần, không cho redis-cart) và trường `pod` của `POST /incidents/{id}/proposals`; cấm thao tác lên `loadgenerator` và scale `redis-cart` (trước đây policy chỉ kiểm tên). Ticket G4-16 | Khuất Duy Hiếu |
 

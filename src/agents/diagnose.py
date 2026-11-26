@@ -18,7 +18,9 @@ Bản MVP-03: investigator LLM (`investigator.py`: code thu thập bằng chứn
 gpt-6-luna) khi `config.model != "mock"`; `"mock"` giữ stub không LLM (test, chạy không API key).
 G4-02: `config.investigator = "react"` chọn investigator ReAct có giới hạn (`react_investigator.py`: lượt 0 như
 bản 1 lần, rồi LLM tự gọi tool chỉ đọc + tra runbook). Mặc định `"single"` cho đến quyết định 03/12.
-Sau investigator, code (không LLM) quyết định: bỏ evidence bịa, kiểm path theo topology (live: bù
+RAG (G4-08, F9): khi `config.use_rag`, investigator được đọc kho tri thức qua `ctx.knowledge` (tool
+`agents/tools/rag.py`); mọi kết quả tra ghi vào `ctx.retrievals`. Verifier chỉ giữ citation có trong sổ đó.
+Sau investigator, code (không LLM) quyết định: bỏ evidence bịa, bỏ citation không tra được, kiểm path theo topology (live: bù
 call graph công khai của Online Boutique), confidence theo luật, chặn ngân sách / thời gian, và chỉ
 giữ gợi ý khắc phục hợp lệ khi kết luận không uncertain.
 """
@@ -30,7 +32,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from src.datasources.base import DataSource, TimeWindow
 from src.evidence.grounding import check_grounding, decide_confidence
@@ -39,7 +41,7 @@ from src.evidence.ledger import EvidenceLedger
 from src.evidence.ranking import rank_suspects
 from src.evidence.topology import ROOT_CLIENT, ServiceGraph, build_service_graph
 from src.models.incident import Alert
-from src.models.proposal import ALLOWED_NAMESPACE
+from src.models.proposal import ALLOWED_NAMESPACE, protected_reason
 from src.models.rca import DiagnoseMode, RCAResult, Recommendation, RunResult, Suspect, utcnow
 from src.services import tracing
 
@@ -73,9 +75,17 @@ class DiagnoseConfig:
         from src.config import get_settings
 
         s = get_settings()
-        base = {"model": s.model_rca if llm_configured(s) else "mock", "investigator": s.diagnose_investigator,
+        base = {"model": s.model_rca if llm_configured(s) else "mock", "use_rag": s.rag_enabled,
+                "investigator": s.diagnose_investigator,
                 "tool_protocol": s.diagnose_tool_protocol}
         return cls(**(base | overrides))
+
+
+def _new_retrieval_log() -> RetrievalLog:
+    """Import muộn: `import diagnose` không kéo package tools (LangChain) theo."""
+    from src.agents.tools.rag import RetrievalLog
+
+    return RetrievalLog()
 
 
 @dataclass
@@ -91,6 +101,9 @@ class InvestigationContext:
     config: DiagnoseConfig
     run_index: int = 0
     incident_id: str = ""
+    mode: DiagnoseMode = "replay"  # live mới tra memory live (rejection, incident đã xử lý; G4-10)
+    knowledge: KnowledgeStore | None = None  # kho RAG chỉ đọc; None = không có kho (RAG tắt / chưa cấu hình DB)
+    retrievals: RetrievalLog = field(default_factory=_new_retrieval_log)
     # G4-02: investigator ReAct ghi mỗi tool call (tên, tham số, ok / lỗi, evidence ID) — đếm bằng code, không do LLM khai.
     tool_trace: list[dict] = field(default_factory=list)
 
@@ -288,6 +301,17 @@ async def _diagnose(
     )
 
 
+def _default_knowledge() -> KnowledgeStore | None:
+    """Kho RAG của backend (DATABASE_URL, role chỉ đọc). Không cấu hình / lỗi dựng → None (chẩn đoán vẫn chạy)."""
+    try:
+        from src.services.vector_store import get_knowledge_store
+
+        return get_knowledge_store()
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Không dựng được kho tri thức RAG: %s", exc)
+        return None
+
+
 def default_investigator(config: DiagnoseConfig | None = None) -> Investigator:
     """Investigator LLM thật (gpt-6-luna gọi thẳng OpenAI API), chọn theo `config.investigator`."""
     from src.agents.investigator import make_llm_investigator
@@ -308,13 +332,18 @@ def default_investigator(config: DiagnoseConfig | None = None) -> Investigator:
 def _check_recommendation(
     rec: Recommendation | None, root_cause: str | None, graph: ServiceGraph, top5: list[Suspect]
 ) -> Recommendation | None:
-    """Giữ gợi ý chỉ khi target là service thật đã biết. Allowlist hành động / replicas đã nằm ở schema;
+    """Giữ gợi ý chỉ khi target là service thật đã biết và không bị cấm với hành động đó (`PROTECTED_TARGETS`).
+    Allowlist hành động / replicas đã nằm ở schema;
     policy đầy đủ (namespace, SoD, dry-run) do `src/hitl/` kiểm lại khi tạo proposal."""
     if rec is None:
         return None
     known = (graph.nodes | {s.service for s in top5}) - {ROOT_CLIENT}
     if rec.target not in known:
         logger.info("Bỏ recommendation: target %s không có trong topology/top-5 (%s)", rec.target, ALLOWED_NAMESPACE)
+        return None
+    reason = protected_reason(rec.action, rec.target)
+    if reason:  # G4-16: policy cũng chặn, nhưng bỏ sớm để không sinh audit blocked vô ích
+        logger.info("Bỏ recommendation %s %s: %s", rec.action, rec.target, reason)
         return None
     return rec
 

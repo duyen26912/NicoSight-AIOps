@@ -9,26 +9,60 @@ Vòng đời (PRD §8.3, F4/F5):
       │                                                                                  └─▶ escalated  (lỗi, cần người xử lý)
 
 - Agent (MVP-04) tạo proposal ở trạng thái `draft` với `created_by="agent"`; SRE cũng có thể tự tạo.
-- Allowlist MVP: `rollout_restart`, `scale` (1–3 replica), chỉ namespace `boutique`. Kiểm bằng code ở `src/hitl/`,
-  không bao giờ bằng LLM; AI không bao giờ approve.
+- Allowlist: `rollout_restart`, `scale` (1–3 replica), `delete_pod` (1 pod, P1 F12.2, G4-16), chỉ namespace `boutique`,
+  trừ các cặp (target, action) trong `PROTECTED_TARGETS`. Kiểm bằng code ở `src/hitl/`, không bao giờ bằng LLM;
+  AI không bao giờ approve. File này là nguồn DUY NHẤT của allowlist: `hitl/policy.py`, `hitl/executor.py` import từ
+  đây; `web/app/incidents/[id]/prechecks.ts` là bản mirror (test `test_allowlist_single_source` giữ đồng bộ).
 - Approve trả về ngay với `status="executing"`; theo dõi rollout chạy nền, dashboard poll lại để thấy kết quả.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, get_args
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
 
-ProposalAction = Literal["rollout_restart", "scale"]
+ProposalAction = Literal["rollout_restart", "scale", "delete_pod"]
 ProposalStatus = Literal["draft", "pending", "executing", "executed", "rejected", "expired", "rolled_back", "escalated"]
 CheckOutcome = Literal["pass", "fail"]
 
 ALLOWED_NAMESPACE = "boutique"
 SCALE_MIN, SCALE_MAX = 1, 3
 APPROVAL_TTL_MINUTES = 15
+ALLOWED_ACTIONS: frozenset[str] = frozenset(get_args(ProposalAction))
+
+# Target cấm theo hành động (G4-16). Tên hợp lệ, dry-run vẫn đạt, nên phải chặn bằng policy:
+# - loadgenerator: không phải service của hệ thống mà là nguồn tải; scale lên = tự gây sự cố, restart/xoá pod làm
+#   sai số đo live. Cấm mọi hành động.
+# - redis-cart: datastore dùng emptyDir. Scale = nhiều kho giỏ hàng tách rời; xoá pod bị PRD F12.2 loại trừ.
+#   Restart vẫn cho (có khi là cách duy nhất), nhưng qua đủ HITL và kế hoạch rollback ghi rõ mất giỏ hàng.
+PROTECTED_TARGETS: dict[str, frozenset[str]] = {
+    "loadgenerator": ALLOWED_ACTIONS,
+    "redis-cart": frozenset({"scale", "delete_pod"}),
+}
+STATEFUL_TARGETS = frozenset({"redis-cart"})  # restart mất dữ liệu (emptyDir): rollback plan cảnh báo
+
+
+def protected_reason(action: str, target: str) -> str | None:
+    """Lý do cấm (action, target), None nếu được phép. Dùng chung cho policy, executor và agent."""
+    if action in PROTECTED_TARGETS.get(target, frozenset()):
+        if target == "loadgenerator":
+            return "loadgenerator là nguồn tải giả lập, không phải service để khắc phục"
+        return f"{action} không áp dụng cho {target} (datastore dùng emptyDir)"
+    return None
+
+
+def check_params(action: str, replicas: int | None, pod: str | None = None) -> None:
+    """Tham số khớp hành động. Raise ValueError (pydantic → 422)."""
+    if action == "scale":
+        if replicas is None or not SCALE_MIN <= replicas <= SCALE_MAX:
+            raise ValueError(f"scale cần replicas trong [{SCALE_MIN}, {SCALE_MAX}]")
+    elif replicas is not None:
+        raise ValueError(f"{action} không nhận replicas")
+    if pod is not None and action != "delete_pod":
+        raise ValueError(f"{action} không nhận pod")
 
 
 def utcnow() -> datetime:
@@ -61,15 +95,17 @@ class ProposalCreate(BaseModel):
 
     action: ProposalAction
     target: str = Field(..., min_length=1, description="Tên Deployment trong namespace boutique, vd. paymentservice")
-    replicas: int | None = Field(default=None, description="Bắt buộc với scale (1–3); để trống với rollout_restart")
+    replicas: int | None = Field(default=None, description="Bắt buộc với scale (1–3); để trống với hành động khác")
+    pod: str | None = Field(
+        default=None,
+        max_length=253,
+        description="Chỉ với delete_pod: tên pod (thuộc Deployment `target`) sẽ bị xoá. Để trống thì backend chọn "
+        "lúc tạo đề xuất (pod chưa Ready → nhiều restart nhất → cũ nhất); người duyệt thấy đúng tên pod.",
+    )
 
     @model_validator(mode="after")
-    def _replicas_match_action(self) -> ProposalCreate:
-        if self.action == "scale":
-            if self.replicas is None or not SCALE_MIN <= self.replicas <= SCALE_MAX:
-                raise ValueError(f"scale cần replicas trong [{SCALE_MIN}, {SCALE_MAX}]")
-        elif self.replicas is not None:
-            raise ValueError("rollout_restart không nhận replicas")
+    def _params_match_action(self) -> ProposalCreate:
+        check_params(self.action, self.replicas, self.pod)
         return self
 
 

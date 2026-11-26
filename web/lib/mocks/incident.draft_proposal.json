@@ -165,6 +165,7 @@
       "action": "scale",
       "target": "productcatalogservice",
       "replicas": 2,
+      "pod": null,
       "id": "p_5e6f7a8b",
       "incident_id": "inc-2b8e44f1a7",
       "namespace": "boutique",

@@ -21,7 +21,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
-from src.models.proposal import SCALE_MAX, SCALE_MIN, ProposalAction
+from src.models.proposal import ProposalAction, check_params
 
 # 6 loại của RCAEval RE1/RE2 + pod_failure (chỉ có ở Live) + code (RE3, chỉ chấm service).
 FaultType = Literal["cpu", "mem", "disk", "delay", "loss", "socket", "pod_failure", "code"]
@@ -116,11 +116,7 @@ class Recommendation(BaseModel):
 
     @model_validator(mode="after")
     def _replicas_match_action(self) -> Recommendation:
-        if self.action == "scale":
-            if self.replicas is None or not SCALE_MIN <= self.replicas <= SCALE_MAX:
-                raise ValueError(f"scale cần replicas trong [{SCALE_MIN}, {SCALE_MAX}]")
-        elif self.replicas is not None:
-            raise ValueError("rollout_restart không nhận replicas")
+        check_params(self.action, self.replicas)
         return self
 
 

@@ -49,8 +49,9 @@ nghi phạm trước khi kết luận.
 4. Trích ID bằng chứng (`evidence_ids`) ủng hộ kết luận, từ ít nhất 2 nguồn khác nhau (metrics / logs /
    traces) về root cause hoặc service trên đường lan truyền. Không tự đặt ID.
 5. Loại trừ (`ruled_out`) các nghi phạm khác kèm lý do ngắn và ID bằng chứng.
-6. Gợi ý MỘT hành động khắc phục (`recommendation`) nếu `rollout_restart` một Deployment hoặc `scale` một
-   Deployment về 1–3 replicas có thể giúp; không có thì `null`.
+6. Gợi ý MỘT hành động khắc phục (`recommendation`) nếu `rollout_restart` một Deployment, `scale` một
+   Deployment về 1–3 replicas, hoặc `delete_pod` (xoá MỘT pod hỏng, hệ thống tự chọn pod) có thể giúp; không có
+   thì `null`.
 
 Nếu bằng chứng không đủ để kết luận, đặt `root_cause` là `null` và giải thích trong `summary`. Kết luận
 sai còn tệ hơn nói "chưa đủ bằng chứng".
@@ -90,4 +91,4 @@ MỘT object JSON, không kèm chữ nào khác, đúng các khoá sau:
 ```
 
 `ranking` tối đa 5 service, phần tử đầu là `root_cause`. `recommendation.replicas` là `null` với
-`rollout_restart`, là số 1–3 với `scale`.
+`rollout_restart` và `delete_pod`, là số 1–3 với `scale`.

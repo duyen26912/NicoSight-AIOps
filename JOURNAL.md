@@ -50,6 +50,23 @@
 -
 
 ### Quyết định
+- **26/11 — G4-16, thêm thao tác delete pod (F12.2, P1) + cấm target nguy hiểm (PRD v2.6):**
+  - Vì sao cấm target: policy chỉ kiểm tên DNS-1123, nên `scale redis-cart 3` (redis dùng `emptyDir`: 3 replica là
+    3 kho giỏ hàng tách rời) và mọi thao tác lên `loadgenerator` (scale = tự gây sự cố, restart làm sai số đo live)
+    vẫn tạo được draft và dry-run đạt, chỉ còn Team Lead chặn. Nay chặn bằng code ở policy, executor và ngay ở
+    gợi ý của agent (`PROTECTED_TARGETS`). Restart `redis-cart` vẫn cho (có khi là cách duy nhất) nhưng rollback plan
+    cảnh báo mất giỏ hàng.
+  - Allowlist một nguồn (`src/models/proposal.py`); trước đây lặp ở `policy.py`, `executor.py`, `ProposalAction` và
+    `measure.py`, cộng mirror ở FE. Test `test_allowlist_single_source` so mirror FE với Python.
+  - Delete pod: người duyệt phải thấy đúng pod sẽ bị xoá, nên backend chốt pod lúc tạo đề xuất (chưa Ready → nhiều
+    restart → cũ nhất) chứ không chọn lúc thực thi. Executor kiểm owner pod → ReplicaSet → Deployment (không tin tiền tố
+    tên hay label), xoá với precondition UID, chờ đủ pod Ready không tính pod cũ / pod đang dừng. Không có rollback.
+  - Prompt `rca_mvp.md` / `rca_react.md` thêm `delete_pod` (không nêu tên service nào). Regression Dev (`97561da`,
+    sau khi nạp lại kho RAG vì test DB đã truncate nó): service 0.933, service + fault 0.433 (G4-10: 0.467, G4-08:
+    0.433), hợp lệ 30/30, uncertain 1/30, path hợp lệ 0.967, 22/30 có citation, chi phí tổng 0.039 USD. Replay không
+    sinh recommendation (30/30 null ở cả hai đợt) nên dòng prompt mới gần như không tác động; 8 case đổi kết quả theo
+    cả hai chiều là dao động giữa các lần chạy: không hồi quy.
+  - Bộ an toàn nhóm C thêm S57–S62.
 - **26/11 — Mở rộng F9 (PRD v2.5): trang Memory + thu hồi lý do reject (G4-14 backend, G4-15 frontend):**
   - Vì sao: sau G4-10, lý do reject ảnh hưởng trực tiếp tới gợi ý của agent ở các lần chẩn đoán live sau, nhưng
     không ai xem được kho đang lưu gì, và một lý do sai / lỗi thời làm agent né một hành động đúng mãi mãi.
