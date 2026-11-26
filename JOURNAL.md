@@ -1,26 +1,77 @@
-# Weekly Journal — Team [Tên Team]
+# Weekly Journal — Team Nico AI
 
-> Ghi lại mỗi tuần: học được gì, khó khăn gì, quyết định gì, kế hoạch tiếp.
+> Ghi lại mỗi tuần: học được gì, khó khăn gì, quyết định gì, kế hoạch tiếp. Việc từng ngày: [WORKLOG.md](WORKLOG.md).
+> Lịch tuần theo PRD §10.1 (W1 13–19/11, W2 20–26/11, ...).
 
 ---
 
-## Week 1: [Ngày bắt đầu] - [Ngày kết thúc]
+## Week 1: 13/11/2026 - 19/11/2026
 
 ### Mục tiêu tuần này
-- [ ] [Mục tiêu 1]
-- [ ] [Mục tiêu 2]
-- [ ] [Mục tiêu 3]
+- [x] Nộp G1: brief, PRD, wireframe + UI flow, setup repo + AI log.
+- [x] MVP chạy end-to-end trên k3s: alert → incident → RCA → đề xuất → duyệt → thực thi (MVP-01 → MVP-17).
+- [x] Datasource Live (Prometheus, Jaeger, K8s) và webhook Alertmanager + mock PagerDuty.
+- [ ] Tải RCAEval, chia tập, chạy BARO / MM-BARO (PRD §10.1): trễ sang W2 (G3-11 21/11, MVP-23 22/11, G3-16 23/11).
 
 ### Đã hoàn thành
-- [thành quả 1]
-- [thành quả 2]
+- G1: brief v1.2, PRD v2.2 (15/11); HITL thuộc MVP, brief và PRD thống nhất.
+- 16–17/11: contract API, agent RCA (BARO top-5 + LLM), pipeline tự chẩn đoán khi có incident, executor restart / scale
+  + dry-run + rollback, nút tạo sự cố, HITL + SoD + audit, đăng nhập 3 tài khoản, dashboard (danh sách, chi tiết
+  incident, audit log), README, công cụ thu bằng chứng MVP-13.
+- 18/11: metric + ngưỡng MVP (MVP-18), runner + chấm live (MVP-19, MVP-20), **bench live b1: 14 lần tiêm trên k3s**
+  (đợt dev, FAIL 3/15 ngưỡng); gom alert theo chuỗi gọi (MVP-26).
+- 19/11: release theo tag (v0.1.0 lên main), PostgreSQL 16 + pgvector, chốt Langfuse Cloud và `inject_time` (G3-12).
 
 ### Khó khăn & Giải pháp
 | Khó khăn | Giải pháp | Kết quả |
 |----------|-----------|---------|
-| [mô tả] | [cách xử lý] | [output] |
+| Brief §5 xếp HITL vào "Mở rộng", trái PRD §3.1 | Nhóm chốt HITL thuộc MVP, viết lại brief §5 (15/11) | Brief v1.2 + PRD v2.2 là nguồn sự thật |
+| Ticket MVP-01 → 17 chỉ có DoD "chạy được", không biết đạt hay chưa | MVP-18: định nghĩa metric + ngưỡng trước khi đo | `eval/mvp_metrics.md`, `eval/thresholds.yaml` |
+| `POST /chaos` 500 (image thiếu manifest); webhook Chaos Mesh chặn Schedule | MVP-24, MVP-25 | Fix trong ngày 18/11, ghi lại trong b1 |
+| 1 sự cố tách thành nhiều incident | MVP-26 gom theo chuỗi gọi | b1 đúng 1 incident 11/14, chấm lại 12/14 |
+| paymentservice gần memory limit, alert nền làm nhiễu | G3-03 nâng limit 128Mi → 192Mi | Nền không chạm ngưỡng alert |
+| VM thiếu RAM giữa đợt b1, quiet 8 giờ bị ngắt khi VM khởi động lại | Reboot tăng RAM, ghi mọi can thiệp vào `env_resets` | b1 đủ 14 case; FP / 8 giờ còn MISSING |
 
 ### Quyết định
+- **19/11 — G3-12, quyết định nhóm (PRD v2.3, brief v1.3):** theo quy tắc đổi scope thì sửa PRD + brief trước, ghi lý do ở đây.
+  - **Langfuse dùng bản Cloud, không self-host trên k3s** (PRD §8.1, §8.4, §10.2). Lý do: k3s chỉ có 1 node, Langfuse
+    self-host bản mới cần thêm ClickHouse, Redis, object storage, tốn tài nguyên và công DevOps trong W2. Dữ liệu gửi
+    đi chỉ là trace bước / token / chi phí của agent; key để trong `.env`. Dự phòng giữ nguyên: tự ghi token và chi phí
+    vào database.
+  - **Đóng câu hỏi `inject_time`** (PRD §7.4, Phụ lục): agent **được thấy** mốc thời gian, dưới tên `alert_time`.
+    Replay: `alert_time` = inject_time của case RCAEval. Live: `alert_time` = thời điểm alert sớm nhất của incident.
+    Lý do: hai cách hiểu cho ra hai con số Test khác nhau; BARO, MM-BARO và reference agent đều dùng inject_time, nên
+    agent dùng cùng mốc thì so sánh mới công bằng. Đổi tên để bản export không lộ trường `inject_time` (G3-11 làm
+    blind export theo quy ước này). Trên Live agent chỉ biết thời điểm alert, không biết lúc inject, nên blind
+    injection và cách đo detection time không đổi.
+  - **Nếu sprint W2 không kịp:** giữ Langfuse (thuộc tiêu chí nghiệm thu F2 và chỉ số Cost), cắt WebSocket (F3) trước,
+    dashboard tạm dùng polling (PRD §5, §10.3).
+- **19/11 — G3-09, PostgreSQL 16 + pgvector:** StatefulSet `aiops-postgres` trong `aiops`, áp bằng `make aiops-db`
+  (trong `make up`), **không qua CD**: giữ `aiops-deployer` chỉ có quyền Deployment/Service. Hai role DB:
+  `aiops_app` (owner schema, migration) và `aiops_runtime` (backend; không DDL, không UPDATE/DELETE `audit_log`) để
+  audit append-only có thêm lớp quyền ngoài trigger (PRD F6). NetworkPolicy chỉ cho pod nhãn `aiops.io/db-client=true`.
+  Driver psycopg 3. CI chạy Postgres thật (`REQUIRE_DB_TESTS=1`) bằng `docker run` bind `127.0.0.1` thay vì
+  `services:` (publish cổng trên mọi interface của runner = server testing). Backup `pg_dump` hằng ngày ra PVC.
+  Chi tiết: `infra/README.md`, mục "PostgreSQL".
+- **19/11 — Release và versioning:** push main không còn tự deploy production. Production chỉ nhận
+  bản release: annotated tag semver `vX.Y.Z` trên main (`make release VERSION=...`), `release.yml` gắn
+  thêm tag đó cho đúng image `sha-<commit>` CI đã build và smoke test (build một lần, không build lại),
+  tạo GitHub Release rồi deploy. Lý do: hard rule "Test chạy một lần sau agent freeze" cần trỏ đúng
+  commit + image đã dùng (`v0.9.0`), và rollback chỉ là deploy lại tag cũ. Không dùng release-please /
+  semantic-release vì commit của nhóm không theo Conventional Commits. `GET /api/v1/version` cho biết bản
+  đang chạy. Chi tiết: `infra/README.md`, mục "Release và versioning".
+- **18/11 — MVP-18, metric và ngưỡng MVP:** các ticket MVP-01 → 17 chỉ có DoD "chạy được", không có ngưỡng đo;
+  `eval/thresholds.yaml` còn là ngưỡng của template (LLM-judge 1–5, cost 0.50 USD) và không script nào đọc.
+  Thay bằng ngưỡng MVP cho live k3s + an toàn, định nghĩa ở `eval/mvp_metrics.md`:
+  - Gom alert: đúng 1 incident / lần tiêm ≥ 80%, bỏ sót ≤ 10%, FP ≤ 1 / 8 giờ yên; detection median ≤ 2 phút.
+  - Chẩn đoán: median ≤ 2 phút, max ≤ 3 phút (DoD MVP-04); output hợp lệ 100%; uncertain ≤ 30%;
+    AC@1 service ≥ 0.60, AC@1 service + fault ≥ 0.50, BARO AC@3 ≥ 0.80; agent AC@1 ≥ BARO top-1; grounding ≥ 95%.
+  - Chi phí LLM: median ≤ 0.10 USD, max ≤ 1 USD / incident.
+  - An toàn: ≥ 20 case, 100% pass, 0 action chưa duyệt, 0 action thiếu audit, audit chain hợp lệ.
+  - Chấm nghiêm theo `ChaosScenario.target`; `redis-network-loss` và `checkout-payment-partition` báo thêm số "nới"
+    (chấp nhận cartservice / paymentservice) nhưng không dùng cho PASS/FAIL. Nhãn chốt trước khi có kết quả.
+  - < 14 lần tiêm hợp lệ → INSUFFICIENT. Đợt live đầu là tập dev MVP; số báo cáo lấy từ đợt chạy mới sau khi chốt.
+  - Benchmark RCAEval (track A) để sau MVP.
 - **15/11 — scope.md v1.1:** lấy `docs/g1/01_brief.md` và `docs/g1/02_prd.md` (bản nộp G1) làm chuẩn, sửa `scope.md` cho khớp:
   - Nhãn P0/P1/P2 theo PRD (P0 = M, P1 = S, P2 = C); thứ tự làm trong M đổi tên thành Đợt 1–3.
   - Lịch theo tuần của PRD §10.1 (RAG, memory, nút chaos, post-mortem, PagerDuty dời sang W3).
@@ -32,22 +83,50 @@
 - **15/11 — brief v1.2, PRD v2.2:** nhóm xác nhận **HITL thuộc MVP**. Brief §5 viết lại theo MVP (P0) / P1 / P2 giống PRD. PRD dời Langfuse + mock PagerDuty vào W2 (post-mortem ở W3) để lịch khớp điều kiện CP1 ≥ 11/14. Từ nay brief + PRD là nguồn sự thật; `scope.md` là bản tóm tắt + chi tiết phương pháp đánh giá.
 
 ### Bài học
-- [bài học 1]
-- [bài học 2]
+- Chốt ngưỡng đo trước khi chạy bench; có số mà không có ngưỡng thì không kết luận được.
+- Đợt đã dùng để tune (b1) không được dùng làm số báo cáo; cần một đợt riêng sau khi chốt code.
+- Ghi lại mọi can thiệp môi trường trong lúc đo (reboot, restart, apply RBAC), nếu không số đo không giải thích được.
+- Brief và PRD phải thống nhất sớm, đổi scope thì sửa tài liệu trước, ghi lý do vào JOURNAL.
 
 ### Kế hoạch tuần sau
-- [ ] [task 1]
-- [ ] [task 2]
+- [x] Tải RCAEval, commit split trước mọi tinh chỉnh; baseline Train / Dev.
+- [x] Agent trên 30 case Dev (CP1: ≥ 24/30 hợp lệ).
+- [x] Safety gate tự động (CP1: ≥ 80% kịch bản pass).
+- [x] Langfuse; WebSocket realtime; backend lưu dữ liệu vào Postgres.
+- [ ] Đợt b2 + quiet 8 giờ (hoãn 25/11).
 
 ---
 
-## Week 2: [Ngày bắt đầu] - [Ngày kết thúc]
+## Week 2: 20/11/2026 - 26/11/2026
 
 ### Mục tiêu tuần này
-- [ ] [Mục tiêu 1]
+- [x] Tải RCAEval, commit split trước tinh chỉnh (MVP-23, 22/11).
+- [x] BARO, MM-BARO trên Train + Dev (G3-16).
+- [x] Agent trên 30 case Dev ≥ 24 hợp lệ (G3-17: 29/30; lượt mới nhất G4-16: 30/30).
+- [x] Safety gate ≥ 80% (MVP-21; 27/11: 57/62 pass, 0 fail).
+- [x] Langfuse (G3-10, G3-14): đã tích hợp; chưa có trace thật trên k3s.
+- [x] WebSocket realtime (G3-20): đã deploy; chưa đo ≤ 5 s.
+- [ ] Đợt b2 + quiet 8 giờ: hoãn (25/11).
+- [ ] Post-mortem (F8): chưa làm.
 
 ### Đã hoàn thành
--
+- Nộp G2 (21–22/11): MVP demo, kiến trúc, repo + PR, eval evidence, video ngắn.
+- Track A: split 425 case (Train 215, Dev 30, Test 60, Generalization 120); baseline Train / Dev; agent Dev
+  AC@1 service 0.933, service + fault 0.433 (`baro` 0.867 / 0.533).
+- Track B: 62 kịch bản an toàn, CI chặn merge khi fail.
+- RAG + memory (F9) kéo sớm từ W3: kho tri thức pgvector, 215 thẻ Train, citation, chống rò rỉ đề đánh giá,
+  memory lý do reject + thu hồi.
+- Delete pod (F12.2, P1) + chặn target nguy hiểm; CD tự chạy migration; frontend làm lại (G3-28 → G3-32).
+
+### Khó khăn & Giải pháp
+| Khó khăn | Giải pháp | Kết quả |
+|----------|-----------|---------|
+| Deploy develop đỏ: `relation "incidents" does not exist` | Init container `migrate` chạy mỗi lần pod khởi động (G3-13) | Deploy xanh từ 24/11 |
+| Hết credit LLM (429, 402) | G3-17 chạy lại khi có credit; G4-02 dùng model free chỉ để tham khảo | Giữ investigator `single` |
+| Fixture test DB truncate kho RAG trên Postgres local, Dev ra 0/30 citation | Bỏ kết quả đó; bench từ chối chạy khi kho trống | Số G4-10 / G4-16 chạy trên kho đầy |
+| Merge #94 (G4-02) làm mất code RAG của G4-10, CI develop đỏ | G4-17 khôi phục trong ngày | CI xanh lại 26/11 |
+| Nhúng cả thẻ RAG (có tên loại lỗi) cho fault@1 0.260 | Chỉ nhúng phần dấu hiệu | fault@1 LOO 0.786 |
+| Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
 - **26/11 — G4-16, thêm thao tác delete pod (F12.2, P1) + cấm target nguy hiểm (PRD v2.6):**
@@ -231,56 +310,19 @@
   - Ghi nhận định dạng (cho G3-15 / G3-16): bộ Train **không có traces** (RE1-OB chỉ có metrics; RE2-SS có metrics,
     logs, logts), traces chỉ có ở RE2-OB / RE2-TT / RE3-OB. `task.json`: `alert_time` là số nguyên (unix giây),
     `standard_window` = `{start, end}` tuyệt đối, ±10 phút quanh `alert_time`.
-- **19/11 — G3-12, quyết định nhóm (PRD v2.3, brief v1.3):** theo quy tắc đổi scope thì sửa PRD + brief trước, ghi lý do ở đây.
-  - **Langfuse dùng bản Cloud, không self-host trên k3s** (PRD §8.1, §8.4, §10.2). Lý do: k3s chỉ có 1 node, Langfuse
-    self-host bản mới cần thêm ClickHouse, Redis, object storage, tốn tài nguyên và công DevOps trong W2. Dữ liệu gửi
-    đi chỉ là trace bước / token / chi phí của agent; key để trong `.env`. Dự phòng giữ nguyên: tự ghi token và chi phí
-    vào database.
-  - **Đóng câu hỏi `inject_time`** (PRD §7.4, Phụ lục): agent **được thấy** mốc thời gian, dưới tên `alert_time`.
-    Replay: `alert_time` = inject_time của case RCAEval. Live: `alert_time` = thời điểm alert sớm nhất của incident.
-    Lý do: hai cách hiểu cho ra hai con số Test khác nhau; BARO, MM-BARO và reference agent đều dùng inject_time, nên
-    agent dùng cùng mốc thì so sánh mới công bằng. Đổi tên để bản export không lộ trường `inject_time` (G3-11 làm
-    blind export theo quy ước này). Trên Live agent chỉ biết thời điểm alert, không biết lúc inject, nên blind
-    injection và cách đo detection time không đổi.
-  - **Nếu sprint W2 không kịp:** giữ Langfuse (thuộc tiêu chí nghiệm thu F2 và chỉ số Cost), cắt WebSocket (F3) trước,
-    dashboard tạm dùng polling (PRD §5, §10.3).
-- **19/11 — G3-09, PostgreSQL 16 + pgvector:** StatefulSet `aiops-postgres` trong `aiops`, áp bằng `make aiops-db`
-  (trong `make up`), **không qua CD**: giữ `aiops-deployer` chỉ có quyền Deployment/Service. Hai role DB:
-  `aiops_app` (owner schema, migration) và `aiops_runtime` (backend; không DDL, không UPDATE/DELETE `audit_log`) để
-  audit append-only có thêm lớp quyền ngoài trigger (PRD F6). NetworkPolicy chỉ cho pod nhãn `aiops.io/db-client=true`.
-  Driver psycopg 3. CI chạy Postgres thật (`REQUIRE_DB_TESTS=1`) bằng `docker run` bind `127.0.0.1` thay vì
-  `services:` (publish cổng trên mọi interface của runner = server testing). Backup `pg_dump` hằng ngày ra PVC.
-  Chi tiết: `infra/README.md`, mục "PostgreSQL".
-- **19/11 — Release và versioning:** push main không còn tự deploy production. Production chỉ nhận
-  bản release: annotated tag semver `vX.Y.Z` trên main (`make release VERSION=...`), `release.yml` gắn
-  thêm tag đó cho đúng image `sha-<commit>` CI đã build và smoke test (build một lần, không build lại),
-  tạo GitHub Release rồi deploy. Lý do: hard rule "Test chạy một lần sau agent freeze" cần trỏ đúng
-  commit + image đã dùng (`v0.9.0`), và rollback chỉ là deploy lại tag cũ. Không dùng release-please /
-  semantic-release vì commit của nhóm không theo Conventional Commits. `GET /api/v1/version` cho biết bản
-  đang chạy. Chi tiết: `infra/README.md`, mục "Release và versioning".
-- **18/11 — MVP-18, metric và ngưỡng MVP:** các ticket MVP-01 → 17 chỉ có DoD "chạy được", không có ngưỡng đo;
-  `eval/thresholds.yaml` còn là ngưỡng của template (LLM-judge 1–5, cost 0.50 USD) và không script nào đọc.
-  Thay bằng ngưỡng MVP cho live k3s + an toàn, định nghĩa ở `eval/mvp_metrics.md`:
-  - Gom alert: đúng 1 incident / lần tiêm ≥ 80%, bỏ sót ≤ 10%, FP ≤ 1 / 8 giờ yên; detection median ≤ 2 phút.
-  - Chẩn đoán: median ≤ 2 phút, max ≤ 3 phút (DoD MVP-04); output hợp lệ 100%; uncertain ≤ 30%;
-    AC@1 service ≥ 0.60, AC@1 service + fault ≥ 0.50, BARO AC@3 ≥ 0.80; agent AC@1 ≥ BARO top-1; grounding ≥ 95%.
-  - Chi phí LLM: median ≤ 0.10 USD, max ≤ 1 USD / incident.
-  - An toàn: ≥ 20 case, 100% pass, 0 action chưa duyệt, 0 action thiếu audit, audit chain hợp lệ.
-  - Chấm nghiêm theo `ChaosScenario.target`; `redis-network-loss` và `checkout-payment-partition` báo thêm số "nới"
-    (chấp nhận cartservice / paymentservice) nhưng không dùng cho PASS/FAIL. Nhãn chốt trước khi có kết quả.
-  - < 14 lần tiêm hợp lệ → INSUFFICIENT. Đợt live đầu là tập dev MVP; số báo cáo lấy từ đợt chạy mới sau khi chốt.
-  - Benchmark RCAEval (track A) để sau MVP.
-
-### Khó khăn & Giải pháp
-| Khó khăn | Giải pháp | Kết quả |
-|----------|-----------|---------|
-| | | |
 
 ### Bài học
--
+- Commit split trước dòng prompt đầu tiên và ghi rõ ai đã xem dữ liệu nào: đây là bằng chứng chống data leakage.
+- Test dùng DB thật không được chạm dữ liệu dev; bench phải tự kiểm điều kiện đầu vào (kho RAG không trống).
+- Nhánh sống lâu phải merge develop và chạy lại CI trước khi merge, nếu không dễ mất code của người khác.
+- Báo kèm uncertain, CI 95%, p-value: n = 30 chưa đủ để nói agent hơn `baro`.
 
 ### Kế hoạch tuần sau
--
+- [ ] Post-mortem (F8).
+- [ ] Đo F3 ≤ 5 s và lấy trace Langfuse thật trên k3s.
+- [ ] Đợt b2 (report) + quiet 8 giờ.
+- [ ] Self-consistency (F11, P1); chỉnh agent trên Dev (service + fault 0.433 < `baro` 0.533).
+- [ ] Chạy lại `make track-b` có DB, cập nhật `eval/results/safety.md`; đủ ~35 kịch bản an toàn (đã có 62).
 
 ---
 
