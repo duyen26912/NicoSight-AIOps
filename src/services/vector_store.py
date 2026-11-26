@@ -220,12 +220,25 @@ class KnowledgeStore:
     def _run(self, stmt, params) -> list[KnowledgeHit]:
         with self.database.transaction() as conn:
             rows = conn.execute(stmt, params).fetchall()
-        return [
+        hits = [
             KnowledgeHit(
                 id=r[1], kind=r[0], source=r[2], title=r[3], content=r[4], metadata=r[5] or {}, score=float(r[6])
             )
             for r in rows
         ]
+        return [h for h in hits if not _leaks(h)]
+
+
+def _leaks(hit: KnowledgeHit) -> bool:
+    """Lớp phòng thủ cuối (G4-09): DB đã chặn (migration 003) và ingest đã chặn, nhưng nếu bản ghi rò rỉ đề đánh giá
+    vẫn lọt vào (ghi tay bằng superuser, DB cũ chưa migrate) thì không trả cho agent."""
+    from src.services.knowledge_guard import record_leaks
+
+    leaks = record_leaks(hit.kind, hit.id, source=hit.source, title=hit.title, content=hit.content,
+                         metadata=hit.metadata)
+    if leaks:
+        logger.error("Bỏ tài liệu RAG rò rỉ đề đánh giá: %s", "; ".join(map(str, leaks[:3])))
+    return bool(leaks)
 
 
 def _tables(sources: Sequence[str] | None) -> list[tuple[str, str]]:

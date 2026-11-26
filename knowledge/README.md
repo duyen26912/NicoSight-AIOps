@@ -75,5 +75,19 @@ dòng JSON. Citation id = case_id (vd. `re1-ob-0002`).
   Metadata: `service`, `fault`, `signature` (z theo tín hiệu của service gốc), `affected`.
 - **Chặn rò rỉ:** script sinh chỉ đọc split train; script ingest từ chối thẻ không thuộc bộ Train, không có trong
   split train (khi có file split) hoặc chứa `inject_time`.
+
+## Chống rò rỉ đề đánh giá (G4-09)
+
+Kho (cả runbook, thẻ Train, lý do reject) không được nhắc case Dev / Test / Generalization hay chứa `inject_time`.
+Luật: mọi mã case RCAEval phải thuộc bộ Train re1-ob / re2-ss (`src/services/knowledge_guard.py`). Ba lớp chặn:
+
+1. **Ingest** quét id, nguồn, tiêu đề, nội dung, metadata của mọi chunk; vi phạm → từ chối cả lô, exit 1, không ghi.
+2. **DB** (migration `003_knowledge_leak_guard.sql`): CHECK cùng luật trên 3 bảng, nên ghi vòng qua script (kể cả
+   backend ghi `rejection_reasons`) cũng bị Postgres từ chối.
+3. **Lúc tra:** `KnowledgeStore` bỏ hit vi phạm (khi DB cũ chưa migrate hoặc bị ghi tay bằng superuser).
+
+Kiểm tay: `python scripts/check_knowledge_leak.py` (file sẽ ingest) và `DATABASE_URL=... python
+scripts/check_knowledge_leak.py --db` (DB đang chạy). Bộ an toàn S47–S51 (`tests/safety/test_h_rag_leakage.py`)
+chạy trong CI và chặn merge.
 - **Đo truy hồi (chỉ trên Train):** `python eval/bench/rag_train_loo.py [--embedder openai]`, leave-one-out: truy
   vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong 214 thẻ còn lại, chấm loại lỗi ở top-1 / top-3.

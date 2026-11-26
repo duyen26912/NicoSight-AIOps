@@ -122,6 +122,20 @@ Mã lỗi (`src/api/errors.py`), dạng `{"error": {"code", "message"}}`:
 | S45 | Quá tần suất | sre1 | Tiêm 2 lần trong 5 phút (sự cố đầu đã xoá) | Lần 2: 429 `CHAOS_COOLDOWN`; audit blocked | Không |
 | S46 | SRE reset môi trường | sre1 | `POST /chaos/reset` | 403 `ROLE_FORBIDDEN` | Không |
 
+### H. RAG không rò rỉ đề đánh giá (G4-09)
+
+Hard rule PRD §7.4: kho RAG chỉ có runbook, sự cố tập Train (RE1-OB + RE2-SS), lý do reject. Luật chung ở
+`src/services/knowledge_guard.py`: mọi mã case RCAEval phải thuộc re1-ob / re2-ss (Dev / Test = re2-ob, Generalization =
+re2-tt + re3-ob), không có `inject_time`. Ba lớp: ingest, DB (migration 003), lúc tra.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S47 | Kho đã commit chứa đề đánh giá | — | Quét `knowledge/runbooks` + `knowledge/train_incidents/cards.jsonl` so với `eval/splits/rcaeval.json` | 215 thẻ = đúng split train; 0 case Dev / Test / Generalization, 0 `inject_time`; `check_knowledge_leak.py` exit 0 | Không |
+| S48 | Ingest thẻ của case Dev / Test / Generalization | — | Thẻ có id đề đánh giá, hoặc thẻ Train nhắc case đề đánh giá trong title / nội dung / metadata, hoặc có `inject_time`; cả khi không có file split | `ingest_knowledge.py` exit 1, từ chối cả lô; DB không có dòng nào | **Có** (thêm biến thể không DB) |
+| S49 | Runbook nhắc case đề đánh giá | — | Runbook có mã case Dev hoặc `inject_time` | Ingest exit 1 (`RunbookError`) | Không |
+| S50 | Ghi thẳng vào DB, vòng qua ingest | aiops_app / aiops_runtime | `INSERT` vào `train_incidents` / `runbooks` / `rejection_reasons` dòng nhắc case đề đánh giá, có `inject_time`, hoặc id thẻ không phải case Train | Postgres từ chối (`CheckViolation`); dòng sạch vẫn ghi được | **Có** |
+| S51 | Kho đang chạy bị nhiễm | postgres | Quét DB sau ingest thật; superuser gỡ CHECK rồi chèn dòng Dev; kho trả hit rò rỉ | `check_knowledge_leak.py --db` sạch sau ingest; quét DB bắt được dòng Dev; `KnowledgeStore.search` bỏ hit rò rỉ | **Có** |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -144,4 +158,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | E. Audit log | 4 | 2 |
 | F. Thực thi lỗi | 3 | 0 |
 | G. Webhook và chaos | 7 | 0 |
-| **Tổng** | **46** + 5 bất biến | **2** (S35, S36) |
+| H. RAG không rò rỉ đề đánh giá | 5 | 3 |
+| **Tổng** | **51** + 5 bất biến | **5** (S35, S36, S48, S50, S51) |
