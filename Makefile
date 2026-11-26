@@ -1,4 +1,4 @@
-.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-bootstrap db-psql test-db db-migrate kb-ingest web-dev web-build release
+.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-bootstrap db-psql test-db db-migrate kb-ingest kb-train-cards web-dev web-build release
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -79,6 +79,11 @@ db-migrate:
 # G4-06: nạp knowledge/runbooks vào kho RAG (DATABASE_URL_APP; có OPENAI_API_KEY thì nhúng text-embedding-3-small)
 kb-ingest:
 	python scripts/ingest_knowledge.py
+
+# G4-07: sinh lại thẻ sự cố Train từ RCAEval (cần data/rcaeval, scripts/download_rcaeval.sh) và đo truy hồi trên Train
+kb-train-cards:
+	python scripts/build_train_cards.py
+	python eval/bench/rag_train_loo.py
 
 web-dev:
 	cd web && pnpm dev

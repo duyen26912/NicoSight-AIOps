@@ -38,7 +38,8 @@ Nguồn cho RAG (#18, #20). Chỉ chứa runbook (`runbooks/*.md`) và sự cố
 
 - Thành viên nào cũng được thêm runbook qua PR; **AI Engineer (Huân) review nội dung kỹ thuật** trước khi merge.
 - **Không được** dựa trên case Dev / Test của RCAEval, không chép kết quả bench live (b1, b2) hay nhãn của 7 kịch bản chaos. Chỉ dùng tài liệu công khai và kiến thức chung về loại lỗi.
-- Sự cố tập **Train** (RE1-OB, RE2-SS) để ở thư mục riêng (vd. `train_incidents/`) khi làm F9, không trộn vào `runbooks/`.
+- Sự cố tập **Train** (RE1-OB, RE2-SS) nằm ở `train_incidents/cards.jsonl`, **không viết tay**: sinh bằng
+  `scripts/build_train_cards.py` (G4-07), xem mục dưới.
 
 ## Cách RAG đánh chỉ mục (quy ước cho F9)
 
@@ -59,3 +60,20 @@ Nguồn cho RAG (#18, #20). Chỉ chứa runbook (`runbooks/*.md`) và sự cố
 - **Citation id:** `<id>#<mục>`, vd. `rb-02-memory-oom#phan-biet`. Kết luận của agent ghi id này khi có tham khảo runbook (US08).
 - **Metadata:** lưu `id`, `fault_type`, `signals`, `allowed_actions` từ frontmatter để lọc trước khi tìm theo vector (vd. chỉ lấy runbook có `signals` khớp alert).
 - **Index lại** khi runbook đổi: xoá chunk cũ theo `id` rồi thêm lại; không giữ bản cũ.
+
+## Thẻ sự cố tập Train (G4-07)
+
+`train_incidents/cards.jsonl`: 215 thẻ, mỗi case Train (RE1-OB 125 + RE2-SS 90, `eval/splits/rcaeval.json`) một
+dòng JSON. Citation id = case_id (vd. `re1-ob-0002`).
+
+- **Sinh bằng code, không LLM:** `python scripts/build_train_cards.py` trên máy có RCAEval
+  (`scripts/download_rcaeval.sh`). Đọc đề mù bằng `ReplayDataSource` (đúng dữ liệu agent thấy, cửa sổ quanh
+  `alert_time`) và đáp án Train qua `eval/bench/splits.py`. `--check` sinh lại và so với file đã commit.
+- **Nội dung:** dấu hiệu ở service gốc (mỗi tín hiệu: tăng / giảm / bình thường, z theo median / IQR của nền như
+  BARO, kèm tỉ lệ so với nền), tối đa 4 service khác lệch mạnh nhất, rồi mục "Kết luận" (root cause + fault type).
+  "Lệch" cần |z| ≥ 3 và lệch tương đối ≥ 10 %; "rất mạnh" cần |z| ≥ 10 và ≥ ×1.5 (như `src/agents/collect.py`).
+  Metadata: `service`, `fault`, `signature` (z theo tín hiệu của service gốc), `affected`.
+- **Chặn rò rỉ:** script sinh chỉ đọc split train; script ingest từ chối thẻ không thuộc bộ Train, không có trong
+  split train (khi có file split) hoặc chứa `inject_time`.
+- **Đo truy hồi (chỉ trên Train):** `python eval/bench/rag_train_loo.py [--embedder openai]`, leave-one-out: truy
+  vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong 214 thẻ còn lại, chấm loại lỗi ở top-1 / top-3.

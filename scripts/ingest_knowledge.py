@@ -1,4 +1,4 @@
-"""Nạp runbook vào kho tri thức RAG (G4-06, F9). Chạy bằng aiops_app, như migration.
+"""Nạp runbook (G4-06) và thẻ sự cố tập Train (G4-07) vào kho tri thức RAG (F9). Chạy bằng aiops_app, như migration.
 
     DATABASE_URL_APP=postgresql://aiops_app:... python scripts/ingest_knowledge.py
     python scripts/ingest_knowledge.py --dry-run            # chỉ đọc + kiểm runbook, không cần DB
@@ -6,6 +6,10 @@
 
 Quy ước (knowledge/README.md): mỗi mục `##` của runbook là một chunk, citation id `<id>#<mục>`; chunk mang
 tiêu đề `#` và đoạn mở đầu của runbook để đọc riêng vẫn hiểu. Metadata lấy từ frontmatter.
+
+Thẻ Train (`knowledge/train_incidents/cards.jsonl`, sinh bằng scripts/build_train_cards.py): mỗi thẻ một dòng,
+citation id = case_id. Chỉ nhận case của bộ Train (RE1-OB, RE2-SS); có `eval/splits/rcaeval.json` (máy dev, CI)
+thì đối chiếu thêm danh sách train. Image backend không chứa eval/, nên trong init container chỉ kiểm theo bộ.
 
 Idempotent: chunk không đổi nội dung và đã có vector của đúng model thì bỏ qua; runbook bị xoá / đổi mục thì
 xoá chunk thừa. Embedding: OpenAI `MODEL_EMBEDDING` (mặc định text-embedding-3-small) khi có OPENAI_API_KEY.
@@ -30,6 +34,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 import yaml  # noqa: E402
+from psycopg import sql  # noqa: E402
 
 from src.services.vector_store import (  # noqa: E402
     Embedder,
@@ -40,6 +45,10 @@ from src.services.vector_store import (  # noqa: E402
 )
 
 RUNBOOK_DIR = ROOT / "knowledge" / "runbooks"
+TRAIN_CARDS = ROOT / "knowledge" / "train_incidents" / "cards.jsonl"
+SPLITS = ROOT / "eval" / "splits" / "rcaeval.json"
+TRAIN_DATASETS = ("re1-ob", "re2-ss")  # Train = toàn bộ RE1-OB + RE2-SS (PRD §7.4)
+TABLE_SPLIT = {"runbooks": "runbook", "train_incidents": "train"}  # bảng ingest được → source_split
 INGEST_LOCK = 31303
 FAULT_TYPES = {"cpu", "mem", "disk", "delay", "loss", "socket", "pod_failure", "code"}
 SIGNALS = {"latency", "errors", "traffic", "saturation", "availability"}
@@ -66,6 +75,11 @@ class Chunk:
     title: str
     content: str
     metadata: dict = field(default_factory=dict)
+    embed_text: str = ""  # văn bản đem nhúng; rỗng = cả `content`
+
+    @property
+    def embedding_input(self) -> str:
+        return self.embed_text or self.content
 
     @property
     def metadata_json(self) -> str:
@@ -73,7 +87,20 @@ class Chunk:
 
     @property
     def hash(self) -> str:
-        return content_hash(self.title, self.content, self.metadata_json)
+        return content_hash(self.title, self.content + "\x00" + self.embed_text, self.metadata_json)
+
+
+def card_embed_text(content: str) -> str:
+    """Phần đem nhúng của thẻ Train: chỉ dấu hiệu (từ mục '## Dấu hiệu' tới trước '## Kết luận').
+
+    Truy vấn lúc chẩn đoán cũng chỉ có dấu hiệu. Nhúng cả tiêu đề / kết luận (tên loại lỗi) làm embedding ngữ nghĩa
+    kéo mọi truy vấn có dòng "CPU: …" về các thẻ có chữ CPU trong tiêu đề: đo LOO bằng text-embedding-3-small,
+    fault@1 rơi từ mức đoán mò lên chỉ 0.26 và delay / loss / mem / socket bằng 0 (26/11).
+    """
+    start, end = content.find("## Dấu hiệu"), content.find("## Kết luận")
+    if start < 0 or end <= start:
+        raise TrainCardError("thẻ thiếu mục '## Dấu hiệu' hoặc '## Kết luận'")
+    return content[start:end].strip()
 
 
 def slugify(text: str) -> str:
@@ -168,23 +195,85 @@ class IngestReport:
     embedding_error: str = ""
 
 
+class TrainCardError(ValueError):
+    pass
+
+
+def load_train_cards(path: Path = TRAIN_CARDS, splits: Path = SPLITS) -> list[Chunk]:
+    """Thẻ Train → Chunk. Từ chối case ngoài Train (luật eval: RAG không chứa case Dev / Test)."""
+    if not path.exists():
+        return []
+    train: set[str] | None = None
+    if splits.exists():
+        train = set(json.loads(splits.read_text(encoding="utf-8"))["splits"]["train"])
+    chunks = []
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.strip():
+            continue
+        card = json.loads(line)
+        cid = str(card.get("id", ""))
+        if not cid.startswith(tuple(f"{d}-" for d in TRAIN_DATASETS)) or card.get("dataset") not in TRAIN_DATASETS:
+            raise TrainCardError(f"{path.name}:{n}: '{cid}' không thuộc bộ Train {TRAIN_DATASETS}")
+        if train is not None and cid not in train:
+            raise TrainCardError(f"{path.name}:{n}: '{cid}' không có trong split train của {splits.name}")
+        if "inject_time" in line:
+            raise TrainCardError(f"{path.name}:{n}: thẻ không được chứa inject_time")
+        meta = {
+            k: card[k]
+            for k in ("dataset", "system", "service", "fault", "signature", "affected", "version")
+            if k in card
+        }
+        chunks.append(
+            Chunk(
+                id=cid,
+                source=f"rcaeval:{card['dataset']}/{cid}",
+                title=card["title"],
+                content=card["content"],
+                metadata=meta,
+                embed_text=card_embed_text(card["content"]),
+            )
+        )
+    ids = [c.id for c in chunks]
+    if len(ids) != len(set(ids)):
+        raise TrainCardError(f"{path.name}: trùng case_id")
+    return chunks
+
+
 def ingest_runbooks(
     conn, chunks: list[Chunk], embedder: Embedder | None, *, fatal_embedding: bool = True
 ) -> IngestReport:
-    """Đồng bộ bảng `runbooks` với `chunks` trong một transaction của `conn` (aiops_app)."""
+    return ingest_table(conn, "runbooks", chunks, embedder, fatal_embedding=fatal_embedding)
+
+
+def ingest_train_cards(
+    conn, chunks: list[Chunk], embedder: Embedder | None, *, fatal_embedding: bool = True
+) -> IngestReport:
+    return ingest_table(conn, "train_incidents", chunks, embedder, fatal_embedding=fatal_embedding)
+
+
+def ingest_table(
+    conn, table: str, chunks: list[Chunk], embedder: Embedder | None, *, fatal_embedding: bool = True
+) -> IngestReport:
+    """Đồng bộ `table` với `chunks` trong transaction của `conn` (aiops_app): thêm / sửa / xoá chunk thừa."""
+    split = TABLE_SPLIT[table]
+    tbl = sql.Identifier(table)
     report = IngestReport()
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (INGEST_LOCK,))
     existing = {
         r[0]: (r[1], r[2], r[3])
-        for r in conn.execute("SELECT id, content_hash, embedding_model, embedding IS NOT NULL FROM runbooks")
+        for r in conn.execute(
+            sql.SQL("SELECT id, content_hash, embedding_model, embedding IS NOT NULL FROM {}").format(tbl)
+        )
     }
     model = embedder.model if embedder else None
-    changed = [c for c in chunks if existing.get(c.id, (None,))[0] != c.hash]
-    need_vec = [c for c in chunks if embedder and (c in changed or not existing[c.id][2] or existing[c.id][1] != model)]
+    changed_ids = {c.id for c in chunks if existing.get(c.id, (None,))[0] != c.hash}
+    need_vec = [
+        c for c in chunks if embedder and (c.id in changed_ids or not existing[c.id][2] or existing[c.id][1] != model)
+    ]
     vectors: dict[str, str] = {}
     if need_vec:
         try:
-            batch = embedder.embed([c.content for c in need_vec])
+            batch = embedder.embed([c.embedding_input for c in need_vec])
             vectors = {c.id: vector_literal(v) for c, v in zip(need_vec, batch.vectors, strict=True)}
             report.input_tokens, report.cost_usd = batch.input_tokens, batch.cost_usd
         except Exception as exc:
@@ -192,34 +281,38 @@ def ingest_runbooks(
                 raise
             report.embedding_error = type(exc).__name__
 
+    upsert = sql.SQL(
+        "INSERT INTO {} (id, source, source_split, title, content, metadata, content_hash, "
+        "embedding, embedding_model, updated_at) "
+        "VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s, %s::vector, %s, now()) "
+        "ON CONFLICT (id) DO UPDATE SET source = EXCLUDED.source, title = EXCLUDED.title, "
+        "content = EXCLUDED.content, metadata = EXCLUDED.metadata, content_hash = EXCLUDED.content_hash, "
+        "embedding = EXCLUDED.embedding, embedding_model = EXCLUDED.embedding_model, updated_at = now()"
+    ).format(tbl)
+    set_vec = sql.SQL("UPDATE {} SET embedding = %s::vector, embedding_model = %s, updated_at = now() WHERE id = %s")
     for c in chunks:
         vec = vectors.get(c.id)
-        if c in changed:
+        if c.id in changed_ids:
             conn.execute(
-                "INSERT INTO runbooks (id, source, source_split, title, content, metadata, content_hash, "
-                "embedding, embedding_model, updated_at) "
-                "VALUES (%s, %s, 'runbook', %s, %s, %s::jsonb, %s, %s::vector, %s, now()) "
-                "ON CONFLICT (id) DO UPDATE SET source = EXCLUDED.source, title = EXCLUDED.title, "
-                "content = EXCLUDED.content, metadata = EXCLUDED.metadata, content_hash = EXCLUDED.content_hash, "
-                "embedding = EXCLUDED.embedding, embedding_model = EXCLUDED.embedding_model, updated_at = now()",
-                (c.id, c.source, c.title, c.content, c.metadata_json, c.hash, vec, model if vec else None),
+                upsert,
+                (c.id, c.source, split, c.title, c.content, c.metadata_json, c.hash, vec, model if vec else None),
             )
             report.written += 1
         elif vec:
-            conn.execute(
-                "UPDATE runbooks SET embedding = %s::vector, embedding_model = %s, updated_at = now() WHERE id = %s",
-                (vec, model, c.id),
-            )
+            conn.execute(set_vec.format(tbl), (vec, model, c.id))
         else:
             report.unchanged += 1
         if vec:
             report.embedded += 1
 
     keep = [c.id for c in chunks]
-    report.deleted = conn.execute("DELETE FROM runbooks WHERE NOT (id = ANY(%s))", (keep,)).rowcount
+    report.deleted = conn.execute(sql.SQL("DELETE FROM {} WHERE NOT (id = ANY(%s))").format(tbl), (keep,)).rowcount
     report.missing_embedding = (
         conn.execute(
-            "SELECT count(*) FROM runbooks WHERE embedding IS NULL OR embedding_model IS DISTINCT FROM %s", (model,)
+            sql.SQL("SELECT count(*) FROM {} WHERE embedding IS NULL OR embedding_model IS DISTINCT FROM %s").format(
+                tbl
+            ),
+            (model,),
         ).fetchone()[0]
         if model
         else len(chunks)
@@ -227,9 +320,20 @@ def ingest_runbooks(
     return report
 
 
+def _summary(name: str, n: int, r: IngestReport) -> str:
+    return (
+        f"{name}: {n} chunk, ghi {r.written}, nhúng {r.embedded}, xoá {r.deleted}, "
+        f"không đổi {r.unchanged}, thiếu vector {r.missing_embedding}; {r.input_tokens} token, {r.cost_usd:.6f} USD"
+        + (f"; embedding lỗi ({r.embedding_error}), lần sau điền tiếp" if r.embedding_error else "")
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--dir", type=Path, default=RUNBOOK_DIR, help="thư mục runbook (mặc định knowledge/runbooks)")
+    parser.add_argument(
+        "--train-cards", type=Path, default=TRAIN_CARDS, help="file thẻ Train (jsonl); không có thì bỏ qua"
+    )
     parser.add_argument("--dry-run", action="store_true", help="chỉ đọc và kiểm runbook, không ghi DB")
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--fake-embedding", action="store_true", help="embedding giả tất định (test / CI)")
@@ -243,11 +347,15 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         chunks = load_runbooks(args.dir)
-    except RunbookError as exc:
-        print(f"Runbook không hợp lệ: {exc}", file=sys.stderr)
+        cards = load_train_cards(args.train_cards)
+    except (RunbookError, TrainCardError) as exc:
+        print(f"Dữ liệu tri thức không hợp lệ: {exc}", file=sys.stderr)
         return 1
     if args.dry_run:
-        print(f"OK: {len(chunks)} chunk từ {len({c.metadata['runbook_id'] for c in chunks})} runbook")
+        print(
+            f"OK: {len(chunks)} chunk từ {len({c.metadata['runbook_id'] for c in chunks})} runbook, "
+            f"{len(cards)} thẻ sự cố Train"
+        )
         return 0
 
     from dotenv import load_dotenv
@@ -275,17 +383,15 @@ def main(argv: list[str] | None = None) -> int:
             if conn.execute("SELECT current_user").fetchone()[0] != "aiops_app":
                 print("Ingest cần role aiops_app (DATABASE_URL_APP)", file=sys.stderr)
                 return 2
-            report = ingest_runbooks(conn, chunks, embedder, fatal_embedding=not args.non_fatal_embedding)
+            fatal = not args.non_fatal_embedding
+            report = ingest_runbooks(conn, chunks, embedder, fatal_embedding=fatal)
+            train_report = ingest_train_cards(conn, cards, embedder, fatal_embedding=fatal)
     except Exception as exc:
         # Không in URL / mật khẩu.
         print(f"Ingest lỗi ({type(exc).__name__})", file=sys.stderr)
         return 1
-    print(
-        f"runbooks: {len(chunks)} chunk, ghi {report.written}, nhúng {report.embedded}, xoá {report.deleted}, "
-        f"không đổi {report.unchanged}, thiếu vector {report.missing_embedding}; "
-        f"{report.input_tokens} token, {report.cost_usd:.6f} USD"
-        + (f"; embedding lỗi ({report.embedding_error}), lần sau điền tiếp" if report.embedding_error else "")
-    )
+    print(_summary("runbooks", len(chunks), report))
+    print(_summary("train_incidents", len(cards), train_report))
     return 0
 
 
