@@ -215,3 +215,36 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
   3 lần mỗi phía, LLM thật): AC@1 trung bình 0.548 (trước G3-02) → 0.619 (sau G3-02) → 0.667 (G3-05), nhưng c06 giảm từ
   3/3 xuống 1/3 ở G3-05. Bản đầu của G3-05 chỉ đạt 0.548; bản merge được sửa dựa trên chính 14 case này nên 0.667 lạc quan. Đây là số trên tập đã tune, không thay số b1 và không phải số báo cáo.
 - **Còn lại:** đợt b2 (purpose `report`) và quiet 8 giờ, tạm hoãn.
+
+<!-- G4-07:BEGIN -->
+## RAG: truy hồi thẻ sự cố Train (G4-07, chỉ Train)
+
+> Sinh bởi `eval/bench/rag_train_loo.py` trên `knowledge/train_incidents/cards.jsonl` (215 thẻ, `scripts/build_train_cards.py`).
+> Leave-one-out: truy vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong 214 thẻ còn lại theo cosine.
+> Không dùng Dev / Test. Đây là số kiểm tra kho tri thức, không phải số chẩn đoán.
+
+Embedding giả `hash-1536` (chỉ khớp từ vựng, không gọi mạng), k = 3, ngày 26/11:
+
+| Nhóm | n | fault@1 | fault@3 | vote@3 | Đoán lớp lớn nhất |
+|---|---|---|---|---|---|
+| all | 215 | 0.442 | 0.637 | 0.442 | 0.186 |
+| re1-ob | 125 | 0.464 | 0.664 | 0.472 | 0.200 |
+| re2-ss | 90 | 0.411 | 0.600 | 0.400 | 0.167 |
+
+| Loại lỗi | n | fault@1 | fault@3 |
+|---|---|---|---|
+| cpu | 40 | 0.250 | 0.350 |
+| delay | 40 | 0.650 | 0.875 |
+| disk | 40 | 0.250 | 0.500 |
+| loss | 40 | 0.375 | 0.650 |
+| mem | 40 | 0.825 | 1.000 |
+| socket | 15 | 0.067 | 0.133 |
+
+Cách đọc:
+- Chỉ khớp từ vựng đã gấp ~2.4 lần đoán mò ở fault@1 (0.442 so với 0.186): dấu hiệu trong thẻ có thông tin về loại lỗi.
+- `mem` dễ (memory tăng mạnh ở service gốc), `socket` gần như không tách được (15 case, dấu hiệu lẫn với `loss`).
+- `disk` trên RE2-SS thể hiện bằng CPU tăng mạnh, disk I/O bình thường: `cpu` và `disk` lẫn nhau. Agent không nên
+  coi "disk I/O bình thường" là bằng chứng loại trừ `disk`.
+- Số với `text-embedding-3-small` (embedding thật của kho): **chưa đo** (máy sinh thẻ không có `OPENAI_API_KEY`).
+  Lệnh: `python eval/bench/rag_train_loo.py --embedder openai` (~0,002 USD).
+<!-- G4-07:END -->

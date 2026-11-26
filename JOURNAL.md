@@ -50,6 +50,16 @@
 -
 
 ### Quyết định
+- **26/11 — G4-07, thẻ sự cố tập Train cho RAG:**
+  - Thẻ sinh **bằng code, không LLM** (`scripts/build_train_cards.py`) từ đề mù Train qua `ReplayDataSource` + đáp án
+    Train, commit vào `knowledge/train_incidents/cards.jsonl` (215 thẻ) để init container `ingest-knowledge` nạp như
+    runbook. Lý do: server không có RCAEval; thẻ review được trong PR; sinh lại tất định (`--check`).
+  - Mức lệch cần cả z theo IQR của nền (như BARO) **và** lệch tương đối ≥ 10 % (≥ ×1.5 cho "rất mạnh", như
+    `collect.py`): chỉ z thì bão hòa ở tín hiệu nền phẳng (memory ×1.02 ra z ≫ 10). Chỉnh trên Train, không chạm Dev.
+  - Leave-one-out trên Train (embedding giả, chỉ từ vựng): fault@1 0.442, fault@3 0.637, đoán lớp lớn nhất 0.186
+    (`eval/results/report.md`, mục G4-07). Phát hiện: `disk` của RE2-SS hiện ra bằng CPU, không bằng disk I/O.
+  - Tải RCAEval trên máy dev bằng `scripts/download_rcaeval.sh`; sha256 đáp án RE1-OB, RE2-SS khớp
+    `answers_sha256` trong `eval/splits/rcaeval.json`, nên case_id của thẻ đúng với split đã commit.
 - **26/11 — G4-06, kho tri thức RAG (F9):**
   - **Embedding = OpenAI `text-embedding-3-small`** (1536 chiều), gọi thẳng OpenAI API bằng `OPENAI_API_KEY` có sẵn.
     Lý do: không thêm hạ tầng (không cần model embedding chạy trên node đơn đang thiếu RAM), chi phí nhỏ so với
