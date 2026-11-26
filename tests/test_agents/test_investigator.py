@@ -13,10 +13,10 @@ from src.agents.diagnose import DiagnoseConfig, diagnose
 from src.agents.investigator import make_llm_investigator, parse_run
 from src.agents.llm_client import LLMReply
 from src.evidence.grounding import check_grounding, decide_confidence
-from src.evidence.known_topology import with_known_edges
+from src.evidence.known_topology import ONLINE_BOUTIQUE_EDGES, with_known_edges
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.ranking import rank_suspects
-from src.evidence.topology import build_service_graph
+from src.evidence.topology import ROOT_CLIENT, build_service_graph
 from src.models.rca import RunResult
 from tests.fixtures.fake_datasource import EXPECTED_PATH, ROOT_CAUSE, FakeDataSource
 
@@ -251,9 +251,7 @@ def test_render_context_includes_hint_and_cpu():
 _G4_11_BLOCK = re.compile(r"<!-- G4-11 -->(.*?)<!-- /G4-11 -->", re.S)
 # Toàn bộ service Online Boutique (src/evidence/known_topology.py) trừ các tên đã có trong prompt trước G4-11.
 _OB_ALLOWED = {"cartservice", "adservice", "shippingservice", "redis-cart", "paymentservice", "currencyservice", "frontend"}
-_OB_ALL = {"frontend", "adservice", "cartservice", "checkoutservice", "currencyservice", "productcatalogservice",
-           "recommendationservice", "shippingservice", "emailservice", "paymentservice", "redis-cart",
-           "loadgenerator"}
+_OB_ALL = {s for edge in ONLINE_BOUTIQUE_EDGES for s in edge if s != ROOT_CLIENT} | {"loadgenerator"}
 _DENY = ["re2-ob-", "re1-", "re2-ss", "re2-ob", "rcaeval", *sorted(_OB_ALL - _OB_ALLOWED)]
 
 

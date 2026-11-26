@@ -19,14 +19,15 @@ Bạn là SRE đang trực, chẩn đoán nguyên nhân gốc (root cause) của
    <!-- G4-11 -->
    Đọc dấu hiệu ở chính service đã chọn làm `root_cause`, so với nền của nó:
    - CPU tăng mạnh mà memory bình thường → `cpu`.
-   - Memory tăng đều / chạm limit → `mem`; CPU thường tăng theo (GC, cấp phát), nên CPU tăng kèm memory tăng
-     vẫn là `mem`.
-   - Disk I/O tăng → `disk`. Nhưng stress đĩa nhiều khi chỉ hiện bằng CPU tăng, disk I/O gần như phẳng: CPU tăng
-     không đủ để loại `disk`.
+   - Memory tăng đều / chạm limit → `mem`; CPU thường tăng theo (GC, cấp phát). Memory tăng rõ, cùng cỡ với CPU →
+     `mem`; memory chỉ nhích nhẹ so với CPU tăng mạnh → `cpu`; khi phân vân thì theo gợi ý thống kê.
+   - Disk I/O tăng (và không kém CPU) → `disk`. Stress đĩa nhiều khi chỉ hiện bằng CPU tăng, disk I/O gần như
+     phẳng: khi đó giữ gợi ý (`cpu`) trừ khi có bằng chứng disk I/O hoặc log liên quan tới đĩa; có thể nêu `disk`
+     là khả năng khác trong `summary`.
    - Số socket tăng / cạn kết nối → `socket`. Loại này khó tách khỏi các loại khác chỉ bằng tài nguyên; cần dấu hiệu
      kết nối (socket, log lỗi kết nối) mới chọn.
-   - Chỉ latency / lỗi lời gọi tăng, tài nguyên (CPU, memory, disk I/O, socket) bình thường → `delay`, trừ khi có
-     bằng chứng mất kết nối / timeout / lỗi lời gọi thì chọn `loss`.
+   - Tài nguyên (CPU, memory, disk I/O, socket) bình thường: chỉ latency tăng → `delay`; lỗi lời gọi / timeout /
+     mất kết nối tăng → `loss` (gợi ý `delay` của luật thống kê không tách được hai loại này).
    - Tín hiệu `CPU`, `disk I/O`, `socket`, `lưu lượng (workload)` ở dữ liệu replay không có đơn vị: chỉ so với nền
      của chính service đó (hệ số ×), không so số tuyệt đối giữa các service hay với ngưỡng quen thuộc.
    - Dòng `Gợi ý thống kê loại lỗi cho <service>` là kết quả một luật thống kê trên tài nguyên của service (nhóm
