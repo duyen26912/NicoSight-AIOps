@@ -176,7 +176,7 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
     """Một dòng evidence / (service, tín hiệu): nền (median trước mốc chia) → gần đây (trung bình), hiện tại, đỉnh.
 
     Tín hiệu live (`_FMT`) đánh dấu theo `_is_anomalous`; tín hiệu tài nguyên của replay (`_RAW_FMT`: cpu, diskio,
-    socket, workload) đánh dấu theo `level()` (xem `_raw_anomaly`) và ghi thêm `(×tỉ lệ)` sau giá trị gần đây.
+    socket, workload) đánh dấu theo `raised()` (xem `_raw_anomaly`) và ghi thêm `(×tỉ lệ)` sau giá trị gần đây.
     """
     for ms in sorted(series, key=lambda m: (m.service, m.signal)):
         cut = split.get(ms.service)

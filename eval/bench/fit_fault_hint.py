@@ -70,6 +70,7 @@ def root_strengths(case_dir: Path, answer: dict) -> dict[str, float]:
     w = ds.window()
     root = metrics._service_of(answer["service"])
     series = [ms for ms in ds.metrics(w) + ds.resources(w) if metrics._service_of(ms.service) == root]
+    # Gộp theo tên chuẩn hóa (x / x-db) bằng max: hơi khác lúc chạy (agent so đúng tên service của nghi phạm).
     merged: dict[str, float] = {}
     for groups in group_strengths(series, ds.alert_time).values():
         for g, v in groups.items():
@@ -102,7 +103,7 @@ def evaluate(cases: list[Case], params: HintParams) -> Score:
 def fit(cases: list[Case]) -> FitResult:
     scored = [(p, evaluate(cases, p)) for p in GRID]
     best, best_score = max(scored, key=lambda ps: (ps[1].correct[SELECT_ON], ps[0].disk_min + ps[0].socket_min,
-                                                   ps[0].mem_over_cpu, ps[0].disk_min))
+                                                   ps[0].mem_over_cpu, ps[0].disk_min))  # disk_min cuối: phân xử (0.4, 1.1) / (1.1, 0.4) cùng tổng
     argmax_score = evaluate(cases, ARGMAX)
     stop = best_score.correct[SELECT_ON] - argmax_score.correct[SELECT_ON] < STOP_MARGIN
     return FitResult(best, best_score, argmax_score, stop)

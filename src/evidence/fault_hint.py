@@ -51,8 +51,12 @@ class HintParams:
     argmax: bool = False
 
 
-# Tạm, chờ fit trên Train (controller chạy trên server).
-DEFAULT = HintParams(mem_over_cpu=0.3, disk_min=0.7, socket_min=0.7)
+# Fit trên đề mù Train (eval/bench/fit_fault_hint.py, chạy trên server ở 65ba953; chọn theo re2-ss, mức indicator):
+# tốt nhất re1-ob 86/125 (0.688), re2-ss 52/90 (0.578); argmax re1-ob 78/125 (0.624), re2-ss 46/90 (0.511).
+# re2-ss theo loại lỗi (tốt nhất / argmax, mỗi loại 15 case): cpu 15/14, delay 13/14, disk 3/3, loss 12/15,
+# mem 9/0, socket 0/0. Mốc dừng không bắn (hơn argmax 6 case ≥ 5) → dùng luật. disk / socket vẫn yếu: gợi ý
+# disk / socket hiếm khi đúng, LLM phải kiểm với bằng chứng khác.
+DEFAULT = HintParams(mem_over_cpu=0.3, disk_min=1.1, socket_min=1.1)
 
 
 def group_strengths(series: list[MetricSeries], cut: datetime) -> dict[str, dict[str, float]]:
