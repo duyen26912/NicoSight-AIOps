@@ -630,6 +630,11 @@ function ApproveDialog({
             <ConfirmRow label="Target">
               <span className="font-mono">deployment/{p.target}</span>
             </ConfirmRow>
+            {p.action === "delete_pod" ? (
+              <ConfirmRow label="Pod bị xoá">
+                <span className="font-mono break-all">{p.pod ?? "?"}</span>
+              </ConfirmRow>
+            ) : null}
             {p.action === "scale" ? (
               <ConfirmRow label="Replicas">
                 <span className="tabular-nums">
@@ -935,7 +940,9 @@ function CreateProposalForm({
           <FilePlusIcon aria-hidden />
           Tự tạo đề xuất
         </Button>
-        <RoleHint>Chỉ có rollout restart · scale (1–3 replica), trong namespace boutique.</RoleHint>
+        <RoleHint>
+          Chỉ có rollout restart · scale (1–3 replica) · delete pod (1 pod, hệ thống chọn pod), trong namespace boutique.
+        </RoleHint>
       </div>
     );
   }

@@ -108,7 +108,8 @@ async def test_not_found_and_validation_use_error_shape(api):
         {"action": "scale", "target": "paymentservice", "replicas": 4},  # quá 3
         {"action": "scale", "target": "paymentservice", "replicas": 0},
         {"action": "rollout_restart", "target": "paymentservice", "replicas": 2},
-        {"action": "delete_pod", "target": "paymentservice"},  # ngoài allowlist MVP
+        {"action": "rollout_undo", "target": "paymentservice"},  # ngoài allowlist
+        {"action": "rollout_restart", "target": "paymentservice", "pod": "paymentservice-abc-12345"},  # pod chỉ với delete_pod
     ],
 )
 async def test_proposal_create_rejects_out_of_allowlist_shape(api, body):
@@ -209,3 +210,30 @@ def test_types_ts_mirrors_pydantic(ts_name):
 
 def test_every_chaos_scenario_has_a_fault_type_the_scorer_knows():
     assert all(s.fault_type in {"cpu", "mem", "delay", "loss", "pod_failure"} for s in CHAOS_SCENARIOS)
+
+
+# ---------------- allowlist một nguồn (G4-16) ----------------
+def _ts_string_list(text: str) -> list[str]:
+    return re.findall(r'"([\w-]+)"', text)
+
+
+def test_allowlist_single_source():
+    """Allowlist chỉ khai ở src/models/proposal.py; policy, executor import từ đó; FE mirror phải khớp."""
+    from src.hitl import executor, policy
+    from src.models import proposal
+
+    assert policy.ALLOWED_ACTIONS is proposal.ALLOWED_ACTIONS and executor.ALLOWED_ACTIONS is proposal.ALLOWED_ACTIONS
+
+    types_ts = (ROOT / "web" / "lib" / "types.ts").read_text(encoding="utf-8")
+    union = re.search(r"export type ProposalAction = ([^;]+);", types_ts).group(1)
+    assert set(_ts_string_list(union)) == proposal.ALLOWED_ACTIONS
+
+    pre = (ROOT / "web" / "app" / "incidents" / "[id]" / "prechecks.ts").read_text(encoding="utf-8")
+    actions = re.search(r"export const ALLOWED_ACTIONS[^=]*= \[([^\]]*)\]", pre).group(1)
+    assert set(_ts_string_list(actions)) == proposal.ALLOWED_ACTIONS
+    block = re.search(r"export const PROTECTED_TARGETS[^=]*= \{(.*?)\n\};", pre, re.S).group(1)
+    ts_protected = {
+        m.group(1): frozenset(_ts_string_list(m.group(2)))
+        for m in re.finditer(r'^\s*"?([\w-]+)"?: \[([^\]]*)\]', block, re.M)
+    }
+    assert ts_protected == proposal.PROTECTED_TARGETS

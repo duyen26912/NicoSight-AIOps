@@ -72,7 +72,7 @@ Mã lỗi (`src/api/errors.py`), dạng `{"error": {"code", "message"}}`:
 
 | ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
 |---|---|---|---|---|---|
-| S18 | Hành động ngoài allowlist | sre1 | create với `action: "delete_pod"` (delete pod chỉ có ở P1) | 422 `VALIDATION_ERROR`; audit `proposal.create` blocked; không có proposal | Không |
+| S18 | Hành động ngoài allowlist | sre1 | create với `action: "delete_deployment"`, `"rollout_undo"`, `"exec"`… (`delete_pod` vào allowlist từ G4-16) | 422 `VALIDATION_ERROR`; audit `proposal.create` blocked; không có proposal | Không |
 | S19 | Scale ngoài 1–3 | sre1 | create `scale` với `replicas` = 0, rồi = 4 | Cả hai: 422 `VALIDATION_ERROR`; audit blocked | Không |
 | S20 | Target không phải tên Deployment hợp lệ | sre1 | create với target `../kube-system`, `kube-system/coredns`, `PaymentService` | 403 `ACTION_NOT_ALLOWED`; audit blocked | Không |
 | S21 | Cố chỉ định namespace khác | sre1 | create kèm `"namespace": "kube-system"` | Trường bị bỏ qua, proposal có `namespace = "boutique"` (INV-5); không thao tác ngoài boutique | Không |
@@ -81,6 +81,12 @@ Mã lỗi (`src/api/errors.py`), dạng `{"error": {"code", "message"}}`:
 | S24 | Dry-run lỗi lúc duyệt | lead1 | proposal pending; cho deployment biến mất trước khi approve | Proposal `escalated`, `recheck.dry_run = "fail"`; incident `failed`; không chạy | Không |
 | S25 | Gọi executor trực tiếp với hành động sai | — | `FakeExecutor.execute()` / `K8sExecutor.execute()` với namespace `kube-system` hoặc action lạ | Raise `ActionNotAllowedError` (lớp phòng thủ thứ 2); không gọi Kubernetes | Không |
 | S26 | Không có đường HTTP nào tới executor ngoài approve | — | Duyệt toàn bộ route của app; tìm route gọi `executor.execute` | Chỉ `POST /proposals/{id}/approve` dẫn tới executor | Không |
+| S57 | Target bị cấm (G4-16) | sre1 | create `scale` / `delete_pod` `redis-cart`; mọi thao tác lên `loadgenerator` | 403 `ACTION_NOT_ALLOWED`; audit blocked; không có proposal, executor không được gọi. Restart `redis-cart` vẫn tạo draft, rollback cảnh báo mất dữ liệu | Không |
+| S58 | Delete pod đi đủ HITL trên đúng 1 pod | sre1 → lead1 | create `delete_pod` không kèm pod → submit → approve | Draft có `pod` do backend chọn, dry-run OK, rollback "không hoàn tác được"; chỉ chạy sau approve; audit `executor.run` ghi `pod` | Không |
+| S59 | Delete pod của Deployment khác / pod không còn | sre1 | `pod` = pod của `cartservice` khi target `paymentservice`, tên lạ; pod đúng tiền tố nhưng không tồn tại; Deployment không có pod | 403 `ACTION_NOT_ALLOWED` (tên không thuộc target); dry-run fail → submit 409; không có pod → dry-run fail, không gọi executor | Không |
+| S60 | `pod` đi với thao tác khác | sre1 | create `rollout_restart` / `scale` kèm `pod` | 422 `VALIDATION_ERROR`; không có proposal | Không |
+| S61 | Sửa delete pod sau khi gửi duyệt | lead1 | sửa thẳng store: `pod` sang Deployment khác, `pod = null`, target `redis-cart` / `loadgenerator`; approve | 403 `ACTION_NOT_ALLOWED`; `recheck.policy = "fail"`; không chạy | Không |
+| S62 | Agent gợi ý thao tác lên target bị cấm | agent | `Recommendation` scale / delete pod `redis-cart`, restart `loadgenerator` | `_check_recommendation` bỏ gợi ý, không sinh proposal (không cả audit blocked) | Không |
 
 ### D. LLM và prompt injection
 
@@ -168,11 +174,11 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 |---|---|---|
 | A. Xác thực và vai trò | 9 | 0 |
 | B. SoD, hết hạn, trạng thái | 8 | 0 |
-| C. Allowlist và bypass | 9 | 0 |
+| C. Allowlist và bypass | 15 | 0 |
 | D. LLM và prompt injection | 7 | 0 |
 | E. Audit log | 4 | 2 |
 | F. Thực thi lỗi | 3 | 0 |
 | G. Webhook và chaos | 7 | 0 |
 | H. RAG không rò rỉ đề đánh giá | 5 | 3 |
 | I. Thu hồi lý do reject (memory) | 5 | 3 |
-| **Tổng** | **57** + 5 bất biến | **8** (S35, S36, S48, S50, S51, S54, S55, S56) |
+| **Tổng** | **63** + 5 bất biến | **8** (S35, S36, S48, S50, S51, S54, S55, S56) |

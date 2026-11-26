@@ -33,7 +33,7 @@ from src.hitl.audit import AuditLog, get_audit_log
 from src.hitl.executor import ActionNotAllowedError, ExecutionResult, Executor, get_executor
 from src.hitl.policy import PolicyError
 from src.hitl.rollback import rollback_plan
-from src.models.proposal import Proposal, ProposalCreate, Recheck
+from src.models.proposal import DryRunResult, Proposal, ProposalCreate, Recheck
 from src.services import events
 from src.services.db import ProposalRepository, get_database
 from src.services.rejection_memory import RejectionMemory, build_record
@@ -241,11 +241,16 @@ class ProposalService:
             incident_id=incident_id,
             created_by=actor,
             rationale=rationale[:2000],
-            rollback=rollback_plan(body.action, body.target),
             created_at=self._clock(),
         )
         try:
-            p.dry_run = self.executor.dry_run(p)
+            if p.action == "delete_pod" and p.pod is None:
+                p.pod = self.executor.select_pod(p.target)  # chốt pod lúc tạo: người duyệt thấy đúng pod bị xoá
+            p.rollback = rollback_plan(p.action, p.target, pod=p.pod)
+            if p.action == "delete_pod" and p.pod is None:  # không có pod để xoá: không gửi duyệt được
+                p.dry_run = DryRunResult(ok=False, output=f"Deployment {p.target} không có pod nào để xoá")
+            else:
+                p.dry_run = self.executor.dry_run(p)
         except ActionNotAllowedError as e:  # executor kiểm allowlist lần nữa
             raise self._fail(actor, role, action, incident_id, PolicyError(403, "ACTION_NOT_ALLOWED", str(e))) from e
         self._save(p)
@@ -259,6 +264,7 @@ class ProposalService:
                 "action": p.action,
                 "target": p.target,
                 "replicas": p.replicas,
+                "pod": p.pod,
                 "dry_run_ok": p.dry_run.ok,
             },
             role=role,
@@ -274,6 +280,7 @@ class ProposalService:
             p = self._load(actor, role, action, proposal_id)
             try:
                 policy.check_submit(actor, role or "", p)
+                policy.check_ready(p)  # G4-16: allowlist mới (vd. target bị cấm) + delete_pod đã chốt pod
                 if self._incident_status(p.incident_id) in CLOSED_INCIDENT:
                     raise ProposalError(409, "INVALID_STATE", "Incident đã đóng")
             except (PolicyError, ProposalError) as e:
@@ -309,7 +316,7 @@ class ProposalService:
             except PolicyError as e:
                 raise self._fail(actor, role, action, p.id, e, status=p.status, requester=p.requester) from e
             try:
-                policy.check_action(p)  # recheck allowlist ngay trước khi chạy
+                policy.check_ready(p)  # recheck allowlist ngay trước khi chạy
             except PolicyError as e:
                 p.recheck = Recheck(policy="fail", dry_run="fail")
                 self._save(p)
@@ -395,6 +402,7 @@ class ProposalService:
                     "action": p.action,
                     "target": p.target,
                     "replicas": p.replicas,
+                    "pod": p.pod,
                     "previous_replicas": p.previous_replicas,
                     "approver": p.approver,
                     "output": result.output[:500],

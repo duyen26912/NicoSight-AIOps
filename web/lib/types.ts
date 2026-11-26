@@ -160,7 +160,8 @@ export interface RCAResult {
 }
 
 // ---------- proposal ----------
-export type ProposalAction = "rollout_restart" | "scale";
+// Nguồn: src/models/proposal.py (ProposalAction); test_contract.py giữ đồng bộ.
+export type ProposalAction = "rollout_restart" | "scale" | "delete_pod";
 export type ProposalStatus =
   | "draft" | "pending" | "executing" | "executed"
   | "rejected" | "expired" | "rolled_back" | "escalated";
@@ -168,7 +169,8 @@ export type ProposalStatus =
 export interface ProposalCreate {
   action: ProposalAction;
   target: string;
-  replicas: number | null; // scale: 1–3; rollout_restart: null
+  replicas: number | null; // scale: 1–3; hành động khác: null
+  pod?: string | null; // chỉ delete_pod: pod sẽ bị xoá; để trống thì backend chọn lúc tạo (G4-16)
 }
 
 export interface Proposal extends ProposalCreate {

@@ -119,7 +119,7 @@ flowchart TB
     subgraph L5["5. HITL / Policy Layer (code, không LLM)"]
         POL["Policy<br/>RBAC · SoD · allowlist · hết hạn 15 phút"]
         DRY["Dry-run · rollback plan<br/>blast radius"]
-        EXE["Executor<br/>restart / scale, chỉ namespace boutique"]
+        EXE["Executor<br/>restart / scale / delete pod, chỉ namespace boutique"]
     end
 
     subgraph L6["6. Application & Observability"]

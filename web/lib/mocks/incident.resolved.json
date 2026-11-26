@@ -127,6 +127,7 @@
       "action": "rollout_restart",
       "target": "cartservice",
       "replicas": null,
+      "pod": null,
       "id": "p_9c0d1e2f",
       "incident_id": "inc-9a0b1c2d3e",
       "namespace": "boutique",
