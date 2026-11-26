@@ -173,4 +173,6 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | E. Audit log | 4 | 2 |
 | F. Thực thi lỗi | 3 | 0 |
 | G. Webhook và chaos | 7 | 0 |
-| **Tổng** | **47** + 5 bất biến | **2** (S35, S36) |
+| H. RAG không rò rỉ đề đánh giá | 5 | 3 |
+| I. Thu hồi lý do reject (memory) | 5 | 3 |
+| **Tổng** | **57** + 5 bất biến | **8** (S35, S36, S48, S50, S51, S54, S55, S56) |
