@@ -26,12 +26,15 @@ DEFAULT_CODES: dict[int, str] = {
     422: "VALIDATION_ERROR",
     429: "RATE_LIMITED",
     501: "NOT_IMPLEMENTED",
+    503: "SERVICE_UNAVAILABLE",
 }
 
 # Mã nghiệp vụ đã chốt cho MVP — FE dựa vào đây để hiển thị thông báo.
 #   401 UNAUTHENTICATED, INVALID_CREDENTIALS
 #   403 ROLE_FORBIDDEN, SELF_APPROVAL_FORBIDDEN, ACTION_NOT_ALLOWED (ngoài allowlist/namespace)
-#   409 INVALID_STATE (vd. approve proposal không ở pending), CHAOS_ALREADY_RUNNING
+#   409 INVALID_STATE (vd. approve proposal không ở pending), CHAOS_ALREADY_RUNNING, ALREADY_RETRACTED (G4-14)
+#   422 VALIDATION_ERROR, KNOWLEDGE_LEAK (lý do thu hồi nhắc đề đánh giá, G4-14)
+#   503 KNOWLEDGE_UNAVAILABLE (chạy không có DB nên không có kho tri thức, G4-14)
 #   410 PROPOSAL_EXPIRED
 #   429 CHAOS_COOLDOWN
 

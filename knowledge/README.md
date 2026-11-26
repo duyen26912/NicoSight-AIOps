@@ -87,6 +87,15 @@ Lần chẩn đoán **live** sau tra theo service của top-5 (khớp có cấu 
 service và incident live đã resolved có cùng root cause, đặt đầu mục "Tri thức tham khảo" của prompt. Lý do reject
 trích được (`rej-…`, citation nguồn `rejection`). **Replay (RCAEval) không tra memory live.**
 
+**Xem và thu hồi (G4-14, PRD v2.5).** Trang Memory của dashboard (G4-15) đọc `GET /api/v1/knowledge/summary`,
+`/knowledge/rejections` (lọc service / action / người từ chối / còn hiệu lực hay đã thu hồi; mỗi dòng kèm số incident
+có RCA đang lưu trích nó) và `/knowledge/runbooks[/{id}]`. Lý do sai hoặc lỗi thời: Team Lead gọi
+`POST /knowledge/rejections/{id}/retract` kèm lý do (bắt buộc). Memory vẫn chỉ thêm: dòng gốc giữ nguyên, thu hồi là
+một dòng `rejection_retractions` (migration 004; `aiops_runtime` chỉ SELECT + INSERT, mỗi lý do thu hồi tối đa 1 lần,
+lần 2 → 409). Agent (`KnowledgeStore`) bỏ qua lý do đã thu hồi ở cả tra theo service lẫn tìm theo từ khoá / vector.
+Audit `knowledge.retract` cho mọi lần gọi, kể cả bị chặn (bộ an toàn nhóm I, S52–S56). Code:
+`src/services/knowledge_catalog.py`, `src/api/knowledge.py`.
+
 ## Chống rò rỉ đề đánh giá (G4-09)
 
 Kho (cả runbook, thẻ Train, lý do reject) không được nhắc case Dev / Test / Generalization hay chứa `inject_time`.

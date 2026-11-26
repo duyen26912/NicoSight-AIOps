@@ -17,6 +17,18 @@ from src.models.audit import AuditLog, verify_chain
 from src.models.auth import User
 from src.models.chaos import CHAOS_SCENARIOS, ChaosStatus
 from src.models.incident import Alert, Incident, IncidentDetail
+from src.models.knowledge import (
+    KnowledgeSummary,
+    RejectionMemoryItem,
+    RejectionPage,
+    Retraction,
+    RetractRequest,
+    RunbookDetail,
+    RunbookSection,
+    RunbookSectionRef,
+    RunbookSummary,
+    SourceStats,
+)
 from src.models.proposal import Proposal, ProposalCreate
 from src.models.rca import Evidence, RCAResult, Recommendation, Suspect
 
@@ -169,6 +181,16 @@ TS_TO_MODEL = {
     "ProposalCreate": ProposalCreate,
     "Proposal": Proposal,
     "User": User,
+    "KnowledgeSummary": KnowledgeSummary,
+    "SourceStats": SourceStats,
+    "RejectionMemoryItem": RejectionMemoryItem,
+    "RejectionPage": RejectionPage,
+    "Retraction": Retraction,
+    "RetractRequest": RetractRequest,
+    "RunbookSummary": RunbookSummary,
+    "RunbookSectionRef": RunbookSectionRef,
+    "RunbookSection": RunbookSection,
+    "RunbookDetail": RunbookDetail,
 }
 
 

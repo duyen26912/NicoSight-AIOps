@@ -40,6 +40,7 @@ if str(ROOT) not in sys.path:
 import yaml  # noqa: E402
 from psycopg import sql  # noqa: E402
 
+from src.services.knowledge_catalog import RUNBOOK_SECTIONS  # noqa: E402
 from src.services.knowledge_guard import load_train_ids, record_leaks  # noqa: E402
 from src.services.vector_store import (  # noqa: E402
     Embedder,
@@ -58,14 +59,8 @@ INGEST_LOCK = 31303
 FAULT_TYPES = {"cpu", "mem", "disk", "delay", "loss", "socket", "pod_failure", "code"}
 SIGNALS = {"latency", "errors", "traffic", "saturation", "availability"}
 ACTIONS = {"rollout_restart", "scale"}
-# 5 mục cố định theo thứ tự (knowledge/README.md) → phần sau dấu # của citation id.
-SECTIONS = {
-    "Triệu chứng": "trieu-chung",
-    "Cần xem": "can-xem",
-    "Phân biệt với lỗi giống": "phan-biet",
-    "Khắc phục (trong allowlist)": "khac-phuc",
-    "Khi nào đưa cho người": "dua-cho-nguoi",
-}
+# 5 mục cố định theo thứ tự (knowledge/README.md) → phần sau dấu # của citation id. Dùng chung với API runbook (G4-14).
+SECTIONS = RUNBOOK_SECTIONS
 REQUIRED_FIELDS = ("id", "title", "fault_type", "signals", "allowed_actions", "sources")
 
 
