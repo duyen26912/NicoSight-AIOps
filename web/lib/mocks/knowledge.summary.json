@@ -1,0 +1,29 @@
+{
+  "sources": [
+    {
+      "source": "runbook",
+      "count": 35,
+      "with_vector": 35,
+      "last_updated_at": "2026-11-19T16:00:00Z"
+    },
+    {
+      "source": "train_incident",
+      "count": 215,
+      "with_vector": 215,
+      "last_updated_at": "2026-11-19T16:00:00Z"
+    },
+    {
+      "source": "rejection",
+      "count": 3,
+      "with_vector": 0,
+      "last_updated_at": "2026-11-20T01:30:00Z"
+    }
+  ],
+  "runbook_documents": 7,
+  "rejections_active": 2,
+  "rejections_retracted": 1,
+  "embedding_models": [
+    "text-embedding-3-small"
+  ],
+  "last_ingest_at": "2026-11-19T16:00:00Z"
+}

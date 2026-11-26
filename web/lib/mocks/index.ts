@@ -2,6 +2,7 @@
 // Dùng để dựng UI khi backend chưa có endpoint (đang trả 501), vd. bật bằng NEXT_PUBLIC_USE_MOCKS=1.
 import type {
   AuditLog, ChaosScenario, ChaosStatus, Incident, IncidentDetail, User, ApiErrorBody, ErrorCode,
+  KnowledgeSummary, RejectionPage, RunbookDetail, RunbookSummary,
 } from "../types";
 
 import audit from "./audit.json";
@@ -13,6 +14,10 @@ import draftProposal from "./incident.draft_proposal.json";
 import resolved from "./incident.resolved.json";
 import uncertain from "./incident.uncertain.json";
 import incidents from "./incidents.json";
+import knowledgeRejections from "./knowledge.rejections.json";
+import runbookMemoryOom from "./knowledge.runbook.rb-02-memory-oom.json";
+import knowledgeRunbooks from "./knowledge.runbooks.json";
+import knowledgeSummary from "./knowledge.summary.json";
 import lead1 from "./me.lead1.json";
 import sre1 from "./me.sre1.json";
 
@@ -27,4 +32,11 @@ export const mocks = {
   chaosStatus: chaosStatus as unknown as ChaosStatus,
   audit: audit as unknown as AuditLog,
   errors: errors as unknown as Record<ErrorCode, ApiErrorBody>,
+  /** Trang Memory (G4-14 / G4-15): 3 lý do reject (2 còn hiệu lực, 1 đã thu hồi), 7 runbook, chi tiết rb-02. */
+  knowledge: {
+    summary: knowledgeSummary as unknown as KnowledgeSummary,
+    rejections: knowledgeRejections as unknown as RejectionPage,
+    runbooks: knowledgeRunbooks as unknown as RunbookSummary[],
+    runbookById: { "rb-02-memory-oom": runbookMemoryOom } as unknown as Record<string, RunbookDetail>,
+  },
 };

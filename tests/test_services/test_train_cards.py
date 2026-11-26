@@ -16,6 +16,7 @@ from eval.bench import rag_train_loo as loo
 from scripts import build_train_cards as btc
 from scripts import ingest_knowledge as ik
 from src.datasources.base import MetricSeries, Sample
+from src.evidence import signature as sig
 from src.services import vector_store as vs
 from tests.fixtures.rcaeval_case import CASE_ID, make_case
 
@@ -32,7 +33,7 @@ def _series(values: list[float], signal: str = "cpu", service: str = "s") -> Met
 
 def test_deviation_sign_and_description():
     t_a = datetime(2026, 1, 1, tzinfo=UTC) + timedelta(seconds=10)
-    up, down, flat = btc.deviations(
+    up, down, flat = sig.deviations(
         [
             _series([1.0, 1.1, 0.9, 1.0, 1.05, 1.0, 0.95, 1.0, 1.1, 1.0] + [5.0] * 5),
             _series([10.0, 10.5, 9.5, 10.0, 10.2, 9.8, 10.1, 9.9, 10.0, 10.3] + [0.0] * 5, "socket"),
@@ -40,11 +41,11 @@ def test_deviation_sign_and_description():
         ],
         t_a,
     )
-    assert up.z > btc.Z_STRONG and down.z < -btc.Z_WEAK and abs(flat.z) < btc.Z_WEAK
-    assert btc.describe(up).startswith("CPU: tăng rất mạnh (z=+")
-    assert btc.describe(down).startswith("socket: giảm")
-    assert btc.describe(flat) == "memory: bình thường"
-    assert btc.deviations([_series([1.0, 2.0])], t_a) == []  # thiếu đoạn nền
+    assert up.z > sig.Z_STRONG and down.z < -sig.Z_WEAK and abs(flat.z) < sig.Z_WEAK
+    assert sig.describe(up).startswith("CPU: tăng rất mạnh (z=+")
+    assert sig.describe(down).startswith("socket: giảm")
+    assert sig.describe(flat) == "memory: bình thường"
+    assert sig.deviations([_series([1.0, 2.0])], t_a) == []  # thiếu đoạn nền
 
 
 def test_build_card_from_synthetic_case(tmp_path, monkeypatch):
@@ -54,9 +55,9 @@ def test_build_card_from_synthetic_case(tmp_path, monkeypatch):
         CASE_ID, {"case_id": CASE_ID, "dataset": "re2-ob", "service": "cartservice", "fault": "cpu"}, tmp_path / "blind"
     )
     assert card["id"] == CASE_ID and card["service"] == "cartservice" and card["fault"] == "cpu"
-    assert card["signature"]["cpu"] > btc.Z_STRONG
-    assert card["signature"]["latency_p99_seconds"] > btc.Z_STRONG
-    assert abs(card["signature"]["memory_bytes"]) < btc.Z_WEAK
+    assert card["signature"]["cpu"] > sig.Z_STRONG
+    assert card["signature"]["latency_p99_seconds"] > sig.Z_STRONG
+    assert abs(card["signature"]["memory_bytes"]) < sig.Z_WEAK
     assert {a["service"] for a in card["affected"]} == {"checkoutservice"}
     text = card["content"]
     assert "## Dấu hiệu ở service gốc" in text and "- CPU: tăng rất mạnh" in text and "- memory: bình thường" in text

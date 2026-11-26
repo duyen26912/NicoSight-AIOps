@@ -24,12 +24,36 @@ import metrics
 # Đọc lúc gọi, không chụp lúc make_method, để monkeypatch có hiệu lực.
 INVESTIGATOR = None
 
+# Biến thể của method agent (G4-08): `agent` = cấu hình mặc định (RAG theo RAG_ENABLED, mặc định bật);
+# `agent-norag` = cùng agent, tắt RAG (ablation F9). Tên khác nhau để report giữ cả hai dòng.
+METHODS: dict[str, dict] = {"agent": {}, "agent-norag": {"use_rag": False}}
 
-def default_config():
+
+def default_config(method: str = "agent"):
     """Cấu hình thật của bench: model từ settings nếu có LLM key, không thì "mock"."""
     from src.agents.diagnose import DiagnoseConfig
 
-    return DiagnoseConfig.from_settings()
+    return DiagnoseConfig.from_settings(**METHODS[method])
+
+
+def require_knowledge(config) -> None:
+    """RAG bật + model thật mà kho tri thức trống / không có DB → `SetupError` (không chạy ra số "có RAG" giả).
+
+    Bài học G4-10: test DB (`persistence_db`) truncate kho trên chính Postgres local của devbox; một đợt Dev chạy sau
+    đó cho 0/30 citation mà vẫn trông như kết quả thật."""
+    if not getattr(config, "use_rag", False) or config.model == "mock":
+        return
+    from src.services.vector_store import get_knowledge_store
+
+    store = get_knowledge_store()
+    if store is None:
+        raise baselines.SetupError("RAG bật nhưng không có DATABASE_URL (kho tri thức). Dùng --method agent-norag "
+                                   "hoặc đặt DATABASE_URL")
+    with store.database.transaction() as conn:
+        n = conn.execute("SELECT (SELECT count(*) FROM runbooks) + (SELECT count(*) FROM train_incidents)").fetchone()[0]
+    if n == 0:
+        raise baselines.SetupError("Kho tri thức trống (runbooks + train_incidents = 0): chạy "
+                                   "scripts/ingest_knowledge.py trước")
 
 
 def _investigator(config):

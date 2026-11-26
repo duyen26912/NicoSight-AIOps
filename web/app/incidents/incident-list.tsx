@@ -2,14 +2,16 @@
 
 // Màn danh sách incident (MVP-11): thẻ thống kê + bộ lọc (wireframe §2.3, giữ trên URL) + bảng incident
 // mới nhất trước, tự làm mới mỗi 3 giây. Badge / nhãn / định dạng giờ dùng chung (components/incident-*).
-import { AlertTriangleIcon, RefreshCwIcon } from "lucide-react";
+import { CloudOffIcon, RefreshCwIcon, SearchXIcon, ShieldCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
-import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { CONFIDENCE_CLASS, CONFIDENCE_LABEL, formatClock, formatDateTime, incidentSummary } from "@/components/incident-display";
+import { ConfidenceBadge, SeverityBadge, StatusBadge } from "@/components/incident-badges";
+import { formatDateTime, incidentSummary } from "@/components/incident-display";
 import { PageHeader } from "@/components/page-header";
+import { EmptyTableRow } from "@/components/states/empty-state";
+import { ErrorBanner } from "@/components/states/error-state";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -17,14 +19,14 @@ import { TablePagination, usePagination } from "@/components/table-pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { USE_MOCKS } from "@/lib/auth";
+import { MetaLine, UpdateStatus } from "@/components/update-status";
 import type { Incident } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { FILTER_GRID, FilterBar, IncidentSearch } from "./filter-bar";
 import { applyFilters, hasActiveFilters, serviceOptions, useFilters } from "./filters";
 import { KpiCards } from "./kpi-cards";
-import { LIST_POLL_MS, useIncidents } from "./use-incidents";
+import { useIncidents } from "./use-incidents";
 
 const COLUMNS = 7;
 /** Số incident mỗi trang. */
@@ -39,7 +41,7 @@ function suspect(inc: Incident): { name: string; confirmed: boolean } | null {
 export function IncidentList() {
   const router = useRouter();
   const { filters, setFilter, clearFilters } = useFilters();
-  const { data, error, loading, updatedAt, refresh } = useIncidents();
+  const { data, error, loading, fetching, updatedAt, pollMs, refresh } = useIncidents();
 
   const rows = useMemo(() => applyFilters(data ?? [], filters), [data, filters]);
   const services = useMemo(() => serviceOptions(data ?? []), [data]);
@@ -52,11 +54,9 @@ export function IncidentList() {
       <PageHeader
         title="Danh sách incident"
         description={
-          <>
-            Tự làm mới mỗi {LIST_POLL_MS / 1000} giây
-            {updatedAt ? ` · cập nhật lúc ${formatClock(updatedAt)}` : ""}
-            {USE_MOCKS ? " · dữ liệu mock" : ""}
-          </>
+          <MetaLine>
+            <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
+          </MetaLine>
         }
         actions={
           <Button variant="outline" size="lg" className="bg-card" onClick={refresh}>
@@ -67,19 +67,17 @@ export function IncidentList() {
       />
 
       {error ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-        >
-          <AlertTriangleIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>
-            Không tải được danh sách: {error.message}
-            {data ? " — đang hiển thị dữ liệu lần tải trước." : ""}
-          </span>
-        </div>
+        <ErrorBanner
+          error={error}
+          what="danh sách incident"
+          staleSince={updatedAt}
+          hasData={data !== null}
+          onRetry={refresh}
+          retrying={fetching}
+        />
       ) : null}
 
-      <KpiCards incidents={data} />
+      <KpiCards incidents={data} loading={loading} />
 
       <Card className="gap-0 py-0">
         {/* Tiêu đề + mô tả bên trái, tìm kiếm bên phải; hàng bộ lọc ở dưới đường kẻ. */}
@@ -129,22 +127,27 @@ export function IncidentList() {
                 </TableRow>
               ))
             ) : rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={COLUMNS} className="py-10 text-center text-muted-foreground">
-                  {data === null ? (
-                    "Chưa có dữ liệu."
-                  ) : hasActiveFilters(filters) ? (
-                    <>
-                      Không có incident khớp bộ lọc.{" "}
-                      <Button variant="link" size="sm" className="h-auto p-0" onClick={clearFilters}>
-                        Xoá bộ lọc
-                      </Button>
-                    </>
-                  ) : (
-                    "Chưa có incident nào."
-                  )}
-                </TableCell>
-              </TableRow>
+              data === null ? (
+                <EmptyTableRow colSpan={COLUMNS} icon={CloudOffIcon}>
+                  Chưa tải được dữ liệu — xem thông báo lỗi phía trên.
+                </EmptyTableRow>
+              ) : hasActiveFilters(filters) ? (
+                <EmptyTableRow
+                  colSpan={COLUMNS}
+                  icon={SearchXIcon}
+                  action={
+                    <Button variant="outline" size="sm" onClick={clearFilters}>
+                      Xoá bộ lọc
+                    </Button>
+                  }
+                >
+                  Không có incident khớp bộ lọc.
+                </EmptyTableRow>
+              ) : (
+                <EmptyTableRow colSpan={COLUMNS} icon={ShieldCheckIcon}>
+                  Chưa có incident nào — hệ thống chưa nhận alert cần gom.
+                </EmptyTableRow>
+              )
             ) : (
               pageRows.map((inc) => <IncidentRow key={inc.id} inc={inc} onOpen={() => router.push(`/incidents/${inc.id}`)} />)
             )}
@@ -204,9 +207,7 @@ function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
       </TableCell>
       <TableCell>
         {inc.confidence ? (
-          <Badge variant="outline" className={CONFIDENCE_CLASS[inc.confidence]}>
-            {CONFIDENCE_LABEL[inc.confidence]}
-          </Badge>
+          <ConfidenceBadge confidence={inc.confidence} />
         ) : (
           <span className="text-muted-foreground">—</span>
         )}

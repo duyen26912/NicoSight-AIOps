@@ -6,7 +6,10 @@ Kiểm tra một `RunResult` so với `EvidenceLedger` và `ServiceGraph`:
 - evidence grounded phủ ≥ 2 nguồn tín hiệu (metrics / logs / traces);
 - mỗi cạnh của propagation path có trong topology (theo chiều lỗi lan: callee → caller,
   tức cạnh gọi `caller → callee` phải tồn tại);
-- evidence nói về root cause có thời điểm nằm trong cửa sổ.
+- evidence nói về root cause có thời điểm nằm trong cửa sổ;
+- tài liệu RAG agent trích (`references`) có trong kết quả tra cứu của chính lượt chạy (G4-08): ID không tra được
+  (bịa, nhớ từ lần trước, chép từ log) bị bỏ. Citation không ảnh hưởng confidence: nó là tài liệu tham khảo,
+  không phải bằng chứng của sự cố.
 
 `decide_confidence` biến các báo cáo (1 hoặc 3 lần chạy) thành confidence + lý do
 uncertain. Không LLM: luật nằm hết ở đây để test được.
@@ -14,6 +17,7 @@ uncertain. Không LLM: luật nằm hết ở đây để test được.
 
 from __future__ import annotations
 
+from collections.abc import Collection
 from dataclasses import dataclass, field
 
 from src.datasources.base import TimeWindow
@@ -29,6 +33,8 @@ class GroundingReport:
     sources: set[str] = field(default_factory=set)  # nguồn tín hiệu của evidence grounded
     path_valid: bool = False
     bad_edges: list[tuple[str, str]] = field(default_factory=list)
+    cited_refs: list[str] = field(default_factory=list)  # ID tài liệu RAG có trong kết quả tra cứu
+    dropped_refs: list[str] = field(default_factory=list)  # ID tài liệu RAG không tra được trong lượt chạy
 
     @property
     def grounding_rate(self) -> float:
@@ -46,12 +52,16 @@ def check_grounding(
     ledger: EvidenceLedger,
     graph: ServiceGraph,
     window: TimeWindow | None = None,
+    retrieved: Collection[str] | None = None,
 ) -> GroundingReport:
     """Kiểm một lần chạy so với sổ evidence và topology.
 
     Path `[root, a, b]` nghĩa là lỗi lan root → a → b, tức a gọi root, b gọi a: cần cạnh gọi
     (a, root) và (b, a). Path 1 phần tử hợp lệ khi root có trong topology hoặc có evidence riêng
     (service không có tracing vẫn có thể là root cause).
+
+    `retrieved`: ID mọi tài liệu RAG mà lượt chạy đã tra được (`RetrievalLog.ids`). None = lượt chạy không tra
+    (RAG tắt / không có kho): mọi `references` đều bị bỏ.
     """
     found, missing = ledger.resolve(run.evidence_ids)
     if window is not None:  # evidence có thời điểm ngoài cửa sổ không tính
@@ -64,6 +74,7 @@ def check_grounding(
     # "đủ 2 nguồn" bằng cách trích quan sát về một service không liên quan.
     involved = set(run.propagation_path) | ({run.root_cause} if run.root_cause else set())
     report.sources = {e.source for e in found if e.service is None or e.service in involved} & SIGNAL_SOURCES
+    report.cited_refs, report.dropped_refs = check_citations(run.references, retrieved)
     path = run.propagation_path
     if run.root_cause is None or not path:
         return report
@@ -73,6 +84,16 @@ def check_grounding(
     root_known = run.root_cause in graph.nodes or any(e.service == run.root_cause for e in found)
     report.path_valid = not report.bad_edges and root_known
     return report
+
+
+def check_citations(references: list[str], retrieved: Collection[str] | None) -> tuple[list[str], list[str]]:
+    """(giữ, bỏ) theo thứ tự trích, bỏ trùng. Giữ = ID có trong kết quả tra cứu của lượt chạy."""
+    allowed = set(retrieved or ())
+    kept: list[str] = []
+    dropped: list[str] = []
+    for ref in dict.fromkeys(r.strip() for r in references if isinstance(r, str) and r.strip()):
+        (kept if ref in allowed else dropped).append(ref)
+    return kept, dropped
 
 
 def decide_confidence(

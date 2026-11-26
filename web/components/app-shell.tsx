@@ -1,10 +1,11 @@
 "use client";
 
-// Khung ứng dụng: Sidebar + top bar (breadcrumb, chuông đề xuất chờ duyệt, tài khoản / vai trò, đăng xuất — MVP-05).
-// Số incident đang mở (badge sidebar) và số đề xuất chờ duyệt (chuông) lấy từ GET /incidents, poll thưa (15 s).
+// Khung ứng dụng: Sidebar + top bar (breadcrumb, chuông đề xuất chờ duyệt). Tài khoản, Cài đặt, Đăng xuất nằm ở menu Tài khoản cuối sidebar.
+// Số incident đang mở (badge sidebar) và số đề xuất chờ duyệt (chuông) lấy từ GET /incidents, poll thưa (15 s; 30 s khi
+// có WebSocket). Nút Live / Pause (LiveToggle) điều khiển việc tự cập nhật của mọi màn (lib/live-updates.tsx).
 // Trang /login không có khung. Chiều cao top bar = --app-header-height (globals.css) để trang con trừ ra khi cần
 // vừa khít một màn hình (chi tiết incident).
-import { BellIcon, ChevronDownIcon, ChevronRightIcon, LogOutIcon } from "lucide-react";
+import { BellIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -14,28 +15,14 @@ import { isNavActive, NAV } from "@/components/app-nav";
 import { AppSidebar } from "@/components/app-sidebar";
 import { BrandMark } from "@/components/brand-logo";
 import { isOpenIncident } from "@/components/incident-display";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { LiveToggle } from "@/components/live-toggle";
 import { buttonVariants } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import { Separator } from "@/components/ui/separator";
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { LOGIN_PATH, ROLE_LABEL, useAuth } from "@/lib/auth";
+import { LOGIN_PATH } from "@/lib/auth";
+import { LiveUpdatesProvider } from "@/lib/live-updates";
 import { cn } from "@/lib/utils";
-
-function initials(name: string): string {
-  return name.replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase() || "?";
-}
 
 function Breadcrumb({ pathname }: { pathname: string }) {
   const section = NAV.find((n) => isNavActive(n.href, pathname));
@@ -61,46 +48,6 @@ function Breadcrumb({ pathname }: { pathname: string }) {
   );
 }
 
-function UserMenu() {
-  const { user, loading, logout } = useAuth();
-  if (loading) return <Skeleton className="h-8 w-36" />;
-  if (!user) return null;
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        className={cn(buttonVariants({ variant: "ghost" }), "h-10 gap-2.5 px-1.5")}
-        aria-label={`Tài khoản ${user.username}`}
-      >
-        <Avatar>
-          <AvatarFallback className="bg-primary/10 font-semibold text-primary">{initials(user.username)}</AvatarFallback>
-        </Avatar>
-        <span className="hidden flex-col items-start leading-tight sm:flex">
-          <span className="text-sm font-medium text-foreground">{user.display_name || user.username}</span>
-          <span className="text-xs text-muted-foreground">{ROLE_LABEL[user.role]}</span>
-        </span>
-        <Badge variant={user.role === "lead" ? "default" : "secondary"} className="sm:hidden">
-          {ROLE_LABEL[user.role]}
-        </Badge>
-        <ChevronDownIcon className="hidden size-4 text-muted-foreground sm:block" aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>
-            Đăng nhập: <span className="font-mono text-foreground">{user.username}</span>
-            <br />
-            Vai trò: <span className="text-foreground">{ROLE_LABEL[user.role]}</span>
-          </DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={() => void logout()}>
-          <LogOutIcon />
-          Đăng xuất
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
 /** Chuông: dẫn tới các incident có đề xuất chờ duyệt; chấm đỏ khi có ít nhất một. */
 function ApprovalsBell({ awaiting }: { awaiting: number | null }) {
   const label = awaiting ? `${awaiting} đề xuất đang chờ duyệt` : "Không có đề xuất chờ duyệt";
@@ -120,7 +67,11 @@ function ApprovalsBell({ awaiting }: { awaiting: number | null }) {
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   if (pathname === LOGIN_PATH) return <>{children}</>;
-  return <Chrome pathname={pathname}>{children}</Chrome>;
+  return (
+    <LiveUpdatesProvider>
+      <Chrome pathname={pathname}>{children}</Chrome>
+    </LiveUpdatesProvider>
+  );
 }
 
 /** Phần khung có sidebar (tách riêng để hook dữ liệu không chạy ở trang đăng nhập). */
@@ -140,8 +91,8 @@ function Chrome({ pathname, children }: { pathname: string; children: ReactNode 
             <Separator orientation="vertical" className="mx-1 hidden h-5 data-vertical:self-center md:block" />
             <Breadcrumb pathname={pathname} />
             <div className="ml-auto flex items-center gap-1.5">
+              <LiveToggle />
               <ApprovalsBell awaiting={awaiting} />
-              <UserMenu />
             </div>
           </header>
           {children}

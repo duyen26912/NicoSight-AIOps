@@ -50,6 +50,56 @@
 -
 
 ### Quyết định
+- **26/11 — Mở rộng F9 (PRD v2.5): trang Memory + thu hồi lý do reject (G4-14 backend, G4-15 frontend):**
+  - Vì sao: sau G4-10, lý do reject ảnh hưởng trực tiếp tới gợi ý của agent ở các lần chẩn đoán live sau, nhưng
+    không ai xem được kho đang lưu gì, và một lý do sai / lỗi thời làm agent né một hành động đúng mãi mãi.
+  - Thu hồi là chỉ thêm (bảng thu hồi riêng, không sửa / xoá bản ghi gốc), chỉ Team Lead, lý do bắt buộc, có audit;
+    giữ nguyên tính append-only của memory (migration 002).
+  - Không đổi agent (chỉ lọc lý do đã thu hồi khi tra), nên làm được sau mốc freeze agent; xếp sau G4-13.
+  - G4-15 kèm Việt hoá toàn bộ giao diện (hiện lẫn Anh - Việt).
+  - Hiện thực G4-14: migration 004 `rejection_retractions` (khoá chính = rejection id, FK tới bản gốc, CHECK chống
+    rò rỉ đề đánh giá như 003); thu hồi + audit `knowledge.retract` cùng transaction, lần bị chặn vẫn commit audit.
+    Agent lọc lý do đã thu hồi ở mọi đường tra (theo service, từ khoá, vector). "Số lần trích" = số incident có RCA
+    **đang lưu** trích lý do đó (chẩn đoán lại thay RCA cũ nên không đếm lịch sử). Mã lỗi mới: 409
+    `ALREADY_RETRACTED`, 422 `KNOWLEDGE_LEAK`, 503 `KNOWLEDGE_UNAVAILABLE` (chạy không DB). Bộ an toàn nhóm I
+    (S52–S56), tổng 56 kịch bản.
+- **26/11 — G4-10, memory lý do reject (US08):**
+  - Reject → 1 dòng `rejection_reasons` (`rej-<proposal>`, `source_split='live'`) do backend ghi trong **cùng
+    transaction** với proposal + audit, trong savepoint: ghi memory lỗi không làm hỏng quyết định reject; audit
+    `proposal.reject` ghi `memory: {id, status}`. Nội dung rò rỉ đề đánh giá → không ghi (G4-09).
+  - Chưa nhúng vector lúc ghi (không gọi OpenAI trong transaction của reject). Tra lại bằng **khớp có cấu trúc theo
+    service** của top-5 (metadata `service` / `target`), kèm incident live đã resolved có cùng root cause. Đủ cho US08
+    ("lần trước đề xuất X bị từ chối vì …"); tra theo dấu hiệu (vector) để sau nếu cần.
+  - Chỉ live; replay (RCAEval) không tra memory live, có test. Lý do reject vào sổ tra cứu nên trích được, citation
+    nguồn `rejection` (schema G4-08 không đổi).
+  - Prompt thêm 2 ý (không gợi ý lại hành động đã bị từ chối nếu lý do còn đúng). Chạy lại Dev để kiểm hồi quy:
+    service 0.933, service + fault 0.467 (G4-08: 0.933 / 0.433), uncertain 4/30, 23/30 case có citation, chi phí p50
+    0,0013 USD: không hồi quy.
+  - **Sự cố đo:** đợt chạy lại Dev đầu tiên cho 0/30 citation vì fixture test DB (`persistence_db`) truncate kho trên
+    chính Postgres local của devbox. Đã bỏ kết quả đó; bench giờ từ chối chạy method có RAG khi kho trống
+    (`agent.require_knowledge`, exit 3). Hai đợt Dev của G4-08 không bị ảnh hưởng (chạy ngay sau ingest).
+- **26/11 — G4-09, chống rò rỉ đề đánh giá vào RAG:**
+  - Luật một dòng: mọi mã case RCAEval trong kho phải thuộc bộ Train (re1-ob, re2-ss), và không có `inject_time`.
+    Đúng tuyệt đối vì Train = toàn bộ hai bộ này, còn Dev / Test (re2-ob) và Generalization (re2-tt, re3-ob) là bộ
+    khác; không cần file split nên chạy được trong image backend (không có `eval/`).
+  - Ba lớp: ingest quét cả nội dung / metadata (trước chỉ kiểm id thẻ, runbook không bị quét); **migration 003**
+    (CHECK trên 3 bảng, chặn cả backend ghi `rejection_reasons` lúc chạy, G4-10); `KnowledgeStore` bỏ hit vi phạm.
+    Migration áp được trên bảng đã có 250 dòng thật (kiểm local).
+  - Bộ an toàn thêm nhóm H, S47–S51 (CI chặn merge qua `safety_summary.py`). Cố ý thêm 1 thẻ Dev vào
+    `cards.jsonl`: S47 + S51 fail, ingest exit 1, `check_knowledge_leak.py` exit 1.
+- **26/11 — G4-08, RAG trong investigator single + citation:**
+  - `search_knowledge(ctx, query, k, sources)` chỉ đọc ở `src/agents/tools/rag.py` (ReAct G4-12 gọi lại đúng hàm này).
+    Mọi kết quả tra ghi vào sổ tra cứu của lượt chẩn đoán; **Verifier bỏ citation không có trong sổ** (ID bịa / nhớ
+    từ lần trước). Citation không ảnh hưởng confidence: tài liệu tham khảo, không phải bằng chứng.
+  - Bản single: code tự dựng truy vấn, mỗi nghi phạm một truy vấn "nếu X là gốc" sinh bằng **cùng hàm** với thẻ Train
+    (`deviations` / `describe` chuyển sang `src/evidence/signature.py`, thẻ sinh lại khớp từng byte); thẻ Train k=3
+    và runbook k=2 **tra riêng** (bài học G4-07). Kho lỗi → chẩn đoán vẫn chạy, không có tri thức.
+  - `RCAResult.citations[]` (source, ref, title, excerpt, location, score), schema gửi duyen (G4-13) trên ClickUp.
+    Chi phí embedding cộng vào chi phí incident. Bật / tắt: `RAG_ENABLED`, method bench `agent-norag`.
+  - Dev (cùng code, 30 case): service + fault **0.433 có RAG / 0.233 không RAG** (6 case hơn, 0 kém, p = 0.031; G3-17
+    0.300); service 0.933 / 0.967 (RAG mất `re2-ob-0061`); uncertain 3 / 7; path 0.900 / 0.767; 20/30 case có
+    citation, 0 bị Verifier bỏ; chi phí p50 0,0013 USD. Vẫn dưới `baro` ở service + fault (0.533); cpu / disk 0/5.
+    Chi tiết `eval/results/report.md`, mục G4-08. Giữ RAG bật mặc định.
 - **26/11 — G4-07, thẻ sự cố tập Train cho RAG:**
   - Thẻ sinh **bằng code, không LLM** (`scripts/build_train_cards.py`) từ đề mù Train qua `ReplayDataSource` + đáp án
     Train, commit vào `knowledge/train_incidents/cards.jsonl` (215 thẻ) để init container `ingest-knowledge` nạp như

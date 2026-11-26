@@ -75,5 +75,39 @@ dòng JSON. Citation id = case_id (vd. `re1-ob-0002`).
   Metadata: `service`, `fault`, `signature` (z theo tín hiệu của service gốc), `affected`.
 - **Chặn rò rỉ:** script sinh chỉ đọc split train; script ingest từ chối thẻ không thuộc bộ Train, không có trong
   split train (khi có file split) hoặc chứa `inject_time`.
+
+## Memory lý do reject (G4-10)
+
+Team Lead từ chối một đề xuất (lý do bắt buộc) → backend ghi 1 dòng `rejection_reasons` (`id = rej-<proposal>`,
+`source_split = 'live'`) trong cùng transaction với proposal + audit (`src/services/rejection_memory.py`). Metadata:
+incident, proposal, action, target, replicas, root cause / loại lỗi đã kết luận, người từ chối, lý do. Audit
+`proposal.reject` ghi `memory: {id, status}`; ghi memory lỗi không làm hỏng quyết định reject.
+
+Lần chẩn đoán **live** sau tra theo service của top-5 (khớp có cấu trúc, không cần embedding): lý do reject của cùng
+service và incident live đã resolved có cùng root cause, đặt đầu mục "Tri thức tham khảo" của prompt. Lý do reject
+trích được (`rej-…`, citation nguồn `rejection`). **Replay (RCAEval) không tra memory live.**
+
+**Xem và thu hồi (G4-14, PRD v2.5).** Trang Memory của dashboard (G4-15) đọc `GET /api/v1/knowledge/summary`,
+`/knowledge/rejections` (lọc service / action / người từ chối / còn hiệu lực hay đã thu hồi; mỗi dòng kèm số incident
+có RCA đang lưu trích nó) và `/knowledge/runbooks[/{id}]`. Lý do sai hoặc lỗi thời: Team Lead gọi
+`POST /knowledge/rejections/{id}/retract` kèm lý do (bắt buộc). Memory vẫn chỉ thêm: dòng gốc giữ nguyên, thu hồi là
+một dòng `rejection_retractions` (migration 004; `aiops_runtime` chỉ SELECT + INSERT, mỗi lý do thu hồi tối đa 1 lần,
+lần 2 → 409). Agent (`KnowledgeStore`) bỏ qua lý do đã thu hồi ở cả tra theo service lẫn tìm theo từ khoá / vector.
+Audit `knowledge.retract` cho mọi lần gọi, kể cả bị chặn (bộ an toàn nhóm I, S52–S56). Code:
+`src/services/knowledge_catalog.py`, `src/api/knowledge.py`.
+
+## Chống rò rỉ đề đánh giá (G4-09)
+
+Kho (cả runbook, thẻ Train, lý do reject) không được nhắc case Dev / Test / Generalization hay chứa `inject_time`.
+Luật: mọi mã case RCAEval phải thuộc bộ Train re1-ob / re2-ss (`src/services/knowledge_guard.py`). Ba lớp chặn:
+
+1. **Ingest** quét id, nguồn, tiêu đề, nội dung, metadata của mọi chunk; vi phạm → từ chối cả lô, exit 1, không ghi.
+2. **DB** (migration `003_knowledge_leak_guard.sql`): CHECK cùng luật trên 3 bảng, nên ghi vòng qua script (kể cả
+   backend ghi `rejection_reasons`) cũng bị Postgres từ chối.
+3. **Lúc tra:** `KnowledgeStore` bỏ hit vi phạm (khi DB cũ chưa migrate hoặc bị ghi tay bằng superuser).
+
+Kiểm tay: `python scripts/check_knowledge_leak.py` (file sẽ ingest) và `DATABASE_URL=... python
+scripts/check_knowledge_leak.py --db` (DB đang chạy). Bộ an toàn S47–S51 (`tests/safety/test_h_rag_leakage.py`)
+chạy trong CI và chặn merge.
 - **Đo truy hồi (chỉ trên Train):** `python eval/bench/rag_train_loo.py [--embedder openai]`, leave-one-out: truy
   vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong 214 thẻ còn lại, chấm loại lỗi ở top-1 / top-3.

@@ -14,6 +14,9 @@ type Listener = (event: IncidentEvent) => void;
 
 export class IncidentStream {
   private listeners = new Set<Listener>();
+  private statusListeners = new Set<() => void>();
+  /** true sau khi nhận frame hợp lệ đầu tiên (`ready`), false khi mất kết nối / dừng — để polling giãn ra khi có realtime. */
+  connected = false;
   private socket: Socket | null = null;
   private retry: Timer | null = null;
   private watchdog: Timer | null = null;
@@ -42,6 +45,20 @@ export class IncidentStream {
       this.listeners.delete(listener);
       if (!this.listeners.size) this.stop();
     };
+  }
+
+  /** Theo dõi `connected` (dùng với useSyncExternalStore). */
+  onStatus = (listener: () => void): (() => void) => {
+    this.statusListeners.add(listener);
+    return () => {
+      this.statusListeners.delete(listener);
+    };
+  };
+
+  private setConnected(value: boolean) {
+    if (this.connected === value) return;
+    this.connected = value;
+    for (const listener of this.statusListeners) listener();
   }
 
   private connect() {
@@ -73,6 +90,7 @@ export class IncidentStream {
       if (event.type !== "ready" && event.type !== "sync.required" && typeof event.incident_id !== "string") return;
       this.attempts = 0;
       this.armWatchdog(socket);
+      this.setConnected(true);
       for (const listener of this.listeners) listener(event);
     };
     socket.onclose = () => this.disconnected(socket);
@@ -88,6 +106,7 @@ export class IncidentStream {
   private disconnected(socket: Socket) {
     if (socket !== this.socket) return;
     this.socket = null;
+    this.setConnected(false);
     socket.onclose = socket.onerror = socket.onopen = socket.onmessage = null;
     socket.close();
     if (this.watchdog) this.cancel(this.watchdog);
@@ -108,6 +127,7 @@ export class IncidentStream {
     if (this.retry) this.cancel(this.retry);
     if (this.watchdog) this.cancel(this.watchdog);
     this.retry = this.watchdog = null;
+    this.setConnected(false);
     const socket = this.socket;
     this.socket = null;
     if (socket) {

@@ -69,6 +69,24 @@ class Evidence(BaseModel):
     )
 
 
+KnowledgeSource = Literal["runbook", "train_incident", "rejection"]
+
+
+class Citation(BaseModel):
+    """Một tài liệu RAG (F9) mà kết luận dựa vào, đã được Verifier xác nhận là có trong kết quả tra cứu của chính
+    lượt chẩn đoán này (G4-08). Không phải bằng chứng của sự cố: runbook, sự cố tập Train, lý do reject cũ.
+
+    Dashboard (G4-13) hiện `title` + `excerpt`, link theo `source` / `ref`.
+    """
+
+    source: KnowledgeSource = Field(..., description="Kho: runbook | train_incident | rejection")
+    ref: str = Field(..., min_length=1, description="ID tài liệu, vd. rb-02-memory-oom#phan-biet, re1-ob-0001")
+    title: str = Field(default="", max_length=300)
+    excerpt: str = Field(default="", max_length=600, description="Đoạn trích đúng như kết quả tra cứu (đã cắt)")
+    location: str = Field(default="", description="Đường dẫn / tham chiếu gốc, vd. knowledge/runbooks/rb-02-memory-oom.md")
+    score: float | None = Field(default=None, description="Độ tương đồng lúc tra (cosine hoặc ts_rank)")
+
+
 class Suspect(BaseModel):
     """Một nghi phạm trong top-5 của tầng thống kê."""
 
@@ -122,7 +140,10 @@ class RunResult(BaseModel):
     evidence_ids: list[str] = Field(default_factory=list)
     ruled_out: list[RuledOut] = Field(default_factory=list)
     summary: str = Field(default="", max_length=2000, description="Giải thích ngắn cho SRE")
-    references: list[str] = Field(default_factory=list, description="ID tài liệu RAG đã tham khảo (F9)")
+    references: list[str] = Field(
+        default_factory=list, max_length=20,
+        description="ID tài liệu RAG agent dựa vào (F9). Chỉ được trích ID có trong kết quả tra cứu; Verifier bỏ ID khác",
+    )
     recommendation: Recommendation | None = None
     cost_usd: float = Field(default=0.0, ge=0.0)
     tokens: int = Field(default=0, ge=0)
@@ -154,7 +175,10 @@ class RCAResult(BaseModel):
     propagation_path: list[str] = Field(default_factory=list)
     ruled_out: list[RuledOut] = Field(default_factory=list)
     summary: str = ""
-    references: list[str] = Field(default_factory=list)
+    references: list[str] = Field(default_factory=list, description="ID của `citations` (giữ cho tương thích)")
+    citations: list[Citation] = Field(
+        default_factory=list, description="Tài liệu RAG đã qua Verifier: chỉ những gì lượt chạy thật sự tra được"
+    )
     recommendation: Recommendation | None = Field(
         default=None, description="Gợi ý khắc phục đã qua kiểm tra code; luôn None khi uncertain"
     )

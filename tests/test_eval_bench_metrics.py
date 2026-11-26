@@ -186,3 +186,13 @@ def test_baro_fallback_ranking_is_not_agent_output():
     assert not m.is_valid_output(rca) and m.agent_ranks(rca, "re2-ob") == []
     ok = {**RCA_CONF, "runs": [{"ranking": ["cartservice"], "evidence_ids": ["m-1"]}]}
     assert m.is_valid_output(ok)
+
+
+def test_rag_quality_counts_citations_and_dropped_refs():
+    rcas = [
+        {"citations": [{"source": "runbook", "ref": "rb-1"}], "runs": [{"references": ["rb-1", "fake"]}]},
+        {"citations": [], "runs": [{"references": []}]},
+    ]
+    q = m.rag_quality(rcas)
+    assert q == {"with_citation": 1, "n": 2, "by_source": {"runbook": 1}, "references": 2, "dropped_references": 1}
+    assert m.agent_quality(rcas + [None])["rag"]["n"] == 2

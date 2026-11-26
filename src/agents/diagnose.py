@@ -43,6 +43,10 @@ from src.models.proposal import ALLOWED_NAMESPACE
 from src.models.rca import DiagnoseMode, RCAResult, Recommendation, RunResult, Suspect, utcnow
 from src.services import tracing
 
+if TYPE_CHECKING:
+    from src.agents.tools.rag import RetrievalLog
+    from src.services.vector_store import KnowledgeStore
+
 logger = logging.getLogger("itops.agents.diagnose")
 
 
@@ -55,7 +59,9 @@ class DiagnoseConfig:
     timeout_s: float = 150.0  # mục tiêu p90 < 3 phút cho cả pipeline
     max_iterations: int = 12  # ReAct: số vòng gọi tool tối đa mỗi lần chạy; 0 ≡ bản 1 lần gọi
     top_k: int = 5
-    use_rag: bool = True  # tắt để ablation (F9)
+    use_rag: bool = True  # tắt để ablation (F9); settings RAG_ENABLED
+    rag_k_train: int = 3  # số thẻ sự cố Train mỗi nghi phạm (investigator single)
+    rag_k_runbook: int = 2  # số mục runbook (tra riêng, không trộn với thẻ Train)
     model: str = "mock"  # "mock" = stub không LLM; còn lại = model ID thật (gpt-6-luna)
     investigator: Literal["single", "react"] = "single"  # G4-02: giữ "single" tới quyết định 03/12
     tool_protocol: Literal["json", "native"] = "json"  # ReAct: giao thức JSON trên ChatFn hay native tool calling
@@ -103,8 +109,11 @@ async def diagnose(
     config: DiagnoseConfig | None = None,
     investigator: Investigator | None = None,
     split: str | None = None,
+    knowledge: KnowledgeStore | None = None,
 ) -> RCAResult:
     """Chẩn đoán một incident/case. Không bao giờ raise vì lỗi nghiệp vụ: lỗi → uncertain/error.
+
+    `knowledge`: kho RAG; None thì tự lấy kho của backend (DATABASE_URL) khi `config.use_rag` và model thật.
 
     Langfuse (G3-14): một trace / lần chẩn đoán (session = `incident_id`, tag mode + `split`), hoặc span con
     khi caller đã mở trace (pipeline live). Id + URL trace lưu vào `RCAResult` để dashboard link sang.
@@ -116,7 +125,7 @@ async def diagnose(
     ) as trace:
         rca = await _diagnose(
             ds, incident_id=incident_id, mode=mode, window=window, alerts=alerts, config=config,
-            investigator=investigator,
+            investigator=investigator, knowledge=knowledge,
         )
         trace.update(output=_trace_output(rca))
         return rca.model_copy(update=tracing.current_trace_ref())
@@ -130,6 +139,7 @@ def _trace_output(rca: RCAResult) -> dict:
         "uncertain_reason": rca.uncertain_reason,
         "ranking": rca.ranking,
         "propagation_path": rca.propagation_path,
+        "citations": [c.ref for c in rca.citations],
         "cost_usd": rca.cost_usd,
         "elapsed_s": rca.elapsed_s,
     }
@@ -144,6 +154,7 @@ async def _diagnose(
     alerts: list[Alert] | None,
     config: DiagnoseConfig,
     investigator: Investigator | None,
+    knowledge: KnowledgeStore | None = None,
 ) -> RCAResult:
     window = window or ds.window()
     alerts = alerts or []
@@ -188,9 +199,11 @@ async def _diagnose(
             ref={"tool": "rank_suspects", "per_method": s.per_method},
         )
 
+    if knowledge is None and config.use_rag and config.model != "mock":
+        knowledge = _default_knowledge()
     ctx = InvestigationContext(
         ds=ds, window=window, graph=graph, top5=top5, ledger=ledger, alerts=alerts, config=config,
-        incident_id=incident_id,
+        incident_id=incident_id, mode=mode, knowledge=knowledge if config.use_rag else None,
     )
     if investigator is None:
         investigator = _investigate_stub if config.model == "mock" else default_investigator(config)
@@ -207,10 +220,15 @@ async def _diagnose(
     except Exception as exc:  # LLM / mạng lỗi: giao SRE, vẫn tính chi phí đã tiêu
         logger.warning("investigator lỗi: %s", exc)
         return _done(**base, uncertain_reason="error", summary=f"Agent lỗi: {exc}",
-                     cost_usd=round(getattr(exc, "cost_usd", 0.0), 6))
+                     cost_usd=round(getattr(exc, "cost_usd", 0.0) + ctx.retrievals.cost_usd, 6))
+
+    # Chi phí embedding của các lần tra RAG tính vào incident (hard cap gồm cả phần này).
+    if ctx.retrievals.cost_usd:
+        run = run.model_copy(update={"cost_usd": round(run.cost_usd + ctx.retrievals.cost_usd, 6)})
 
     with tracing.observe("grounding", as_type="guardrail") as sp:
-        report = check_grounding(run, ledger, graph, window)
+        report = check_grounding(run, ledger, graph, window, retrieved=ctx.retrievals.ids)
+        citations = ctx.retrievals.citations(report.cited_refs)
         evidence, _ = ledger.resolve(report.grounded_ids)
         if config.model == "mock" and investigator is _investigate_stub:
             confidence, reason = "uncertain", "not_implemented"
@@ -227,15 +245,20 @@ async def _diagnose(
                 "grounded": len(report.grounded_ids),
                 "dropped_ids": report.dropped_ids,
                 "bad_edges": [f"{c}→{s}" for c, s in report.bad_edges],
+                "citations": report.cited_refs,
+                "dropped_refs": report.dropped_refs,
                 "cost_usd": run.cost_usd,
                 "budget_usd": config.budget_usd,
             },
-            level="WARNING" if over_budget or report.dropped_ids else "DEFAULT",
+            level="WARNING" if over_budget or report.dropped_ids or report.dropped_refs else "DEFAULT",
         )
 
     summary = run.summary
     if report.dropped_ids:
         summary += f" (Verifier bỏ {len(report.dropped_ids)} evidence không có thật: {', '.join(report.dropped_ids[:5])})"
+    if report.dropped_refs:
+        summary += (f" (Verifier bỏ {len(report.dropped_refs)} trích dẫn không có trong kết quả tra cứu: "
+                    f"{', '.join(report.dropped_refs[:5])})")
     if reason == "path_invalid" and report.bad_edges:
         summary += " (Cạnh không có trong topology: " + ", ".join(f"{c}→{s}" for c, s in report.bad_edges) + ")"
 
@@ -257,7 +280,8 @@ async def _diagnose(
         root_cause=run.root_cause if confidence != "uncertain" else None,
         fault_type=run.fault_type if confidence != "uncertain" else None,
         summary=summary.strip(),
-        references=run.references,
+        references=report.cited_refs,
+        citations=citations,
         recommendation=recommendation,
         runs=[run],
         cost_usd=run.cost_usd,

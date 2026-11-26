@@ -90,7 +90,8 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 | train | mmbaro | re1-ob | 125 | 0 | 0.712 [0.63, 0.79] | 0.928 [0.88, 0.97] | 0.888 | 0.576 [0.49, 0.66] | 0.779 | 278a9d1 |
 | train | mmbaro | re2-ss | 90 | 0 | 0.067 [0.02, 0.12] | 0.956 [0.91, 0.99] | 0.762 | 0.067 [0.02, 0.12] | 0.489 | 278a9d1 |
 | train | mmbaro | gộp | 215 | 0 | 0.442 [0.38, 0.51] | 0.940 [0.91, 0.97] | 0.835 | 0.363 [0.30, 0.43] | 0.658 | 278a9d1 |
-| dev | agent | re2-ob | 30 | 0 | 0.967 [0.90, 1.00] | 0.967 [0.90, 1.00] | 0.967 | 0.300 [0.13, 0.47] | 0.300 | b45b47f |
+| dev | agent | re2-ob | 30 | 0 | 0.933 [0.83, 1.00] | 0.967 [0.90, 1.00] | 0.960 | 0.467 [0.30, 0.63] | 0.467 | e8a13a5-dirty |
+| dev | agent-norag | re2-ob | 30 | 0 | 0.967 [0.90, 1.00] | 1.000 [1.00, 1.00] | 0.993 | 0.233 [0.10, 0.40] | 0.233 | 90de963-dirty |
 | dev | baro | re2-ob | 30 | 0 | 0.867 [0.73, 0.97] | 0.967 [0.90, 1.00] | 0.960 | 0.533 [0.37, 0.70] | 0.600 | 278a9d1 |
 | dev | baro-rcaeval | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.760 | 0.100 [0.00, 0.23] | 0.393 | 278a9d1 |
 | dev | mmbaro | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.740 | 0.100 [0.00, 0.23] | 0.353 | 278a9d1 |
@@ -99,9 +100,10 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 
 Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 3).
 
-| Split | n | hợp lệ | grounding | path hợp lệ | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
-|---|---|---|---|---|---|---|---|---|---|---|
-| dev | 30 | 29/30 | 1.000 | 0.724 | 0.001 / 0.001 / 0.028 | 21.965 / 31.202 | 0.375 (0.375) | 0.000 (0.000) | 0.000 (0.000) | b45b47f |
+| Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| dev | agent | 30 | 29/30 | 4/30 | 1.000 | 0.897 | 23/30 | 0.001 / 0.002 / 0.039 | 18.410 / 23.203 | 0.625 (0.625) | 0.000 (0.000) | 0.000 (0.000) | e8a13a5-dirty |
+| dev | agent-norag | 30 | 30/30 | 7/30 | 1.000 | 0.767 | 0/30 | 0.001 / 0.001 / 0.030 | 14.643 / 23.398 | 0.250 (0.250) | 0.000 (0.000) | 0.000 (0.000) | 90de963-dirty |
 <!-- bench:end -->
 
 ### Đọc số agent trên Dev (G3-17, viết tay)
