@@ -56,8 +56,11 @@
     runbook. Lý do: server không có RCAEval; thẻ review được trong PR; sinh lại tất định (`--check`).
   - Mức lệch cần cả z theo IQR của nền (như BARO) **và** lệch tương đối ≥ 10 % (≥ ×1.5 cho "rất mạnh", như
     `collect.py`): chỉ z thì bão hòa ở tín hiệu nền phẳng (memory ×1.02 ra z ≫ 10). Chỉnh trên Train, không chạm Dev.
-  - Leave-one-out trên Train (embedding giả, chỉ từ vựng): fault@1 0.442, fault@3 0.637, đoán lớp lớn nhất 0.186
-    (`eval/results/report.md`, mục G4-07). Phát hiện: `disk` của RE2-SS hiện ra bằng CPU, không bằng disk I/O.
+  - **Chỉ nhúng phần dấu hiệu của thẻ** (không tiêu đề / kết luận). Nhúng cả thẻ bằng `text-embedding-3-small` cho
+    fault@1 LOO chỉ 0.260, 4/6 loại lỗi bằng 0: tên loại lỗi trong tiêu đề lấn át ngữ nghĩa. Sau sửa: LOO 0.786, bỏ
+    thẻ cùng service 0.614 (fault@3 0.819), đoán mò 0.186 (`eval/results/report.md`, mục G4-07). Phát hiện: `disk`
+    của RE2-SS hiện ra bằng CPU, không bằng disk I/O; `socket` gần như không tách được.
+  - Hệ quả cho G4-08: truy vấn phải sinh bằng cùng hàm mô tả với thẻ; tìm riêng runbook và thẻ Train.
   - Tải RCAEval trên máy dev bằng `scripts/download_rcaeval.sh`; sha256 đáp án RE1-OB, RE2-SS khớp
     `answers_sha256` trong `eval/splits/rcaeval.json`, nên case_id của thẻ đúng với split đã commit.
 - **26/11 — G4-06, kho tri thức RAG (F9):**

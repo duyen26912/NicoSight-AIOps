@@ -158,12 +158,19 @@ def test_committed_cards_cover_train_split_only():
 # ---------------------------------------------------------------- Postgres thật
 
 
+def test_card_embed_text_excludes_answer():
+    text = ik.card_embed_text(_card(SPLITS["train"][0], "mem")["content"])
+    assert text.startswith("## Dấu hiệu") and "Kết luận" not in text and "mem" not in text
+    with pytest.raises(ik.TrainCardError, match="Dấu hiệu"):
+        ik.card_embed_text("# chỉ có tiêu đề")
+
+
 def test_ingest_train_cards_and_search(persistence_urls, persistence_db, tmp_path):
     ids = SPLITS["train"][:3]
     cards = [
         _card(ids[0], "cpu"),
         _card(ids[1], "cpu"),
-        {**_card(ids[2], "mem"), "content": "memory tăng dần, OOMKilled"},
+        {**_card(ids[2], "mem"), "content": _card(ids[2], "mem")["content"].replace("CPU", "memory")},
     ]
     chunks = ik.load_train_cards(_write_cards(tmp_path / "c.jsonl", cards))
     with psycopg.connect(persistence_urls["TEST_DATABASE_URL_APP"]) as conn:

@@ -220,31 +220,39 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
 ## RAG: truy hồi thẻ sự cố Train (G4-07, chỉ Train)
 
 > Sinh bởi `eval/bench/rag_train_loo.py` trên `knowledge/train_incidents/cards.jsonl` (215 thẻ, `scripts/build_train_cards.py`).
-> Leave-one-out: truy vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong 214 thẻ còn lại theo cosine.
-> Không dùng Dev / Test. Đây là số kiểm tra kho tri thức, không phải số chẩn đoán.
+> Leave-one-out: truy vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong các thẻ còn lại theo cosine.
+> Thẻ cũng chỉ được nhúng phần dấu hiệu (`card_embed_text`, đúng như kho lưu). Không dùng Dev / Test. Đây là số kiểm
+> tra kho tri thức, không phải số chẩn đoán. k = 3, ngày 26/11.
 
-Embedding giả `hash-1536` (chỉ khớp từ vựng, không gọi mạng), k = 3, ngày 26/11:
+| Embedding | Chế độ | n | fault@1 | fault@3 | vote@3 | Đoán lớp lớn nhất |
+|---|---|---|---|---|---|---|
+| `text-embedding-3-small` | LOO | 215 | **0.786** | **0.884** | 0.726 | 0.186 |
+| `text-embedding-3-small` | bỏ thẻ cùng service | 215 | **0.614** | **0.819** | 0.600 | 0.186 |
+| `hash-1536` (từ vựng) | LOO | 215 | 0.744 | 0.847 | 0.702 | 0.186 |
+| `hash-1536` (từ vựng) | bỏ thẻ cùng service | 215 | 0.600 | 0.781 | 0.553 | 0.186 |
 
-| Nhóm | n | fault@1 | fault@3 | vote@3 | Đoán lớp lớn nhất |
-|---|---|---|---|---|---|
-| all | 215 | 0.442 | 0.637 | 0.442 | 0.186 |
-| re1-ob | 125 | 0.464 | 0.664 | 0.472 | 0.200 |
-| re2-ss | 90 | 0.411 | 0.600 | 0.400 | 0.167 |
+`text-embedding-3-small`, bỏ thẻ cùng service, theo bộ và loại lỗi:
 
-| Loại lỗi | n | fault@1 | fault@3 |
+| Nhóm | n | fault@1 | fault@3 |
 |---|---|---|---|
-| cpu | 40 | 0.250 | 0.350 |
-| delay | 40 | 0.650 | 0.875 |
-| disk | 40 | 0.250 | 0.500 |
-| loss | 40 | 0.375 | 0.650 |
-| mem | 40 | 0.825 | 1.000 |
-| socket | 15 | 0.067 | 0.133 |
+| re1-ob | 125 | 0.744 | 0.904 |
+| re2-ss | 90 | 0.433 | 0.700 |
+| cpu | 40 | 0.600 | 0.800 |
+| delay | 40 | 0.575 | 0.925 |
+| disk | 40 | 0.675 | 0.850 |
+| loss | 40 | 0.600 | 0.725 |
+| mem | 40 | 0.750 | 0.950 |
+| socket | 15 | 0.267 | 0.400 |
 
 Cách đọc:
-- Chỉ khớp từ vựng đã gấp ~2.4 lần đoán mò ở fault@1 (0.442 so với 0.186): dấu hiệu trong thẻ có thông tin về loại lỗi.
-- `mem` dễ (memory tăng mạnh ở service gốc), `socket` gần như không tách được (15 case, dấu hiệu lẫn với `loss`).
-- `disk` trên RE2-SS thể hiện bằng CPU tăng mạnh, disk I/O bình thường: `cpu` và `disk` lẫn nhau. Agent không nên
-  coi "disk I/O bình thường" là bằng chứng loại trừ `disk`.
-- Số với `text-embedding-3-small` (embedding thật của kho): **chưa đo** (máy sinh thẻ không có `OPENAI_API_KEY`).
-  Lệnh: `python eval/bench/rag_train_loo.py --embedder openai` (~0,002 USD).
+- **"Bỏ thẻ cùng service" là số nên dùng**: RE1-OB có 5 lần lặp mỗi (service, loại lỗi), nên LOO thường lạc quan.
+  Kể cả vậy, loại lỗi đúng ở thẻ gần nhất 0.614 so với đoán mò 0.186 (agent G3-17 trên Dev: 0.300).
+- **Chỉ nhúng phần dấu hiệu là bắt buộc.** Bản đầu nhúng cả thẻ (tiêu đề + kết luận có tên loại lỗi): với embedding
+  thật, fault@1 LOO chỉ 0.260 và `delay` / `loss` / `mem` / `socket` bằng 0 (mọi truy vấn có dòng "CPU: …" bị kéo về
+  thẻ có chữ CPU trong tiêu đề).
+- `socket` (15 case) gần như không tách được; RE2-SS khó hơn RE1-OB. `disk` trên RE2-SS hiện ra bằng CPU tăng mạnh, disk
+  I/O bình thường: agent không nên dùng "disk I/O bình thường" để loại `disk`.
+- Cho G4-08: truy vấn lúc chẩn đoán phải sinh bằng **cùng hàm mô tả** với thẻ (`deviations` / `describe`); truy vấn gõ
+  tay khác định dạng ("memory tăng rất mạnh, latency tăng") trả về thẻ `cpu`. Nên tìm riêng runbook và thẻ Train.
+- Chi phí: nhúng 215 thẻ 33.587 token = 0,00067 USD (một lần, init container); mỗi truy vấn < 0,000001 USD.
 <!-- G4-07:END -->

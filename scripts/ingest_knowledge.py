@@ -75,6 +75,11 @@ class Chunk:
     title: str
     content: str
     metadata: dict = field(default_factory=dict)
+    embed_text: str = ""  # văn bản đem nhúng; rỗng = cả `content`
+
+    @property
+    def embedding_input(self) -> str:
+        return self.embed_text or self.content
 
     @property
     def metadata_json(self) -> str:
@@ -82,7 +87,20 @@ class Chunk:
 
     @property
     def hash(self) -> str:
-        return content_hash(self.title, self.content, self.metadata_json)
+        return content_hash(self.title, self.content + "\x00" + self.embed_text, self.metadata_json)
+
+
+def card_embed_text(content: str) -> str:
+    """Phần đem nhúng của thẻ Train: chỉ dấu hiệu (từ mục '## Dấu hiệu' tới trước '## Kết luận').
+
+    Truy vấn lúc chẩn đoán cũng chỉ có dấu hiệu. Nhúng cả tiêu đề / kết luận (tên loại lỗi) làm embedding ngữ nghĩa
+    kéo mọi truy vấn có dòng "CPU: …" về các thẻ có chữ CPU trong tiêu đề: đo LOO bằng text-embedding-3-small,
+    fault@1 rơi từ mức đoán mò lên chỉ 0.26 và delay / loss / mem / socket bằng 0 (26/11).
+    """
+    start, end = content.find("## Dấu hiệu"), content.find("## Kết luận")
+    if start < 0 or end <= start:
+        raise TrainCardError("thẻ thiếu mục '## Dấu hiệu' hoặc '## Kết luận'")
+    return content[start:end].strip()
 
 
 def slugify(text: str) -> str:
@@ -212,6 +230,7 @@ def load_train_cards(path: Path = TRAIN_CARDS, splits: Path = SPLITS) -> list[Ch
                 title=card["title"],
                 content=card["content"],
                 metadata=meta,
+                embed_text=card_embed_text(card["content"]),
             )
         )
     ids = [c.id for c in chunks]
@@ -254,7 +273,7 @@ def ingest_table(
     vectors: dict[str, str] = {}
     if need_vec:
         try:
-            batch = embedder.embed([c.content for c in need_vec])
+            batch = embedder.embed([c.embedding_input for c in need_vec])
             vectors = {c.id: vector_literal(v) for c, v in zip(need_vec, batch.vectors, strict=True)}
             report.input_tokens, report.cost_usd = batch.input_tokens, batch.cost_usd
         except Exception as exc:
