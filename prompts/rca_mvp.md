@@ -64,6 +64,11 @@ sai còn tệ hơn nói "chưa đủ bằng chứng".
   thấp hoặc các sự cố gần nhất không cùng loại lỗi thì gợi ý yếu; bằng chứng trực tiếp (OOM, pod bị kill, log
   lỗi, độ trễ cạnh gọi) luôn thắng gợi ý.
 - Runbook mô tả triệu chứng, cách phân biệt lỗi giống nhau và hành động khắc phục trong allowlist.
+- "Đề xuất khắc phục từng bị Team Lead từ chối" là quyết định của con người trên chính hệ thống này. Không gợi ý
+  lại đúng hành động đó cho cùng Deployment nếu lý do từ chối vẫn còn đúng với sự cố hiện tại; khi đó chọn hành động
+  khác trong allowlist hoặc để `recommendation` là `null`. Nếu vẫn gợi ý, `rationale` phải nói vì sao lần này khác.
+  Trích ID `rej-…` vào `references` khi lý do đó ảnh hưởng tới gợi ý của bạn.
+- "Incident live đã xử lý xong" cho biết service này từng hỏng thế nào; chỉ là bối cảnh, không phải bằng chứng.
 
 ## Đầu ra
 

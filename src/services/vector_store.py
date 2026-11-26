@@ -149,7 +149,7 @@ class KnowledgeHit:
 @dataclass(frozen=True)
 class SearchResult:
     hits: list[KnowledgeHit]
-    mode: Literal["vector", "keyword", "none"]
+    mode: Literal["vector", "keyword", "structured", "none"]
     embedding_model: str = ""
     input_tokens: int = 0
     cost_usd: float = 0.0
@@ -183,6 +183,40 @@ class KnowledgeStore:
 
     async def asearch(self, query: str, k: int = 5, sources: Sequence[str] | None = None) -> SearchResult:
         return await asyncio.to_thread(self.search, query, k, sources)
+
+    # ---- memory live (G4-10): khớp có cấu trúc theo service, không cần embedding ----
+    def rejections(self, services: Sequence[str], limit: int = 5) -> list[KnowledgeHit]:
+        """Lý do reject live của đề xuất nhắm / kết luận một trong `services`, mới nhất trước."""
+        services = [s for s in dict.fromkeys(services) if s]
+        if not services:
+            return []
+        stmt = sql.SQL(
+            "SELECT 'rejection' AS kind, id, source, title, content, metadata, 1.0 AS score FROM rejection_reasons "
+            "WHERE source_split = 'live' AND (metadata->>'service' = ANY(%(s)s) OR metadata->>'target' = ANY(%(s)s)) "
+            "ORDER BY metadata->>'rejected_at' DESC NULLS LAST, id LIMIT %(k)s"
+        )
+        return self._run(stmt, {"s": services, "k": max(1, min(int(limit), MAX_K))})
+
+    def resolved_incidents(self, services: Sequence[str], *, exclude: str = "", limit: int = 3) -> list[dict]:
+        """Incident live đã resolved có root cause thuộc `services` (bảng incidents, G3-13), mới nhất trước."""
+        services = [s for s in dict.fromkeys(services) if s]
+        if not services:
+            return []
+        with self.database.transaction() as conn:
+            rows = conn.execute(
+                "SELECT id, data, rca FROM incidents WHERE data->>'status' = 'resolved' "
+                "AND rca->>'root_cause' = ANY(%s) AND id <> %s "
+                "ORDER BY data->>'resolved_at' DESC NULLS LAST, id LIMIT %s",
+                (services, exclude, max(1, min(int(limit), MAX_K))),
+            ).fetchall()
+        out = []
+        for inc_id, data, rca in rows:
+            rca = rca or {}
+            out.append({"id": inc_id, "resolved_at": data.get("resolved_at"), "root_cause": rca.get("root_cause"),
+                        "fault_type": rca.get("fault_type"), "confidence": rca.get("confidence"),
+                        "summary": (rca.get("summary") or "")[:300],
+                        "recommendation": rca.get("recommendation")})
+        return out
 
     def _vector(self, vec: Sequence[float], model: str, k: int, tables: list[tuple[str, str]]) -> list[KnowledgeHit]:
         parts = [

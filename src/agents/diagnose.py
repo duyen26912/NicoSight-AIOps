@@ -95,6 +95,7 @@ class InvestigationContext:
     config: DiagnoseConfig
     run_index: int = 0
     incident_id: str = ""
+    mode: DiagnoseMode = "replay"  # live mới tra memory live (rejection, incident đã xử lý; G4-10)
     knowledge: KnowledgeStore | None = None  # kho RAG chỉ đọc; None = không có kho (RAG tắt / chưa cấu hình DB)
     retrievals: RetrievalLog = field(default_factory=_new_retrieval_log)
 
@@ -207,7 +208,7 @@ async def _diagnose(
         knowledge = _default_knowledge()
     ctx = InvestigationContext(
         ds=ds, window=window, graph=graph, top5=top5, ledger=ledger, alerts=alerts, config=config,
-        incident_id=incident_id, knowledge=knowledge if config.use_rag else None,
+        incident_id=incident_id, mode=mode, knowledge=knowledge if config.use_rag else None,
     )
     if investigator is None:
         investigator = _investigate_stub if config.model == "mock" else default_investigator()

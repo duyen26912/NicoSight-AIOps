@@ -50,6 +50,21 @@
 -
 
 ### Quyết định
+- **26/11 — G4-10, memory lý do reject (US08):**
+  - Reject → 1 dòng `rejection_reasons` (`rej-<proposal>`, `source_split='live'`) do backend ghi trong **cùng
+    transaction** với proposal + audit, trong savepoint: ghi memory lỗi không làm hỏng quyết định reject; audit
+    `proposal.reject` ghi `memory: {id, status}`. Nội dung rò rỉ đề đánh giá → không ghi (G4-09).
+  - Chưa nhúng vector lúc ghi (không gọi OpenAI trong transaction của reject). Tra lại bằng **khớp có cấu trúc theo
+    service** của top-5 (metadata `service` / `target`), kèm incident live đã resolved có cùng root cause. Đủ cho US08
+    ("lần trước đề xuất X bị từ chối vì …"); tra theo dấu hiệu (vector) để sau nếu cần.
+  - Chỉ live; replay (RCAEval) không tra memory live, có test. Lý do reject vào sổ tra cứu nên trích được, citation
+    nguồn `rejection` (schema G4-08 không đổi).
+  - Prompt thêm 2 ý (không gợi ý lại hành động đã bị từ chối nếu lý do còn đúng). Chạy lại Dev để kiểm hồi quy:
+    service 0.933, service + fault 0.467 (G4-08: 0.933 / 0.433), uncertain 4/30, 23/30 case có citation, chi phí p50
+    0,0013 USD: không hồi quy.
+  - **Sự cố đo:** đợt chạy lại Dev đầu tiên cho 0/30 citation vì fixture test DB (`persistence_db`) truncate kho trên
+    chính Postgres local của devbox. Đã bỏ kết quả đó; bench giờ từ chối chạy method có RAG khi kho trống
+    (`agent.require_knowledge`, exit 3). Hai đợt Dev của G4-08 không bị ảnh hưởng (chạy ngay sau ingest).
 - **26/11 — G4-09, chống rò rỉ đề đánh giá vào RAG:**
   - Luật một dòng: mọi mã case RCAEval trong kho phải thuộc bộ Train (re1-ob, re2-ss), và không có `inject_time`.
     Đúng tuyệt đối vì Train = toàn bộ hai bộ này, còn Dev / Test (re2-ob) và Generalization (re2-tt, re3-ob) là bộ

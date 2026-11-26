@@ -36,6 +36,7 @@ from src.hitl.rollback import rollback_plan
 from src.models.proposal import Proposal, ProposalCreate, Recheck
 from src.services import events
 from src.services.db import ProposalRepository, get_database
+from src.services.rejection_memory import RejectionMemory, build_record
 
 logger = logging.getLogger("itops.hitl.proposals")
 
@@ -71,6 +72,13 @@ class IncidentGateway(Protocol):
 
 
 Runner = Callable[[Callable[[], None]], None]
+
+
+class RejectionSink(Protocol):
+    """Memory lý do reject (G4-10, `src/services/rejection_memory.RejectionMemory`). `save` không raise, trả trạng thái
+    ghi vào audit: saved | exists | skipped_leak | error."""
+
+    def save(self, record) -> str: ...
 
 
 def thread_runner(fn: Callable[[], None]) -> None:
@@ -112,6 +120,7 @@ class ProposalService:
         store: ProposalStore | ProposalRepository | None = None,
         clock: Callable[[], datetime] = _now,
         runner: Runner = thread_runner,
+        memory: RejectionSink | None = None,
     ):
         # `is None` (không dùng `or`): AuditLog rỗng có len 0 nên bị coi là falsy.
         self.audit = audit if audit is not None else get_audit_log()
@@ -120,6 +129,7 @@ class ProposalService:
         self.store = store if store is not None else ProposalStore()
         self._clock = clock
         self._runner = runner
+        self.memory = memory  # G4-10: lưu lý do reject vào kho tri thức (None = không lưu, vd. chạy không DB)
         self._lock = threading.RLock()
 
     @contextmanager
@@ -165,6 +175,14 @@ class ProposalService:
             if isinstance(self.store, ProposalRepository):
                 raise  # DB: proposal + audit + incident must commit or roll back together
             logger.exception("Không cập nhật được incident %s theo đề xuất %s", p.incident_id, p.id)
+
+    def _incident_rca(self, incident_id: str):
+        getter = getattr(self.incidents, "incident_rca", None)
+        try:
+            return getter(incident_id) if getter else None
+        except Exception:  # thiếu RCA chỉ làm memory nghèo hơn, không chặn reject
+            logger.exception("Không đọc được RCA của incident %s", incident_id)
+            return None
 
     def _incident_status(self, incident_id: str) -> str | None:
         return self.incidents.incident_status(incident_id) if self.incidents else "new"
@@ -403,10 +421,12 @@ class ProposalService:
             p.reject_reason = reason.strip()
             p.decided_at = p.finished_at = now
             self._save(p)
-            # Lý do nằm trong audit + proposal; lưu memory (RAG, F9) làm ở ticket memory.
-            self.audit.append(
-                actor, action, p.id, "ok", {"reason": p.reject_reason, "requester": p.requester}, role=role
-            )
+            # G4-10: lý do vào memory (kho tri thức, nguồn `rejection`) cùng transaction, trong savepoint.
+            detail = {"reason": p.reject_reason, "requester": p.requester}
+            if self.memory is not None:
+                record = build_record(p, self._incident_rca(p.incident_id), rejected_by=actor, at=now)
+                detail["memory"] = {"id": record.id, "status": self.memory.save(record)}
+            self.audit.append(actor, action, p.id, "ok", detail, role=role)
             self._incident_event(p, "proposal_rejected", f"{actor} từ chối {p.id}: {p.reject_reason}")
         return p
 
@@ -423,6 +443,10 @@ class _IncidentServiceGateway:
     def apply_proposal_event(self, incident_id: str, status: str | None, kind: str, message: str) -> None:
         self._svc.apply_proposal_event(incident_id, status, kind, message)
 
+    def incident_rca(self, incident_id: str):
+        inc = self._svc.get_incident(incident_id)
+        return inc.rca if inc else None
+
 
 @lru_cache
 def get_proposal_service() -> ProposalService:
@@ -430,5 +454,8 @@ def get_proposal_service() -> ProposalService:
     from src.services.incident_service import get_incident_service
 
     settings = get_settings()
-    store = ProposalRepository(get_database(settings.database_url)) if settings.database_url else None
-    return ProposalService(incidents=_IncidentServiceGateway(get_incident_service()), store=store)
+    if not settings.database_url:
+        return ProposalService(incidents=_IncidentServiceGateway(get_incident_service()))
+    database = get_database(settings.database_url)
+    return ProposalService(incidents=_IncidentServiceGateway(get_incident_service()), store=ProposalRepository(database),
+                           memory=RejectionMemory(database))
