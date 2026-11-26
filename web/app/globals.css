@@ -51,6 +51,8 @@
   --color-high-foreground: var(--high-foreground);
   --color-progress: var(--progress);
   --color-progress-foreground: var(--progress-foreground);
+  --color-uncertain: var(--uncertain);
+  --color-uncertain-foreground: var(--uncertain-foreground);
   --shadow-card: 0 1px 2px 0 oklch(0.21 0.034 264.665 / 0.04), 0 1px 3px 0 oklch(0.21 0.034 264.665 / 0.05);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
@@ -89,25 +91,37 @@
   --warning-foreground: oklch(0.99 0.02 90);
   --info: oklch(0.56 0.15 245);
   --info-foreground: oklch(0.985 0.01 245);
-  --critical: oklch(0.577 0.245 27.325);
+  /* Severity critical tách khỏi --destructive (nút hành động nguy hiểm), spec F5 / 7.2: #D9223A. */
+  --critical: oklch(0.572 0.213 21.7);
   --critical-foreground: oklch(0.985 0.01 27);
   --high: oklch(0.646 0.2 41.116);
   --high-foreground: oklch(0.985 0.01 41);
   --progress: oklch(0.541 0.247 293.009);
   --progress-foreground: oklch(0.985 0.01 293);
+  /* Uncertain (AI không chắc): xám xanh + viền đứt — tách khỏi cam Error / vàng Warning, Medium. */
+  --uncertain: oklch(0.5 0.035 257);
+  --uncertain-foreground: oklch(0.985 0.01 257);
+  /* Dải xanh tuần tự (nhạt → đậm) cho biểu đồ tròn Phân bố trạng thái ở Tổng quan, cùng tông xanh thương hiệu. */
+  --blue-1: oklch(0.87 0.06 248);
+  --blue-2: oklch(0.77 0.1 251);
+  --blue-3: oklch(0.67 0.14 255);
+  --blue-4: oklch(0.57 0.18 259);
+  --blue-5: oklch(0.47 0.19 263);
+  --blue-6: oklch(0.37 0.15 266);
   --chart-1: oklch(0.546 0.215 262.881);
   --chart-2: oklch(0.715 0.143 237.323);
   --chart-3: oklch(0.511 0.23 276.966);
   --chart-4: oklch(0.769 0.165 70.08);
   --chart-5: oklch(0.696 0.17 162.48);
   --radius: 0.625rem;
-  --sidebar: oklch(1 0 0);
+  /* Bản thử: chỉ sidebar theo kiểu FinSet (nền xanh nhạt, mục chọn dạng viên thuốc); phần nội dung giữ nguyên. */
+  --sidebar: oklch(0.962 0.02 255);
   --sidebar-foreground: oklch(0.372 0.044 257.287);
   --sidebar-primary: oklch(0.546 0.215 262.881);
   --sidebar-primary-foreground: oklch(0.985 0.01 255);
-  --sidebar-accent: oklch(0.955 0.026 254.6);
+  --sidebar-accent: oklch(0.925 0.04 257);
   --sidebar-accent-foreground: oklch(0.488 0.217 264.376);
-  --sidebar-border: oklch(0.929 0.013 255.508);
+  --sidebar-border: oklch(0.915 0.02 255);
   --sidebar-ring: oklch(0.623 0.214 259.815);
 }
 
@@ -136,12 +150,20 @@
   --warning-foreground: oklch(0.25 0.05 70);
   --info: oklch(0.746 0.14 237);
   --info-foreground: oklch(0.2 0.04 240);
-  --critical: oklch(0.704 0.191 22.216);
+  --critical: oklch(0.669 0.184 15.7);
   --critical-foreground: oklch(0.985 0.01 27);
   --high: oklch(0.75 0.18 50);
   --high-foreground: oklch(0.2 0.05 50);
   --progress: oklch(0.714 0.203 305.504);
   --progress-foreground: oklch(0.2 0.05 300);
+  --uncertain: oklch(0.76 0.035 257);
+  --uncertain-foreground: oklch(0.2 0.03 257);
+  --blue-1: oklch(0.92 0.04 248);
+  --blue-2: oklch(0.83 0.08 251);
+  --blue-3: oklch(0.73 0.12 255);
+  --blue-4: oklch(0.63 0.16 259);
+  --blue-5: oklch(0.53 0.18 263);
+  --blue-6: oklch(0.43 0.16 266);
   --chart-1: oklch(0.623 0.214 259.815);
   --chart-2: oklch(0.746 0.14 237);
   --chart-3: oklch(0.585 0.233 277.117);
