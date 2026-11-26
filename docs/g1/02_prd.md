@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.3 | Ngày cập nhật | 19/11/2026 |
+| Phiên bản | v2.4 | Ngày cập nhật | 26/11/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -414,7 +414,7 @@ Các yêu cầu về độ chính xác, thời gian, chi phí và an toàn có s
 | Cập nhật giao diện | Incident mới và thay đổi trạng thái hiện trên dashboard trong ≤ 5 giây, không tải lại trang (WebSocket; nếu W2 không kịp thì tạm dùng polling, xem [10.3](#muc-10-3)) | Đo trong ~10 sự cố live |
 | Độ sẵn sàng | Không cam kết SLA; chạy liên tục trong cửa sổ 8 giờ đo false positive và suốt buổi demo | Theo dõi khi đo và khi chạy thử demo |
 | Ổn định khi demo | Demo trên k3s thật với 2 kịch bản payment-memory-leak và productcatalog-delay; có nút reset và video dự phòng | Chạy thử kịch bản trước Demo Day |
-| Dễ đổi model AI | Đổi model chỉ bằng config (LiteLLM) | File kết quả ghi model ID, git hash của prompt và config |
+| Dễ đổi model AI | Đổi model chỉ bằng config (`MODEL_RCA`, `MODEL_EMBEDDING`) | File kết quả ghi model ID, git hash của prompt và config |
 | Khả năng tổng quát hóa | Đánh giá thêm trên Generalization Test (120 case) và ~10 sự cố live | Báo cáo riêng, tách khỏi Test chính |
 
 
@@ -545,7 +545,7 @@ flowchart LR
 Hệ thống gồm 6 lớp, đọc Hình 4 từ trên xuống, giống Hình 3 của brief:
 - Dữ liệu Replay và Live đi qua **cùng một datasource interface** (`src/datasources/`), nên agent chạy giống nhau khi benchmark và khi chạy thật.
 - **Evidence & Statistical Layer** (`src/evidence/`) gom alert thành incident, chạy BARO, MM-BARO, NSigma, PDiagnose, PageRank trên topology, rồi gộp các bảng xếp hạng bằng RRF để chọn top-5 suspects. Lớp này viết bằng code, không dùng LLM.
-- **AI Agent Layer** (`src/agents/`): LangGraph, gọi gpt-6-luna qua LiteLLM, dùng read-only tools, RAG trên pgvector. **Verifier** kiểm tra lại evidence trước khi trả kết quả.
+- **AI Agent Layer** (`src/agents/`): LangGraph, gọi gpt-6-luna thẳng qua OpenAI API, dùng read-only tools, RAG trên pgvector (embedding OpenAI `text-embedding-3-small`, 1536 chiều). **Verifier** kiểm tra lại evidence trước khi trả kết quả.
 - **HITL / Policy Layer** (`src/hitl/`, không dùng LLM): RBAC, SoD, allowlist, dry-run, rollback, hết hạn 15 phút. Chỉ **Executor** mới được thay đổi cluster.
 - **Application & Observability:** backend FastAPI (REST + WebSocket), dashboard Next.js 16, PostgreSQL (incident, audit log có hash chain), Langfuse Cloud (không self-host trên k3s).
 
@@ -575,7 +575,7 @@ flowchart TB
     end
 
     subgraph L4["4. AI Agent Layer"]
-        LLM["LLM qua LiteLLM"]
+        LLM["LLM: OpenAI API"]
         AG["LangGraph ReAct agent<br/>read-only tools (đọc qua datasource interface)"]
         RAG["RAG (pgvector)<br/>runbook · sự cố Train · lý do bị từ chối"]
         VER["Verifier (code)<br/>grounding evidence · đường lan ∈ topology<br/>confidence theo luật"]
@@ -812,7 +812,8 @@ Mỗi sự kiện có dạng `{ "type": "...", "data": { ... }, "ts": "..." }`, 
 
 | Dịch vụ | Dùng để |
 |---|---|
-| gpt-6-luna qua LiteLLM | Chẩn đoán, viết post-mortem; khóa version trong config |
+| gpt-6-luna qua OpenAI API | Chẩn đoán, viết post-mortem; khóa version trong config |
+| text-embedding-3-small (OpenAI) | Embedding cho kho RAG (1536 chiều); đổi model = migration mới |
 | Langfuse Cloud | Theo dõi các bước, token, chi phí của agent; dùng bản Cloud, không self-host trên k3s |
 | Prometheus + Alertmanager | Metrics, rule sinh alert, webhook tới backend |
 | Jaeger v2 (OTel Collector) | Traces, topology |

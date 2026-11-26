@@ -50,6 +50,21 @@
 -
 
 ### Quyết định
+- **26/11 — G4-06, kho tri thức RAG (F9):**
+  - **Embedding = OpenAI `text-embedding-3-small`** (1536 chiều), gọi thẳng OpenAI API bằng `OPENAI_API_KEY` có sẵn.
+    Lý do: không thêm hạ tầng (không cần model embedding chạy trên node đơn đang thiếu RAM), chi phí nhỏ so với
+    trần 0,10 USD / incident. Chất lượng truy hồi đo ở G4-07 / G4-08 (thẻ Train, Dev). Số chiều cố định trong
+    `db/migrations/002_knowledge.sql`; đổi model khác số chiều = migration mới. Tên model nằm ở `MODEL_EMBEDDING`.
+  - Dùng lại 3 bảng `runbooks` / `train_incidents` / `rejection_reasons` của `001` (giữ ràng buộc `source_split`
+    chặn Dev / Test trong DB) thay vì một bảng chung. Thêm `tsvector` để RAG vẫn tìm theo từ khoá khi không có key
+    (máy dev, CI) hoặc OpenAI lỗi: RAG không bao giờ làm chẩn đoán lỗi theo.
+  - Quyền: backend (`aiops_runtime`) chỉ **đọc** runbook / sự cố Train; chỉ `scripts/ingest_knowledge.py` chạy bằng
+    `aiops_app` ghi được. Lý do reject: backend chỉ thêm, không sửa / xoá (memory append-only).
+  - Nạp runbook bằng init container `ingest-knowledge` sau `migrate`, mỗi lần CD deploy, idempotent (hash nội dung):
+    runbook merge vào nhánh deploy là có trong kho, không có bước tay trên 3 server. OpenAI lỗi không chặn deploy.
+- **25/11 — Hủy LiteLLM (G3-25), gọi thẳng OpenAI API:** chốt trên ClickUp G3-25 nhưng repo chưa cập nhật; G4-06 sửa
+  PRD (v2.4), brief, README, `.env.example` và docstring. Lý do giữ `LLM_BASE_URL`: vẫn đổi
+  được sang endpoint tương thích OpenAI nếu cần, mặc định rỗng. Bảng giá vẫn nằm ở `LLM_PRICE_*` (cả embedding).
 - **25/11 — G3-06 (phần b1), đưa kết quả bench live b1 vào repo** (`eval/live/runs/b1/`, findings F1–F8 ở `findings.md`):
   - Đợt dev 18/11, `k3s-docker`, 14 case: **FAIL 3/15 ngưỡng**. Chấm lại bằng `measure.py` trên dữ liệu trong repo ra đúng
     số Hiếu chấm 18/11. Đợt này đã dùng để tune (G3-01, 02, 03, 05), không phải số báo cáo.

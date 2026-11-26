@@ -255,7 +255,7 @@ async def _diagnose(
 
 
 def default_investigator() -> Investigator:
-    """Investigator LLM thật (gpt-6-luna qua API tương thích OpenAI / LiteLLM)."""
+    """Investigator LLM thật (gpt-6-luna gọi thẳng OpenAI API)."""
     from src.agents.investigator import make_llm_investigator
     from src.agents.llm_client import openai_chat
 

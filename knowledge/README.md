@@ -42,7 +42,18 @@ Nguồn cho RAG (#18, #20). Chỉ chứa runbook (`runbooks/*.md`) và sự cố
 
 ## Cách RAG đánh chỉ mục (quy ước cho F9)
 
-> `src/services/vector_store.py` chưa hiện thực (F9, W3). Đây là quy ước để phần index làm theo.
+> Đã hiện thực ở G4-06: `scripts/ingest_knowledge.py` (nạp) và `src/services/vector_store.py` (tìm), bảng
+> `runbooks` / `train_incidents` / `rejection_reasons` (`db/migrations/001` + `002`).
+
+- **Mục `##` → phần sau `#` của citation id:** `trieu-chung`, `can-xem`, `phan-biet`, `khac-phuc`, `dua-cho-nguoi`.
+  Đổi tên mục là đổi citation id, nên script ingest từ chối runbook không có đúng 5 mục theo thứ tự trên.
+- **Embedding:** OpenAI `text-embedding-3-small` (1536 chiều). Không có `OPENAI_API_KEY` (máy dev, CI) thì chỉ
+  ghi nội dung và RAG tìm theo từ khoá; `--fake-embedding` dùng vector giả để test.
+- **Khi nào được nạp:** init container `ingest-knowledge` chạy sau migration ở mỗi lần deploy (CD), nên runbook
+  merge vào nhánh deploy là có trong kho. Local: `DATABASE_URL_APP=... make kb-ingest`. Kiểm định dạng không cần
+  DB: `python scripts/ingest_knowledge.py --dry-run`.
+- **Quyền:** backend (`aiops_runtime`) chỉ đọc `runbooks` / `train_incidents`; chỉ script ingest (`aiops_app`)
+  ghi được. `rejection_reasons`: backend chỉ thêm, không sửa / xoá.
 
 - **Chunk theo mục `##`:** mỗi runbook ra 5 chunk; chunk giữ tiêu đề `#` của runbook ở đầu để đọc riêng vẫn hiểu.
 - **Citation id:** `<id>#<mục>`, vd. `rb-02-memory-oom#phan-biet`. Kết luận của agent ghi id này khi có tham khảo runbook (US08).

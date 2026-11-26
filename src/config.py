@@ -34,18 +34,24 @@ class Settings(BaseSettings):
     model_judge: str = "gpt-4o-mini"  # judge: khác model_generate mặc định
     llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
 
-    # Agent RCA (MVP-03): gpt-6-luna qua API tương thích OpenAI. LLM_BASE_URL trỏ LiteLLM proxy
-    # (vd. http://litellm:4000); rỗng = gọi thẳng OpenAI. Không có OPENAI_API_KEY → agent dùng stub.
+    # Agent RCA (MVP-03): gpt-6-luna gọi thẳng OpenAI API (không dùng LiteLLM: G3-25 đã hủy 25/11).
+    # LLM_BASE_URL rỗng = api.openai.com; chỉ đặt khi cần endpoint tương thích OpenAI khác.
+    # Không có OPENAI_API_KEY → agent dùng stub.
     llm_base_url: str = ""
     model_rca: str = "gpt-6-luna"
-    # Giá USD / 1M token của gpt-6-luna (G3-24, sửa giá G3-10), dùng khi proxy không trả header chi phí.
+    # Giá USD / 1M token của gpt-6-luna (G3-24, sửa giá G3-10). Backend tự tính cost từ usage.
     # Input = token input KHÔNG cache; token đọc từ cache tính theo giá cached. Cùng bảng giá được khai báo
     # vào Langfuse (`python -m src.services.tracing sync-price`) để cost trên Langfuse = cost backend.
-    # Giá ghi vào prompt cache (0.125 / 30 phút, 0.25 / 12 giờ) chưa tính: API tương thích OpenAI không trả số
-    # token ghi cache riêng (xem G3-25, LiteLLM).
+    # Giá ghi vào prompt cache (0.125 / 30 phút, 0.25 / 12 giờ) chưa tính: API không trả số token ghi cache riêng.
     llm_price_input_per_mtok: float = Field(default=0.10, ge=0)
     llm_price_cached_input_per_mtok: float = Field(default=0.01, ge=0)
     llm_price_output_per_mtok: float = Field(default=0.50, ge=0)
+
+    # RAG (G4-06, F9): embedding OpenAI text-embedding-3-small, 1536 chiều (khớp cột vector(1536) của
+    # db/migrations/002_knowledge.sql). Dùng chung OPENAI_API_KEY / LLM_BASE_URL. Không có key → RAG tìm theo
+    # từ khoá (tsvector), không gọi mạng. Giá USD / 1M token input, cộng vào chi phí mỗi incident.
+    model_embedding: str = "text-embedding-3-small"
+    llm_price_embedding_per_mtok: float = Field(default=0.02, ge=0)
 
     # Langfuse Cloud (G3-10): thiếu một trong hai key → tắt tracing, agent vẫn chạy. Mỗi môi trường một
     # project: ncs-bench (eval offline, .env), ncs-staging / ncs-prod (k3s, Secret aiops-langfuse).

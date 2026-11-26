@@ -11,6 +11,8 @@ presentation/
 eval/
 *.md
 !prompts/*.md
+# G4-06: init container ingest-knowledge nạp runbook từ image
+!knowledge/runbooks/*.md
 .ai-log/
 .dockerignore
 Dockerfile

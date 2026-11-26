@@ -360,7 +360,7 @@ def main(argv: list[str] | None = None) -> int:
         config = agent.default_config()
         print(f"agent: model = {config.model}")
         if config.model == "mock" and not args.allow_mock:
-            print("Thiếu OPENAI_API_KEY / cấu hình LiteLLM: agent sẽ chạy stub mock. Điền .env hoặc thêm --allow-mock "
+            print("Thiếu OPENAI_API_KEY: agent sẽ chạy stub mock. Điền .env hoặc thêm --allow-mock "
                   "nếu chỉ thử đường ống.", file=sys.stderr)
             return 3
     ids = splits.load_split(args.split, args.splits)
