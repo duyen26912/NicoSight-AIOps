@@ -186,7 +186,7 @@ export function SettingsView() {
               </span>
             )} />
           </Row>
-          <Row label="AI Agent" hint="GET /api/v1/status">
+          <Row label="Trợ lý AI" hint="GET /api/v1/status">
             <Value v={agent} render={(d) => (
               <span className="flex items-center gap-2">
                 <BotIcon className="size-4 text-muted-foreground" aria-hidden />
@@ -198,7 +198,7 @@ export function SettingsView() {
             )} />
           </Row>
           <Row label="Nguồn dữ liệu" hint={USE_MOCKS ? "NEXT_PUBLIC_USE_MOCKS=1 — không gọi backend" : "Gọi backend qua /api"}>
-            <Badge variant={USE_MOCKS ? "secondary" : "default"}>{USE_MOCKS ? "Mock" : "Backend thật"}</Badge>
+            <Badge variant={USE_MOCKS ? "secondary" : "default"}>{USE_MOCKS ? "Dữ liệu mẫu (mock)" : "Backend thật"}</Badge>
           </Row>
           <Row label="Hướng dẫn & hỗ trợ" hint="README dự án: luồng demo, chạy local, liên hệ nhóm">
             <a href={HELP_URL} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}>

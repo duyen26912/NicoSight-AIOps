@@ -19,12 +19,12 @@ describe("buildTimeline", () => {
   it("orders oldest → newest and maps kinds to event names", () => {
     const rows = buildTimeline(awaiting);
     expect(rows.map((r) => r.label)).toEqual([
-      "Incident detected",
-      "Alert grouped",
-      "Alert grouped",
-      "Alert grouped",
-      "Diagnosis completed",
-      "Submitted for approval",
+      "Phát hiện incident",
+      "Gom alert",
+      "Gom alert",
+      "Gom alert",
+      "Chẩn đoán xong",
+      "Gửi duyệt",
     ]);
     const times = rows.map((r) => Date.parse(r.at));
     expect([...times].sort((a, b) => a - b)).toEqual(times);
@@ -36,7 +36,7 @@ describe("buildTimeline", () => {
     expect(rows[1].actor).toBe("alertmanager"); // alert_firing → alert.source via alert_id
     expect(rows[4].actor).toBe("AI Agent"); // rca_completed
     expect(rows[5].actor).toBe("sre1"); // proposal_submitted → requester (submitted_at matches)
-    expect(buildTimeline(resolved)[1].actor).toBe("System"); // incident_resolved
+    expect(buildTimeline(resolved)[1].actor).toBe("Hệ thống"); // incident_resolved
   });
 
   it("leaves the actor empty when no proposal timestamp is close enough (no guessing)", () => {
@@ -48,7 +48,7 @@ describe("buildTimeline", () => {
     expect(buildTimeline(inc).find((r) => r.kind === "proposal_submitted")?.actor).toBeNull();
   });
 
-  it("categories for colour coding: Alert · AI Diagnosis · Approval · System", () => {
+  it("categories for colour coding: alert / diagnosis / approval / system", () => {
     expect(buildTimeline(awaiting).map((r) => r.category)).toEqual(["system", "alert", "alert", "alert", "diagnosis", "approval"]);
     expect(buildTimeline(awaiting)[1].alertId).toBe("al_1");
   });

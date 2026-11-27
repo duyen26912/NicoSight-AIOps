@@ -79,7 +79,7 @@ export function volume(rows: AuditRecord[], window?: { from: number; to: number 
 
 // ---------- CSV ----------
 
-const CSV_HEADER = ["ID", "Thời gian (ISO)", "Actor", "Vai trò", "Hành động", "Mã hành động", "Loại resource", "Resource", "Kết quả", "Lý do", "Tóm tắt", "Hash"];
+const CSV_HEADER = ["ID", "Thời gian (ISO)", "Người thực hiện", "Vai trò", "Hành động", "Mã hành động", "Loại đối tượng", "Đối tượng", "Kết quả", "Lý do", "Tóm tắt", "Hash"];
 
 function cell(v: string | number | null | undefined): string {
   const s = v === null || v === undefined ? "" : String(v);

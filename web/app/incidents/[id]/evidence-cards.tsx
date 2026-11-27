@@ -93,7 +93,7 @@ export function PropagationPath({ incident }: { incident: IncidentDetail }) {
                 )}
               >
                 {svc}
-                {svc === root ? <span className="ml-1.5 font-sans text-xs">· nghi lỗi</span> : null}
+                {svc === root ? <span className="ml-1.5 font-sans text-xs">(nghi lỗi)</span> : null}
               </span>
             </li>
           ))}
@@ -127,7 +127,7 @@ export function AlertsTable({ alerts }: { alerts: Alert[] }) {
   return (
     <div className="space-y-5 p-4">
       <section>
-        <SectionTitle hint="Alert trùng (cùng fingerprint) không tạo dòng mới · cũ nhất trước">
+        <SectionTitle hint="Alert trùng (cùng fingerprint) không tạo dòng mới, cũ nhất xếp trước">
           Alert đã gom ({sorted.length})
         </SectionTitle>
         <div className={TABLE_FRAME}>
@@ -136,7 +136,7 @@ export function AlertsTable({ alerts }: { alerts: Alert[] }) {
               <TableRow className="bg-muted/60 hover:bg-muted/60">
                 <TableHead className={cn(HEAD, "pl-3")}>Alert</TableHead>
                 <TableHead className={HEAD}>Service</TableHead>
-                <TableHead className={HEAD}>Severity</TableHead>
+                <TableHead className={HEAD}>Mức độ</TableHead>
                 <TableHead className={HEAD}>Trạng thái</TableHead>
                 <TableHead className={HEAD}>Nguồn</TableHead>
                 <TableHead className={HEAD}>Bắt đầu</TableHead>
@@ -237,7 +237,7 @@ function EvidenceCard({ ev, onOpen }: { ev: Evidence; onOpen: (ev: Evidence) => 
               e.stopPropagation();
               onOpen(ev);
             }}
-            aria-label={`Xem chi tiết evidence ${ev.id}`}
+            aria-label={`Xem chi tiết bằng chứng ${ev.id}`}
           >
             Xem chi tiết
             <ChevronRightIcon data-icon="inline-end" aria-hidden />
@@ -272,7 +272,7 @@ function EvidenceColumn({
       {items.length ? (
         items.map((ev) => <EvidenceCard key={ev.id} ev={ev} onOpen={onOpen} />)
       ) : (
-        <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Không có evidence {EVIDENCE_SOURCE_LABEL[source].toLowerCase()}.</p>
+        <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Không có bằng chứng {EVIDENCE_SOURCE_LABEL[source].toLowerCase()}.</p>
       )}
     </section>
   );
@@ -361,7 +361,7 @@ function CopyQueryButton({ value }: { value: string }) {
   return (
     <Button variant="outline" size="sm" onClick={copy} aria-live="polite" className="shrink-0 bg-card text-sm">
       {state === "copied" ? <CheckIcon data-icon="inline-start" aria-hidden /> : <CopyIcon data-icon="inline-start" aria-hidden />}
-      {state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Copy"}
+      {state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Sao chép"}
     </Button>
   );
 }
@@ -376,7 +376,7 @@ function ReferenceBox({ ev }: { ev: Evidence }) {
       <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-3">
         <span className="flex items-center gap-2 text-muted-foreground">
           <TerminalIcon className="size-4 shrink-0" aria-hidden />
-          Tool
+          Công cụ
         </span>
         <span className="min-w-0 font-mono break-all text-foreground">{tool ?? "—"}</span>
       </div>
@@ -384,7 +384,7 @@ function ReferenceBox({ ev }: { ev: Evidence }) {
       <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-start gap-x-3">
         <span className="flex items-center gap-2 pt-2 text-muted-foreground">
           <DatabaseIcon className="size-4 shrink-0" aria-hidden />
-          {query ? `${query.label}${query.label === "PromQL" ? " Query" : ""}` : "Query"}
+          {query ? (query.label === "PromQL" ? "Truy vấn PromQL" : query.label) : "Truy vấn"}
         </span>
         {query ? (
           // Vùng code: chữ tự xuống dòng (kể cả chuỗi dài không khoảng trắng); quá cao thì cuộn bên trong.
@@ -396,7 +396,7 @@ function ReferenceBox({ ev }: { ev: Evidence }) {
           </div>
         ) : (
           // Không có query: một dòng gọn, cùng hàng nhãn (không dùng khối viền riêng để drawer không phải cuộn).
-          <span className="pt-2 text-muted-foreground">Không có trong evidence</span>
+          <span className="pt-2 text-muted-foreground">Không có trong bằng chứng</span>
         )}
       </div>
       {/* Metadata khác (service, operation, pod…): cùng kiểu dòng nhãn – giá trị với "Tool", không bảng viền riêng. */}
@@ -572,14 +572,14 @@ function EvidenceDrawer({ ev, ruledOut, onClose }: { ev: Evidence | null; ruledO
                 </span>
                 <div className="min-w-0">
                   <SheetTitle className="text-lg font-semibold">
-                    Evidence <span className="font-mono text-primary">{ev.id}</span>
+                    Bằng chứng <span className="font-mono text-primary">{ev.id}</span>
                   </SheetTitle>
                   <SheetDescription className="text-sm">Quan sát do tool chỉ đọc sinh ra, đã qua grounding check.</SheetDescription>
                 </div>
               </div>
             </SheetHeader>
 
-            <DrawerSection icon={InfoIcon} title="Thông tin Evidence">
+            <DrawerSection icon={InfoIcon} title="Thông tin bằng chứng">
               {/* Viền trong suốt + cùng lề với khung Tham chiếu → nhãn thẳng cột với "Tool" / "PromQL Query". */}
               <dl className={cn("space-y-1.5 rounded-[12px] border border-transparent", REF_BOX_INSET, "py-0")}>
                 <InfoRow icon={BoxIcon} label="Nguồn">
@@ -626,7 +626,7 @@ function EvidenceDrawer({ ev, ruledOut, onClose }: { ev: Evidence | null; ruledO
 export function EvidenceGrid({ evidence, ruledOut = [] }: { evidence: Evidence[]; ruledOut?: RuledOut[] }) {
   const [selected, setSelected] = useState<Evidence | null>(null);
   if (!evidence.length) {
-    return <EmptyState icon={FileSearchIcon}>Chưa có evidence (chẩn đoán chưa chạy hoặc không tìm được bằng chứng).</EmptyState>;
+    return <EmptyState icon={FileSearchIcon}>Chưa có bằng chứng (chẩn đoán chưa chạy hoặc không tìm được bằng chứng).</EmptyState>;
   }
   const bySource = (s: EvidenceSource) => evidence.filter((e) => e.source === s);
   const topology = bySource("topology");
@@ -636,8 +636,8 @@ export function EvidenceGrid({ evidence, ruledOut = [] }: { evidence: Evidence[]
   return (
     <div className="space-y-5 overflow-x-hidden p-4">
       <p className="text-sm text-muted-foreground">
-        Mỗi evidence có ID để kiểm tra lại; evidence không có thật trong dữ liệu đã bị loại (grounding check). Bấm vào một
-        evidence để xem chi tiết.
+        Mỗi bằng chứng có ID để kiểm tra lại; bằng chứng không có thật trong dữ liệu đã bị loại (grounding check). Bấm vào một
+        bằng chứng để xem chi tiết.
       </p>
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-[repeat(3,minmax(0,1fr))]">
         {MAIN_SOURCES.map((s) => (
@@ -690,7 +690,7 @@ function TimelineMeta({ row, incident }: { row: TimelineRow; incident: IncidentD
   const items: ReactNode[] = [];
   if (row.actor) {
     items.push(
-      <MetaItem key="actor" label={isSource ? "Nguồn" : "Actor"}>
+      <MetaItem key="actor" label={isSource ? "Nguồn" : "Người thực hiện"}>
         <span className="font-mono">{row.actor}</span>
       </MetaItem>,
     );
@@ -711,7 +711,7 @@ function TimelineMeta({ row, incident }: { row: TimelineRow; incident: IncidentD
   }
   if (row.kind === "rca_completed" && incident.rca) {
     items.push(
-      <MetaItem key="conf" label="Confidence">
+      <MetaItem key="conf" label="Độ tin cậy">
         <ConfidenceBadge confidence={incident.rca.confidence} />
       </MetaItem>,
     );

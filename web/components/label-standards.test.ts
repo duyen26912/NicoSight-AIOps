@@ -38,8 +38,8 @@ describe("label maps cover exactly the backend enums", () => {
 });
 
 describe("severity labels (D6)", () => {
-  it("are exactly Critical / Error / Warning / Info", () => {
-    expect(SEVERITY_LABEL).toEqual({ critical: "Critical", error: "Error", warning: "Warning", info: "Info" });
+  it("are exactly the 4 backend levels, in Vietnamese (G4-15)", () => {
+    expect(SEVERITY_LABEL).toEqual({ critical: "Nghiêm trọng", error: "Lỗi", warning: "Cảnh báo", info: "Thông tin" });
   });
 
   it("no priority map is exported any more", () => {
@@ -47,28 +47,23 @@ describe("severity labels (D6)", () => {
   });
 });
 
-describe("enum labels are English backend terms", () => {
+describe("enum labels are Vietnamese (G4-15), keys stay backend values", () => {
   it("incident status", () => {
-    expect(STATUS_LABEL.awaiting_approval).toBe("Pending approval");
+    expect(STATUS_LABEL.awaiting_approval).toBe("Chờ duyệt");
     expect(Object.values(STATUS_LABEL)).toEqual([
-      "New", "Diagnosing", "Uncertain", "Pending approval", "Executing", "Resolved", "Rejected", "Expired", "Failed",
+      "Mới", "Đang chẩn đoán", "Không chắc", "Chờ duyệt", "Đang thực thi", "Đã xử lý", "Bị từ chối", "Hết hạn", "Thất bại",
     ]);
   });
 
   it("proposal status", () => {
     expect(Object.values(PROPOSAL_STATUS_LABEL)).toEqual([
-      "Draft", "Pending", "Executing", "Executed", "Rejected", "Expired", "Rolled back", "Escalated",
+      "Bản nháp", "Chờ duyệt", "Đang thực thi", "Đã thực thi", "Bị từ chối", "Hết hạn", "Đã hoàn tác", "Chuyển cấp trên",
     ]);
   });
 
   it("confidence (no fixed 3/3 ratio)", () => {
-    expect(CONFIDENCE_LABEL).toEqual({ high: "High", medium: "Medium", uncertain: "Uncertain" });
-  });
-
-  it("confidence card shows the English label with a Vietnamese gloss", () => {
-    expect(display.confidenceWithGloss("medium")).toBe("Medium (Trung bình)");
-    expect(display.confidenceWithGloss("high")).toBe("High (Cao)");
-    expect(display.confidenceWithGloss("uncertain")).toBe("Uncertain (Không chắc)");
+    expect(CONFIDENCE_LABEL).toEqual({ high: "Cao", medium: "Trung bình", uncertain: "Không chắc" });
+    expect(display.confidenceWithGloss("medium")).toBe("Trung bình");
   });
 });
 

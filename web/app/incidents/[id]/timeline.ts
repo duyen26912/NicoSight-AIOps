@@ -4,45 +4,26 @@
 // TimelineEvent của backend chỉ có {at, kind, message, alert_id} — KHÔNG có trường actor. Người thực hiện chỉ lấy từ
 // dữ liệu có cấu trúc, không phân tích câu chữ của `message`:
 //   - alert_* · incident_opened → nguồn alert (alertmanager / pagerduty) tra theo alert_id / alert đầu tiên.
-//   - diagnosis_* · rca_completed → "AI Agent" (pipeline chẩn đoán của backend luôn do agent chạy).
+//   - diagnosis_* · rca_completed → AI Agent (pipeline chẩn đoán của backend luôn do agent chạy).
 //   - proposal_created / submitted / approved / rejected → created_by / requester / approver của proposal có mốc thời
 //     gian tương ứng gần nhất (lệch ≤ 30 s, vì backend ghi mốc proposal và sự kiện cách nhau vài ms–vài giây).
 //     Không khớp được (vd. mốc đã bị ghi đè khi gửi duyệt lại) → để trống, không đoán.
-//   - proposal_expired · execution_finished · incident_resolved → "System" (backend tự sinh, không do người).
+//   - proposal_expired · execution_finished · incident_resolved → Hệ thống (backend tự sinh, không do người).
+import { ACTOR_VI, TIMELINE_CATEGORY_VI, TIMELINE_VI } from "@/lib/i18n";
 import type { IncidentDetail, Proposal, TimelineEvent } from "@/lib/types";
 
 /** Tên sự kiện hiển thị theo `kind` của backend (src/hitl/proposals.py, src/services/incident_service.py). */
-export const TIMELINE_LABEL: Record<string, string> = {
-  incident_opened: "Incident detected",
-  alert_firing: "Alert grouped",
-  alert_acknowledged: "Alert acknowledged",
-  alert_resolved: "Alert resolved",
-  diagnosis_started: "Investigation started",
-  rca_completed: "Diagnosis completed",
-  diagnosis_finished: "Diagnosis ended",
-  proposal_created: "Remediation proposed",
-  proposal_submitted: "Submitted for approval",
-  proposal_approved: "Approval granted",
-  proposal_rejected: "Approval rejected",
-  proposal_expired: "Approval expired",
-  execution_finished: "Execution completed",
-  incident_resolved: "Incident resolved",
-};
+export const TIMELINE_LABEL: Record<string, string> = TIMELINE_VI;
 
-export const AGENT_ACTOR = "AI Agent";
-export const SYSTEM_ACTOR = "System";
+export const AGENT_ACTOR = ACTOR_VI.agent;
+export const SYSTEM_ACTOR = ACTOR_VI.system;
 /** Lệch tối đa giữa mốc của proposal và thời điểm sự kiện để coi là cùng một thao tác. */
 export const ACTOR_MATCH_MS = 30_000;
 
 /** Nhóm hiển thị (màu + badge) — suy thẳng từ `kind`, chỉ phục vụ UI. */
 export type TimelineCategory = "alert" | "diagnosis" | "approval" | "system";
 
-export const TIMELINE_CATEGORY_LABEL: Record<TimelineCategory, string> = {
-  alert: "Alert",
-  diagnosis: "AI Diagnosis",
-  approval: "Approval",
-  system: "System",
-};
+export const TIMELINE_CATEGORY_LABEL: Record<TimelineCategory, string> = TIMELINE_CATEGORY_VI;
 
 export function categoryOf(kind: string): TimelineCategory {
   if (kind.startsWith("alert_")) return "alert";

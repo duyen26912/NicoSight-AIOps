@@ -48,7 +48,7 @@ export const RESOURCE_ORDER: ResourceType[] = ["proposal", "incident", "workload
 export const RESOURCE_LABEL: Record<ResourceType, string> = {
   proposal: "Đề xuất",
   incident: "Incident",
-  workload: "Workload",
+  workload: "Workload Kubernetes",
   chaos: "Sự cố chaos",
   account: "Tài khoản",
   other: "Khác",

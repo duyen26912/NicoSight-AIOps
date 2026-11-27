@@ -111,7 +111,7 @@ export function AppSidebar({ openIncidents }: { openIncidents: number | null }) 
           className="flex items-center gap-2.5 rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring"
         >
           <BrandMark priority className="size-10 shrink-0 group-data-[collapsible=icon]:size-8" />
-          <span className="text-xl leading-none font-semibold tracking-tight text-primary group-data-[collapsible=icon]:hidden">
+          <span className="font-brand text-xl leading-none font-bold tracking-tight text-primary group-data-[collapsible=icon]:hidden">
             {/* "Nico" đen trên nền sáng, trắng trên nền tối; "Sight" màu primary. */}
             <span className="text-foreground">Nico</span>Sight
           </span>
@@ -166,12 +166,12 @@ export function AppSidebar({ openIncidents }: { openIncidents: number | null }) 
         <SidebarMenu className="gap-1">
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Help & Support"
+              tooltip="Trợ giúp"
               className={ITEM}
               render={<a href={HELP_URL} target="_blank" rel="noopener noreferrer" onClick={closeMobile} />}
             >
               <CircleHelpIcon />
-              <span>Help &amp; Support</span>
+              <span>Trợ giúp</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

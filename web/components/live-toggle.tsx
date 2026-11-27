@@ -54,7 +54,7 @@ export function LiveToggle() {
         {live ? (
           <>
             <LiveDot />
-            <span className="hidden sm:inline">Live</span>
+            <span className="hidden sm:inline">Trực tiếp</span>
             <PauseIcon className="size-3.5" aria-hidden />
           </>
         ) : (

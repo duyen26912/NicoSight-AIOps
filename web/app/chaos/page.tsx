@@ -350,7 +350,7 @@ export default function ChaosPage() {
             {me?.role === "lead" && (
               <Button variant="destructive" size="lg" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
                 {busy === "reset" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <RotateCcwIcon aria-hidden />}
-                {busy === "reset" ? "Đang reset…" : "Reset môi trường"}
+                {busy === "reset" ? "Đang khôi phục…" : "Khôi phục môi trường"}
               </Button>
             )}
           </>
@@ -603,7 +603,7 @@ export default function ChaosPage() {
             <AlertDialogMedia className={confirm?.kind === "reset" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}>
               {confirm?.kind === "reset" ? <RotateCcwIcon /> : <FlaskConicalIcon />}
             </AlertDialogMedia>
-            <AlertDialogTitle>{confirm?.kind === "reset" ? "Reset môi trường?" : "Tạo sự cố?"}</AlertDialogTitle>
+            <AlertDialogTitle>{confirm?.kind === "reset" ? "Khôi phục môi trường?" : "Tạo sự cố?"}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirm?.kind === "inject"
                 ? `Tạo sự cố "${confirm.scenario.title}" trên ${confirm.scenario.target}? Sự cố tự xoá sau 10 phút.`
@@ -613,7 +613,7 @@ export default function ChaosPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Huỷ</AlertDialogCancel>
             <AlertDialogAction variant={confirm?.kind === "reset" ? "destructive" : "default"} onClick={onConfirm}>
-              {confirm?.kind === "reset" ? "Reset" : "Tạo sự cố"}
+              {confirm?.kind === "reset" ? "Khôi phục" : "Tạo sự cố"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

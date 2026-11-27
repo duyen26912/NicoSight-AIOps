@@ -79,7 +79,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   return (
     <Button variant="outline" size="xs" onClick={copy} aria-label={`Sao chép ${label}`} aria-live="polite" className="shrink-0">
       {state === "copied" ? <CheckIcon aria-hidden /> : state === "failed" ? <XIcon aria-hidden /> : <CopyIcon aria-hidden />}
-      {state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Copy"}
+      {state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Sao chép"}
     </Button>
   );
 }
@@ -125,11 +125,11 @@ function DetailBody({ r }: { r: AuditRecord }) {
             <span className="tabular-nums">{formatFull(r.at)}</span>
             <span className="mt-0.5 block font-mono text-xs text-muted-foreground">{r.at}</span>
           </Field>
-          <Field label="Actor">
+          <Field label="Người thực hiện">
             <span className="font-mono">{r.actor}</span>
           </Field>
           <Field label="Vai trò">{role ?? <Muted />}</Field>
-          <Field label="Resource">{RESOURCE_LABEL[resourceType(r)]}</Field>
+          <Field label="Đối tượng">{RESOURCE_LABEL[resourceType(r)]}</Field>
           {incident ? (
             <Field label="Incident">
               <Link href={`/incidents/${incident}`} className="font-mono text-primary underline-offset-4 hover:underline">
@@ -148,12 +148,12 @@ function DetailBody({ r }: { r: AuditRecord }) {
               <span className="font-mono text-xs text-muted-foreground">{r.action}</span>
             </span>
           </Row>
-          <Row label="Resource ID">{r.target ? <span className="font-mono break-all">{r.target}</span> : <Muted />}</Row>
+          <Row label="Mã đối tượng">{r.target ? <span className="font-mono break-all">{r.target}</span> : <Muted />}</Row>
           <Row label="Kết quả">
             <OutcomeBadge outcome={r.outcome} />
           </Row>
           <Row label="Lý do">{reason ? <span className="break-words">{reason}</span> : <Muted />}</Row>
-          <Row label="Detail">
+          <Row label="Chi tiết">
             {hasDetail ? (
               <pre className="max-h-64 overflow-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
                 {JSON.stringify(r.detail, null, 2)}
@@ -165,9 +165,9 @@ function DetailBody({ r }: { r: AuditRecord }) {
         </dl>
       </Section>
 
-      <Section icon={Link2Icon} title="Hash chain" description="Thông tin xác thực tính toàn vẹn bản ghi">
-        <HashField label="Previous hash" value={r.prev_hash} />
-        <HashField label="Current hash" value={r.hash} />
+      <Section icon={Link2Icon} title="Chuỗi hash" description="Thông tin xác thực tính toàn vẹn bản ghi">
+        <HashField label="Hash trước" value={r.prev_hash} />
+        <HashField label="Hash hiện tại" value={r.hash} />
         <p className="text-xs text-muted-foreground">
           Thuật toán SHA256: <span className="font-mono">hash = sha256(prev_hash + JSON chuẩn hoá các trường còn lại)</span>
         </p>

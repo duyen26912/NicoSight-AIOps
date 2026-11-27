@@ -145,7 +145,7 @@ export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase:
             </ul>
           </>
         ) : (
-          <p className="text-sm text-muted-foreground">Tỉ lệ High / Medium / Uncertain hiện khi có incident được AI chẩn đoán trong kỳ.</p>
+          <p className="text-sm text-muted-foreground">Tỉ lệ độ tin cậy Cao / Trung bình / Không chắc hiện khi có incident được AI chẩn đoán trong kỳ.</p>
         )}
       </CardContent>
     </Card>

@@ -27,7 +27,7 @@ const SCALE_MAX = 3;
 function allowlist(p: Proposal): { ok: boolean; note: string } {
   if (!ALLOWED_ACTIONS.includes(p.action)) return { ok: false, note: `Hành động ${p.action} ngoài allowlist` };
   if (p.namespace !== ALLOWED_NAMESPACE) return { ok: false, note: `Chỉ namespace ${ALLOWED_NAMESPACE}` };
-  if (!DNS1123.test(p.target ?? "")) return { ok: false, note: `Target ${p.target} không phải tên Deployment hợp lệ` };
+  if (!DNS1123.test(p.target ?? "")) return { ok: false, note: `Đối tượng ${p.target} không phải tên Deployment hợp lệ` };
   if (p.action === "scale" && (p.replicas == null || p.replicas < SCALE_MIN || p.replicas > SCALE_MAX)) {
     return { ok: false, note: `scale chỉ cho phép ${SCALE_MIN}–${SCALE_MAX} replica` };
   }
@@ -57,9 +57,9 @@ export function preChecks(p: Proposal, user: User | null, nowMs: number): PreChe
       note: !p.requester
         ? "Chưa có requester"
         : !user
-          ? `Requester: ${p.requester}`
+          ? `Người gửi duyệt: ${p.requester}`
           : user.username !== p.requester
-            ? `Requester: ${p.requester}`
+            ? `Người gửi duyệt: ${p.requester}`
             : "Bạn là người gửi duyệt — không được tự duyệt",
     },
     {

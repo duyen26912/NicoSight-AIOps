@@ -128,12 +128,12 @@ function buckets(range: RangeKey, start: number, end: number): { start: number; 
 
 // Nhóm một trạng thái dùng đúng nhãn enum (STATUS_LABEL, spec F5); nhóm gộp nhiều trạng thái giữ tên nhóm.
 const PIPELINE: Omit<PipelineStage, "count">[] = [
-  { key: "triage", label: "Investigating", statuses: ["new", "diagnosing"] },
+  { key: "triage", label: "Đang xử lý", statuses: ["new", "diagnosing"] },
   { key: "uncertain", label: STATUS_LABEL.uncertain, statuses: ["uncertain"] },
   { key: "awaiting", label: STATUS_LABEL.awaiting_approval, statuses: ["awaiting_approval"] },
   { key: "executing", label: STATUS_LABEL.executing, statuses: ["executing"] },
   { key: "resolved", label: STATUS_LABEL.resolved, statuses: ["resolved"] },
-  { key: "closed", label: "Failed / Closed", statuses: ["failed", "rejected", "expired"] },
+  { key: "closed", label: "Thất bại / Đóng", statuses: ["failed", "rejected", "expired"] },
 ];
 
 export function computeDashboard(incidents: Incident[], range: RangeKey, now: number): DashboardStats {

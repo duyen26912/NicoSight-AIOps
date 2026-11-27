@@ -54,7 +54,7 @@ function CopyIdButton({ value }: { value: string }) {
         variant="ghost"
         size="icon-xs"
         onClick={copy}
-        aria-label={`${label} Incident ID`}
+        aria-label={`${label} mã incident`}
         title={label}
         className="shrink-0 text-muted-foreground"
       >
@@ -86,14 +86,14 @@ export function IncidentInfoCard({ incident, className }: { incident: IncidentDe
         </CardTitle>
       </CardHeader>
       <dl className="divide-y">
-        <Row label="Incident ID">
+        <Row label="Mã incident">
           <span className="flex min-w-0 items-center gap-1">
             <span className="truncate font-mono">{incident.id}</span>
             <CopyIdButton value={incident.id} />
           </span>
         </Row>
         <Row label="Tên sự cố">{name ? <span className="font-medium">{name}</span> : <Empty />}</Row>
-        <Row label="Severity">
+        <Row label="Mức độ">
           <SeverityBadge severity={incident.severity} />
         </Row>
         <Row label="Trạng thái">

@@ -283,7 +283,7 @@ function PreCheckList({ p, user }: { p: Proposal; user: User | null }) {
   return (
     <section aria-label="Kiểm tra trước khi duyệt">
       <p className="mb-1.5 text-xs font-medium text-muted-foreground">
-        Kiểm tra trước khi duyệt <span className="font-normal">· backend kiểm lại khi Accept</span>
+        Kiểm tra trước khi duyệt <span className="font-normal">(backend kiểm lại khi duyệt)</span>
       </p>
       <ul className="divide-y rounded-lg border bg-card text-sm">
         {checks.map((c) => (
@@ -417,7 +417,7 @@ function DecisionArea({ p, incident, user, inline = false }: { p: Proposal; inci
           </p>
         ) : (
           <p className="text-sm">
-            Đề xuất đang ở bản nháp. SRE bấm <span className="font-medium">Gửi duyệt</span> {where} thì trở thành requester; hết
+            Đề xuất đang ở bản nháp. SRE bấm <span className="font-medium">Gửi duyệt</span> {where} thì trở thành người gửi duyệt; hết
             hạn sau 15 phút.
           </p>
         )}
@@ -450,7 +450,7 @@ function DecisionArea({ p, incident, user, inline = false }: { p: Proposal; inci
           <Note tone="warning">
             <p>
               Incident đã tự xử lý xong (mọi alert đã resolved) trong lúc chờ duyệt. Cân nhắc{" "}
-              <span className="font-medium">Cancel</span> nếu thao tác không còn cần thiết.
+              <span className="font-medium">Từ chối</span> nếu thao tác không còn cần thiết.
             </p>
           </Note>
         ) : null}
@@ -459,8 +459,8 @@ function DecisionArea({ p, incident, user, inline = false }: { p: Proposal; inci
 
         <RoleHint>
           {isLead
-            ? `Accept / Cancel ${where}. Người duyệt phải khác requester (SoD). Duyệt xong hệ thống tự kiểm tra lại policy, chạy lại dry-run rồi thực thi.`
-            : `Chỉ Team Lead được Accept / Cancel (${where}), và phải khác người gửi duyệt (SoD). Bấm vẫn gửi lên backend để kiểm tra; lần bị chặn được ghi audit log.`}
+            ? `Duyệt / Từ chối ${where}. Người duyệt phải khác người gửi duyệt (SoD). Duyệt xong hệ thống tự kiểm tra lại policy, chạy lại dry-run rồi thực thi.`
+            : `Chỉ Team Lead được Duyệt / Từ chối (${where}), và phải khác người gửi duyệt (SoD). Bấm vẫn gửi lên backend để kiểm tra; lần bị chặn được ghi audit log.`}
         </RoleHint>
       </div>
     );
@@ -611,7 +611,7 @@ function ApproveDialog({
             <AlertDialogMedia className="bg-primary/10 text-primary">
               <CircleCheckIcon />
             </AlertDialogMedia>
-            <AlertDialogTitle>Accept và thực thi đề xuất?</AlertDialogTitle>
+            <AlertDialogTitle>Duyệt và thực thi đề xuất?</AlertDialogTitle>
             <AlertDialogDescription>
               Sau khi xác nhận, hệ thống kiểm tra lại policy, chạy lại dry-run rồi thực thi trên cluster.
             </AlertDialogDescription>
@@ -627,7 +627,7 @@ function ApproveDialog({
             <ConfirmRow label="Namespace">
               <span className="font-mono">{p.namespace}</span>
             </ConfirmRow>
-            <ConfirmRow label="Target">
+            <ConfirmRow label="Đối tượng">
               <span className="font-mono">deployment/{p.target}</span>
             </ConfirmRow>
             {p.action === "delete_pod" ? (
@@ -636,7 +636,7 @@ function ApproveDialog({
               </ConfirmRow>
             ) : null}
             {p.action === "scale" ? (
-              <ConfirmRow label="Replicas">
+              <ConfirmRow label="Số replica">
                 <span className="tabular-nums">
                   {p.previous_replicas ?? "?"} → {p.replicas ?? "?"}
                 </span>
@@ -645,7 +645,7 @@ function ApproveDialog({
             <ConfirmRow label="Dry-run" warn={dryOk === false}>
               {p.dry_run ? (dryOk ? "server dry-run: OK" : "server dry-run: lỗi") : "Chưa chạy"}
             </ConfirmRow>
-            <ConfirmRow label="Blast radius">
+            <ConfirmRow label="Phạm vi ảnh hưởng">
               {p.blast_radius ? (
                 <>
                   {p.blast_radius.services.length ? p.blast_radius.services.join(", ") : "Không service nào khác"} ·{" "}
@@ -655,12 +655,12 @@ function ApproveDialog({
                 <span className="text-muted-foreground">Chưa ước lượng</span>
               )}
             </ConfirmRow>
-            <ConfirmRow label="Rollback" warn={!p.rollback}>
+            <ConfirmRow label="Hoàn tác" warn={!p.rollback}>
               {p.rollback || "Không có hướng dẫn rollback"}
             </ConfirmRow>
-            <ConfirmRow label="Requester">{p.requester ?? "—"}</ConfirmRow>
+            <ConfirmRow label="Người gửi duyệt">{p.requester ?? "—"}</ConfirmRow>
             <ConfirmRow label="Còn lại" warn={!left}>
-              {left ? <span className="font-mono tabular-nums">{left}</span> : "Đã hết hạn — không thể Accept"}
+              {left ? <span className="font-mono tabular-nums">{left}</span> : "Đã hết hạn, không thể duyệt"}
             </ConfirmRow>
           </dl>
 
@@ -734,7 +734,7 @@ function ProposalButtons({ p, incident, action }: { p: Proposal; incident: Incid
       ? "Đã hết hạn duyệt — SRE cần gửi duyệt lại."
       : isLead
         ? undefined
-        : "Chỉ Team Lead được Accept / Cancel; bấm vẫn gửi lên backend để kiểm tra.";
+        : "Chỉ Team Lead được Duyệt / Từ chối; bấm vẫn gửi lên backend để kiểm tra.";
     return (
       <>
         <Button
@@ -750,7 +750,7 @@ function ProposalButtons({ p, incident, action }: { p: Proposal; incident: Incid
           }}
         >
           <CircleXIcon aria-hidden />
-          Cancel
+          Từ chối
         </Button>
         <Button
           size="lg"
@@ -765,7 +765,7 @@ function ProposalButtons({ p, incident, action }: { p: Proposal; incident: Incid
           }}
         >
           {busy === "approve" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <CircleCheckIcon aria-hidden />}
-          Accept
+          Duyệt
         </Button>
         <RejectDialog key={p.id} p={p} open={rejecting} onOpenChange={setRejecting} action={action} />
         <ApproveDialog key={`approve-${p.id}`} p={p} incident={incident} open={approving} onOpenChange={setApproving} action={action} />
@@ -859,7 +859,7 @@ function InfoZone({ p }: { p: Proposal }) {
             <span className="text-muted-foreground">Chưa chạy</span>
           )}
         </CheckRow>
-        <CheckRow title="Blast radius">
+        <CheckRow title="Phạm vi ảnh hưởng">
           {p.blast_radius ? (
             <>
               {p.blast_radius.services.length ? p.blast_radius.services.join(", ") : "Không service nào khác"} · {p.blast_radius.pods} pod
@@ -868,7 +868,7 @@ function InfoZone({ p }: { p: Proposal }) {
             <span className="text-muted-foreground">Chưa ước lượng (P1)</span>
           )}
         </CheckRow>
-        <CheckRow title="Rollback">{p.rollback || <span className="text-muted-foreground">—</span>}</CheckRow>
+        <CheckRow title="Hoàn tác">{p.rollback || <span className="text-muted-foreground">—</span>}</CheckRow>
       </dl>
     </Zone>
   );

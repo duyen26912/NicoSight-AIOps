@@ -106,11 +106,11 @@ export function IncidentList() {
           {/* Nền xám + chữ in hoa để tách hàng tiêu đề cột khỏi các dòng dữ liệu nền trắng. */}
           <TableHeader className="bg-muted/60 [&_th]:h-11 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
             <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-4 md:pl-6">Incident ID</TableHead>
+              <TableHead className="pl-4 md:pl-6">Mã incident</TableHead>
               <TableHead>Service nghi phạm</TableHead>
-              <TableHead>Severity</TableHead>
+              <TableHead>Mức độ</TableHead>
               <TableHead className="text-center">Số alert</TableHead>
-              <TableHead>Confidence</TableHead>
+              <TableHead>Độ tin cậy</TableHead>
               <TableHead>Trạng thái</TableHead>
               <TableHead className="pr-4 md:pr-6">Thời gian mở</TableHead>
             </TableRow>
