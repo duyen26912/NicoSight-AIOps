@@ -110,7 +110,7 @@ class Recommendation(BaseModel):
     policy trong `src/hitl/` kiểm lại allowlist, người duyệt quyết định. Không bao giờ tự thực thi."""
 
     action: ProposalAction
-    target: str = Field(..., min_length=1, description="Deployment trong boutique")
+    target: str = Field(..., min_length=1, description="Deployment trong namespace của app")
     replicas: int | None = Field(default=None, description="Chỉ với scale, 1–3")
     rationale: str = Field(default="", max_length=500)
 

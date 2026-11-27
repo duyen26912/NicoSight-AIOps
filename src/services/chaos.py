@@ -15,6 +15,8 @@ File DUY NHẤT được dùng danh tính chaos-injector (luật 3, tests/test_s
   sự cố từ label + annotation; sự cố tạo bằng `make chaos-*` hiện trong `ChaosStatus.external`; hết `duration`
   của Chaos Mesh → `status=finished` (vẫn khoá tới hạn 10 phút).
 
+Chỉ khi app profile bật `chaos` (G4-20: `online-boutique` có, `generic` không → tiêm bị chặn 403).
+
 `CHAOS_MODE=fake` (mặc định) dùng `InMemoryChaosApi`: không chạm cluster, cho dev dashboard và test.
 Chỉ môi trường deploy đặt `CHAOS_MODE=k8s` (kubeconfig_chaos_injector).
 """
@@ -34,6 +36,7 @@ from uuid import uuid4
 
 import yaml
 
+from src.app_profile import allowed_namespace, get_profile
 from src.config import get_settings
 from src.models.auth import User
 from src.models.chaos import (
@@ -44,7 +47,6 @@ from src.models.chaos import (
     ChaosScenario,
     ChaosStatus,
 )
-from src.models.proposal import ALLOWED_NAMESPACE
 
 logger = logging.getLogger("itops.services.chaos")
 
@@ -111,8 +113,9 @@ def load_manifest(scenario_id: str, manifest_dir: Path = MANIFEST_DIR) -> dict:
     if doc.get("apiVersion") != f"{GROUP}/{VERSION}" or kind not in PLURALS:
         raise ValueError(f"{path.name}: không phải object Chaos Mesh hợp lệ ({doc.get('apiVersion')}, {kind})")
     namespaces = _namespaces_in(doc)
-    if not namespaces or any(ns != ALLOWED_NAMESPACE for ns in namespaces):
-        raise ValueError(f"{path.name}: chỉ được nhắm namespace {ALLOWED_NAMESPACE}, thấy {sorted(set(namespaces))}")
+    allowed = allowed_namespace()
+    if not namespaces or any(ns != allowed for ns in namespaces):
+        raise ValueError(f"{path.name}: chỉ được nhắm namespace {allowed}, thấy {sorted(set(namespaces))}")
     return doc
 
 
@@ -193,6 +196,10 @@ class ChaosService:
 
     # ----- tiêm -----
     def inject(self, user: User, scenario_id: str) -> ChaosRun:
+        profile = get_profile()
+        if not profile.chaos:  # G4-20: app profile không có kịch bản chaos (vd. generic trên k3s của khách)
+            self.audit(user.username, "chaos.inject", scenario_id, "blocked", {"code": "ACTION_NOT_ALLOWED"})
+            raise ChaosError(403, "ACTION_NOT_ALLOWED", f"App profile {profile.name} không có kịch bản chaos")
         scenario = self._scenarios.get(scenario_id)
         if scenario is None:  # schema đã chặn (audit ở api/audited.py); giữ cho chắc khi gọi trực tiếp
             self.audit(user.username, "chaos.inject", scenario_id, "blocked", {"code": "VALIDATION_ERROR"})
@@ -212,7 +219,7 @@ class ChaosService:
             plural = PLURALS[body["kind"]]
             self._write_label(run)  # nhãn TRƯỚC khi tiêm
             try:
-                self.api.create_namespaced_custom_object(GROUP, VERSION, ALLOWED_NAMESPACE, plural, body)
+                self.api.create_namespaced_custom_object(GROUP, VERSION, allowed_namespace(), plural, body)
             except Exception as e:
                 self.audit(user.username, "chaos.inject", scenario.id, "error", {"chaos_id": run.id, "error": str(e)[:200]})
                 raise ChaosError(502, "CHAOS_INJECT_FAILED", f"Không tạo được sự cố: {_reason(e)}") from e
@@ -234,7 +241,7 @@ class ChaosService:
                              f"Đang chạy {run.scenario} (bởi {run.started_by}), tự xoá lúc {run.expires_at:%H:%M:%S} UTC")
         if external:
             raise ChaosError(409, "CHAOS_ALREADY_RUNNING",
-                             f"Đang có sự cố tạo ngoài dashboard trong {ALLOWED_NAMESPACE}: {', '.join(external)}")
+                             f"Đang có sự cố tạo ngoài dashboard trong {allowed_namespace()}: {', '.join(external)}")
         until = self._cooldown_until(user)
         if until is not None:
             wait = int((until - self.clock()).total_seconds()) + 1
@@ -261,7 +268,7 @@ class ChaosService:
         own: dict[str, list[dict]] = {}
         external: list[str] = []
         for kind, plural in PLURALS.items():
-            for o in self.api.list_namespaced_custom_object(GROUP, VERSION, ALLOWED_NAMESPACE, plural).get("items", []):
+            for o in self.api.list_namespaced_custom_object(GROUP, VERSION, allowed_namespace(), plural).get("items", []):
                 o = {**o, "_kind": kind, "_plural": plural}
                 meta = o.get("metadata", {})
                 chaos_id = (meta.get("labels") or {}).get(LABEL_ID)
@@ -339,7 +346,7 @@ class ChaosService:
         with self._lock:
             deleted = []
             for plural in PLURALS.values():
-                for o in self.api.list_namespaced_custom_object(GROUP, VERSION, ALLOWED_NAMESPACE, plural).get("items", []):
+                for o in self.api.list_namespaced_custom_object(GROUP, VERSION, allowed_namespace(), plural).get("items", []):
                     deleted.append((plural, o["metadata"]["name"]))
             self._delete(deleted)
             self._active = None
@@ -349,7 +356,7 @@ class ChaosService:
     def _delete(self, objs: list[tuple[str, str]]) -> None:
         for plural, name in objs:
             try:
-                self.api.delete_namespaced_custom_object(GROUP, VERSION, ALLOWED_NAMESPACE, plural, name)
+                self.api.delete_namespaced_custom_object(GROUP, VERSION, allowed_namespace(), plural, name)
             except Exception as e:
                 if getattr(e, "status", None) != 404:
                     logger.warning("không xoá được %s/%s: %s", plural, name, e)

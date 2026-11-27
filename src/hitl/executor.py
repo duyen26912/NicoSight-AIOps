@@ -1,4 +1,4 @@
-"""Thực thi hành động đã duyệt bằng SA remediation-executor, chỉ trong namespace boutique (MVP-07).
+"""Thực thi hành động đã duyệt bằng SA remediation-executor, chỉ trong namespace của app (MVP-07, G4-20).
 
 Đây là file DUY NHẤT được dựng client từ kubeconfig của danh tính ghi (luật 3,
 tests/test_sa_isolation.py). Quyết định *có được chạy hay không* (RBAC người dùng, SoD, hết hạn
@@ -35,11 +35,11 @@ from src.config import get_settings
 from src.hitl.dry_run import restart_patch, scale_patch
 from src.models.proposal import (
     ALLOWED_ACTIONS,
-    ALLOWED_NAMESPACE,
     SCALE_MAX,
     SCALE_MIN,
     DryRunResult,
     Proposal,
+    allowed_namespace,
     protected_reason,
 )
 
@@ -73,8 +73,9 @@ class Executor(Protocol):
 
 def guard(proposal: Proposal) -> None:
     """Allowlist kiểm lại ở tầng thực thi (policy đã kiểm trước, đây là lớp thứ hai)."""
-    if proposal.namespace != ALLOWED_NAMESPACE:
-        raise ActionNotAllowedError(f"chỉ được thao tác trong namespace {ALLOWED_NAMESPACE}")
+    allowed = allowed_namespace()
+    if proposal.namespace != allowed:
+        raise ActionNotAllowedError(f"chỉ được thao tác trong namespace {allowed}")
     if proposal.action not in ALLOWED_ACTIONS:
         raise ActionNotAllowedError(f"hành động {proposal.action!r} ngoài allowlist")
     reason = protected_reason(proposal.action, proposal.target)
@@ -113,7 +114,7 @@ class K8sExecutor:
         self._apps = apps
         self._core = core
         self._api = None  # một ApiClient (kubeconfig remediation-executor) dùng chung cho apps + core
-        self.namespace = ALLOWED_NAMESPACE
+        self.namespace = allowed_namespace()
         self.rollout_timeout_s = rollout_timeout_s or get_settings().executor_rollout_timeout_seconds
         self.poll_s = poll_s
         self._sleep = sleep
@@ -337,8 +338,8 @@ def _api_error(e: Exception, proposal: Proposal) -> str:
     status = getattr(e, "status", None)
     if status == 404:
         if proposal.action == "delete_pod":
-            return f"pod {proposal.pod} hoặc deployment {proposal.target} không tồn tại trong {ALLOWED_NAMESPACE}"
-        return f"deployment {proposal.target} không tồn tại trong {ALLOWED_NAMESPACE}"
+            return f"pod {proposal.pod} hoặc deployment {proposal.target} không tồn tại trong {proposal.namespace}"
+        return f"deployment {proposal.target} không tồn tại trong {proposal.namespace}"
     if status == 409 and proposal.action == "delete_pod":
         return f"pod {proposal.pod} đã bị thay bằng pod khác (UID đổi), không xoá"
     if status == 403:
@@ -364,7 +365,7 @@ class FakeExecutor:
         guard(proposal)
         self.calls.append(("dry_run", proposal.action, proposal.target))
         if proposal.target in self.missing:
-            return DryRunResult(ok=False, output=f"deployment {proposal.target} không tồn tại trong {ALLOWED_NAMESPACE}")
+            return DryRunResult(ok=False, output=f"deployment {proposal.target} không tồn tại trong {proposal.namespace}")
         if proposal.action == "delete_pod":
             if proposal.pod != self.select_pod(proposal.target):
                 return DryRunResult(ok=False, output=f"pod {proposal.pod} không thuộc deployment {proposal.target}")

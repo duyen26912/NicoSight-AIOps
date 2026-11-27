@@ -8,7 +8,7 @@ Quyết định (allowlist, RBAC, SoD, hết hạn, dry-run) nằm ở `src/hitl
 Lỗi (dạng `{"error": {"code", "message"}}`, xem `api/errors.py`):
 - 403 ROLE_FORBIDDEN: SRE approve/reject, Team Lead create/submit.
 - 403 SELF_APPROVAL_FORBIDDEN: người duyệt là requester.
-- 403 ACTION_NOT_ALLOWED: ngoài allowlist / namespace boutique / target không hợp lệ.
+- 403 ACTION_NOT_ALLOWED: ngoài allowlist / namespace của app profile / target không hợp lệ.
 - 404 NOT_FOUND: incident / đề xuất không tồn tại.
 - 409 INVALID_STATE: submit khi không ở draft/expired hoặc dry-run chưa đạt; approve/reject khi không pending.
 - 410 PROPOSAL_EXPIRED: quá 15 phút kể từ submit.

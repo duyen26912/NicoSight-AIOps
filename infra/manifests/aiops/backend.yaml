@@ -105,6 +105,8 @@ spec:
             - { name: PROMETHEUS_URL, value: "http://kps-prometheus.monitoring.svc.cluster.local:9090" }
             - { name: JAEGER_URL, value: "http://jaeger.monitoring.svc.cluster.local:16686" }
             - { name: BOUTIQUE_NAMESPACE, value: boutique }
+            # G4-20: kiến thức riêng của app (profiles/*.yaml); render.py đặt theo target (khách: generic)
+            - { name: APP_PROFILE, value: online-boutique }
             - { name: LOG_LEVEL, value: INFO }
             - { name: EXECUTOR_MODE, value: k8s }
             - { name: KUBECONFIG_REMEDIATION_EXECUTOR, value: /var/run/aiops/kubeconfigs/remediation-executor.kubeconfig }

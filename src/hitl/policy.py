@@ -1,7 +1,8 @@
 """Policy xác định cho đề xuất (MVP-06, PRD F4/F5). Code thuần, không LLM, không I/O.
 
 - Allowlist (nguồn: `src/models/proposal.py`): `rollout_restart`, `scale` 1–3 replica, `delete_pod` đúng 1 pod; chỉ
-  namespace `boutique`, target là tên Deployment hợp lệ và không nằm trong `PROTECTED_TARGETS` (G4-16).
+  MỘT namespace (`allowed_namespace()` theo app profile, G4-20; mặc định `boutique`), target là tên Deployment hợp lệ
+  và không bị app profile cấm với hành động đó (`protected_reason`, G4-16).
 - RBAC: SRE tạo / gửi duyệt; chỉ Team Lead approve / reject; `agent` chỉ được tạo draft.
 - SoD: người duyệt khác requester (kiểm TRƯỚC vai trò để thông báo rõ "tự duyệt").
 - Hết hạn: `pending` quá `APPROVAL_TTL_MINUTES` (15 phút) kể từ submit → `expired`, approve trả 410.
@@ -16,10 +17,10 @@ from datetime import datetime, timedelta
 
 from src.models.proposal import (
     ALLOWED_ACTIONS,
-    ALLOWED_NAMESPACE,
     APPROVAL_TTL_MINUTES,
     Proposal,
     ProposalCreate,
+    allowed_namespace,
     check_params,
     protected_reason,
 )
@@ -44,9 +45,10 @@ def check_action(p: ProposalCreate | Proposal) -> None:
     """Allowlist. Kiểm lúc tạo và kiểm LẠI ngay trước khi thực thi."""
     if p.action not in ALLOWED_ACTIONS:
         raise PolicyError(403, "ACTION_NOT_ALLOWED", f"Hành động {p.action!r} ngoài allowlist")
-    namespace = getattr(p, "namespace", ALLOWED_NAMESPACE)
-    if namespace != ALLOWED_NAMESPACE:
-        raise PolicyError(403, "ACTION_NOT_ALLOWED", f"Chỉ được thao tác trong namespace {ALLOWED_NAMESPACE}")
+    allowed = allowed_namespace()
+    namespace = getattr(p, "namespace", allowed)
+    if namespace != allowed:
+        raise PolicyError(403, "ACTION_NOT_ALLOWED", f"Chỉ được thao tác trong namespace {allowed}")
     if not _DNS1123.match(p.target or ""):
         raise PolicyError(403, "ACTION_NOT_ALLOWED", f"Target {p.target!r} không phải tên Deployment hợp lệ")
     reason = protected_reason(p.action, p.target)

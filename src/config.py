@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -89,7 +89,12 @@ class Settings(BaseSettings):
     # Mặc định là DNS trong cluster; chạy trên laptop thì trỏ NodePort qua Tailscale.
     prometheus_url: str = "http://kps-prometheus.monitoring.svc.cluster.local:9090"
     jaeger_url: str = "http://jaeger.monitoring.svc.cluster.local:16686"
-    boutique_namespace: str = "boutique"
+    # App profile (G4-20): kiến thức riêng của app được giám sát (src/app_profile.py, profiles/*.yaml).
+    # Tên profile (online-boutique | generic) hoặc đường dẫn file .yaml.
+    app_profile: str = "online-boutique"
+    # Namespace app được giám sát = allowlist namespace của HITL. Rỗng = lấy theo profile. Tên cũ BOUTIQUE_NAMESPACE
+    # vẫn đọc (manifest và image cũ dùng tên này).
+    app_namespace: str = Field(default="", validation_alias=AliasChoices("APP_NAMESPACE", "BOUTIQUE_NAMESPACE", "app_namespace"))
     live_window_minutes: int = Field(default=15, ge=1, le=360)
     http_timeout_seconds: float = Field(default=10.0, gt=0)
 

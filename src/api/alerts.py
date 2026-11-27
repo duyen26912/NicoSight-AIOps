@@ -25,6 +25,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from src.api.errors import ApiError
+from src.app_profile import get_profile
 from src.config import get_settings
 from src.hitl.audit import get_audit_log
 from src.models.incident import Alert
@@ -65,8 +66,8 @@ _AM_SEVERITY = {"critical": "critical", "error": "error", "warning": "warning", 
 
 def _am_service(labels: dict[str, str]) -> str | None:
     # Rule có sẵn của kube-prometheus (vd. KubePodCrashLooping) gắn service="kps-kube-state-metrics"
-    # (service bị scrape), không phải service bị lỗi: ưu tiên deployment / pod trong boutique.
-    if labels.get("namespace") == get_settings().boutique_namespace:
+    # (service bị scrape), không phải service bị lỗi: ưu tiên deployment / pod trong namespace của app (app profile).
+    if labels.get("namespace") == get_profile().namespace:
         for key in ("deployment", "pod", "container"):
             if svc := pagerduty.normalize_service(labels.get(key)):
                 return svc

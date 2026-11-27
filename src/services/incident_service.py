@@ -358,8 +358,8 @@ def _live_topology() -> ServiceGraph | None:
     from src.evidence.topology import build_service_graph
 
     ds = LiveDataSource()
-    # MVP-26: bù cạnh Online Boutique còn thiếu (payment/currency Node.js không nối trace, cart/redis không có
-    # tracing) như phía chẩn đoán, không thì alert của service thiếu cạnh luôn bị tách thành incident riêng.
+    # MVP-26: bù cạnh còn thiếu theo app profile (Online Boutique: payment/currency Node.js không nối trace,
+    # cart/redis không có tracing) như phía chẩn đoán, không thì alert của service thiếu cạnh luôn bị tách thành incident riêng.
     return with_known_edges(build_service_graph(ds.topology(ds.window())))
 
 

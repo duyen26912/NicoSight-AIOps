@@ -23,6 +23,19 @@ SHARED_RULES = """- Trả lời tiếng Việt có dấu.
 - Khi không chắc → nói "tôi không chắc", không bịa."""
 
 
+def render_app_context(text: str) -> str:
+    """Điền kiến thức của app profile (G4-20) vào prompt RCA: `{{app_description}}` và `{{telemetry_notes}}`.
+
+    `{{telemetry_notes}}` đứng riêng một dòng; profile không có ghi chú (generic) thì bỏ cả dòng đó.
+    """
+    from src.app_profile import get_profile
+
+    profile = get_profile()
+    out = text.replace("{{app_description}}", profile.describe_app())
+    notes = profile.telemetry_notes
+    return out.replace("{{telemetry_notes}}\n", notes + "\n" if notes else "").replace("{{telemetry_notes}}", notes)
+
+
 @lru_cache(maxsize=16)
 def load_prompt(name: str) -> str:
     """Đọc prompt file, cache kết quả. Raise FileNotFoundError nếu thiếu."""
