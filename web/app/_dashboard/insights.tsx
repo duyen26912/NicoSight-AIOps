@@ -161,7 +161,8 @@ export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase:
 // ---------- Việc của SRE (một card, hai tab) ----------
 
 /** Số dòng mỗi tab; nhiều hơn thì "Xem tất cả". */
-const SRE_VISIBLE = 5;
+/** 4 dòng vừa chiều cao card (cao bằng Xu hướng sự cố bên phải); nhiều hơn thì hiện "còn N mục khác". */
+const SRE_VISIBLE = 4;
 
 function RowLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -202,19 +203,20 @@ export function SreWorkCard({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b pt-4 pb-0">
-        <div className="min-w-0">
+        {/* "Xem tất cả" cùng hàng với dòng mô tả (không căn giữa theo cả khối tiêu đề). */}
+        <div className="col-span-full min-w-0">
           <CardTitle className="text-base font-semibold">Công việc cần xử lý</CardTitle>
-          <CardDescription>Các nhiệm vụ đang chờ SRE thực hiện</CardDescription>
+          <div className="flex items-baseline justify-between gap-3">
+            <CardDescription>Các nhiệm vụ đang chờ SRE thực hiện</CardDescription>
+            <ViewAll href="/incidents" />
+          </div>
         </div>
-        <CardAction className="self-center">
-          <ViewAll href="/incidents" />
-        </CardAction>
         <Tabs value={active} onValueChange={(v) => v && setTab(v as "triage" | "drafts")} className="col-span-full">
           <TabsList variant="line" className="h-10 gap-2">
-            <TabsTrigger value="triage" className="px-3">
+            <TabsTrigger value="triage" className={TAB_ACTIVE_BLUE}>
               Cần phân loại <TabCount n={triage.length} />
             </TabsTrigger>
-            <TabsTrigger value="drafts" className="px-3">
+            <TabsTrigger value="drafts" className={TAB_ACTIVE_BLUE}>
               Đề xuất cần gửi duyệt <TabCount n={ready ? drafts.length : null} />
             </TabsTrigger>
           </TabsList>
@@ -284,9 +286,16 @@ export function SreWorkCard({
   );
 }
 
+/** Tab đang chọn: chữ, gạch chân và ô số màu xanh (primary) thay cho màu đen mặc định của Tabs "line". */
+const TAB_ACTIVE_BLUE = "px-3 data-active:text-primary after:bg-primary dark:data-active:text-primary";
+
+/** Ô số cạnh tên tab: căn giữa theo chiều dọc với chữ; tab đang chọn tô xanh nhạt. */
 function TabCount({ n }: { n: number | null }) {
   return (
-    <Badge variant="secondary" className="h-4.5 min-w-4.5 px-1.5 text-[11px] tabular-nums">
+    <Badge
+      variant="secondary"
+      className="inline-flex h-5 min-w-5 items-center justify-center px-1.5 text-[11px] leading-none tabular-nums in-data-active:bg-primary/10 in-data-active:text-primary"
+    >
       {n ?? "…"}
     </Badge>
   );

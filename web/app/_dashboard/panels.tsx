@@ -150,18 +150,19 @@ export function ProposalApprovalsCard({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b py-4">
-        <div className="min-w-0">
+        <div className="col-span-full min-w-0">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
             Đề xuất chờ phê duyệt
             <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-xs tabular-nums" aria-label={`${count ?? "…"} đề xuất đang chờ`}>
               {count ?? "…"}
             </Badge>
           </CardTitle>
-          <CardDescription>Các đề xuất do SRE gửi lên và đang chờ Team Lead xem xét</CardDescription>
+          {/* "Xem tất cả" cùng hàng với dòng mô tả, giống card "Công việc cần xử lý" của SRE. */}
+          <div className="flex items-baseline justify-between gap-3">
+            <CardDescription>Các đề xuất do SRE gửi lên và đang chờ Team Lead xem xét</CardDescription>
+            <ViewAll href="/incidents?status=awaiting_approval" />
+          </div>
         </div>
-        <CardAction className="self-center">
-          <ViewAll href="/incidents?status=awaiting_approval" />
-        </CardAction>
       </CardHeader>
       <CardContent className="px-0">
         {rows.length ? (
