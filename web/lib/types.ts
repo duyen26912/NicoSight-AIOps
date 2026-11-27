@@ -271,8 +271,17 @@ export interface SourceStats {
   last_updated_at: string | null;
 }
 
+/** Số thẻ sự cố Train theo (bộ, loại lỗi). Tab "Sự cố Train" tự cộng theo bộ hoặc theo loại lỗi. */
+export interface TrainBucket {
+  dataset: string; // vd. "re1-ob", "re2-ss" ("unknown" nếu metadata thiếu)
+  fault: string; // vd. "cpu", "mem", "delay", "loss", "disk", "socket"
+  count: number;
+  with_vector: number;
+}
+
 export interface KnowledgeSummary {
   sources: SourceStats[];
+  train_breakdown: TrainBucket[]; // sắp theo bộ rồi loại lỗi; tổng count = sources["train_incident"].count
   runbook_documents: number; // số file runbook
   rejections_active: number;
   rejections_retracted: number;

@@ -28,6 +28,7 @@ from src.models.knowledge import (
     RunbookSectionRef,
     RunbookSummary,
     SourceStats,
+    TrainBucket,
 )
 from src.models.proposal import Proposal, ProposalCreate
 from src.models.rca import Evidence, RCAResult, Recommendation, Suspect
@@ -184,6 +185,7 @@ TS_TO_MODEL = {
     "User": User,
     "KnowledgeSummary": KnowledgeSummary,
     "SourceStats": SourceStats,
+    "TrainBucket": TrainBucket,
     "RejectionMemoryItem": RejectionMemoryItem,
     "RejectionPage": RejectionPage,
     "Retraction": Retraction,

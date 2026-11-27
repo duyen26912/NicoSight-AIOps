@@ -216,7 +216,7 @@ def test_summary_and_runbooks_read_ingested_knowledge(world, persistence_urls):
     assert (by["runbook"].count, by["runbook"].with_vector, by["train_incident"].count) == (n, n, 0)
     assert (by["rejection"].count, by["rejection"].with_vector, s.rejections_active) == (1, 0, 1)
     assert s.runbook_documents == len(list(ik.RUNBOOK_DIR.glob("rb-*.md"))) and s.embedding_models == ["hash-1536"]
-    assert s.last_ingest_at is not None
+    assert s.last_ingest_at is not None and s.train_breakdown == []
 
     books = world.catalog.runbooks()
     assert [b.id for b in books] == sorted(p.stem for p in ik.RUNBOOK_DIR.glob("rb-*.md"))
@@ -232,3 +232,22 @@ def test_summary_and_runbooks_read_ingested_knowledge(world, persistence_urls):
     for sec in detail.sections:
         assert sec.body in text and f"## {sec.heading}" in detail.markdown
     assert world.catalog.runbook("rb-404-khong-co") is None and world.catalog.runbook("../etc") is None
+
+
+def test_summary_train_breakdown_by_dataset_and_fault(world, persistence_urls):
+    """Tab "Sự cố Train" (G4-15): số thẻ theo (bộ, loại lỗi), tổng khớp count của nguồn train_incident."""
+    cards = ik.load_train_cards()
+    with psycopg.connect(persistence_urls["TEST_DATABASE_URL_APP"]) as conn:
+        ik.ingest_train_cards(conn, cards, vs.HashEmbedder())
+        conn.commit()
+    s = world.catalog.summary()
+    total = next(x for x in s.sources if x.source == "train_incident").count
+    expected: dict[tuple[str, str], int] = {}
+    for c in cards:
+        key = (c.metadata["dataset"], c.metadata["fault"])
+        expected[key] = expected.get(key, 0) + 1
+    got = [(b.dataset, b.fault) for b in s.train_breakdown]
+    assert got == sorted(expected) and {k: b.count for k, b in zip(got, s.train_breakdown)} == expected
+    assert sum(b.count for b in s.train_breakdown) == total == len(cards)
+    assert all(b.with_vector == b.count for b in s.train_breakdown)
+    assert {b.dataset for b in s.train_breakdown} == set(ik.TRAIN_DATASETS)

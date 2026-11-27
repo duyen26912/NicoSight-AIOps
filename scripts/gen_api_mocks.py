@@ -28,6 +28,7 @@ from src.models.knowledge import (  # noqa: E402
     RejectionPage,
     Retraction,
     SourceStats,
+    TrainBucket,
 )
 from src.models.rca import Citation, Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
 
@@ -255,6 +256,11 @@ def knowledge_summary() -> KnowledgeSummary:
         sources=[SourceStats(source="runbook", count=35, with_vector=35, last_updated_at=t(-600)),
                  SourceStats(source="train_incident", count=215, with_vector=215, last_updated_at=t(-600)),
                  SourceStats(source="rejection", count=3, with_vector=0, last_updated_at=t(-30))],
+        # Đúng phân bố của knowledge/train_incidents/cards.jsonl: RE1-OB 5 loại × 25, RE2-SS 6 loại × 15 = 215
+        train_breakdown=[TrainBucket(dataset=d, fault=f, count=n, with_vector=n)
+                         for d, faults, n in (("re1-ob", ("cpu", "delay", "disk", "loss", "mem"), 25),
+                                              ("re2-ss", ("cpu", "delay", "disk", "loss", "mem", "socket"), 15))
+                         for f in faults],
         runbook_documents=7, rejections_active=2, rejections_retracted=1,
         embedding_models=["text-embedding-3-small"], last_ingest_at=t(-600),
     )
