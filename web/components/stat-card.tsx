@@ -199,26 +199,29 @@ export function StatCard({
     "block h-full w-full rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/40";
   if (onClick && href) {
     return (
-      <Link
-        href={href}
-        onClick={(e) => {
-          if (active) return; // đang chọn: mở danh sách như link thường
-          e.preventDefault();
-          onClick();
-        }}
-        // Tên đọc giữ cố định; trạng thái chọn báo bằng aria-current, thao tác của lần bấm tới đọc qua aria-describedby
-        // (đổi theo trạng thái) và title cho người dùng chuột. KpiRow thông báo thêm khi đổi thẻ (aria-live).
-        aria-current={active || undefined}
-        aria-label={label}
-        aria-describedby={hintId}
-        title={active ? "Bấm để xem danh sách" : "Bấm để chọn thẻ này"}
-        className={cn(wrap, active && "hover:[&>[data-slot=card]]:bg-primary")}
-      >
-        {card}
+      <>
+        <Link
+          href={href}
+          onClick={(e) => {
+            if (active) return; // đang chọn: mở danh sách như link thường
+            e.preventDefault();
+            onClick();
+          }}
+          // Tên đọc giữ cố định; trạng thái chọn báo bằng aria-current, thao tác của lần bấm tới đọc qua aria-describedby
+          // (đổi theo trạng thái) và title cho người dùng chuột. KpiRow thông báo thêm khi đổi thẻ (aria-live).
+          aria-current={active || undefined}
+          aria-label={label}
+          aria-describedby={hintId}
+          title={active ? "Bấm để xem danh sách" : "Bấm để chọn thẻ này"}
+          className={cn(wrap, active && "hover:[&>[data-slot=card]]:bg-primary")}
+        >
+          {card}
+        </Link>
+        {/* Mô tả nằm NGOÀI link (tránh bị đọc hai lần); sr-only nên không chiếm ô lưới. */}
         <span id={hintId} className="sr-only">
           {active ? "Đang chọn. Bấm để xem danh sách đã lọc." : "Bấm để chọn thẻ này."}
         </span>
-      </Link>
+      </>
     );
   }
   if (onClick) {
