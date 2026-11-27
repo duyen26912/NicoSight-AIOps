@@ -59,8 +59,8 @@ function StatusDonut({ stages, total }: { stages: PipelineStage[]; total: number
   const config = Object.fromEntries(stages.map((s) => [s.key, { label: s.label, color: STAGE_COLOR[s.key] }])) satisfies ChartConfig;
   const data = stages.filter((s) => s.count > 0).map((s) => ({ key: s.key, label: s.label, count: s.count }));
   return (
-    <div className="relative size-40 shrink-0">
-      <ChartContainer config={config} className="aspect-square size-40">
+    <div className="relative size-36 shrink-0">
+      <ChartContainer config={config} className="aspect-square size-36">
         <PieChart>
           <ChartTooltip content={<ChartTooltipContent nameKey="key" hideLabel />} />
           {data.length ? (
@@ -68,8 +68,8 @@ function StatusDonut({ stages, total }: { stages: PipelineStage[]; total: number
               data={data}
               dataKey="count"
               nameKey="key"
-              innerRadius={54}
-              outerRadius={76}
+              innerRadius={50}
+              outerRadius={70}
               paddingAngle={data.length > 1 ? 2 : 0}
               cornerRadius={3}
               stroke="var(--card)"
@@ -80,12 +80,12 @@ function StatusDonut({ stages, total }: { stages: PipelineStage[]; total: number
               ))}
             </Pie>
           ) : (
-            <Pie data={[{ key: "empty", count: 1 }]} dataKey="count" innerRadius={54} outerRadius={76} fill="var(--muted)" strokeWidth={0} isAnimationActive={false} />
+            <Pie data={[{ key: "empty", count: 1 }]} dataKey="count" innerRadius={50} outerRadius={70} fill="var(--muted)" strokeWidth={0} isAnimationActive={false} />
           )}
         </PieChart>
       </ChartContainer>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl leading-none font-medium tabular-nums">{total}</span>
+        <span className="text-2xl leading-none font-semibold tabular-nums">{total}</span>
         <span className="mt-1 text-xs text-muted-foreground">incident</span>
       </div>
     </div>
@@ -93,16 +93,16 @@ function StatusDonut({ stages, total }: { stages: PipelineStage[]; total: number
 }
 
 /**
- * Phân bố trạng thái: biểu đồ tròn + danh sách nhãn · số · %. Card đủ rộng (container ≥ 26rem) thì danh sách nằm cạnh,
- * hẹp hơn thì xếp dưới — không cắt nhãn.
+ * Phân bố trạng thái: biểu đồ tròn bên trái, danh sách nhãn, số, % bên phải (card 1/3 hàng 3 Tổng quan).
+ * Chỉ khi card quá hẹp (container < 17rem, vd. màn điện thoại xoay dọc) mới xếp danh sách xuống dưới.
  */
 export function StatusBreakdown({ stages, total }: { stages: PipelineStage[]; total: number }) {
   const pct = (n: number) => (total ? Math.round((n / total) * 100) : 0);
   return (
     <div className="@container">
-      <div className="flex flex-col items-center gap-6 @[26rem]:flex-row">
+      <div className="flex flex-col items-center gap-5 @[17rem]:flex-row">
         <StatusDonut stages={stages} total={total} />
-        <ul className="w-full min-w-0 flex-1 space-y-2 text-sm">
+        <ul className="w-full min-w-0 flex-1 space-y-2 text-[13px]">
           {stages.map((s) => (
             <li key={s.key} className="flex items-center gap-2">
               <span className="size-2.5 shrink-0 rounded-full" style={{ background: STAGE_COLOR[s.key] }} aria-hidden />
@@ -110,7 +110,7 @@ export function StatusBreakdown({ stages, total }: { stages: PipelineStage[]; to
                 {s.label}
               </span>
               <span className="font-medium tabular-nums">{s.count}</span>
-              <span className="w-10 shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums">{pct(s.count)}%</span>
+              <span className="w-9 shrink-0 text-right font-mono text-xs text-muted-foreground tabular-nums">{pct(s.count)}%</span>
             </li>
           ))}
         </ul>

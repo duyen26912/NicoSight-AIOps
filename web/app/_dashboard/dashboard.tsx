@@ -28,8 +28,8 @@ import { cn } from "@/lib/utils";
 
 import { computeDashboard, RANGE_LABEL, RANGE_SHORT, rangePhrase, type RangeKey } from "./data";
 import { IncidentTrendChart, StatusBreakdown, TrendLegend } from "./incident-chart";
-import { AiQualityCard, DraftsCard, TimingCard, TriageCard } from "./insights";
-import { ActivityCard, PendingApprovalsCard, TopServicesCard } from "./panels";
+import { AiQualityCard, SreWorkCard, TimingCard } from "./insights";
+import { ActivityCard, ProposalApprovalsCard, TopServicesCard } from "./panels";
 import { useIncidentDetails } from "./use-incident-details";
 
 const RANGES = Object.keys(RANGE_LABEL) as RangeKey[];
@@ -181,26 +181,26 @@ export function Dashboard() {
         />
       </section>
 
+      {/* Bố cục GIỐNG NHAU cho SRE và Team Lead; chỉ card trái hàng 2 đổi nội dung theo role.
+          Hàng 2: card theo role 40% + Xu hướng sự cố 60%. Hàng 3: Chất lượng AI 30%, Phân bố trạng thái 40%, Thời gian xử lý 30%. Hàng 4: 2 card bằng nhau. */}
       {stats ? (
         <>
-          {/* Thứ tự theo vai trò (SAP Fiori Overview Page): việc của mình lên đầu. */}
-          {isSre ? (
-            <>
-              <div className="grid gap-4 xl:grid-cols-2">
-                <TriageCard items={stats.triage} now={stats.ref} />
-                <DraftsCard candidates={stats.draftCandidates} details={details} ready={detailsReady} />
-              </div>
-              <PendingApprovalsCard items={stats.pendingApprovals} now={stats.ref} details={details} />
-            </>
-          ) : (
-            <PendingApprovalsCard items={stats.pendingApprovals} now={stats.ref} details={details} />
-          )}
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            {isSre ? (
+              <SreWorkCard
+                triage={stats.triage}
+                candidates={stats.draftCandidates}
+                details={details}
+                ready={detailsReady}
+                now={stats.ref}
+              />
+            ) : (
+              <ProposalApprovalsCard items={stats.pendingApprovals} now={stats.ref} details={details} ready={detailsReady} />
+            )}
 
-          {/* Biểu đồ xu hướng (2/3) cạnh Thời gian xử lý; hàng dưới: phân bố trạng thái + chất lượng AI. */}
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
             <Card className="gap-3">
               <CardHeader>
-                <CardTitle className="text-base font-medium">Xu hướng sự cố</CardTitle>
+                <CardTitle className="text-base font-semibold">Xu hướng sự cố</CardTitle>
                 <CardDescription>
                   Số incident mới và đã xử lý theo {chartRange === "24h" ? "giờ" : "ngày"}
                 </CardDescription>
@@ -221,14 +221,13 @@ export function Dashboard() {
                 <IncidentTrendChart data={chart} />
               </CardContent>
             </Card>
-
-            <TimingCard timing={stats.timing} rangePhrase={phrase} />
           </div>
 
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]">
+            <AiQualityCard ai={stats.ai} rangePhrase={phrase} />
             <Card className="gap-3">
               <CardHeader>
-                <CardTitle className="text-base font-medium">Phân bố trạng thái</CardTitle>
+                <CardTitle className="text-base font-semibold">Phân bố trạng thái</CardTitle>
                 <CardDescription>
                   {stats.inRangeTotal} incident {phrase}
                 </CardDescription>
@@ -237,10 +236,9 @@ export function Dashboard() {
                 <StatusBreakdown stages={stats.pipeline} total={stats.inRangeTotal} />
               </CardContent>
             </Card>
-            <AiQualityCard ai={stats.ai} rangePhrase={phrase} />
+            <TimingCard timing={stats.timing} rangePhrase={phrase} />
           </div>
 
-          {/* 50/50 như hàng trên (Phân bố trạng thái / Chất lượng AI) để đường chia giữa thẳng hàng; hai khối cao bằng nhau. */}
           <div className="grid gap-4 xl:grid-cols-2">
             {/* Trống trong khoảng đang chọn → thao tác sửa: xem toàn bộ thời gian (spec F7). */}
             <TopServicesCard services={stats.topServices} rangeLabel={rangeLabel} onShowAllTime={showAllTime} />
@@ -249,12 +247,12 @@ export function Dashboard() {
         </>
       ) : loading ? (
         <>
-          <LoadingCard rows={2} />
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <LoadingCard rows={4} />
             <LoadingCard rows={4} />
           </div>
-          <div className="grid gap-4 xl:grid-cols-2">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]">
+            <LoadingCard rows={3} />
             <LoadingCard rows={3} />
             <LoadingCard rows={3} />
           </div>
