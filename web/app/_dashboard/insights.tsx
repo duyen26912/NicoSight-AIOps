@@ -71,7 +71,7 @@ function TimingRow({ label, hint, value, prev, n, unit }: { label: string; hint:
         </span>
         <span className="text-xs text-muted-foreground tabular-nums">{n ? `${n} ${unit}` : null}</span>
       </div>
-      <div className="text-2xl leading-8 font-semibold tracking-tight tabular-nums">{formatDuration(value)}</div>
+      <div className="text-3xl leading-9 font-semibold tracking-tight tabular-nums">{formatDuration(value)}</div>
       <div className="text-xs">
         <Delta cur={value} prev={prev} />
       </div>
@@ -120,7 +120,7 @@ export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase:
         title="Chất lượng chẩn đoán AI"
         description={ai.diagnosed ? `${ai.diagnosed} incident ${rangePhrase}` : `Chưa có chẩn đoán ${rangePhrase}`}
       />
-      {/* Ngang như Phân bố trạng thái: số lớn bên trái, tỉ lệ từng mức bên phải, thanh tỉ lệ chạy hết chiều ngang dưới cùng. */}
+      {/* Ngang như Phân bố trạng thái: số lớn bên trái, tỉ lệ từng mức bên phải, thanh tỉ lệ (dày 14px) ngay bên dưới. */}
       <CardContent className="flex flex-1 flex-col gap-4">
         <div className="flex items-start gap-5">
           <div className="shrink-0">
@@ -147,7 +147,7 @@ export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase:
           )}
         </div>
         {ai.diagnosed ? (
-          <div className="mt-auto flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tỉ lệ độ tin cậy">
+          <div className="flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tỉ lệ độ tin cậy">
             {CONFIDENCE_ORDER.filter((c) => ai.mix[c] > 0).map((c) => (
               <span key={c} className={cn("h-full", BAR_CLASS[c])} style={{ width: `${(ai.mix[c] / ai.diagnosed) * 100}%` }} />
             ))}
@@ -203,14 +203,14 @@ export function SreWorkCard({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b pt-4 pb-0">
-        {/* "Xem tất cả" cùng hàng với dòng mô tả (không căn giữa theo cả khối tiêu đề). */}
-        <div className="col-span-full min-w-0 space-y-1">
+        <div className="min-w-0 space-y-1">
           <CardTitle className="text-base font-semibold">Công việc cần xử lý</CardTitle>
-          <div className="flex items-baseline justify-between gap-3">
-            <CardDescription>Các nhiệm vụ đang chờ SRE thực hiện</CardDescription>
-            <ViewAll href="/incidents" />
-          </div>
+          <CardDescription>Các nhiệm vụ đang chờ SRE thực hiện</CardDescription>
         </div>
+        {/* "Xem tất cả" ở góc trên phải, ngang tiêu đề, giống Service bị ảnh hưởng / Hoạt động gần đây. */}
+        <CardAction>
+          <ViewAll href="/incidents" />
+        </CardAction>
         <Tabs value={active} onValueChange={(v) => v && setTab(v as "triage" | "drafts")} className="col-span-full">
           <TabsList variant="line" className="h-10 gap-2">
             <TabsTrigger value="triage" className={TAB_ACTIVE_BLUE}>
