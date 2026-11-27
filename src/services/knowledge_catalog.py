@@ -28,6 +28,7 @@ from src.models.knowledge import (
     RunbookSectionRef,
     RunbookSummary,
     SourceStats,
+    TrainBucket,
 )
 from src.services.knowledge_guard import record_leaks
 
@@ -103,6 +104,9 @@ class KnowledgeCatalog:
             docs = conn.execute("SELECT count(DISTINCT COALESCE(metadata->>'runbook_id', split_part(id, '#', 1))) "
                                 "FROM runbooks").fetchone()[0]
             retracted = conn.execute("SELECT count(*) FROM rejection_retractions").fetchone()[0]
+            breakdown = [TrainBucket(dataset=d, fault=f, count=n, with_vector=vec) for d, f, n, vec in conn.execute(
+                "SELECT COALESCE(metadata->>'dataset', 'unknown') AS d, COALESCE(metadata->>'fault', 'unknown') AS f, "
+                "count(*), count(embedding) FROM train_incidents GROUP BY 1, 2 ORDER BY 1, 2").fetchall()]
             models = [r[0] for r in conn.execute(
                 "SELECT DISTINCT embedding_model FROM (SELECT embedding_model FROM runbooks UNION ALL "
                 "SELECT embedding_model FROM train_incidents UNION ALL SELECT embedding_model FROM rejection_reasons) m "
@@ -111,6 +115,7 @@ class KnowledgeCatalog:
         ingested = [t for t in (by["runbook"].last_updated_at, by["train_incident"].last_updated_at) if t]
         return KnowledgeSummary(
             sources=stats,
+            train_breakdown=breakdown,
             runbook_documents=docs,
             rejections_active=by["rejection"].count - retracted,
             rejections_retracted=retracted,

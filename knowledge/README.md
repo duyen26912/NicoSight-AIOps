@@ -87,7 +87,8 @@ Lần chẩn đoán **live** sau tra theo service của top-5 (khớp có cấu 
 service và incident live đã resolved có cùng root cause, đặt đầu mục "Tri thức tham khảo" của prompt. Lý do reject
 trích được (`rej-…`, citation nguồn `rejection`). **Replay (RCAEval) không tra memory live.**
 
-**Xem và thu hồi (G4-14, PRD v2.5).** Trang Memory của dashboard (G4-15) đọc `GET /api/v1/knowledge/summary`,
+**Xem và thu hồi (G4-14, PRD v2.5).** Trang Memory của dashboard (G4-15) đọc `GET /api/v1/knowledge/summary`
+(số bản ghi theo nguồn; `train_breakdown`: số thẻ Train theo bộ × loại lỗi, gom từ `metadata` dataset / fault),
 `/knowledge/rejections` (lọc service / action / người từ chối / còn hiệu lực hay đã thu hồi; mỗi dòng kèm số incident
 có RCA đang lưu trích nó) và `/knowledge/runbooks[/{id}]`. Lý do sai hoặc lỗi thời: Team Lead gọi
 `POST /knowledge/rejections/{id}/retract` kèm lý do (bắt buộc). Memory vẫn chỉ thêm: dòng gốc giữ nguyên, thu hồi là

@@ -29,8 +29,20 @@ class SourceStats(BaseModel):
     last_updated_at: datetime | None = Field(None, description="Lần ghi gần nhất (ingest, hoặc reject với nguồn rejection)")
 
 
+class TrainBucket(BaseModel):
+    """Số thẻ sự cố Train theo một cặp (bộ, loại lỗi); tab "Sự cố Train" của trang Memory tự cộng theo bộ / loại lỗi."""
+
+    dataset: str = Field(..., description="Bộ dữ liệu Train của thẻ, vd. re1-ob, re2-ss ('unknown' nếu metadata thiếu)")
+    fault: str = Field(..., description="Loại lỗi, vd. cpu, mem, delay, loss, disk, socket ('unknown' nếu thiếu)")
+    count: int
+    with_vector: int = Field(..., description="Số thẻ trong nhóm đã có embedding")
+
+
 class KnowledgeSummary(BaseModel):
     sources: list[SourceStats]
+    train_breakdown: list[TrainBucket] = Field(
+        default_factory=list, description="Thẻ Train theo (bộ, loại lỗi), sắp theo bộ rồi loại lỗi; tổng = count của train_incident"
+    )
     runbook_documents: int = Field(..., description="Số file runbook (mỗi file 5 mục)")
     rejections_active: int
     rejections_retracted: int
