@@ -217,8 +217,9 @@ export function StatCard({
         >
           {card}
         </Link>
-        {/* Mô tả nằm NGOÀI link (tránh bị đọc hai lần); sr-only nên không chiếm ô lưới. */}
-        <span id={hintId} className="sr-only">
+        {/* `hidden`: không nằm trong luồng đọc tuần tự / không bị đọc hai lần, nhưng aria-describedby vẫn lấy được
+            nội dung (mô tả được tính cả từ phần tử ẩn); không chiếm ô lưới. */}
+        <span id={hintId} hidden>
           {active ? "Đang chọn. Bấm để xem danh sách đã lọc." : "Bấm để chọn thẻ này."}
         </span>
       </>
