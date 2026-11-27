@@ -4,7 +4,7 @@
 import type { LucideIcon } from "lucide-react";
 import { ArrowDownIcon, ArrowUpIcon, MinusIcon } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -51,14 +51,20 @@ export interface Trend {
   good?: boolean;
 }
 
-function TrendText({ trend }: { trend: Trend }) {
+function TrendText({ trend, onAccent = false }: { trend: Trend; onAccent?: boolean }) {
   const Icon = trend.direction === "up" ? ArrowUpIcon : trend.direction === "down" ? ArrowDownIcon : MinusIcon;
   const good = trend.good ?? trend.direction === "up";
   return (
     <span
       className={cn(
         "inline-flex items-center gap-0.5 font-medium",
-        trend.direction === "flat" ? "text-muted-foreground" : good ? "text-success" : "text-critical",
+        onAccent
+          ? "-my-0.5 rounded-md bg-white/20 px-1.5 py-0.5 text-primary-foreground" // -my bù py: khung chip không làm thẻ cao thêm
+          : trend.direction === "flat"
+            ? "text-muted-foreground"
+            : good
+              ? "text-success"
+              : "text-critical",
       )}
     >
       <Icon className="size-3.5" aria-hidden />
@@ -83,6 +89,7 @@ export function StatCard({
   href,
   onClick,
   pressed,
+  active = false,
 }: {
   label: string;
   value: ReactNode;
@@ -104,8 +111,14 @@ export function StatCard({
   /** Bấm cả thẻ để chạy một thao tác (vd. áp bộ lọc ngay trên trang); `pressed` = đang được chọn. */
   onClick?: () => void;
   pressed?: boolean;
+  /**
+   * Thẻ đang được chọn (4 thẻ KPI Tổng quan): nền xanh đặc (`bg-primary`), chữ trắng.
+   * Có `href` + `onClick`: bấm thẻ CHƯA chọn thì chỉ chọn (không mở link), bấm thẻ ĐANG chọn thì mở danh sách.
+   */
+  active?: boolean;
 }) {
   const sm = size === "sm";
+  const hintId = useId();
   if (layout === "figure") {
     const FigureIcon = icon;
     return (
@@ -131,10 +144,17 @@ export function StatCard({
     );
   }
   const card = (
-    <Card size={sm ? "sm" : "default"} className={cn("gap-0 px-(--card-spacing)", className)}>
+    <Card
+      size={sm ? "sm" : "default"}
+      className={cn(
+        "gap-0 px-(--card-spacing) transition-colors duration-300",
+        className,
+        active && "bg-primary text-primary-foreground ring-primary",
+      )}
+    >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className={cn("truncate text-muted-foreground", sm ? "text-xs" : "text-sm")} title={label}>
+          <p className={cn("truncate", active ? "text-primary-foreground/85" : "text-muted-foreground", sm ? "text-xs" : "text-sm")} title={label}>
             {label}
           </p>
           {loading ? (
@@ -145,6 +165,7 @@ export function StatCard({
                 "mt-1 font-semibold tracking-tight text-foreground tabular-nums",
                 sm ? "truncate text-lg leading-7" : "text-3xl",
                 valueClassName,
+                active && "text-primary-foreground",
               )}
             >
               {value}
@@ -152,12 +173,23 @@ export function StatCard({
           )}
         </div>
         {icon ? (
-          <IconTile icon={icon} tone={tone} iconClassName={iconClassName} className={sm ? "size-8 [&_svg]:size-4" : undefined} />
+          <IconTile
+            icon={icon}
+            tone={tone}
+            iconClassName={iconClassName}
+            className={cn(sm && "size-8 [&_svg]:size-4", active && "bg-white text-primary")}
+          />
         ) : null}
       </div>
       {footnote || trend ? (
-        <p className={cn("flex min-w-0 items-center gap-x-1.5 text-xs whitespace-nowrap text-muted-foreground", sm ? "mt-1" : "mt-3")}>
-          {trend ? <TrendText trend={trend} /> : null}
+        <p
+          className={cn(
+            "flex min-w-0 items-center gap-x-1.5 text-xs whitespace-nowrap",
+            active ? "text-primary-foreground/85" : "text-muted-foreground",
+            sm ? "mt-1" : "mt-3",
+          )}
+        >
+          {trend ? <TrendText trend={trend} onAccent={active} /> : null}
           {footnote ? <span className="min-w-0 truncate">{footnote}</span> : null}
         </p>
       ) : null}
@@ -165,6 +197,34 @@ export function StatCard({
   );
   const wrap =
     "block h-full w-full rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/40";
+  if (onClick && href) {
+    return (
+      <>
+        <Link
+          href={href}
+          onClick={(e) => {
+            if (active) return; // đang chọn: mở danh sách như link thường
+            e.preventDefault();
+            onClick();
+          }}
+          // Tên đọc giữ cố định; trạng thái chọn báo bằng aria-current, thao tác của lần bấm tới đọc qua aria-describedby
+          // (đổi theo trạng thái) và title cho người dùng chuột. KpiRow thông báo thêm khi đổi thẻ (aria-live).
+          aria-current={active || undefined}
+          aria-label={label}
+          aria-describedby={hintId}
+          title={active ? "Bấm để xem danh sách" : "Bấm để chọn thẻ này"}
+          className={cn(wrap, active && "hover:[&>[data-slot=card]]:bg-primary")}
+        >
+          {card}
+        </Link>
+        {/* `hidden`: không nằm trong luồng đọc tuần tự / không bị đọc hai lần, nhưng aria-describedby vẫn lấy được
+            nội dung (mô tả được tính cả từ phần tử ẩn); không chiếm ô lưới. */}
+        <span id={hintId} hidden>
+          {active ? "Đang chọn. Bấm để xem danh sách đã lọc." : "Bấm để chọn thẻ này."}
+        </span>
+      </>
+    );
+  }
   if (onClick) {
     return (
       <button

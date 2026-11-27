@@ -85,7 +85,7 @@ function StatusDonut({ stages, total }: { stages: PipelineStage[]; total: number
         </PieChart>
       </ChartContainer>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl leading-none font-semibold tabular-nums">{total}</span>
+        <span className="text-3xl leading-none font-semibold tracking-tight tabular-nums">{total}</span>
         <span className="mt-1 text-xs text-muted-foreground">incident</span>
       </div>
     </div>

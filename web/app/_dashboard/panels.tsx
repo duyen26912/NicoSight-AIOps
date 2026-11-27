@@ -58,7 +58,7 @@ const LIST_PAGE_SIZE = 5;
 function ListHeader({ title, description }: { title: string; description: ReactNode }) {
   return (
     <CardHeader>
-      <div className="min-w-0">
+      <div className="min-w-0 space-y-1">
         <CardTitle className="text-base font-semibold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
@@ -127,9 +127,9 @@ export function approvalRows(items: Incident[], details: Record<string, Incident
 }
 
 /**
- * "Đề xuất chờ phê duyệt" (Team Lead, card trái hàng 2 Tổng quan, cùng vị trí với "Công việc cần xử lý" của SRE).
+ * "Đề xuất Team Lead duyệt" (Team Lead, card trái hàng 2 Tổng quan, cùng vị trí với "Công việc cần xử lý" của SRE).
  * Mỗi dòng: incident liên quan, mã đề xuất, người gửi, thời gian đã chờ, hạn duyệt; gần hết hạn lên đầu.
- * Xem chi tiết / Duyệt mở trang incident (HITL: hộp thoại duyệt có dry-run, rollback ở đó). Quá hạn thì Duyệt khoá.
+ * Xem / Duyệt mở trang incident (HITL: hộp thoại duyệt có dry-run, rollback ở đó). Quá hạn thì Duyệt khoá.
  */
 export function ProposalApprovalsCard({
   items,
@@ -150,16 +150,17 @@ export function ProposalApprovalsCard({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b py-4">
-        <div className="min-w-0">
+        <div className="min-w-0 space-y-1">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
-            Đề xuất chờ phê duyệt
+            Đề xuất Team Lead duyệt
             <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-xs tabular-nums" aria-label={`${count ?? "…"} đề xuất đang chờ`}>
               {count ?? "…"}
             </Badge>
           </CardTitle>
-          <CardDescription>Các đề xuất do SRE gửi lên và đang chờ Team Lead xem xét</CardDescription>
+          <CardDescription>Các đề xuất do SRE gửi lên</CardDescription>
         </div>
-        <CardAction className="self-center">
+        {/* "Xem tất cả" ở góc trên phải, ngang tiêu đề, giống Service bị ảnh hưởng / Hoạt động gần đây. */}
+        <CardAction>
           <ViewAll href="/incidents?status=awaiting_approval" />
         </CardAction>
       </CardHeader>
@@ -187,30 +188,11 @@ export function ProposalApprovalsCard({
                         ) : null}
                       </p>
                     </div>
-                  </div>
-                  {p ? (
-                    <p className="truncate font-mono text-xs text-foreground" title={describeAction(p)}>
-                      {describeAction(p)}
-                    </p>
-                  ) : !ready ? (
-                    <p className="text-xs text-muted-foreground">Đang tải đề xuất…</p>
-                  ) : null}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-                    {p?.requester ? (
-                      <MetaItem icon={SendIcon}>
-                        <span className="font-mono">{p.requester}</span> gửi
-                      </MetaItem>
-                    ) : null}
-                    {waited ? (
-                      <MetaItem icon={ClockIcon}>
-                        <span title={`Gửi lúc ${formatDateTime(p?.submitted_at)}`}>Đã chờ {waited}</span>
-                      </MetaItem>
-                    ) : null}
-                    <Deadline expiresAt={expiresAt} nowMs={nowMs} />
-                    <div className="ml-auto flex gap-2">
+                    {/* Xem / Duyệt cùng hàng với incident. */}
+                    <div className="flex shrink-0 gap-2">
                       <Link href={href} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "bg-card")}>
                         <EyeIcon aria-hidden />
-                        Xem chi tiết
+                        Xem
                       </Link>
                       {expired ? (
                         <Button size="sm" className="px-3" disabled title="Đề xuất đã hết hạn, SRE cần gửi duyệt lại">
@@ -225,6 +207,28 @@ export function ProposalApprovalsCard({
                       )}
                     </div>
                   </div>
+                  {p ? (
+                    <p className="truncate font-mono text-xs text-foreground" title={describeAction(p)}>
+                      {describeAction(p)}
+                    </p>
+                  ) : !ready ? (
+                    <p className="text-xs text-muted-foreground">Đang tải đề xuất…</p>
+                  ) : null}
+                  {p?.requester || waited || expiresAt !== null ? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                      {p?.requester ? (
+                        <MetaItem icon={SendIcon}>
+                          <span className="font-mono">{p.requester}</span> gửi
+                        </MetaItem>
+                      ) : null}
+                      {waited ? (
+                        <MetaItem icon={ClockIcon}>
+                          <span title={`Gửi lúc ${formatDateTime(p?.submitted_at)}`}>Đã chờ {waited}</span>
+                        </MetaItem>
+                      ) : null}
+                      <Deadline expiresAt={expiresAt} nowMs={nowMs} />
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
