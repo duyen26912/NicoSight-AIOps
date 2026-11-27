@@ -15,7 +15,7 @@ import { useMemo, useState } from "react";
 import { useIncidents } from "@/app/incidents/use-incidents";
 import { SEVERITY_ICON, STATUS_ICON } from "@/components/incident-badges";
 import { PageHeader } from "@/components/page-header";
-import { StatCard, type Trend } from "@/components/stat-card";
+import type { Trend } from "@/components/stat-card";
 import { ErrorBanner } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,6 +29,7 @@ import { cn } from "@/lib/utils";
 import { computeDashboard, RANGE_LABEL, RANGE_SHORT, rangePhrase, type RangeKey } from "./data";
 import { IncidentTrendChart, StatusBreakdown, TrendLegend } from "./incident-chart";
 import { AiQualityCard, SreWorkCard, TimingCard } from "./insights";
+import { KpiRow } from "./kpi-row";
 import { ActivityCard, ProposalApprovalsCard, TopServicesCard } from "./panels";
 import { useIncidentDetails } from "./use-incident-details";
 
@@ -139,47 +140,50 @@ export function Dashboard() {
       ) : null}
 
       {/* Con số chính: cùng kiểu thẻ với trang Incidents (nhãn, số, ô icon góc phải) + thay đổi kèm mốc so sánh. */}
-      <section aria-label="Chỉ số chính" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Incident đang mở"
-          href="/incidents"
-          icon={ActivityIcon}
-          tone="info"
-          loading={loading}
-          value={stats ? stats.openCount : "—"}
-          trend={stats ? trendOf(stats.newCount, stats.prevNewCount, false) : undefined}
-          footnote={stats ? (stats.prevNewCount === null ? `${stats.newCount} incident mới` : vsPrev) : undefined}
-        />
-        <StatCard
-          label="Incident nghiêm trọng"
-          href="/incidents?severity=critical"
-          icon={SEVERITY_ICON.critical} // = badge Critical
-          tone="critical"
-          loading={loading}
-          value={stats ? stats.openCritical : "—"}
-          valueClassName={cn(stats?.openCritical && "text-critical")}
-          footnote="Cần ưu tiên xử lý"
-        />
-        <StatCard
-          label="Chờ phê duyệt"
-          href="/incidents?status=awaiting_approval"
-          icon={STATUS_ICON.awaiting_approval} // = badge Pending approval
-          tone="warning"
-          loading={loading}
-          value={stats ? stats.awaiting : "—"}
-          footnote="Đề xuất chờ duyệt"
-        />
-        <StatCard
-          label="Đã xử lý"
-          href={`/incidents?status=resolved${range === "24h" || range === "7d" ? `&range=${range}` : ""}`}
-          icon={STATUS_ICON.resolved} // circle-check, chỉ viền (không tô đặc)
-          tone="success"
-          loading={loading}
-          value={stats ? stats.resolvedCount : "—"}
-          trend={stats ? trendOf(stats.resolvedCount, stats.prevResolvedCount, true) : undefined}
-          footnote={stats ? (stats.prevResolvedCount === null ? rangeLabel : vsPrev) : undefined}
-        />
-      </section>
+      {/* Thẻ đang chọn nền xanh (mặc định thẻ đầu); bấm thẻ khác thì nền xanh trượt sang, bấm lại thì mở danh sách. */}
+      <KpiRow
+        items={[
+          {
+            label: "Incident đang mở",
+            href: "/incidents",
+            icon: ActivityIcon,
+            tone: "info",
+            loading: loading,
+            value: stats ? stats.openCount : "—",
+            trend: stats ? trendOf(stats.newCount, stats.prevNewCount, false) : undefined,
+            footnote: stats ? (stats.prevNewCount === null ? `${stats.newCount} incident mới` : vsPrev) : undefined,
+          },
+          {
+            label: "Incident nghiêm trọng",
+            href: "/incidents?severity=critical",
+            icon: SEVERITY_ICON.critical, // = badge Critical
+            tone: "critical",
+            loading: loading,
+            value: stats ? stats.openCritical : "—",
+            valueClassName: cn(stats?.openCritical && "text-critical"),
+            footnote: "Cần ưu tiên xử lý",
+          },
+          {
+            label: "Chờ phê duyệt",
+            href: "/incidents?status=awaiting_approval",
+            icon: STATUS_ICON.awaiting_approval, // = badge Pending approval
+            tone: "warning",
+            loading: loading,
+            value: stats ? stats.awaiting : "—",
+            footnote: "Đề xuất chờ duyệt",
+          },
+          {
+            label: "Đã xử lý",
+            href: `/incidents?status=resolved${range === "24h" || range === "7d" ? `&range=${range}` : ""}`,
+            icon: STATUS_ICON.resolved, // circle-check, chỉ viền (không tô đặc)
+            tone: "success",
+            loading: loading,
+            value: stats ? stats.resolvedCount : "—",
+            trend: stats ? trendOf(stats.resolvedCount, stats.prevResolvedCount, true) : undefined,
+            footnote: stats ? (stats.prevResolvedCount === null ? rangeLabel : vsPrev) : undefined,
+          },
+        ]}
+      />
 
       {/* Bố cục GIỐNG NHAU cho SRE và Team Lead; chỉ card trái hàng 2 đổi nội dung theo role.
           Hàng 2: card theo role 40% + Xu hướng sự cố 60%. Hàng 3: Chất lượng AI 30%, Phân bố trạng thái 40%, Thời gian xử lý 30%. Hàng 4: 2 card bằng nhau. */}
