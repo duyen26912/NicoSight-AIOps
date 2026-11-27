@@ -32,6 +32,37 @@ make push      # rsync infra/ to the server
 make remote-up # push + make up
 ```
 
+**Trước khi `make up` trên server đã có stack** (sau khi kéo infra mới về): `make drift-check`. Chỉ đọc
+(`kubectl diff` + `helm get values`), exit 0 = repo và cluster khớp; có lệch thì in đúng dòng khác. Image /
+`APP_ENV` / `APP_VERSION` của aiops-backend, aiops-web lấy theo bản CD đang chạy nên không báo lệch giả.
+
+### Target: cùng bộ manifest cho cluster khác (G4-19)
+
+`make up` apply từ `out/render/` do `scripts/render.py` sinh từ `manifests/` (biến đổi theo cấu trúc YAML, file
+nguồn không đổi, CD vẫn đọc thẳng `manifests/aiops/*.yaml`). **Không đặt `TARGET` = 3 server của nhóm**, output
+giống hệt nguồn (`tests/test_infra_render.py` + `make drift-check` rỗng trên khuathieu-server, 27/11).
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `APP_NAMESPACE` | `boutique` | namespace app được giám sát / khắc phục (rules saturation, dashboard, Role executor, `BOUTIQUE_NAMESPACE` của backend) |
+| `WITH_BOUTIQUE` | `1` | `0`: app có sẵn → không dựng Online Boutique, **không tạo / gắn nhãn / xoá namespace app** (`make down` an toàn), `make chaos-*` bị chặn |
+| `WITH_CHAOS` | `1` | `0`: không release chaos-mesh, không Role chaos-injector, backend `CHAOS_MODE=fake` |
+| `EXPOSE` | `nodeport` | `clusterip`: không NodePort (Prometheus/Alertmanager/Grafana/Jaeger UI/web); `make urls` in lệnh port-forward. Bắt buộc trên k3s không giới hạn `nodeport-addresses` như `bootstrap/install-k3s.sh` |
+| `AIOPS_IMAGE_TAG` | rỗng | cluster không có CD: tag image backend/web (+ `APP_VERSION`) |
+| `AIOPS_APP_ENV` | rỗng | ghi đè `APP_ENV` |
+
+```bash
+cp targets/customer.env.example targets/customer.env   # sửa APP_NAMESPACE, tag... (gitignored)
+make TARGET=customer render        # xem trước out/render/
+make TARGET=customer up            # app phải gửi OTLP tới otel-collector.monitoring.svc.cluster.local:4317
+make TARGET=customer verify        # RBAC theo APP_NAMESPACE, smoke test qua API proxy khi clusterip
+make TARGET=customer drift-check
+```
+
+Chưa tách trong G4-19 phase A (phase B, code agent): allowlist HITL vẫn cứng namespace `boutique`
+(`src/models/proposal.py`) nên trên namespace khác chẩn đoán chạy được nhưng đề xuất restart/scale bị chặn; topology
+bù cạnh Online Boutique (`src/evidence/known_topology.py`) và mục telemetry trong `prompts/rca_react.md` vẫn bật.
+
 Fault scenarios (`manifests/chaos-examples/`):
 
 | target | effect observed (2026-11-11) |
