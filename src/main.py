@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -33,6 +34,8 @@ async def lifespan(app: FastAPI):
 
 
 settings = get_settings()
+# Giờ process khởi động (G4-18): /version trả về để biết pod đã thực sự restart sau lần deploy chưa.
+STARTED_AT = datetime.now(UTC)
 
 app = FastAPI(
     title="AI20K Agent",
@@ -75,8 +78,18 @@ async def health():
 
 @app.get("/api/v1/version")
 async def version():
-    """Bản đang chạy: tag release (vX.Y.Z) hoặc sha-<commit>, kèm commit nướng trong image."""
-    return {"version": settings.app_version, "git_sha": settings.git_sha, "env": settings.app_env}
+    """Bản đang chạy, để kiểm nhanh CD đã lên chưa (G4-18).
+
+    version: tag deploy (vX.Y.Z trên production, sha-<commit> trên testing, main khi áp tay);
+    git_sha, commit_date: nướng trong image lúc build; env: môi trường deploy; started_at: giờ process khởi động.
+    """
+    return {
+        "version": settings.app_version,
+        "git_sha": settings.git_sha,
+        "commit_date": settings.git_commit_date or None,
+        "env": settings.app_env,
+        "started_at": STARTED_AT.isoformat(),
+    }
 
 
 @app.get("/healthz")

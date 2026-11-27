@@ -119,7 +119,7 @@ aiops-webhook-secret:
 aiops-webhook: aiops-webhook-secret
 	cd helm && helmfile -l name=kps sync
 
-# Langfuse Cloud (G3-10): Secret aiops-langfuse từ dotenv trên stdin, chỉ staging + production (không nằm trong `make up`).
+# Langfuse Cloud (G3-10): Secret aiops-langfuse từ dotenv trên stdin, chỉ khuathieu-server + production (không nằm trong `make up`).
 #   ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env
 aiops-langfuse-secret:
 	@./scripts/aiops-secrets.sh langfuse

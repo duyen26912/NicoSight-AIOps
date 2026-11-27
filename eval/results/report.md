@@ -140,7 +140,7 @@ Số tham khảo duy nhất (26/11, `eval/results/g4-02-free/`): **model free `n
 - Vòng ReAct chạy trọn với LLM thật: 3/3 hợp lệ, 0 tool call bị từ chối, 0 lỗi tool, grounding không giảm.
 - Không thấy lợi ích: AC@1 service bằng nhau; service + fault type react trượt 1 case mà single đúng (n = 3, p = 1.0:
   không kết luận được). Thời gian ~4×, chi phí ước tính ~5× bản 1 lần gọi (vẫn dưới 0,10 USD và 180 s).
-- Chưa làm: so sánh đủ 30 case Dev bằng `gpt-6-luna` (thiếu credit LLM), live chaos trên staging (máy chạy chưa có
+- Chưa làm: so sánh đủ 30 case Dev bằng `gpt-6-luna` (thiếu credit LLM), live chaos trên testing `khuathieu-server` (máy chạy chưa có
   quyền vào cluster, nhánh chưa deploy). Lệnh chạy lại khi có điều kiện: `make bench-compare` (xem `eval/bench/README.md`).
 
 <!-- G4-07:BEGIN -->

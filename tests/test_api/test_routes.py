@@ -1,3 +1,5 @@
+from datetime import datetime
+
 import pytest
 
 
@@ -69,5 +71,30 @@ async def test_version(client):
     response = await client.get("/api/v1/version")
     assert response.status_code == 200
     data = response.json()
-    assert set(data) == {"version", "git_sha", "env"}
+    assert set(data) == {"version", "git_sha", "commit_date", "env", "started_at"}
     assert data["version"]
+    assert datetime.fromisoformat(data["started_at"]).tzinfo is not None
+
+
+@pytest.mark.asyncio
+async def test_version_reflects_build_and_deploy_env(client, monkeypatch):
+    """G4-18: commit / ngày commit nướng lúc build, môi trường do deploy.yml đặt."""
+    from src import main
+
+    monkeypatch.setattr(main.settings, "app_version", "sha-abc")
+    monkeypatch.setattr(main.settings, "git_sha", "a" * 40)
+    monkeypatch.setattr(main.settings, "git_commit_date", "2026-11-27T16:05:00+07:00")
+    monkeypatch.setattr(main.settings, "app_env", "testing")
+    data = (await client.get("/api/v1/version")).json()
+    assert data["version"] == "sha-abc"
+    assert data["git_sha"] == "a" * 40
+    assert data["commit_date"] == "2026-11-27T16:05:00+07:00"
+    assert data["env"] == "testing"
+
+
+def test_app_env_accepts_testing():
+    from src.config import Settings
+
+    assert Settings(app_env="testing").app_env == "testing"
+    with pytest.raises(ValueError):
+        Settings(app_env="staging")

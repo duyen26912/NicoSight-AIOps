@@ -129,6 +129,16 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **27/11 — G4-18, chỉ còn 2 môi trường deploy: testing và production; `/version` để kiểm nhanh CD:**
+  - testing = `khuathieu-server` + `k3s-docker` (nhận deploy `develop`), production = `doan-prod` (tag `vX.Y.Z`).
+    Bỏ khái niệm "staging" trong repo. Tên project Langfuse `ncs-staging` giữ nguyên (tài nguyên bên ngoài, đổi thì
+    tách dữ liệu cũ).
+  - Lỗi đã thấy: `APP_ENV=production` ghi cứng trong `backend.yaml`, `deploy.yml` không thay, nên trang Cài đặt
+    trên testing cũng hiện `production`. Nay `deploy.yml` đặt `APP_ENV` theo GitHub environment; áp tay
+    (`make aiops`) hiện `development` / `main` để thấy ngay bản đó không qua CD.
+  - `GET /api/v1/version` (backend) và `GET /version` (web) cùng dạng: tag, commit, ngày commit (nướng lúc build),
+    môi trường, giờ process khởi động (biết pod đã restart chưa). Smoke test của `deploy.yml` kiểm commit + môi
+    trường ở cả hai, nên CD tự đỏ khi một bên chưa lên.
 - **26/11 — G4-16, thêm thao tác delete pod (F12.2, P1) + cấm target nguy hiểm (PRD v2.6):**
   - Vì sao cấm target: policy chỉ kiểm tên DNS-1123, nên `scale redis-cart 3` (redis dùng `emptyDir`: 3 replica là
     3 kho giỏ hàng tách rời) và mọi thao tác lên `loadgenerator` (scale = tự gây sự cố, restart làm sai số đo live)

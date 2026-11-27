@@ -133,6 +133,11 @@ jobs:
         id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/aiops-backend" >> "$GITHUB_OUTPUT"
 
+      # G4-18: commit + ngày commit nướng vào image, GET /version trả về để kiểm nhanh CD đã lên chưa.
+      - name: Commit date
+        id: commit
+        run: echo "date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+
       - uses: docker/metadata-action@v5
         id: meta
         with:
@@ -151,7 +156,9 @@ jobs:
           context: .
           load: true
           tags: aiops-backend:ci
-          build-args: GIT_SHA=${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            GIT_COMMIT_DATE=${{ steps.commit.outputs.date }}
           cache-from: ${{ env.LOCAL_CACHE != 'true' && 'type=gha' || '' }}
           cache-to: ${{ env.LOCAL_CACHE != 'true' && 'type=gha,mode=max' || '' }}
 
@@ -168,6 +175,8 @@ jobs:
           done
           curl -fsS "$base/healthz"
           curl -fsS "$base/api/v1/incidents"
+          # G4-18: /version trả commit nướng trong image
+          curl -fsS "$base/api/v1/version" | tee /dev/stderr | grep -q "\"git_sha\":\"${GITHUB_SHA}\""
           # G3-22: thiếu token phải 401, có token mới nhận
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/v1/alerts/alertmanager" \
             -H 'content-type: application/json' -d '{"alerts":[]}')" = 401
@@ -202,7 +211,9 @@ jobs:
         with:
           context: .
           push: true
-          build-args: GIT_SHA=${{ github.sha }}
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            GIT_COMMIT_DATE=${{ steps.commit.outputs.date }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
@@ -226,6 +237,11 @@ jobs:
         id: name
         run: echo "image=ghcr.io/${GITHUB_REPOSITORY,,}/aiops-web" >> "$GITHUB_OUTPUT"
 
+      # G4-18: commit + ngày commit nướng vào image, GET /version trả về để kiểm nhanh CD đã lên chưa.
+      - name: Commit date
+        id: commit
+        run: echo "date=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+
       - uses: docker/metadata-action@v5
         id: meta
         with:
@@ -244,6 +260,9 @@ jobs:
           context: web
           load: true
           tags: aiops-web:ci
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            GIT_COMMIT_DATE=${{ steps.commit.outputs.date }}
           cache-from: ${{ env.LOCAL_CACHE != 'true' && 'type=gha,scope=web' || '' }}
           cache-to: ${{ env.LOCAL_CACHE != 'true' && 'type=gha,mode=max,scope=web' || '' }}
 
@@ -252,6 +271,8 @@ jobs:
           docker run -d --name "ci-web-${GITHUB_RUN_ID}" -p 127.0.0.1::3000 --read-only --tmpfs /tmp --tmpfs /app/.next/cache aiops-web:ci
           base="http://$(docker port "ci-web-${GITHUB_RUN_ID}" 3000/tcp | head -1)"
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null "$base/login"
+          # G4-18: /version (không cần đăng nhập) trả commit nướng trong image
+          curl -fsS "$base/version" | tee /dev/stderr | grep -q "\"git_sha\":\"${GITHUB_SHA}\""
           echo OK
 
       - name: Container logs
@@ -276,6 +297,9 @@ jobs:
         with:
           context: web
           push: true
+          build-args: |
+            GIT_SHA=${{ github.sha }}
+            GIT_COMMIT_DATE=${{ steps.commit.outputs.date }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=web

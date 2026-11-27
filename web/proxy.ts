@@ -17,6 +17,6 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Bỏ qua /api (rewrite sang backend), /login, file tĩnh của Next và ảnh trong public/.
-  matcher: ["/((?!api/|login|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
+  // Bỏ qua /api (rewrite sang backend), /login, /version (smoke test CD, G4-18), file tĩnh của Next và ảnh trong public/.
+  matcher: ["/((?!api/|login|version$|_next/static|_next/image|favicon\\.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)"],
 };

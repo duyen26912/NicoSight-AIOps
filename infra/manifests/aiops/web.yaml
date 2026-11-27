@@ -27,6 +27,11 @@ spec:
           image: ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-web:main
           imagePullPolicy: Always
           ports: [{ name: http, containerPort: 3000 }]
+          env:
+            # Hiện ở trang Cài đặt qua GET /version (G4-18). deploy.yml thay như backend.yaml;
+            # áp tay (make aiops) giữ "development" / "main".
+            - { name: APP_ENV, value: development }
+            - { name: APP_VERSION, value: main }
           readinessProbe: { httpGet: { path: /login, port: http }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /login, port: http }, initialDelaySeconds: 15, periodSeconds: 20 }
           resources:
