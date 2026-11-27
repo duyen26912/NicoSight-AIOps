@@ -205,8 +205,10 @@ export function StatCard({
           e.preventDefault();
           onClick();
         }}
+        // Tên đọc cho trình đọc màn hình giữ cố định; trạng thái chọn báo bằng aria-current, gợi ý thao tác ở title.
         aria-current={active ? "true" : undefined}
-        aria-label={active ? `${label}: xem danh sách` : `${label}: chọn thẻ này`}
+        aria-label={label}
+        title={active ? "Bấm để xem danh sách" : "Bấm để chọn thẻ này"}
         className={cn(wrap, active && "hover:[&>[data-slot=card]]:bg-primary")}
       >
         {card}
