@@ -39,4 +39,10 @@ Luật:
 - Trần `--budget-usd-total` tính chung cho mọi investigator; chạm trần thì dừng, mã thoát 5.
 - Chọn investigator khi chạy live: `DIAGNOSE_INVESTIGATOR=single|react`, `DIAGNOSE_TOOL_PROTOCOL=json|native`.
 
-Smoke test tool calling của endpoint (G4-02.1, không dùng dữ liệu RCAEval): `python scripts/smoke_tool_calling.py`.
+Smoke test tool calling của endpoint (G4-02.1, không dùng dữ liệu RCAEval): `python scripts/smoke_tool_calling.py`
+(`--reasoning-effort none` để thử native khi tắt reasoning). Kết quả 27/11 trên `gpt-6-luna` gọi thẳng OpenAI
+(`eval/results/g4-02-luna/`): `/v1/chat/completions` từ chối `tools` khi `reasoning_effort` khác `none` (400), nên
+`--tool-protocol native` hiện **không chạy** với `gpt-6-luna`; giữ `json` (mặc định).
+
+So sánh có RAG (mặc định) cần kho tri thức đầy (`DATABASE_URL`, đã `scripts/ingest_knowledge.py`): kho trống / không
+vào được DB thì `compare.py` dừng với mã 3 (như `run_bench.py`). `--no-rag` tắt RAG cho mọi bản (ablation).

@@ -10,8 +10,9 @@ của `collect.py` (bản 1 lần gọi), nên cùng dữ liệu thì cùng câu
   rollout_restart, scale, ...) → `ToolResult(ok=False, error=...)`, không exception, không chạm hệ thống. Không tool
   nào có handle ghi K8s: `InvestigationContext` chỉ chứa datasource chỉ đọc.
 - Kết quả cắt ở `MAX_RESULT_CHARS` để không phá ngân sách token.
-- `search_runbook` (RAG F9): chỉ runbook / sự cố Train / lý do reject (`knowledge/`), không phải evidence của sự cố
-  nên không vào sổ; trả ID tài liệu (`rb:...`) để agent ghi vào `references`.
+- `search_runbook` (RAG F9): chỉ runbook / sự cố Train / lý do reject, không phải evidence của sự cố nên không vào
+  sổ; trả ID tài liệu để agent ghi vào `references` (ghi cả vào `ctx.retrievals` cho Verifier). Có kho pgvector
+  (`ctx.knowledge`) thì tra kho như investigator single; không có thì tìm từ khoá trên `knowledge/runbooks/*.md`.
 """
 
 from __future__ import annotations
@@ -319,12 +320,32 @@ def _search_runbook(ctx, sink, query: str, k: int = 3) -> list[str]:
     if not ctx.config.use_rag:
         raise _RagDisabledError
     k = max(1, min(int(k), 5))
+    store = getattr(ctx, "knowledge", None)
+    if store is not None:  # kho pgvector (G4-06/07/10): runbook + thẻ Train + lý do reject, như investigator single
+        return _search_store(ctx, sink, store, query, k)
     hits = RUNBOOK_SEARCH(query, k)
     sink.references.extend(h.doc_id for h in hits)
     _record_retrievals(ctx, query, k, hits)
     if not hits:
         return ["Không có runbook nào khớp (kho runbook chưa có tài liệu liên quan)."]
     return [f"[{h.doc_id}] {h.title}\n{h.text[:600]}" for h in hits]
+
+
+def _search_store(ctx, sink, store, query: str, k: int) -> list[str]:
+    """Tra kho tri thức (chỉ đọc), ghi vào `ctx.retrievals` để Verifier giữ được reference. Kho lỗi → ghi lỗi, trả
+    ghi chú (chẩn đoán vẫn chạy). Chạy trong thread của `run_tool` nên gọi bản đồng bộ `store.search`."""
+    try:
+        result = store.search(query, k)
+    except Exception as exc:  # noqa: BLE001  DB / mạng lỗi
+        msg = f"{type(exc).__name__}: {str(exc)[:150]}"
+        logger.warning("search_runbook: kho tri thức lỗi: %s", msg)
+        ctx.retrievals.errors.append(msg)
+        return ["Kho tri thức đang lỗi, không tra được."]
+    ctx.retrievals.record(query, k, None, result)
+    sink.references.extend(h.id for h in result.hits)
+    if not result.hits:
+        return ["Không có tài liệu nào khớp trong kho tri thức."]
+    return [f"[{h.id}] ({h.kind}) {h.title}\n{h.content[:600]}" for h in result.hits]
 
 
 def _record_retrievals(ctx, query: str, k: int, hits: list[RunbookHit]) -> None:

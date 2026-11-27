@@ -129,6 +129,25 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **27/11 — G4-02, quyết định lại: investigator ReAct có giới hạn (`react`) làm mặc định** (thay quyết định 26/11 bên
+  dưới, sớm hơn mốc 03/12 vì đã có key OpenAI):
+  - Lượt so sánh: `gpt-6-luna` gọi thẳng OpenAI, 30 case Dev, có RAG trên kho đầy (Postgres pgvector local, 35 runbook +
+    215 thẻ Train), giao thức `json`, `max_iterations` 12, chạy một lần, thực chi 0,13 USD (`eval/results/g4-02-luna/`).
+  - react so với single: service 0.933 / 0.900, service + fault 0.433 / 0.367, grounding 1.0 / 1.0, hợp lệ 30 / 29,
+    uncertain 2 / 4 case, chi phí median 0,003 / 0,001 USD, p90 58 / 25 s. Đạt cả 5 tiêu chí đặt trước trong ticket.
+  - Không nói "react hơn": McNemar p = 0.625 (service + fault 3 case chỉ react đúng, 1 case chỉ single đúng), và bản
+    single tự dao động 0.433 → 0.367 giữa G4-16 và lượt này. Chọn react vì tiêu chí ticket là "≥", có thêm điều tra
+    sâu đúng như PRD Hình 5 bước 4, còn chi phí / thời gian vẫn xa ngưỡng. `single` giữ làm đường lùi
+    (`DIAGNOSE_INVESTIGATOR=single` hoặc `max_iterations=0`). PRD §8.2 cập nhật (v2.7).
+  - Trước lượt chạy, sửa để hai bản nhận cùng đầu vào: lượt 0 của react chưa có khối tri thức RAG mà single có từ
+    G4-08/G4-10, `search_runbook` chỉ tìm từ khoá trên file runbook (không có thẻ Train), `references` của LLM bị ghi
+    đè. Phát hiện khi lượt thử 2 case ra 0 citation ở cả hai bản. Lượt thử đó bỏ, không dùng số. Prompt `rca_react.md`
+    thêm mục "Dùng tri thức tham khảo" chép từ `rca_mvp.md`, không nêu service / loại lỗi của Dev.
+  - G4-02.1 trên `gpt-6-luna`: `/v1/chat/completions` từ chối `tools` khi `reasoning_effort` khác `none` (400). Native
+    chỉ chạy khi tắt reasoning, nên giữ `DIAGNOSE_TOOL_PROTOCOL=json`.
+  - `compare.py` giờ từ chối chạy có RAG khi kho trống / không vào được DB (bài học G4-10), thêm `--no-rag`.
+  - Chưa làm: live chaos trên staging bằng react (máy chạy chưa có quyền vào cluster). Đợt `b2` chạy với mặc định mới
+    phải đạt diagnosis p90 < 3 phút, chi phí ≤ 0,10 USD; không đạt thì quay về `single` bằng biến môi trường.
 - **26/11 — G4-16, thêm thao tác delete pod (F12.2, P1) + cấm target nguy hiểm (PRD v2.6):**
   - Vì sao cấm target: policy chỉ kiểm tên DNS-1123, nên `scale redis-cart 3` (redis dùng `emptyDir`: 3 replica là
     3 kho giỏ hàng tách rời) và mọi thao tác lên `loadgenerator` (scale = tự gây sự cố, restart làm sai số đo live)
@@ -255,7 +274,7 @@
   - RAG: `search_runbook` tra `knowledge/runbooks/*.md` theo từ khoá (kho đang trống); thay retriever pgvector sau.
   - Gộp G3-07 (develop 26/11): tỉ lệ lỗi theo cạnh có so nền thành hàm đọc `read_edge_error_ratio`, gọi trong
     `collect_evidence()` đúng chỗ cũ và trong tool `get_edge_errors` của ReAct (cùng câu chữ → cùng ID ở hai bản).
-- **26/11 — G4-02, quyết định: giữ investigator 1 lần gọi (`single`), theo "phương án tối thiểu" của ticket** (chốt sớm
+- **26/11 — G4-02, quyết định: giữ investigator 1 lần gọi (`single`), theo "phương án tối thiểu" của ticket** (đã thay bằng quyết định 27/11 ở trên; chốt sớm
   hơn mốc 03/12 vì hạn task là 26/11):
   - Không chạy được so sánh 30 case Dev bằng `gpt-6-luna`: tài khoản OpenRouter (`LLM_BASE_URL=https://openrouter.ai/api/v1`,
     `MODEL_RCA=openai/gpt-6-luna`, giá trùng `LLM_PRICE_*`) chưa có credit, mọi lời gọi bị 402.

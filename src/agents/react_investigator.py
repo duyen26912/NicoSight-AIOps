@@ -4,7 +4,8 @@ Cùng kiểu `Investigator` với `investigator.py` nên `diagnose()` không đ�
 luật, kiểm path, chặn ngân sách / thời gian vẫn áp như nhau cho cả hai bản. Chọn bằng `DiagnoseConfig.investigator`.
 
 Vòng lặp:
-- Lượt 0: sổ evidence top-5 do `collect_evidence()` thu (y như bản 1 lần gọi, giữ grounding).
+- Lượt 0: sổ evidence top-5 do `collect_evidence()` thu + khối tri thức RAG (`retrieve_for_prompt`: sự cố Train
+  tương tự theo nghi phạm, runbook, memory live), y như bản 1 lần gọi: hai bản chỉ khác phần tự gọi tool.
 - Mỗi vòng: LLM → tool call(s) qua allowlist (`tools/observability.run_tool`) → kết quả vào messages → lặp.
   Hai giao thức: `json` (`{"tool_calls": [...]}` trên ChatFn ép JSON, chạy mọi endpoint) và `native` (tool calling
   của endpoint, cần `final_chat` không gắn tool cho vòng ép kết luận).
@@ -16,7 +17,8 @@ Vòng lặp:
   (diagnose hạ uncertain/error, vẫn tính chi phí). Timeout cứng vẫn là `asyncio.wait_for` của `diagnose()`.
 - `max_iterations = 0` ≡ bản 1 lần gọi (gọi thẳng `make_llm_investigator`).
 
-`cost_usd`, `tokens`, `iterations` (số lời gọi LLM), `references` (ID runbook đã trả) và `ctx.tool_trace` do code đếm.
+`cost_usd`, `tokens`, `iterations` (số lời gọi LLM) và `ctx.tool_trace` do code đếm. `references` = ID LLM trích
+(từ khối tri thức lượt 0) + ID mọi tài liệu `search_runbook` đã trả; Verifier chỉ giữ ID có trong `ctx.retrievals`.
 Langfuse: mỗi vòng một span `iteration-N` chứa generation của lời gọi LLM, mỗi tool một span `tool:<tên>` (nối vào
 trace của lần chẩn đoán, G3-14). Tool lạ / tool ghi bị từ chối trong code và ghi span level WARNING.
 """
@@ -37,6 +39,7 @@ from src.agents.collect import collect_evidence
 from src.agents.diagnose import InvestigationContext, Investigator
 from src.agents.investigator import (
     _FENCE,
+    MAX_REFERENCES,
     InvestigationError,
     _short_error,
     make_llm_investigator,
@@ -46,6 +49,7 @@ from src.agents.investigator import (
 from src.agents.llm_client import ChatFn, LLMReply, ToolCall
 from src.agents.prompts import load_prompt
 from src.agents.tools.observability import ToolResult, refusal, render_tool_catalog, run_tool
+from src.agents.tools.rag import retrieve_for_prompt
 from src.evidence.grounding import check_grounding
 from src.models.rca import RunResult
 from src.services import tracing
@@ -162,9 +166,14 @@ def make_react_investigator(
                 collect_evidence, ctx.ds, ctx.window, ctx.graph, ctx.top5, ctx.alerts, ctx.ledger
             )
             sp.update(output={"counts": report.counts, "notes": report.notes, "evidence": len(ctx.ledger)})
+        with tracing.observe("rag", as_type="chain", metadata={"use_rag": cfg.use_rag}) as sp:
+            knowledge = await retrieve_for_prompt(ctx, k_train=cfg.rag_k_train, k_runbook=cfg.rag_k_runbook,
+                                                  n_suspects=cfg.top_k)
+            sp.update(output={"documents": sorted(ctx.retrievals.ids), "errors": ctx.retrievals.errors,
+                              "cost_usd": ctx.retrievals.cost_usd})
         messages: list[dict[str, Any]] = [
             {"role": "system", "content": render_system_prompt(protocol, cfg.max_iterations, max_calls_per_round)},
-            {"role": "user", "content": render_context(ctx, report)},
+            {"role": "user", "content": render_context(ctx, report, knowledge.text)},
         ]
         cost, tokens, calls, rounds, repairs, feedback, max_call_cost = 0.0, 0, 0, 0, 0, 0, 0.0
         references: list[str] = []
@@ -189,7 +198,7 @@ def make_react_investigator(
                 "không đủ thì root_cause = null.")})
 
         def done(run: RunResult) -> RunResult:
-            refs = list(dict.fromkeys(references))
+            refs = list(dict.fromkeys([*run.references, *references]))[:MAX_REFERENCES]
             return run.model_copy(update={"cost_usd": round(cost, 6), "tokens": tokens, "iterations": calls,
                                           "references": refs})
 

@@ -61,6 +61,28 @@ def test_main_requires_llm_or_mock(tmp_path, monkeypatch):
     assert compare.main(["--split", "dev", "--investigators", "single,foo", "--mock-llm", *args]) == 2
 
 
+def test_main_refuses_rag_run_without_knowledge_store(tmp_path, monkeypatch):
+    """Bài học G4-10: RAG bật mà kho trống / DB không vào được → từ chối, không ra số "có RAG" giả."""
+    monkeypatch.setattr(compare.agent, "default_config", lambda: DiagnoseConfig(model="gpt-6-luna"))
+    seen: list[bool] = []
+
+    def require(config):
+        seen.append(config.use_rag)
+        if config.use_rag:
+            raise compare.baselines.SetupError("kho trống")
+
+    monkeypatch.setattr(compare.agent, "require_knowledge", require)
+    args, out = _split_env(tmp_path)
+    assert compare.main(["--split", "dev", *args]) == 3 and not out.exists()
+    assert seen == [True]
+
+
+def test_no_rag_flag_turns_rag_off_for_every_investigator():
+    on = compare.make_config("react", mock_llm=True)
+    off = [compare.make_config(n, mock_llm=True, use_rag=False) for n in compare.INVESTIGATORS]
+    assert on.use_rag and not any(c.use_rag for c in off)
+
+
 def test_compare_dev_with_mock_llm_has_every_column(tmp_path, monkeypatch):
     monkeypatch.setattr(compare.agent, "flush", lambda: None)
     make_case(tmp_path)

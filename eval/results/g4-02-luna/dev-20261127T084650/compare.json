@@ -1,0 +1,200 @@
+{
+  "source": "RCAEval dev",
+  "split": "dev",
+  "created": "20261127T092010",
+  "git": "52b987a-dirty",
+  "n": 30,
+  "limit": null,
+  "mock_llm": false,
+  "stopped": null,
+  "investigators": {
+    "single": {
+      "n": 30,
+      "errors": 0,
+      "ac@1": {
+        "value": 0.9,
+        "ci95": [
+          0.7666666666666667,
+          1.0
+        ],
+        "n": 30
+      },
+      "ac@3": {
+        "value": 0.9666666666666667,
+        "ci95": [
+          0.9,
+          1.0
+        ],
+        "n": 30
+      },
+      "ac@1_fault": {
+        "value": 0.36666666666666664,
+        "ci95": [
+          0.2,
+          0.5333333333333333
+        ],
+        "n": 30
+      },
+      "valid_outputs": 29,
+      "grounding_mean": 1.0,
+      "path_valid_rate": 0.896551724137931,
+      "uncertain_rate": 0.13333333333333333,
+      "uncertain_reasons": {
+        "insufficient_sources": 4,
+        "none": 26
+      },
+      "cost_usd": {
+        "median": 0.0012965,
+        "max": 0.001974,
+        "total": 0.039194
+      },
+      "elapsed_s": {
+        "median": 20.1,
+        "p90": 25.399
+      },
+      "iterations_median": 1.0,
+      "tool_calls": {
+        "median": 0.0,
+        "total": 0,
+        "refused_or_failed": 0
+      },
+      "predictions": "dev-agent-single-20261127T084650.jsonl"
+    },
+    "react": {
+      "n": 30,
+      "errors": 0,
+      "ac@1": {
+        "value": 0.9333333333333333,
+        "ci95": [
+          0.8333333333333334,
+          1.0
+        ],
+        "n": 30
+      },
+      "ac@3": {
+        "value": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 30
+      },
+      "ac@1_fault": {
+        "value": 0.43333333333333335,
+        "ci95": [
+          0.26666666666666666,
+          0.6
+        ],
+        "n": 30
+      },
+      "valid_outputs": 30,
+      "grounding_mean": 1.0,
+      "path_valid_rate": 0.9333333333333333,
+      "uncertain_rate": 0.06666666666666667,
+      "uncertain_reasons": {
+        "insufficient_sources": 2,
+        "none": 28
+      },
+      "cost_usd": {
+        "median": 0.0029055,
+        "max": 0.005601,
+        "total": 0.091381
+      },
+      "elapsed_s": {
+        "median": 41.156000000000006,
+        "p90": 58.246
+      },
+      "iterations_median": 5.0,
+      "tool_calls": {
+        "median": 15.0,
+        "total": 467,
+        "refused_or_failed": 0
+      },
+      "predictions": "dev-agent-react-20261127T085735.jsonl"
+    }
+  },
+  "pairs": {
+    "react": {
+      "ac@1": {
+        "diff": 0.03333333333333333,
+        "ci95": [
+          -0.06666666666666667,
+          0.13333333333333333
+        ],
+        "p_mcnemar": 1.0,
+        "only_other": 2,
+        "only_base": 1,
+        "verdict": "không coi là khác (chênh < 12% với n = 30)"
+      },
+      "ac@1_fault": {
+        "diff": 0.06666666666666667,
+        "ci95": [
+          -0.06666666666666667,
+          0.2
+        ],
+        "p_mcnemar": 0.625,
+        "only_other": 3,
+        "only_base": 1,
+        "verdict": "không coi là khác (chênh < 12% với n = 30)"
+      }
+    }
+  },
+  "decision": [
+    [
+      "AC@1 service + fault type: react ≥ single",
+      true
+    ],
+    [
+      "AC@1 service: react ≥ single",
+      true
+    ],
+    [
+      "Grounding: react không kém single",
+      true
+    ],
+    [
+      "Chi phí median react ≤ 0,10 USD",
+      true
+    ],
+    [
+      "Thời gian p90 react < 180 s",
+      true
+    ]
+  ],
+  "configs": {
+    "single": {
+      "runs": 1,
+      "budget_usd": 1.0,
+      "timeout_s": 150.0,
+      "max_iterations": 12,
+      "top_k": 5,
+      "use_rag": true,
+      "rag_k_train": 3,
+      "rag_k_runbook": 2,
+      "model": "gpt-6-luna",
+      "investigator": "single",
+      "tool_protocol": "json"
+    },
+    "react": {
+      "runs": 1,
+      "budget_usd": 1.0,
+      "timeout_s": 150.0,
+      "max_iterations": 12,
+      "top_k": 5,
+      "use_rag": true,
+      "rag_k_train": 3,
+      "rag_k_runbook": 2,
+      "model": "gpt-6-luna",
+      "investigator": "react",
+      "tool_protocol": "json"
+    }
+  },
+  "prompts_sha256": {
+    "rca_mvp.md": "70b9decf13551fd3c8dfcea275b1bc7e573c4800f2478a8e177fd11c0bcefced",
+    "rca_mvp_context.md": "c800293e6c0afb7907fcec786cfe228f37b1650fee0c4cc80a96e92fb82dbbd3",
+    "rca_output.md": "ec95ab6c427f52e0a954c6bb98c188ca211bf5f3c1d2729500893abec88ce770",
+    "rca_react.md": "cbc511673dc8f2a716855b5a67e73320a480ba5c2e51165fd4b3345885b858c1",
+    "rca_react_protocol_json.md": "2230475dc58eadb251ae599d612ea3158a06bc0eeff2324212201481d0f42f1d",
+    "rca_react_protocol_native.md": "0477a9bf31b6ff94fdd60a4bf70f33b25c4334344b88d29bf1c763bace69d187"
+  }
+}

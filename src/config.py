@@ -46,9 +46,10 @@ class Settings(BaseSettings):
     llm_price_input_per_mtok: float = Field(default=0.10, ge=0)
     llm_price_cached_input_per_mtok: float = Field(default=0.01, ge=0)
     llm_price_output_per_mtok: float = Field(default=0.50, ge=0)
-    # G4-02: investigator của chẩn đoán. single = code thu bằng chứng + 1 lời gọi LLM (mặc định tới quyết định 03/12);
-    # react = vòng ReAct có giới hạn (tool chỉ đọc + runbook). Giao thức tool: json (trên ChatFn) | native.
-    diagnose_investigator: Literal["single", "react"] = "single"
+    # G4-02: investigator của chẩn đoán. react = vòng ReAct có giới hạn (tool chỉ đọc + RAG), mặc định từ 27/11 (so sánh
+    # 30 case Dev, JOURNAL); single = code thu bằng chứng + 1 lời gọi LLM (đường lùi). Giao thức tool: json | native
+    # (native chưa chạy với gpt-6-luna: chat completions từ chối tools khi bật reasoning).
+    diagnose_investigator: Literal["single", "react"] = "react"
     diagnose_tool_protocol: Literal["json", "native"] = "json"
 
     # RAG (G4-06, F9): embedding OpenAI text-embedding-3-small, 1536 chiều (khớp cột vector(1536) của
