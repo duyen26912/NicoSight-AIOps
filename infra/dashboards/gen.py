@@ -3,6 +3,8 @@
 
     python3 dashboards/gen.py      -> writes dashboards/*.json
     make dashboards                -> regenerate + apply as ConfigMaps
+    APP_NAMESPACE=shop python3 dashboards/gen.py out/render/dashboards
+                                   -> G4-19: namespace khác boutique, ghi ra thư mục khác (JSON trong git giữ boutique)
 
 Mô phỏng dashboard một đội SRE thật dùng hằng ngày, KHÔNG phải dashboard
 được thiết kế quanh các kịch bản chaos:
@@ -17,11 +19,13 @@ Rollout và alert critical hiện thành annotation trên mọi đồ thị.
 UID giữ nguyên để link cũ (backend, deck) không gãy.
 """
 import json
+import os
 import pathlib
+import sys
 
 DS = {"type": "prometheus", "uid": "prometheus"}
-OUT = pathlib.Path(__file__).parent
-NS = 'namespace="boutique"'
+OUT = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else pathlib.Path(__file__).parent
+NS = f'namespace="{os.environ.get("APP_NAMESPACE") or "boutique"}"'
 NOISE = 'server!~"user|unknown|[0-9.]+"'
 SLO = 0.999                   # frontend availability objective
 SLO_LAT_MS = "500.0"          # latency SLI: request served under 500 ms
@@ -433,6 +437,7 @@ def dash(uid, title, panels, variables=(), links=()):
 
 
 if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
     for d in (overview(), detail()):
         f = OUT / f"{d['uid']}.json"
         f.write_text(json.dumps(d, indent=1) + "\n")
