@@ -238,4 +238,5 @@ def test_allowlist_single_source():
         m.group(1): frozenset(_ts_string_list(m.group(2)))
         for m in re.finditer(r'^\s*"?([\w-]+)"?: \[([^\]]*)\]', block, re.M)
     }
-    assert ts_protected == proposal.PROTECTED_TARGETS
+    # Mirror theo profile mặc định online-boutique (G4-20); backend vẫn là nơi quyết định với profile khác.
+    assert ts_protected == proposal.protected_targets()

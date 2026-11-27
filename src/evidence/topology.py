@@ -4,15 +4,16 @@
 `traces_service_graph_request_total` của OTel service_graph connector.
 Xác định, không LLM.
 
-Các lỗ hổng telemetry đã biết của Online Boutique v0.10.7 (CLAUDE.md):
+Hiểu biết riêng về app (service không tracing, cạnh tĩnh) lấy từ app profile (G4-20, `src/app_profile.py`).
+Với profile `online-boutique` (mặc định), các lỗ hổng telemetry đã biết của Online Boutique v0.10.7 (CLAUDE.md):
 
 - paymentservice / currencyservice (Node.js) không nối tiếp trace context, nên
   một phần span server của chúng thành root span và connector vẽ cạnh `user → X`.
-  Quy tắc: bỏ `user → X` khi X còn caller thật khác. frontend chỉ có caller `user`
+  Quy tắc (chung cho mọi app): bỏ `user → X` khi X còn caller thật khác. frontend chỉ có caller `user`
   nên được giữ.
 - cartservice, adservice, redis-cart, shippingservice không có tracing: chỉ thấy
-  qua span client của caller (node ảo). redis-cart chỉ được cartservice gọi, nên
-  không bao giờ xuất hiện trong trace; thêm cạnh tĩnh cartservice → redis-cart.
+  qua span client của caller (node ảo, `uninstrumented`). redis-cart chỉ được cartservice gọi, nên
+  không bao giờ xuất hiện trong trace; profile thêm cạnh tĩnh cartservice → redis-cart (`static_edges`).
 - Node `unknown` hoặc địa chỉ IP là rác của connector, bỏ.
 """
 
@@ -22,15 +23,16 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from src.app_profile import get_profile
 from src.datasources.base import EdgeSample
 
 ROOT_CLIENT = "user"
 
-# Service không phát span của chính mình: chỉ có mặt như node ảo.
-UNINSTRUMENTED = frozenset({"cartservice", "adservice", "redis-cart", "shippingservice"})
 
-# Cạnh có thật nhưng không trace nào nhìn thấy (caller cũng không có tracing).
-STATIC_EDGES: tuple[tuple[str, str], ...] = (("cartservice", "redis-cart"),)
+
+def uninstrumented() -> frozenset[str]:
+    """Service không phát span của chính mình (chỉ có mặt như node ảo), theo app profile."""
+    return get_profile().uninstrumented
 
 _JUNK_NODE = re.compile(r"^(unknown|[0-9.]+(:\d+)?)$")
 
@@ -63,7 +65,7 @@ class ServiceGraph:
         return (client, server) in self.edges
 
     def is_virtual(self, service: str) -> bool:
-        return service in UNINSTRUMENTED
+        return service in uninstrumented()
 
     def upstream_closure(self, service: str) -> set[str]:
         """Mọi service gọi tới `service` (bắc cầu), không gồm chính nó và `user`."""
@@ -118,7 +120,8 @@ def build_service_graph(samples: Iterable[EdgeSample], *, include_root: bool = T
             continue
         graph.edges[key] = e
 
-    for c, s in STATIC_EDGES:
+    # Cạnh có thật nhưng không trace nào nhìn thấy (caller cũng không có tracing), theo app profile.
+    for c, s in get_profile().static_edges:
         if c in _nodes_of(graph.edges) and (c, s) not in graph.edges:
             graph.edges[(c, s)] = Edge(c, s, static=True)
 

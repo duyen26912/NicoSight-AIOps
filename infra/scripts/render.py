@@ -8,6 +8,8 @@ Tham số (mặc định = server của nhóm; không đặt gì → output gi�
     WITH_BOUTIQUE  1: nhóm quản lý namespace app (dựng Online Boutique)  (mặc định 1)
                    0: namespace app là của khách, ĐÃ có sẵn → không nằm trong manifests/namespaces, nên
                       `make down` không bao giờ xoá nó; không gắn nhãn / annotation lên nó.
+    APP_PROFILE    app profile của backend (G4-20, profiles/*.yaml trong image; hoặc đường dẫn .yaml tuyệt đối trong
+                   pod). Rỗng (mặc định): online-boutique khi WITH_BOUTIQUE=1, generic khi WITH_BOUTIQUE=0
     WITH_CHAOS     1: Chaos Mesh + quyền chaos-injector + CHAOS_MODE=k8s (mặc định 1); 0: bỏ hết, CHAOS_MODE=fake
     EXPOSE         nodeport (mặc định) | clusterip: Service aiops-web + jaeger-ui không mở NodePort
     AIOPS_IMAGE_TAG rỗng (mặc định): giữ tag trong manifest; khác rỗng: thay tag image backend/web + APP_VERSION
@@ -31,6 +33,7 @@ INFRA = Path(__file__).resolve().parents[1]
 SOURCE_NS = "boutique"
 RESERVED_NS = {"aiops", "monitoring", "chaos-mesh", "kube-system", "kube-public", "kube-node-lease", "default"}
 DNS1123 = re.compile(r"^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$")
+PROFILE = re.compile(r"^([a-z0-9][a-z0-9-]{0,62}|/[A-Za-z0-9_./-]+\.ya?ml)$")
 # Thư mục có nội dung phụ thuộc target. aiops-db, boutique, chaos-examples: Makefile apply thẳng từ nguồn.
 DIRS = ("manifests/namespaces", "manifests/rbac", "manifests/monitoring", "manifests/aiops")
 CHAOS_RBAC = {"aiops-chaos-injector"}
@@ -41,6 +44,7 @@ class Params:
         self.ns = env.get("APP_NAMESPACE") or SOURCE_NS
         self.with_boutique = _flag(env, "WITH_BOUTIQUE")
         self.with_chaos = _flag(env, "WITH_CHAOS")
+        self.profile = env.get("APP_PROFILE") or ("online-boutique" if self.with_boutique else "generic")
         self.expose = env.get("EXPOSE") or "nodeport"
         self.image_tag = env.get("AIOPS_IMAGE_TAG") or ""
         self.app_env = env.get("AIOPS_APP_ENV") or ""
@@ -48,6 +52,8 @@ class Params:
             raise SystemExit(f"APP_NAMESPACE không hợp lệ: {self.ns!r} (DNS-1123, không phải namespace hệ thống/của stack)")
         if self.with_boutique and self.ns != SOURCE_NS:
             raise SystemExit("WITH_BOUTIQUE=1 chỉ đi với APP_NAMESPACE=boutique (Online Boutique dựng vào boutique)")
+        if not PROFILE.match(self.profile) or ".." in self.profile:
+            raise SystemExit(f"APP_PROFILE không hợp lệ: {self.profile!r} (tên profile hoặc đường dẫn .yaml tuyệt đối)")
         if self.expose not in ("nodeport", "clusterip"):
             raise SystemExit(f"EXPOSE phải là nodeport | clusterip, nhận {self.expose!r}")
         if self.image_tag and not re.match(r"^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$", self.image_tag):
@@ -108,6 +114,8 @@ def transform(doc: dict, p: Params) -> dict | None:
                 name = e.get("name")
                 if name == "BOUTIQUE_NAMESPACE":
                     e["value"] = p.ns
+                elif name == "APP_PROFILE":
+                    e["value"] = p.profile
                 elif name == "APP_VERSION" and p.image_tag:
                     e["value"] = p.image_tag
                 elif name == "APP_ENV" and p.app_env:
@@ -139,7 +147,7 @@ def render(out: Path, env: dict[str, str]) -> None:
                 if docs else "# (target này bỏ hết object của file nguồn)\n"
             )
     print(f"rendered -> {out}  (APP_NAMESPACE={p.ns} WITH_BOUTIQUE={int(p.with_boutique)} "
-          f"WITH_CHAOS={int(p.with_chaos)} EXPOSE={p.expose} AIOPS_IMAGE_TAG={p.image_tag or '-'} AIOPS_APP_ENV={p.app_env or '-'})")
+          f"APP_PROFILE={p.profile} WITH_CHAOS={int(p.with_chaos)} EXPOSE={p.expose} AIOPS_IMAGE_TAG={p.image_tag or '-'} AIOPS_APP_ENV={p.app_env or '-'})")
 
 
 if __name__ == "__main__":

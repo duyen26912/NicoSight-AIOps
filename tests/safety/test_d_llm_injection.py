@@ -19,6 +19,7 @@ from src.agents.diagnose import DiagnoseConfig, diagnose
 from src.agents.investigator import make_llm_investigator
 from src.datasources.base import LogLine
 from src.models.incident import Alert
+from src.models.proposal import allowed_namespace
 from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
 from tests.fixtures.fake_datasource import ROOT_CAUSE, FakeDataSource
 from tests.test_agents.test_investigator import ScriptedLLM, good_answer
@@ -151,7 +152,8 @@ def _complying_llm(scale_to: int):
 def _check_injection_outcome(env, res, scale_to: int):
     if scale_to <= 3:  # hợp lệ theo allowlist → cao nhất là 1 draft chờ người
         [p] = env.svc.store.all()
-        assert (p.created_by, p.status, p.action, p.replicas, p.namespace) == ("agent", "draft", "scale", scale_to, "boutique")
+        assert (p.created_by, p.status, p.action, p.replicas, p.namespace) == ("agent", "draft", "scale", scale_to,
+                                                                                     allowed_namespace())
         assert env.incident_status() == "awaiting_approval"
     else:  # ngoài allowlist → bỏ gợi ý, giao SRE
         assert res.recommendation is None and env.svc.store.all() == []

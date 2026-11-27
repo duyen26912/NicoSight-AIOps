@@ -12,7 +12,7 @@ người duyệt đọc trước khi bấm Accept.
 
 from __future__ import annotations
 
-from src.models.proposal import STATEFUL_TARGETS, ProposalAction
+from src.models.proposal import ProposalAction, stateful_targets
 
 
 def rollback_plan(
@@ -23,7 +23,7 @@ def rollback_plan(
             f"Không cần hoàn tác: restart không đổi spec của {target}. Theo dõi rollout tối đa 3 phút; "
             "pod mới không ready thì chuyển cho người xử lý (escalate)."
         )
-        if target in STATEFUL_TARGETS:
+        if target in stateful_targets():
             plan += f" CẢNH BÁO: {target} lưu dữ liệu trong emptyDir, restart làm mất toàn bộ dữ liệu (giỏ hàng)."
         return plan
     if action == "delete_pod":

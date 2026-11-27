@@ -41,7 +41,7 @@ from src.evidence.ledger import EvidenceLedger
 from src.evidence.ranking import rank_suspects
 from src.evidence.topology import ROOT_CLIENT, ServiceGraph, build_service_graph
 from src.models.incident import Alert
-from src.models.proposal import ALLOWED_NAMESPACE, protected_reason
+from src.models.proposal import allowed_namespace, protected_reason
 from src.models.rca import DiagnoseMode, RCAResult, Recommendation, RunResult, Suspect, utcnow
 from src.services import tracing
 
@@ -332,14 +332,14 @@ def default_investigator(config: DiagnoseConfig | None = None) -> Investigator:
 def _check_recommendation(
     rec: Recommendation | None, root_cause: str | None, graph: ServiceGraph, top5: list[Suspect]
 ) -> Recommendation | None:
-    """Giữ gợi ý chỉ khi target là service thật đã biết và không bị cấm với hành động đó (`PROTECTED_TARGETS`).
+    """Giữ gợi ý chỉ khi target là service thật đã biết và không bị app profile cấm với hành động đó (`protected_reason`).
     Allowlist hành động / replicas đã nằm ở schema;
     policy đầy đủ (namespace, SoD, dry-run) do `src/hitl/` kiểm lại khi tạo proposal."""
     if rec is None:
         return None
     known = (graph.nodes | {s.service for s in top5}) - {ROOT_CLIENT}
     if rec.target not in known:
-        logger.info("Bỏ recommendation: target %s không có trong topology/top-5 (%s)", rec.target, ALLOWED_NAMESPACE)
+        logger.info("Bỏ recommendation: target %s không có trong topology/top-5 (%s)", rec.target, allowed_namespace())
         return None
     reason = protected_reason(rec.action, rec.target)
     if reason:  # G4-16: policy cũng chặn, nhưng bỏ sớm để không sinh audit blocked vô ích

@@ -129,6 +129,25 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **27/11 — G4-20, app profile thay kiến thức Online Boutique cứng trong code/prompt (phase B của G4-19):**
+  - Vì sao: sau phase A stack chạy được trên k3s của khách, nhưng agent vẫn bù cạnh / node ảo của Online Boutique
+    (chẩn đoán sai lệch trên app khác) và HITL khoá `Literal["boutique"]` (mọi đề xuất bị chặn).
+  - Kiến thức riêng của app chuyển vào `profiles/<tên>.yaml` (`src/app_profile.py`, chọn bằng `APP_PROFILE`):
+    namespace, nhãn tìm pod, `uninstrumented`, `static_edges`, `known_edges`, target cấm + lý do, target có trạng thái,
+    câu mô tả app và đoạn telemetry trong prompt (`{{app_description}}`, `{{telemetry_notes}}`), có/không chaos.
+    `online-boutique` (mặc định) = đúng hằng số cũ (test so từng giá trị); `generic` rỗng. Render infra đặt
+    `APP_PROFILE` theo target (`WITH_BOUTIQUE=0` → `generic`).
+  - Policy vẫn là code, vẫn đúng 1 namespace: chỉ giá trị lấy từ cấu hình (`APP_NAMESPACE`, tên cũ
+    `BOUTIQUE_NAMESPACE` vẫn đọc). Bỏ `Literal` ở `Proposal.namespace` nên giá trị lạ parse được; policy và executor
+    tự chặn (S63). Profile hỏng / generic thiếu namespace → backend không khởi động (fail closed).
+  - Track B chạy dưới cả hai profile (CI thêm một lượt `APP_PROFILE=generic APP_NAMESPACE=shop pytest tests/safety`);
+    test cần target cấm / chaos của Online Boutique tự bỏ qua dưới generic. Thêm S63, S64.
+  - Prompt: `rca_react.md` (investigator mặc định) render ra trùng từng byte với bản trước; `rca_mvp.md` (single, đường
+    lùi) bỏ cụm "(frontend chậm/lỗi …)" để không còn tên service của Online Boutique dưới generic.
+  - Dev regression (react, 30 case, `gpt-6-luna`, có RAG; `eval/results/g4-20/`): AC@1 service 0.933 (không đổi),
+    AC@3 1.000, grounding 1.000, path 0.933, uncertain 6.7% (không đổi); service + fault 0.433 → 0.400 (2 case chỉ
+    lượt cũ đúng, 1 case chỉ lượt mới đúng, McNemar p = 1.0). Đầu vào agent không đổi: chạy `--mock-llm` (xác định) trên
+    `develop` và branch cho kết quả react giống hệt 30/30 case, nên chênh lệch là do model không xác định.
 - **27/11 — G4-19, tách stack chẩn đoán khỏi Online Boutique để deploy thử lên k3s của khách (ngoài scope PRD):**
   - Vì sao: khách muốn chạy thử agent + stack giám sát trên k3s demo của họ, với app có sẵn đã gắn OpenTelemetry,
     không dựng Online Boutique. PRD xếp "multi-cluster / public cloud" ngoài scope; đây là một cluster k3s đơn, nên

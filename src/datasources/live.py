@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
+from src.app_profile import get_profile
 from src.config import Settings, get_settings
 from src.datasources.base import (
     EdgeSample,
@@ -53,7 +54,7 @@ EDGE_REQUEST_SIGNAL = "edge_request_rate"
 EDGE_FAILED_SIGNAL = "edge_failed_rate"
 
 # Tài nguyên theo pod (cAdvisor + kube-state-metrics), gom về service theo tên pod.
-# Container của Online Boutique đều tên "server" (redis-cart: "redis"), nên không gom theo container.
+# Không gom theo container: tên container tuỳ app (Online Boutique: đều "server", redis-cart: "redis").
 _SEL = '{namespace="{ns}",container!="",container!="POD"}'
 RESOURCE_QUERIES: dict[str, str] = {
     "cpu_cores": "sum by (pod) (rate(container_cpu_usage_seconds_total" + _SEL + "[1m]))",
@@ -249,7 +250,7 @@ class LiveDataSource:
 
     def resources(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
         """CPU / memory theo service (cộng các pod của service). Không có limit thì bỏ memory_limit_ratio."""
-        ns = self.settings.boutique_namespace
+        ns = get_profile(self.settings).namespace
         step = _step_for(window)
         out: list[MetricSeries] = []
         for signal, tmpl in RESOURCE_QUERIES.items():
@@ -272,9 +273,9 @@ class LiveDataSource:
     # ---------------- K8s (rca-reader) ----------------
     def pods(self, service: str) -> list[PodStatus]:
         """Trạng thái pod hiện tại của service: ready, restart, lý do kết thúc lần trước."""
-        ns = self.settings.boutique_namespace
+        profile = get_profile(self.settings)
         out: list[PodStatus] = []
-        for pod in self._core().list_namespaced_pod(ns, label_selector=f"app={service}").items:
+        for pod in self._core().list_namespaced_pod(profile.namespace, label_selector=profile.pod_selector(service)).items:
             statuses = pod.status.container_statuses or []
             terminated = [cs.last_state.terminated for cs in statuses
                           if cs.last_state and cs.last_state.terminated and cs.last_state.terminated.reason]
@@ -311,9 +312,10 @@ class LiveDataSource:
         return self._core_v1
 
     def logs(self, service: str, window: TimeWindow, limit: int = 200) -> list[LogLine]:
-        ns = self.settings.boutique_namespace
+        profile = get_profile(self.settings)
+        ns = profile.namespace
         core = self._core()
-        pods = core.list_namespaced_pod(ns, label_selector=f"app={service}").items
+        pods = core.list_namespaced_pod(ns, label_selector=profile.pod_selector(service)).items
         since = max(1, int((self._now() - window.start).total_seconds()))
         out: list[LogLine] = []
         for pod in pods:
