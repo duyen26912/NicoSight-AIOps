@@ -3,18 +3,19 @@
 // Khối bổ sung của Tổng quan (benchmark: PagerDuty Analytics, Langfuse / LangSmith, SAP Fiori Overview Page):
 // - TimingCard: MTTR + MTTD-AI so với kỳ trước.
 // - AiQualityCard: tỉ lệ High / Medium / Uncertain + tỉ lệ AI không chắc.
-// - TriageCard (SRE): hàng đợi cần phân loại New / Diagnosing / Uncertain.
-// - DraftsCard (SRE): đề xuất nháp / hết hạn còn gửi duyệt được (từ GET /incidents/{id}).
+// - SreWorkCard (SRE): "Công việc cần xử lý", hai tab Cần phân loại (New / Diagnosing / Uncertain) và Đề xuất cần gửi duyệt.
 // Thiếu dữ liệu → "—" / trạng thái rỗng, không bao giờ tự hiện 0.
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, CircleCheckIcon, ClockIcon, HashIcon } from "lucide-react";
+import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, CircleCheckIcon, ClockIcon } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ConfidenceBadge, ProposalStatusBadge, SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { describeAction, incidentSummary, relativeTime } from "@/components/incident-display";
 import { EmptyState } from "@/components/states/empty-state";
+import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MetaItem } from "@/components/update-status";
 import type { Confidence, Incident, IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -25,7 +26,7 @@ function Header({ title, description, action }: { title: string; description: Re
   return (
     <CardHeader>
       <div className="min-w-0">
-        <CardTitle className="text-base font-medium">{title}</CardTitle>
+        <CardTitle className="text-base font-semibold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
       {action ? <CardAction>{action}</CardAction> : null}
@@ -119,122 +120,150 @@ export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase:
         title="Chất lượng chẩn đoán AI"
         description={ai.diagnosed ? `${ai.diagnosed} incident ${rangePhrase}` : `Chưa có chẩn đoán ${rangePhrase}`}
       />
-      <CardContent className="space-y-4">
-        <div>
-          <div className="text-sm text-muted-foreground">Tỉ lệ AI không chắc</div>
-          <div className="mt-1 text-2xl leading-8 font-semibold tracking-tight tabular-nums">
-            {ai.uncertainRate === null ? "—" : `${Math.round(ai.uncertainRate * 100)}%`}
-          </div>
-        </div>
-        {ai.diagnosed ? (
-          <>
-            <div className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tỉ lệ confidence">
-              {CONFIDENCE_ORDER.filter((c) => ai.mix[c] > 0).map((c) => (
-                <span key={c} className={cn("h-full", BAR_CLASS[c])} style={{ width: `${(ai.mix[c] / ai.diagnosed) * 100}%` }} />
-              ))}
+      {/* Ngang như Phân bố trạng thái: số lớn bên trái, tỉ lệ từng mức bên phải, thanh tỉ lệ chạy hết chiều ngang dưới cùng. */}
+      <CardContent className="flex flex-1 flex-col gap-4">
+        <div className="flex items-start gap-5">
+          <div className="shrink-0">
+            <div className="text-[13px] whitespace-nowrap text-muted-foreground">Tỉ lệ AI không chắc</div>
+            <div className="mt-1 text-3xl leading-9 font-semibold tracking-tight tabular-nums">
+              {ai.uncertainRate === null ? "—" : `${Math.round(ai.uncertainRate * 100)}%`}
             </div>
-            <ul className="space-y-2">
+          </div>
+          {ai.diagnosed ? (
+            <ul className="min-w-0 flex-1 space-y-2">
               {CONFIDENCE_ORDER.map((c) => (
-                <li key={c} className="flex items-center gap-2 text-sm">
+                <li key={c} className="flex items-center gap-2 text-[13px]">
                   <ConfidenceBadge confidence={c} />
                   <span className="flex-1" />
                   <span className="font-medium tabular-nums">{ai.mix[c]}</span>
-                  <span className="w-10 text-right font-mono text-xs text-muted-foreground tabular-nums">{pct(ai.mix[c])}%</span>
+                  <span className="w-9 text-right font-mono text-xs text-muted-foreground tabular-nums">{pct(ai.mix[c])}%</span>
                 </li>
               ))}
             </ul>
-          </>
-        ) : (
-          <p className="text-sm text-muted-foreground">Tỉ lệ High / Medium / Uncertain hiện khi có incident được AI chẩn đoán trong kỳ.</p>
-        )}
+          ) : (
+            <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+              Tỉ lệ High / Medium / Uncertain hiện khi có incident được AI chẩn đoán trong kỳ.
+            </p>
+          )}
+        </div>
+        {ai.diagnosed ? (
+          <div className="mt-auto flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tỉ lệ confidence">
+            {CONFIDENCE_ORDER.filter((c) => ai.mix[c] > 0).map((c) => (
+              <span key={c} className={cn("h-full", BAR_CLASS[c])} style={{ width: `${(ai.mix[c] / ai.diagnosed) * 100}%` }} />
+            ))}
+          </div>
+        ) : null}
       </CardContent>
     </Card>
   );
 }
 
-// ---------- Hàng đợi cần phân loại (SRE) ----------
+// ---------- Việc của SRE (một card, hai tab) ----------
 
-export function TriageCard({ items, now }: { items: Incident[]; now: number }) {
+/** Số dòng mỗi tab; nhiều hơn thì "Xem tất cả". */
+const SRE_VISIBLE = 5;
+
+function RowLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <li>
+      {/* Card chỉ rộng 40% (hàng 2 Tổng quan): mỗi dòng hai tầng, tầng trên tiêu đề, tầng dưới thông tin phụ. */}
+      <Link
+        href={href}
+        className="flex items-center gap-3 px-4 py-3 text-sm transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50"
+      >
+        {children}
+      </Link>
+    </li>
+  );
+}
+
+/**
+ * "Công việc cần xử lý" (SRE, card trái hàng 2 Tổng quan): hai tab kèm số lượng, đổi tab chỉ đổi danh sách bên dưới:
+ * Cần phân loại (New / Diagnosing / Uncertain) và Đề xuất cần gửi duyệt (nháp / hết hạn, từ GET /incidents/{id}).
+ * Mở mặc định tab đang có việc. Team Lead thấy ProposalApprovalsCard ở cùng vị trí (panels.tsx).
+ */
+export function SreWorkCard({
+  triage,
+  candidates,
+  details,
+  ready,
+  now,
+}: {
+  triage: Incident[];
+  candidates: Incident[];
+  details: Record<string, IncidentDetail>;
+  ready: boolean;
+  now: number;
+}) {
+  const drafts = candidates.flatMap((inc) => submittableProposals(details[inc.id]).map((p) => ({ inc, p })));
+  const [tab, setTab] = useState<"triage" | "drafts" | null>(null);
+  const active = tab ?? (triage.length || !drafts.length ? "triage" : "drafts");
+
   return (
     <Card className="gap-0 py-0">
-      <CardHeader className="border-b py-4">
+      <CardHeader className="border-b pt-4 pb-0">
         <div className="min-w-0">
-          <CardTitle className="text-base font-medium">Cần SRE phân loại</CardTitle>
-          <CardDescription>Incident mới, đang chẩn đoán hoặc AI không chắc</CardDescription>
+          <CardTitle className="text-base font-semibold">Công việc cần xử lý</CardTitle>
+          <CardDescription>Các nhiệm vụ đang chờ SRE thực hiện</CardDescription>
         </div>
         <CardAction className="self-center">
           <ViewAll href="/incidents" />
         </CardAction>
+        <Tabs value={active} onValueChange={(v) => v && setTab(v as "triage" | "drafts")} className="col-span-full">
+          <TabsList variant="line" className="h-10 gap-2">
+            <TabsTrigger value="triage" className="px-3">
+              Cần phân loại <TabCount n={triage.length} />
+            </TabsTrigger>
+            <TabsTrigger value="drafts" className="px-3">
+              Đề xuất cần gửi duyệt <TabCount n={ready ? drafts.length : null} />
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       </CardHeader>
       <CardContent className="px-0">
-        {items.length ? (
-          <ul className="divide-y">
-            {items.slice(0, 5).map((inc) => (
-              <li key={inc.id}>
-                <Link
-                  href={`/incidents/${encodeURIComponent(inc.id)}`}
-                  className="grid items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 md:grid-cols-[auto_minmax(0,1fr)_auto]"
-                >
+        {active === "triage" ? (
+          triage.length ? (
+            <ul className="divide-y">
+              {triage.slice(0, SRE_VISIBLE).map((inc) => (
+                <RowLink key={inc.id} href={`/incidents/${encodeURIComponent(inc.id)}`}>
                   <SeverityBadge severity={inc.severity} tone="soft" />
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <p className="truncate font-medium">{incidentSummary(inc) ?? inc.id}</p>
-                    <p className="flex min-w-0 items-center gap-x-3 truncate text-xs text-muted-foreground">
-                      <MetaItem icon={HashIcon}>
-                        <span className="font-mono">{inc.id}</span>
-                      </MetaItem>
+                    <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                      <span className="font-mono">{inc.id}</span>
                       <MetaItem icon={ClockIcon}>{relativeTime(inc.opened_at, now)}</MetaItem>
                     </p>
                   </div>
                   <StatusBadge status={inc.status} />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <EmptyState icon={CircleCheckIcon} className="py-8">
-            Không có incident nào cần phân loại.
-          </EmptyState>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-// ---------- Bản nháp cần gửi duyệt (SRE) ----------
-
-export function DraftsCard({ candidates, details, ready }: { candidates: Incident[]; details: Record<string, IncidentDetail>; ready: boolean }) {
-  const rows = candidates.flatMap((inc) => submittableProposals(details[inc.id]).map((p) => ({ inc, p })));
-  return (
-    <Card className="gap-0 py-0">
-      <CardHeader className="border-b py-4">
-        <div className="min-w-0">
-          <CardTitle className="text-base font-medium">Đề xuất cần gửi duyệt</CardTitle>
-          <CardDescription>Bản nháp hoặc đề xuất hết hạn, SRE gửi duyệt trên trang chi tiết</CardDescription>
-        </div>
-      </CardHeader>
-      <CardContent className="px-0">
-        {!ready && candidates.length ? (
+                  <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                </RowLink>
+              ))}
+            </ul>
+          ) : (
+            <EmptyState icon={CircleCheckIcon} className="py-8">
+              Không có incident nào cần phân loại.
+            </EmptyState>
+          )
+        ) : !ready && candidates.length ? (
           <p className="px-4 py-6 text-sm text-muted-foreground">Đang tải đề xuất…</p>
-        ) : rows.length ? (
+        ) : drafts.length ? (
           <ul className="divide-y">
-            {rows.map(({ inc, p }) => (
-              <li key={p.id}>
-                <Link
-                  href={`/incidents/${encodeURIComponent(inc.id)}#proposal-${encodeURIComponent(p.id)}`}
-                  className="grid items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50 md:grid-cols-[minmax(0,1fr)_auto]"
-                >
-                  <div className="min-w-0">
-                    <p className="truncate font-mono text-sm font-medium">{describeAction(p)}</p>
-                    <p className="flex min-w-0 items-center gap-x-3 truncate text-xs text-muted-foreground">
-                      <MetaItem icon={HashIcon}>
-                        <span className="font-mono">{inc.id}</span>
-                      </MetaItem>
-                      <span className="truncate">{incidentSummary(inc) ?? ""}</span>
-                    </p>
-                  </div>
-                  <ProposalStatusBadge status={p.status} />
-                </Link>
-              </li>
+            {drafts.slice(0, SRE_VISIBLE).map(({ inc, p }) => (
+              <RowLink key={p.id} href={`/incidents/${encodeURIComponent(inc.id)}#proposal-${encodeURIComponent(p.id)}`}>
+                <ProposalStatusBadge status={p.status} />
+                <div className="min-w-0 flex-1">
+                  <p className="truncate font-mono font-medium" title={describeAction(p)}>
+                    {describeAction(p)}
+                  </p>
+                  <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                    <span className="font-mono">{inc.id}</span>
+                    <span className="font-mono">{p.id}</span>
+                    {incidentSummary(inc) ? <span className="truncate">{incidentSummary(inc)}</span> : null}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs text-muted-foreground">Mở để gửi duyệt</span>
+                <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              </RowLink>
             ))}
           </ul>
         ) : (
@@ -243,6 +272,22 @@ export function DraftsCard({ candidates, details, ready }: { candidates: Inciden
           </EmptyState>
         )}
       </CardContent>
+      {(active === "triage" ? triage.length : drafts.length) > SRE_VISIBLE ? (
+        <div className="border-t px-4 py-3 text-sm">
+          <ViewAll href="/incidents" />
+          <span className="ml-2 text-muted-foreground">
+            còn {(active === "triage" ? triage.length : drafts.length) - SRE_VISIBLE} mục khác
+          </span>
+        </div>
+      ) : null}
     </Card>
+  );
+}
+
+function TabCount({ n }: { n: number | null }) {
+  return (
+    <Badge variant="secondary" className="h-4.5 min-w-4.5 px-1.5 text-[11px] tabular-nums">
+      {n ?? "…"}
+    </Badge>
   );
 }
