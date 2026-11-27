@@ -5,7 +5,15 @@ import { parseBlocks, runbookIdFromHref } from "@/components/markdown-lite";
 import { mocks } from "@/lib/mocks";
 import type { RejectionMemoryItem } from "@/lib/types";
 
-import { applyRejectionFilters, distinctActions, distinctServices, EMPTY_FILTERS, hasActiveFilters } from "./display";
+import {
+  applyRejectionFilters,
+  datasetLabel,
+  distinctActions,
+  distinctServices,
+  EMPTY_FILTERS,
+  hasActiveFilters,
+  trainMatrix,
+} from "./display";
 import { rejectionActionText } from "./retract-dialog";
 
 const items = mocks.knowledge.rejections.items as RejectionMemoryItem[];
@@ -64,5 +72,30 @@ describe("markdown-lite", () => {
     expect(runbookIdFromHref("rb-06-pod-failure.md")).toBe("rb-06-pod-failure");
     expect(runbookIdFromHref("../runbooks/rb-01-cpu-saturation.md#phan-biet")).toBe("rb-01-cpu-saturation#phan-biet");
     expect(runbookIdFromHref("https://example.com")).toBeNull();
+  });
+});
+
+describe("train breakdown (G4-14 train_breakdown)", () => {
+  const summary = mocks.knowledge.summary;
+
+  it("matrix totals match the train_incident source count", () => {
+    const m = trainMatrix(summary.train_breakdown);
+    const train = summary.sources.find((s) => s.source === "train_incident")!;
+    expect(m.total).toBe(train.count);
+    expect(m.datasets).toEqual(["re1-ob", "re2-ss"]);
+    expect(m.faults).toContain("socket");
+    expect(m.count["re1-ob"].socket).toBe(0); // RE1-OB không có socket: ô trống, không bị thiếu cột
+    expect(Object.values(m.rowTotal).reduce((a, b) => a + b, 0)).toBe(m.total);
+    expect(Object.values(m.colTotal).reduce((a, b) => a + b, 0)).toBe(m.total);
+  });
+
+  it("empty breakdown gives an empty matrix", () => {
+    expect(trainMatrix([])).toMatchObject({ datasets: [], faults: [], total: 0, withVector: 0 });
+  });
+
+  it("dataset labels name the system", () => {
+    expect(datasetLabel("re1-ob")).toBe("RE1-OB (Online Boutique)");
+    expect(datasetLabel("re2-ss")).toBe("RE2-SS (Sock Shop)");
+    expect(datasetLabel("unknown")).toBe("Không rõ bộ");
   });
 });

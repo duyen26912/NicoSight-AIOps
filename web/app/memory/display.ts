@@ -1,5 +1,5 @@
 // Nhãn + bộ lọc của trang Memory (G4-15). Lọc ở client trên toàn bộ lý do reject đã tải (kho nhỏ, giống Audit).
-import type { KnowledgeSource, RejectionMemoryItem, RejectionStatus } from "@/lib/types";
+import type { KnowledgeSource, RejectionMemoryItem, RejectionStatus, TrainBucket } from "@/lib/types";
 
 export const SOURCE_LABEL: Record<KnowledgeSource, string> = {
   runbook: "Runbook",
@@ -57,4 +57,49 @@ export function distinctServices(items: RejectionMemoryItem[]): string[] {
 
 export function distinctActions(items: RejectionMemoryItem[]): string[] {
   return [...new Set(items.map((r) => r.action).filter((a): a is string => !!a))].sort();
+}
+
+// ---------- Sự cố Train: số thẻ theo bộ × loại lỗi (train_breakdown, G4-14) ----------
+
+const SYSTEM_LABEL: Record<string, string> = { ob: "Online Boutique", ss: "Sock Shop", tt: "Train Ticket" };
+
+/** "re1-ob" → "RE1-OB (Online Boutique)"; giá trị lạ (vd. "unknown") giữ nguyên. */
+export function datasetLabel(dataset: string): string {
+  const m = /^(re\d+)-(\w+)$/i.exec(dataset);
+  if (!m) return dataset === "unknown" ? "Không rõ bộ" : dataset;
+  const system = SYSTEM_LABEL[m[2].toLowerCase()];
+  return `${dataset.toUpperCase()}${system ? ` (${system})` : ""}`;
+}
+
+export interface TrainMatrix {
+  datasets: string[];
+  faults: string[];
+  /** count[dataset][fault]; ô không có thẻ = 0. */
+  count: Record<string, Record<string, number>>;
+  rowTotal: Record<string, number>;
+  rowVector: Record<string, number>;
+  colTotal: Record<string, number>;
+  total: number;
+  withVector: number;
+}
+
+/** Bảng chéo bộ × loại lỗi; thứ tự bộ / loại lỗi theo bảng chữ cái (backend đã sắp như vậy). */
+export function trainMatrix(buckets: TrainBucket[]): TrainMatrix {
+  const datasets = [...new Set(buckets.map((b) => b.dataset))].sort();
+  const faults = [...new Set(buckets.map((b) => b.fault))].sort();
+  const count: TrainMatrix["count"] = Object.fromEntries(datasets.map((d) => [d, Object.fromEntries(faults.map((f) => [f, 0]))]));
+  const rowTotal: Record<string, number> = Object.fromEntries(datasets.map((d) => [d, 0]));
+  const rowVector: Record<string, number> = Object.fromEntries(datasets.map((d) => [d, 0]));
+  const colTotal: Record<string, number> = Object.fromEntries(faults.map((f) => [f, 0]));
+  let total = 0;
+  let withVector = 0;
+  for (const b of buckets) {
+    count[b.dataset][b.fault] += b.count;
+    rowTotal[b.dataset] += b.count;
+    rowVector[b.dataset] += b.with_vector;
+    colTotal[b.fault] += b.count;
+    total += b.count;
+    withVector += b.with_vector;
+  }
+  return { datasets, faults, count, rowTotal, rowVector, colTotal, total, withVector };
 }
