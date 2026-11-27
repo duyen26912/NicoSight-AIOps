@@ -30,7 +30,9 @@ export function KpiRow({ items, className }: { items: KpiProps[]; className?: st
           }}
         />
       ))}
-      <p className="sr-only" aria-live="polite">
+      {/* Vùng thông báo có sẵn từ lần render đầu (rỗng), nên lần đổi thẻ đầu tiên cũng được đọc;
+          role="status" = live region "polite", aria-atomic đọc trọn câu mới. */}
+      <p role="status" aria-live="polite" aria-atomic="true" className="sr-only">
         {announce}
       </p>
     </section>
