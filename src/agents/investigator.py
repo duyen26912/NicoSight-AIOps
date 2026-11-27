@@ -1,8 +1,9 @@
 """Investigator LLM bản MVP (MVP-03): thu thập bằng chứng bằng code → 1 lời gọi LLM → RunResult.
 
-Thay `_investigate_stub` của `diagnose()`. Chưa phải ReAct đầy đủ (agent tự chọn tool, RAG,
+Thay `_investigate_stub` của `diagnose()`. Chưa phải ReAct đầy đủ (agent tự chọn tool,
 self-consistency để sau MVP): code đọc sẵn mọi nguồn cho top-5 (`collect.py`), LLM chỉ suy luận
-trên sổ evidence và trích ID. JSON sai schema → gửi lại lỗi cho LLM sửa, tối đa `max_attempts` lần.
+trên sổ evidence và trích ID. RAG (G4-08): code tự tra kho tri thức bằng dấu hiệu của top-5
+(`tools/rag.retrieve_for_prompt`) và đưa kết quả vào prompt; LLM trích ID tài liệu vào `references`. JSON sai schema → gửi lại lỗi cho LLM sửa, tối đa `max_attempts` lần.
 
 Không kiểm grounding / path / confidence ở đây: đó là việc của `diagnose()` + `evidence/grounding.py`,
 để luật nằm ở một chỗ, áp dụng như nhau cho mọi investigator.
@@ -21,14 +22,17 @@ from src.agents.collect import CollectReport, collect_evidence
 from src.agents.diagnose import InvestigationContext, Investigator
 from src.agents.llm_client import ChatFn
 from src.agents.prompts import load_prompt
+from src.agents.tools.rag import retrieve_for_prompt
 from src.evidence.topology import ServiceGraph
 from src.models.rca import Recommendation, RunResult
+from src.services import tracing
 
 logger = logging.getLogger("itops.agents.investigator")
 
 _FENCE = re.compile(r"^```(?:json)?\s*|\s*```$", re.MULTILINE)
 # Trường do code điền, LLM không được tự khai.
-_CODE_OWNED = ("cost_usd", "tokens", "iterations", "references", "confidence")
+_CODE_OWNED = ("cost_usd", "tokens", "iterations", "confidence")
+MAX_REFERENCES = 10
 
 
 class InvestigationError(RuntimeError):
@@ -42,22 +46,36 @@ class InvestigationError(RuntimeError):
 
 def make_llm_investigator(chat: ChatFn, *, max_attempts: int = 2) -> Investigator:
     async def investigate(ctx: InvestigationContext) -> RunResult:
-        report = await asyncio.to_thread(
-            collect_evidence, ctx.ds, ctx.window, ctx.graph, ctx.top5, ctx.alerts, ctx.ledger
-        )
+        traced = tracing.traced_chat(chat)  # mỗi lần chạy một bộ đếm lời gọi riêng (G3-14)
+        with tracing.observe("collect", as_type="tool", input={"suspects": [s.service for s in ctx.top5]}) as sp:
+            report = await asyncio.to_thread(
+                collect_evidence, ctx.ds, ctx.window, ctx.graph, ctx.top5, ctx.alerts, ctx.ledger
+            )
+            sp.update(output={"counts": report.counts, "notes": report.notes, "evidence": len(ctx.ledger)})
+        with tracing.observe("rag", as_type="chain", metadata={"use_rag": ctx.config.use_rag}) as sp:
+            knowledge = await retrieve_for_prompt(
+                ctx, k_train=ctx.config.rag_k_train, k_runbook=ctx.config.rag_k_runbook, n_suspects=ctx.config.top_k)
+            sp.update(output={"documents": sorted(ctx.retrievals.ids), "errors": ctx.retrievals.errors,
+                              "cost_usd": ctx.retrievals.cost_usd})
         messages = [
             {"role": "system", "content": load_prompt("rca_mvp.md")},
-            {"role": "user", "content": render_context(ctx, report)},
+            {"role": "user", "content": render_context(ctx, report, knowledge.text)},
         ]
         cost, tokens, last_error = 0.0, 0, ""
         for attempt in range(1, max_attempts + 1):
-            reply = await chat(messages)
-            cost += reply.cost_usd
-            tokens += reply.input_tokens + reply.output_tokens
-            try:
-                run = parse_run(reply.content)
-            except (ValueError, ValidationError) as e:
-                last_error = _short_error(e)
+            with tracing.observe(f"attempt-{attempt}", as_type="chain") as sp:
+                reply = await traced(messages)
+                cost += reply.cost_usd
+                tokens += reply.input_tokens + reply.output_tokens
+                try:
+                    run = parse_run(reply.content)
+                    sp.update(output={"valid": True, "cost_usd": round(cost, 6)})
+                except (ValueError, ValidationError) as e:
+                    run = None
+                    last_error = _short_error(e)
+                    sp.update(output={"valid": False, "error": last_error, "cost_usd": round(cost, 6)},
+                              level="WARNING")
+            if run is None:
                 logger.warning("LLM trả JSON không hợp lệ (lần %d): %s", attempt, last_error)
                 if cost >= ctx.config.budget_usd:
                     break
@@ -85,6 +103,10 @@ def parse_run(content: str) -> RunResult:
     if root:
         ranking = [root] + [s for s in ranking if s != root]
     data["ranking"] = list(dict.fromkeys(ranking))[:10]
+    refs = data.get("references") or []
+    # Chỉ giữ chuỗi; ID có thật hay không do Verifier (grounding.check_citations) quyết định, không phải ở đây.
+    data["references"] = list(dict.fromkeys(r for r in refs if isinstance(r, str)))[:MAX_REFERENCES] \
+        if isinstance(refs, list) else []
     if root is None:  # không kết luận: path / fault_type không có nghĩa
         data["propagation_path"] = []
         data["fault_type"] = None
@@ -106,7 +128,7 @@ def _short_error(e: Exception) -> str:
 
 
 # ---------------- context cho prompt ----------------
-def render_context(ctx: InvestigationContext, report: CollectReport) -> str:
+def render_context(ctx: InvestigationContext, report: CollectReport, knowledge: str = "") -> str:
     alerts = "\n".join(
         f"- {a.starts_at:%H:%M:%S} {a.name} ({a.severity}, {a.status}) service={a.service or '?'}"
         + (f": {a.summary}" if a.summary else "")
@@ -125,6 +147,7 @@ def render_context(ctx: InvestigationContext, report: CollectReport) -> str:
         "topology": render_topology(ctx.graph, {s.service for s in ctx.top5} | {a.service for a in ctx.alerts if a.service}),
         "evidence": ctx.ledger.render() or "(trống)",
         "notes": "\n".join(f"- {n}" for n in report.notes) or "(không có)",
+        "knowledge": knowledge or "(không có)",
     }
     out = load_prompt("rca_mvp_context.md")
     for k, v in values.items():

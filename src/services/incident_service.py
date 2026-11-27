@@ -4,8 +4,12 @@ Alertmanager (`api/alerts.py`) và PagerDuty Events API v2 (`services/pagerduty.
 đều chuẩn hóa về `models.incident.Alert` rồi gọi `IncidentService.ingest`, nên alert
 của cùng một lỗi từ hai nguồn rơi vào cùng một incident.
 
-Bản tối thiểu cho US01: lưu trong bộ nhớ (mất khi restart pod). S2/S3 thay bằng
-repository Postgres (`services/db.py`) và đẩy sự kiện qua WebSocket.
+DATABASE_URL có giá trị: repository Postgres (`services/db.py`), giữ dữ liệu qua restart.
+Constructor không truyền repository vẫn dùng bộ nhớ cho unit test.
+
+G3-20: mỗi thay đổi ghi được phát `incident.created` / `incident.updated` (`services/events.py`) cho WebSocket
+dashboard. Sự kiện gom trong `_state()` và chỉ phát khi khối ghi thành công; có DB thì `pg_notify` nằm trong cùng
+transaction ghi state (rollback → không phát). Hàm đọc không phát gì.
 """
 
 from __future__ import annotations
@@ -14,6 +18,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import lru_cache
@@ -24,6 +29,8 @@ from src.evidence.grouping import find_incident
 from src.evidence.topology import ServiceGraph
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent, utcnow
 from src.models.rca import RCAResult
+from src.services import events
+from src.services.db import STATE_LOCK, IncidentRepository, get_database
 
 logger = logging.getLogger("itops.incidents")
 
@@ -57,7 +64,8 @@ class IncidentService:
         window: timedelta | None = None,
         topology_cache_seconds: float | None = None,
         stale_diagnosis_s: float = 360.0,
-        clock: Callable[[], float] = time.monotonic,
+        clock: Callable[[], float] = time.time,
+        repository: IncidentRepository | None = None,
     ):
         s = get_settings()
         self._topology_provider = topology_provider
@@ -65,15 +73,65 @@ class IncidentService:
         self._cache_ttl = s.topology_cache_seconds if topology_cache_seconds is None else topology_cache_seconds
         self._cached: tuple[float, ServiceGraph | None] | None = None
         self._lock = threading.RLock()
+        self._repository = repository
         self._alerts: dict[str, Alert] = {}
         self._by_key: dict[tuple[str, str], str] = {}  # (source, dedup_key) → alert id đang theo dõi
         self._incidents: dict[str, Incident] = {}
         self._rca: dict[str, RCAResult] = {}  # MVP-04: kết quả chẩn đoán mới nhất mỗi incident
         self._diag_gen: dict[str, int] = {}  # số lần chẩn đoán đã bắt đầu, để bỏ kết quả cũ
-        self._diag_started: dict[str, float] = {}  # lúc (monotonic) lần chẩn đoán hiện tại bắt đầu
+        self._diag_started: dict[str, float] = {}  # Unix timestamp, dùng được qua restart
         # Watchdog: diagnosing lâu hơn mức này (timeout 150s + ranking + dư) coi như treo, cho chạy lại.
         self._stale_diagnosis_s = stale_diagnosis_s
         self._clock = clock
+        self._local = threading.local()  # G3-20: sự kiện chờ phát của khối `_state()` ngoài cùng, theo thread
+
+    @contextmanager
+    def _state(self):
+        if getattr(self._local, "pending", None) is not None:  # lồng nhau: khối ngoài cùng phát sự kiện
+            with self._locked():
+                yield
+            return
+        self._local.pending = []
+        try:
+            if self._repository is None:
+                with self._locked():
+                    yield
+                for kind, incident_id in self._take_events():
+                    events.publish(kind, incident_id)
+            else:
+                database = self._repository.database
+                with database.transaction(STATE_LOCK):
+                    with self._lock, self._repository.state(self):
+                        yield
+                    for kind, incident_id in self._take_events():  # cùng transaction: rollback → không phát
+                        events.publish(kind, incident_id, database=database)
+        finally:
+            self._local.pending = None
+
+    @contextmanager
+    def _locked(self):
+        if self._repository is None:
+            with self._lock:
+                yield
+        else:
+            # Always take the database lock before the process lock: proposal
+            # transactions can call back into this service while holding it.
+            with self._repository.database.transaction(STATE_LOCK):
+                with self._lock, self._repository.state(self):
+                    yield
+
+    def _emit(self, kind: str, incident_id: str | None = None) -> None:
+        self._local.pending.append((kind, incident_id))
+
+    def _take_events(self) -> list[tuple[str, str | None]]:
+        """Bỏ trùng; incident vừa tạo thì không cần thêm `incident.updated`."""
+        pending, self._local.pending = self._local.pending, []
+        created = {i for k, i in pending if k == "incident.created"}
+        out: list[tuple[str, str | None]] = []
+        for item in pending:
+            if item not in out and not (item[0] == "incident.updated" and item[1] in created):
+                out.append(item)
+        return out
 
     # ---------------- topology ----------------
     def _topology(self) -> ServiceGraph | None:
@@ -92,22 +150,24 @@ class IncidentService:
 
     # ---------------- ingest ----------------
     def ingest(self, alert: Alert, action: Action = "trigger") -> IngestResult:
-        with self._lock:
+        with self._state():
             existing_id = self._by_key.get(alert.key)
             existing = self._alerts.get(existing_id) if existing_id else None
 
             if action == "resolve":
                 if existing is None or existing.status == "resolved":
                     return IngestResult("ignored", existing)
-                return self._resolve(existing, alert)
+                return self._changed(self._resolve(existing, alert))
 
             if action == "acknowledge":
                 if existing is None or existing.status == "resolved":
                     return IngestResult("ignored", existing)
                 existing.acknowledged = True
                 inc = self._incidents[existing.incident_id]
-                inc.timeline.append(TimelineEvent(kind="alert_acknowledged", message=existing.name, alert_id=existing.id))
-                return IngestResult("acknowledged", existing, inc)
+                inc.timeline.append(
+                    TimelineEvent(kind="alert_acknowledged", message=existing.name, alert_id=existing.id)
+                )
+                return self._changed(IngestResult("acknowledged", existing, inc))
 
             # trigger
             if existing is not None and existing.status == "firing":
@@ -117,8 +177,13 @@ class IncidentService:
                 existing.labels = alert.labels or existing.labels
                 inc = self._incidents[existing.incident_id]
                 self._bump_severity(inc, existing.severity)
-                return IngestResult("updated", existing, inc)
-            return self._open_or_group(alert)
+                return self._changed(IngestResult("updated", existing, inc))
+            return self._changed(self._open_or_group(alert))
+
+    def _changed(self, result: IngestResult) -> IngestResult:
+        if result.incident is not None:
+            self._emit("incident.created" if result.outcome == "created" else "incident.updated", result.incident.id)
+        return result
 
     def _open_or_group(self, alert: Alert) -> IngestResult:
         open_incs = [i for i in self._incidents.values() if i.is_open]
@@ -127,7 +192,9 @@ class IncidentService:
         if created:
             inc = Incident(severity=alert.severity, opened_at=alert.starts_at, last_alert_at=alert.starts_at)
             self._incidents[inc.id] = inc
-            inc.timeline.append(TimelineEvent(kind="incident_opened", message=f"Mở incident từ {alert.source}: {alert.name}"))
+            inc.timeline.append(
+                TimelineEvent(kind="incident_opened", message=f"Mở incident từ {alert.source}: {alert.name}")
+            )
         alert.incident_id = inc.id
         alert.status = "firing"
         self._alerts[alert.id] = alert
@@ -138,7 +205,11 @@ class IncidentService:
         inc.last_alert_at = max(inc.last_alert_at, alert.starts_at)
         self._bump_severity(inc, alert.severity)
         inc.timeline.append(
-            TimelineEvent(kind="alert_firing", message=f"[{alert.source}] {alert.name} {alert.service or ''}".strip(), alert_id=alert.id)
+            TimelineEvent(
+                kind="alert_firing",
+                message=f"[{alert.source}] {alert.name} {alert.service or ''}".strip(),
+                alert_id=alert.id,
+            )
         )
         return IngestResult("created" if created else "grouped", alert, inc)
 
@@ -162,7 +233,7 @@ class IncidentService:
     def list_incidents(
         self, status: str | None = None, service: str | None = None, severity: str | None = None
     ) -> list[Incident]:
-        with self._lock:
+        with self._state():
             incs = [
                 i.model_copy(deep=True)
                 for i in self._incidents.values()
@@ -173,7 +244,7 @@ class IncidentService:
         return sorted(incs, key=lambda i: i.opened_at, reverse=True)
 
     def get_incident(self, incident_id: str) -> IncidentDetail | None:
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None:
                 return None
@@ -183,7 +254,7 @@ class IncidentService:
 
     def apply_proposal_event(self, incident_id: str, status: str | None, kind: str, message: str) -> bool:
         """Hook của HITL (MVP-06, `hitl/proposals.py`): đổi trạng thái incident theo Hình 2 PRD + ghi timeline."""
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None:
                 return False
@@ -192,6 +263,7 @@ class IncidentService:
                 if status == "resolved":
                     inc.resolved_at = utcnow()
             inc.timeline.append(TimelineEvent(kind=kind, message=message))
+            self._emit("incident.updated", incident_id)
             return True
 
     # ---------------- chẩn đoán (MVP-04) ----------------
@@ -200,15 +272,13 @@ class IncidentService:
 
         `generation` tăng mỗi lần bắt đầu: `finish_diagnosis` / `set_diagnosis_status` bỏ kết quả của lần cũ.
         """
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None:
                 return DiagnosisStart("not_found")
             started = self._diag_started.get(incident_id)
             stale = (
-                inc.status == "diagnosing"
-                and started is not None
-                and self._clock() - started > self._stale_diagnosis_s
+                inc.status == "diagnosing" and started is not None and self._clock() - started > self._stale_diagnosis_s
             )
             if inc.status in NO_DIAGNOSE_BUSY and not stale:
                 return DiagnosisStart("busy", incident=inc.model_copy(deep=True))
@@ -216,6 +286,7 @@ class IncidentService:
                 inc.timeline.append(
                     TimelineEvent(kind="diagnosis_finished", message="Lần chẩn đoán trước quá hạn, bỏ kết quả")
                 )
+                self._emit("incident.updated", incident_id)
             if not inc.is_open:
                 return DiagnosisStart("closed", incident=inc.model_copy(deep=True))
             gen = self._diag_gen.get(incident_id, 0) + 1
@@ -223,6 +294,7 @@ class IncidentService:
             self._diag_started[incident_id] = self._clock()
             inc.status = "diagnosing"
             inc.timeline.append(TimelineEvent(kind="diagnosis_started", message=reason))
+            self._emit("incident.updated", incident_id)
             alerts = [self._alerts[a].model_copy() for a in inc.alert_ids]
             return DiagnosisStart("started", gen, alerts, inc.model_copy(deep=True))
 
@@ -232,7 +304,7 @@ class IncidentService:
         Trả trạng thái hiện tại của incident, hoặc None khi kết quả đã cũ (có lần chẩn đoán mới hơn / incident
         bị xóa). Không đổi trạng thái: pipeline gọi `set_diagnosis_status` sau khi tạo đề xuất.
         """
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None or self._diag_gen.get(incident_id) != generation:
                 return None
@@ -247,27 +319,29 @@ class IncidentService:
             inc.timeline.append(
                 TimelineEvent(kind="rca_completed", message=f"Chẩn đoán xong sau {rca.elapsed_s:.0f}s: {verdict}")
             )
+            self._emit("incident.updated", incident_id)
             return inc.status
 
     def set_diagnosis_status(self, incident_id: str, generation: int, status: str, message: str | None = None) -> bool:
         """Kết thúc `diagnosing` → `status`. Chỉ đổi khi incident VẪN đang diagnosing của đúng lần chạy này:
         trong lúc chẩn đoán incident có thể đã resolved (mọi alert hết) hoặc SRE tự tạo + gửi duyệt đề xuất."""
-        with self._lock:
+        with self._state():
             inc = self._incidents.get(incident_id)
             if inc is None or self._diag_gen.get(incident_id) != generation or inc.status != "diagnosing":
                 return False
             inc.status = status
             if message:
                 inc.timeline.append(TimelineEvent(kind="diagnosis_finished", message=message))
+            self._emit("incident.updated", incident_id)
             return True
 
     def list_alerts(self, limit: int = 500) -> list[Alert]:
-        with self._lock:
+        with self._state():
             alerts = sorted(self._alerts.values(), key=lambda a: a.received_at, reverse=True)[:limit]
             return [a.model_copy() for a in alerts]
 
     def reset(self) -> None:
-        with self._lock:
+        with self._state():
             self._alerts.clear()
             self._by_key.clear()
             self._incidents.clear()
@@ -275,6 +349,7 @@ class IncidentService:
             self._diag_gen.clear()
             self._diag_started.clear()
             self._cached = None
+            self._emit("sync.required")
 
 
 def _live_topology() -> ServiceGraph | None:
@@ -290,5 +365,7 @@ def _live_topology() -> ServiceGraph | None:
 
 @lru_cache
 def get_incident_service() -> IncidentService:
-    provider = _live_topology if get_settings().datasource_mode == "live" else None
-    return IncidentService(topology_provider=provider)
+    settings = get_settings()
+    provider = _live_topology if settings.datasource_mode == "live" else None
+    repository = IncidentRepository(get_database(settings.database_url)) if settings.database_url else None
+    return IncidentService(topology_provider=provider, repository=repository)

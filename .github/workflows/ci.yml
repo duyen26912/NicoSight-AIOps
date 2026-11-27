@@ -38,11 +38,54 @@ jobs:
       - name: Lint with ruff
         run: ruff check src/ tests/
 
+      # G3-09: Postgres 16 + pgvector thật cho test DB (tests/test_services/test_db.py), cùng image và cùng
+      # bootstrap role với k3s (infra/db/bootstrap.sql). Không dùng `services:` vì nó publish cổng trên mọi
+      # interface của runner (runner push là server testing): container theo run, chỉ 127.0.0.1 cổng ngẫu nhiên,
+      # dọn ở bước cuối. Mật khẩu chỉ dùng trong CI.
+      - name: Postgres cho test
+        id: pg
+        run: |
+          name="ci-pg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          docker run -d --name "$name" -p 127.0.0.1::5432 \
+            -e POSTGRES_DB=aiops -e POSTGRES_PASSWORD=ci-postgres \
+            -e AIOPS_APP_PASSWORD=ci-app -e AIOPS_RUNTIME_PASSWORD=ci-runtime \
+            -v "$PWD/infra/db/bootstrap.sql:/docker-entrypoint-initdb.d/10-aiops.sql:ro" \
+            pgvector/pgvector:0.8.7-pg16
+          for i in $(seq 1 60); do
+            docker exec "$name" pg_isready -q -h 127.0.0.1 -U postgres -d aiops && break
+            sleep 1
+          done
+          docker exec "$name" pg_isready -h 127.0.0.1 -U postgres -d aiops
+          port=$(docker port "$name" 5432/tcp | head -1 | sed 's/.*://')
+          echo "url=postgresql://aiops_runtime:ci-runtime@127.0.0.1:${port}/aiops" >> "$GITHUB_OUTPUT"
+          echo "url_app=postgresql://aiops_app:ci-app@127.0.0.1:${port}/aiops" >> "$GITHUB_OUTPUT"
+          echo "url_admin=postgresql://postgres:ci-postgres@127.0.0.1:${port}/aiops" >> "$GITHUB_OUTPUT"
+          # bootstrap idempotent: chạy lại lần hai phải không lỗi
+          docker exec -i "$name" psql -X -q -U postgres -d aiops -f - < infra/db/bootstrap.sql
+
       - name: Run tests
-        run: pytest tests/ -v --tb=short
+        run: pytest tests/ -v --tb=short --junitxml=pytest-junit.xml
         env:
           APP_ENV: test
           OPENAI_API_KEY: test-key
+          TEST_DATABASE_URL: ${{ steps.pg.outputs.url }}
+          TEST_DATABASE_URL_APP: ${{ steps.pg.outputs.url_app }}
+          TEST_DATABASE_URL_ADMIN: ${{ steps.pg.outputs.url_admin }}
+          REQUIRE_DB_TESTS: "1"   # thiếu Postgres thì test DB FAIL, không bỏ qua
+
+      # MVP-21: tỉ lệ pass theo kịch bản an toàn (tests/safety/SCENARIOS.md). Test fail đã làm step trên đỏ;
+      # step này còn đỏ khi một kịch bản trong SCENARIOS.md chưa có test nào.
+      - name: Safety gate (Track B)
+        if: always()
+        run: python scripts/safety_summary.py pytest-junit.xml | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Postgres logs
+        if: failure()
+        run: docker logs "ci-pg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" 2>&1 | tail -50 || true
+
+      - name: Dọn Postgres
+        if: always()
+        run: docker rm -f -v "ci-pg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" || true
 
   # Dashboard Next.js (web/): lint + build.
   web:
@@ -65,6 +108,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm test:realtime   # G3-20: reconnect / backoff / heartbeat của WebSocket dashboard
       - run: pnpm build
 
   # Image backend (Dockerfile) cho k3s. PR: chỉ build + smoke test.
@@ -116,7 +160,7 @@ jobs:
       - name: Smoke test image
         run: |
           docker run -d --name "ci-backend-${GITHUB_RUN_ID}" -p 127.0.0.1::8000 --read-only --tmpfs /tmp --tmpfs /app/data \
-            -e APP_ENV=production aiops-backend:ci
+            -e APP_ENV=production -e ALERTMANAGER_WEBHOOK_TOKEN=ci-webhook-token aiops-backend:ci
           base="http://$(docker port "ci-backend-${GITHUB_RUN_ID}" 8000/tcp | head -1)"
           for i in $(seq 1 30); do
             if curl -fsS "$base/healthz"; then echo; break; fi
@@ -124,8 +168,11 @@ jobs:
           done
           curl -fsS "$base/healthz"
           curl -fsS "$base/api/v1/incidents"
+          # G3-22: thiếu token phải 401, có token mới nhận
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$base/api/v1/alerts/alertmanager" \
+            -H 'content-type: application/json' -d '{"alerts":[]}')" = 401
           curl -fsS -X POST "$base/api/v1/alerts/alertmanager" \
-            -H 'content-type: application/json' \
+            -H 'content-type: application/json' -H 'Authorization: Bearer ci-webhook-token' \
             -d '{"alerts":[{"status":"firing","labels":{"alertname":"CISmoke","service":"frontend","severity":"warning"},"fingerprint":"ci"}]}'
           echo
           test "$(curl -fsS "$base/api/v1/incidents" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" = 1

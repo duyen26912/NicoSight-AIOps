@@ -70,7 +70,7 @@ async def main() -> int:
 
     settings = get_settings()
     if not args.no_llm and not llm_configured(settings):
-        print("Chưa có OPENAI_API_KEY (hoặc LLM_BASE_URL của LiteLLM). Dùng --no-llm để chỉ xem bằng chứng.", file=sys.stderr)
+        print("Chưa có OPENAI_API_KEY. Dùng --no-llm để chỉ xem bằng chứng.", file=sys.stderr)
         return 2
     chat = no_llm if args.no_llm else openai_chat(settings)
     alerts = firing_alerts(args.alertmanager_url) if args.alerts else []

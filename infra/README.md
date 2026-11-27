@@ -9,6 +9,7 @@ khuathieu-server (Debian 13, 6 vCPU, 10 GiB) — k3s v1.37.2
   monitoring  Prometheus · Alertmanager · Grafana · OTel Collector · Jaeger v2
   chaos-mesh  Chaos Mesh 2.8.6 (may only target `boutique`)
   aiops       aiops-backend (FastAPI, SA rca-reader; deployed by CD, see below) · 4 ServiceAccounts
+              aiops-postgres (PostgreSQL 16 + pgvector; `make aiops-db`, not CD, see "PostgreSQL")
 
   OB --OTLP--> OTel Collector --> Jaeger                (traces, API /api/v3)
                               \-> span_metrics          (golden signals per service)
@@ -22,8 +23,8 @@ khuathieu-server (Debian 13, 6 vCPU, 10 GiB) — k3s v1.37.2
 # once, as root on the server
 sudo ./bootstrap/install-k3s.sh $USER
 # everything else, no sudo (on the server), idempotent
-make up        # tools + charts + manifests
-make verify    # RBAC matrix (26 checks) + telemetry smoke test
+make up        # tools + charts + manifests + Postgres
+make verify    # RBAC matrix + Postgres (verify-db.sh) + telemetry smoke test
 make urls      # endpoints + Grafana password
 make status
 # from a laptop
@@ -56,7 +57,7 @@ push/PR main|develop ─▶ CI (.github/workflows/ci.yml)
 push develop ─▶ deploy-testing ─▶ deploy.yml, environment testing, runner [self-hosted, team-60], tag sha-<commit>
 push main    ─▶ chỉ build + push image (sha-<commit>, main), KHÔNG deploy
 tag vX.Y.Z   ─▶ release.yml: kiểm tra tag (semver, annotated, trên main)
-                 ─▶ chờ image sha-<commit> của CI ─▶ gắn thêm tag vX.Y.Z (không build lại)
+                 ─▶ image sha-<commit> CI đã đẩy ─▶ gắn thêm tag vX.Y.Z (không build lại)
                  ─▶ GitHub Release (notes tự sinh) ─▶ deploy.yml, environment production,
                     runner [self-hosted, $PRODUCTION_RUNNER_LABEL], tag vX.Y.Z
 deploy.yml: kubectl apply manifests/aiops/{backend,web}.yaml (image + APP_VERSION = tag) bằng SA aiops-deployer,
@@ -70,7 +71,9 @@ deploy.yml: kubectl apply manifests/aiops/{backend,web}.yaml (image + APP_VERSIO
   sửa lỗi sau Test `v0.9.x` (ghi cả hai kết quả vào `JOURNAL.md`), Demo Day `v1.0.0`.
 - Ra bản: merge develop → main qua PR, rồi `make release VERSION=v0.1.0` (từ `repo/`). Script tạo
   annotated tag trên `origin/main`, liệt kê commit kể từ bản trước, hỏi xác nhận rồi đẩy tag.
-  Có thể đẩy tag ngay sau khi merge: release.yml chờ CI của commit đó (tối đa 30 phút).
+  Script chờ CI (push main) của commit đó xanh rồi mới tạo tag: release.yml không chờ CI, vì runner
+  self-hosted chỉ có một, job release chiếm runner thì job build image của CI bị kẹt. Thiếu image thì
+  Release đỏ; chờ CI xanh rồi re-run.
 - Bản nào đang chạy: `GET /api/v1/version` → `{"version": "v0.1.0", "git_sha": "<commit>", "env": ...}`
   (`version` do deploy.yml đặt, `git_sha` nướng vào image lúc build).
 - Rollback: Actions → Deploy → Run workflow, `environment: production`, `tag` = bản release cũ.
@@ -100,7 +103,8 @@ Cài đặt một lần trên server (không cần sudo):
    `systemctl --user status github-runner` / `journalctl --user -u github-runner`.
    Để service sống qua logout và reboot, root bật linger một lần:
    `sudo loginctl enable-linger khuathieu`.
-   Runner cần `kubectl`, `curl`, `docker` (buildx) và `gh` trên PATH (`gh`, buildx cho release.yml).
+   Runner cần `kubectl`, `curl`, `docker` (buildx) và `gh` trên PATH (`gh`, buildx cho release.yml;
+   `gh` cài không sudo vào `~/.local/bin`).
    Runner này chỉ nhận job của push main/develop (CI + deploy). Job của PR chạy trên runner riêng
    `team-60-KhuatHieu-pr` (nhãn `team-60-pr`, v2.336.0): LXC 108 `gh-runner-pr` trên
    `khuathieu-proxmox` (Debian 13, unprivileged, nesting + keyctl, 4 vCPU, 4 GiB RAM + 2 GiB swap,
@@ -118,11 +122,15 @@ Cài đặt một lần trên server (không cần sudo):
      hạn). Thu hồi / xoay vòng: `kubectl -n aiops delete secret remediation-executor-token
      chaos-injector-token`, chạy lại, rồi restart `aiops-backend`.
    - Từ laptop: `ssh khuathieu-server 'make -C ~/doan/infra aiops-llm-secret' < .env` → Secret
-     `aiops/aiops-llm`, chỉ giữ `OPENAI_API_KEY`, `LLM_BASE_URL`, `MODEL_RCA`, `LLM_PRICE_*`.
+     `aiops/aiops-llm`, chỉ giữ `OPENAI_API_KEY`, `LLM_BASE_URL`, `MODEL_RCA`, `MODEL_EMBEDDING`, `LLM_PRICE_*`.
    - `make aiops-auth-secret`: sinh mật khẩu ngẫu nhiên cho `sre1`, `sre2`, `lead1` → Secret `aiops/aiops-auth`
      (hash argon2 + `SESSION_SECRET`, nạp bằng envFrom) và `aiops/aiops-auth-passwords` (mật khẩu gốc, pod
      không nạp). `make urls` in mật khẩu. Đã có thì giữ nguyên; đổi mật khẩu: `kubectl -n aiops delete secret
      aiops-auth aiops-auth-passwords`, chạy lại, rồi `kubectl -n aiops rollout restart deploy/aiops-backend`.
+   - `make aiops-db`: Postgres + Secret `aiops/aiops-db` (`DATABASE_URL` của backend). Đã nằm trong `make up`;
+     xem mục "PostgreSQL" bên dưới.
+   - (Chỉ staging + production) `make aiops-langfuse-secret` → Secret `aiops/aiops-langfuse`, tuỳ chọn; xem
+     mục "Langfuse" bên dưới.
    - Backend chạy `EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s` (manifests/aiops/backend.yaml); mặc định của code
      là `fake` nên máy dev không bao giờ chạm cluster.
 6. Một URL dashboard có TLS: `infra/nginx/aiops-dashboard.conf` (hướng dẫn cài bằng sudo + certbot ở
@@ -132,6 +140,132 @@ Cài đặt một lần trên server (không cần sudo):
    deploy production phải có người duyệt. `testing` để tự động.
 
 `make aiops` (áp tay) dùng tag `:main`, tức bản mới nhất trên main.
+
+## Langfuse (G3-10)
+
+Langfuse Cloud (không self-host, quyết định 19/11), region Nhật: host `https://jp.cloud.langfuse.com`.
+Mỗi môi trường một project để số liệu không lẫn nhau:
+
+| Project | Ai gửi trace | Key nằm ở | `LANGFUSE_TRACING_ENVIRONMENT` |
+|---|---|---|---|
+| `ncs-bench` | eval RCAEval offline (Dev / Test / Generalization) | `.env` của máy chạy eval | `bench` |
+| `ncs-staging` | backend trên `khuathieu-server` | Secret `aiops/aiops-langfuse` | `staging` |
+| `ncs-prod` | backend trên `doan-prod` (incident live D2) | Secret `aiops/aiops-langfuse` | `production` |
+
+Testing (`k3s-docker`) không có key: Secret `aiops-langfuse` khai báo `optional: true` trong
+`manifests/aiops/backend.yaml`, nên thiếu Secret thì pod vẫn lên, tracing tắt. `GET /health` → `"langfuse": "on (<env>)"`
+hoặc `"off"`; log khởi động in cùng dòng.
+
+Đặt / xoay key (key không bao giờ nằm trong argv hay repo; dotenv đi qua stdin):
+
+```bash
+# dotenv chỉ cần LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL, LANGFUSE_TRACING_ENVIRONMENT
+ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env
+ssh doan-prod "su - khuathieu -c 'make -C ~/doan/infra aiops-langfuse-secret'" < langfuse-prod.env
+# rồi trên server: kubectl -n aiops rollout restart deploy/aiops-backend
+```
+
+Script trên server chưa có lệnh `langfuse` (bản infra cũ) thì tạo thẳng bằng kubectl, dotenv vẫn qua stdin:
+`cat | kubectl -n aiops create secret generic aiops-langfuse --from-env-file=/dev/stdin --dry-run=client -o yaml | kubectl apply -f -`
+(`cat |` cần trên `doan-prod`: qua `su - khuathieu`, `/dev/stdin` vẫn là pipe của root nên kubectl không mở được).
+
+Kiểm (DoD): `kubectl -n aiops exec deploy/aiops-backend -- python -m src.services.tracing ping` in URL trace thử.
+
+Giá model: `python -m src.services.tracing sync-price` upsert model `gpt-6-luna` (khớp
+`(?i)^(openai/)?gpt-6-luna$`) vào project của key đang dùng, giá lấy từ `LLM_PRICE_*` (USD / 1M token: input 0.10,
+cached input 0.01, output 0.50; G3-24). Chạy một lần cho mỗi project, và lại mỗi khi đổi giá; cost trên Langfuse khi
+đó bằng `cost_usd` backend tự tính (`tests/test_services/test_tracing.py`). Giá ghi vào prompt cache (0.125 / 30 phút,
+0.25 / 12 giờ) chưa khai báo: API không trả số token ghi cache riêng (G3-25).
+
+Đổi giá: sửa mặc định trong `src/config.py` + `.env.example`, rồi trên **cả hai server** sửa Secret `aiops-llm`
+(chỉ 3 khoá giá, không đụng key) và `sync-price` cho 3 project:
+
+```bash
+kubectl -n aiops patch secret aiops-llm --type=merge \
+  -p '{"stringData":{"LLM_PRICE_INPUT_PER_MTOK":"0.10","LLM_PRICE_CACHED_INPUT_PER_MTOK":"0.01","LLM_PRICE_OUTPUT_PER_MTOK":"0.50"}}'
+kubectl -n aiops rollout restart deploy/aiops-backend   # pod chỉ nạp env lúc khởi động
+```
+
+Mạng: namespace `aiops` không có NetworkPolicy egress, pod ra thẳng `jp.cloud.langfuse.com:443`. Nếu sau này thêm
+egress deny thì mở đúng host này.
+
+**Trace của agent (G3-14).** Mỗi lần chẩn đoán là một trace, **session = incident id** (replay: case id), nên mọi
+lần chẩn đoán lại của một incident nằm chung một session. Cây observation:
+
+```
+incident (chain, chỉ live)              ← DiagnosisPipeline._run: bao cả chẩn đoán lẫn tạo đề xuất
+└─ diagnose (agent)                      ← agents/diagnose.py; gọi riêng (bench) thì đây là gốc
+   ├─ topology · ranking                 ← service graph, top-5 (BARO + RRF, điểm từng phương pháp)
+   ├─ investigate (chain)
+   │  ├─ collect (tool)                  ← số evidence theo nguồn, nguồn đọc lỗi
+   │  └─ attempt-N (chain) └─ llm (generation)   ← prompt, output, usage, cost; JSON hỏng → WARNING
+   └─ grounding (guardrail)              ← evidence bị loại, cạnh sai, confidence, chạm hard cap → WARNING
+└─ propose (tool, chỉ live)              ← đề xuất draft + dry-run, hoặc bị policy chặn
+```
+
+Tag `[mode, split]`, metadata `mode`, `split`, `release` (APP_VERSION), `commit` (GIT_SHA), `model`, `generation`.
+Cost của generation là đúng `cost_usd` backend tính (`cost_details.total`), nên tổng cost của trace = `rca.cost_usd`.
+Hard cap 1 USD / incident vẫn chỉ tính trong backend (`DiagnoseConfig.budget_usd`). Id + URL trace lưu vào
+`rca.trace_id` / `rca.trace_url`; trang chi tiết incident có link "Xem trace trên Langfuse". Langfuse lỗi hay chậm
+không làm hỏng chẩn đoán (mọi lời gọi SDK được bọc). Test: `tests/test_services/test_tracing_agent.py`.
+
+**Chính sách dữ liệu.** Trace chỉ chứa prompt, output của LLM, kết quả tool đọc (metric, trace, topology) và
+token / cost. Không được chứa API key, kubeconfig, token SA, hash mật khẩu, `DATABASE_URL`, cookie session.
+Client Langfuse (`src/services/tracing.py`) chạy `redact()` trên mọi input/output/metadata trước khi gửi, che
+các mẫu `sk-…`, `pk-lf-…`, `$argon2id$…`, `postgresql://…`, bearer / `token:`, dữ liệu chứng chỉ kubeconfig.
+Đây là lớp chặn cuối: tool của agent vẫn không được đưa secret vào kết quả.
+
+Hạn mức gói free (Hobby) và mời thành viên: xem trên Langfuse UI; nếu vượt, sampling trace bench
+(`LANGFUSE_SAMPLE_RATE`) trước khi nâng gói.
+
+## PostgreSQL (G3-09)
+
+PostgreSQL 16 + pgvector (`pgvector/pgvector:0.8.7-pg16`, cùng tag với `docker-compose.yml` và CI) cho incident,
+proposal, audit (G3-13) và RAG (W3). Manifest ở `manifests/aiops-db/`, **không đi qua CD**: `aiops-deployer` chỉ
+sửa được Deployment/Service, không tạo được StatefulSet / PVC / NetworkPolicy / Secret.
+
+```
+make aiops-db          # = make aiops-db-secret + apply manifests/aiops-db/ + chờ Ready + db/bootstrap.sql
+                       #   idempotent, nằm trong `make up` (trước `aiops`); chạy lại bất cứ lúc nào
+make aiops-db-psql     # psql superuser trong pod (socket local, không mật khẩu)
+make aiops-db-backup   # chạy CronJob backup ngay
+make aiops-db-backups  # job backup gần đây + log (danh sách file dump)
+make aiops-db-restore FILE=aiops-<UTC>.dump   # khôi phục, ghi đè dữ liệu hiện tại
+make verify            # gồm scripts/verify-db.sh
+```
+
+- **StatefulSet `aiops-postgres`** (1 replica, PVC `data-aiops-postgres-0` 5Gi local-path), chạy uid 999, root FS
+  chỉ đọc, không token SA. **Service `aiops-postgres:5432` ClusterIP**, không NodePort, không mở ra `eth0`.
+- **NetworkPolicy `aiops-postgres`**: chỉ pod có nhãn `aiops.io/db-client=true` vào được 5432 — `aiops-backend`,
+  CronJob backup, job migration (G3-13 phải gắn nhãn này). Pod khác trong cluster bị chặn (`verify-db.sh` thử
+  bằng pod tạm có / không có nhãn). k3s dùng network policy controller có sẵn (không tắt trong `install-k3s.sh`).
+- **Role** (`db/bootstrap.sql`, chạy lại ở mỗi `make aiops-db`):
+
+  | role | dùng bởi | quyền |
+  |---|---|---|
+  | `postgres` | chỉ `kubectl exec` (socket local) | superuser; mật khẩu chỉ trong Secret `aiops-postgres` |
+  | `aiops_app` | migration (G3-13), backup | owner database `aiops` + schema `public`, không superuser |
+  | `aiops_runtime` | `aiops-backend` | SELECT/INSERT/UPDATE/DELETE trên bảng `aiops_app` tạo (default privileges); không CREATE; `audit_log` chỉ SELECT/INSERT |
+
+  `audit_log`: migration G3-13 tạo bảng và trigger chặn UPDATE/DELETE; bootstrap REVOKE thêm UPDATE/DELETE/TRUNCATE
+  của `aiops_runtime` mỗi lần chạy (lớp quyền, phòng cấp nhầm). Extension `vector` do bootstrap bật (cần superuser).
+- **Secret** (`make aiops-db-secret` = `scripts/aiops-secrets.sh db`, mật khẩu ngẫu nhiên, không qua argv):
+  `aiops-postgres` (mật khẩu 3 role, chỉ pod postgres nạp) → sinh ra `aiops-db` (`DATABASE_URL` của
+  `aiops_runtime`, backend nạp bằng envFrom) và `aiops-db-app` (`DATABASE_URL` của `aiops_app`: migration, backup).
+  `rca-reader`, `aiops-deployer` không đọc được Secret (`verify-rbac.sh`). Đổi mật khẩu: `kubectl -n aiops delete
+  secret aiops-postgres && make aiops-db && kubectl -n aiops rollout restart deploy/aiops-backend`.
+- **Backend**: `GET /health` có trường `db` (`ok`, `user`, `server_version`, `vector`); log khởi động in dòng `DB: ...`.
+  Probe k8s vẫn là `/healthz` (không chạm DB). Smoke test của `deploy.yml` đòi `db.ok` với role `aiops_runtime`,
+  nên server mới phải `make aiops-db` **trước** lần deploy đầu tiên.
+- **Backup**: CronJob `aiops-postgres-backup` 02:30 (Asia/Ho_Chi_Minh) hằng ngày, `pg_dump --format=custom` ra PVC
+  `aiops-postgres-backup` (5Gi), giữ 14 ngày. Khôi phục (ghi đè DB hiện tại):
+  `make aiops-db-restore FILE=aiops-<YYYYMMDDTHHMMSSZ>.dump` (`scripts/aiops-db-restore.sh`: dừng backend, pod tạm
+  `pg_restore --clean` bằng `aiops_app`, bỏ mục EXTENSION, chạy lại `make aiops-db`, bật lại backend).
+- `make down` xoá StatefulSet / Service / NetworkPolicy / CronJob nhưng **giữ PVC** (dữ liệu và backup). Xoá hẳn:
+  `kubectl -n aiops delete pvc data-aiops-postgres-0 aiops-postgres-backup`.
+- Local: `make db-up` ở `repo/` (docker compose, `127.0.0.1:5432`, cùng `bootstrap.sql`), `make test-db`.
+  CI: job `lint-and-test` chạy container Postgres cùng image (chỉ `127.0.0.1`, cổng ngẫu nhiên) với
+  `REQUIRE_DB_TESTS=1`.
 
 ## Dashboards (Grafana, folder General, generated by `dashboards/gen.py`)
 
@@ -159,6 +293,14 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
   time-limited kubeconfigs for each to `out/`.
 - `aiops-deployer` (CD runner): update Deployment/Service in `aiops` only; an admission
   policy rejects any Deployment it writes that does not run as `rca-reader`.
+- Alertmanager -> backend webhook carries `Authorization: Bearer <token>` (G3-22). The same random token
+  lives in Secret `aiops/aiops-webhook` (backend envFrom) and `monitoring/alertmanager-aiops-webhook`
+  (mounted via `alertmanagerSpec.secrets`). Created by `make aiops-webhook-secret` (part of `make secrets`,
+  before charts); on a running cluster `make aiops-webhook` also re-syncs the `kps` release. Backend
+  without a token rejects every webhook (fail closed). `make verify` checks 401 / 401 / 200 from inside
+  the backend pod and that Alertmanager has no failed webhook notifications.
+- PostgreSQL `aiops-postgres:5432`: ClusterIP only, NetworkPolicy admits pods labelled
+  `aiops.io/db-client=true`; backend uses role `aiops_runtime` (no DDL, no UPDATE/DELETE on audit).
 
 ## Known limitations (affect the agent's design)
 - **payment/currency (Node.js) do not continue incoming trace context**: their server spans
@@ -173,3 +315,12 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
 - Jaeger stores traces in memory (lost on restart); export incidents worth keeping.
 - `kubectl` on the server needs `KUBECONFIG=~/.kube/config` (the k3s wrapper defaults to
   the root-only `/etc/rancher/k3s/k3s.yaml`); the Makefile sets it.
+## Migration backend (G3-13)
+
+CD tự chạy migration mỗi lần deploy: init container `migrate` trong `manifests/aiops/backend.yaml` (cùng image với
+backend) chạy `scripts/migrate_db.py` bằng Secret `aiops-db-app` trước khi container backend lên. Chỉ init container
+có quyền owner và không có token SA (thư mục token bị che bằng emptyDir); container backend vẫn chỉ nạp `aiops-db` (`aiops_runtime`). Migration lỗi → pod không Ready → deploy đỏ
+(log: `kubectl -n aiops logs deploy/aiops-backend -c migrate`). Mỗi server cần sẵn Secret `aiops-db-app` (`make aiops-db`).
+Chạy tay khi cần (không qua CD): `make aiops-db-migrate IMAGE=<backend-image>` bằng kubeconfig operator.
+Migration đã push là bất biến: đổi schema bằng file số mới, không sửa file cũ (runner so sha256). Chi tiết và kiểm restart:
+[PostgreSQL persistence](../docs/postgres-persistence.md).

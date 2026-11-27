@@ -1,0 +1,212 @@
+"use client";
+
+// Trang Cài đặt — chỉ các mục có tác dụng thật:
+// - Tài khoản: thông tin đăng nhập (GET /auth/me qua useAuth), đăng xuất.
+// - Giao diện: sáng / tối (dùng chung useDarkMode với công tắc ở sidebar), thu gọn sidebar (useSidebar, lưu cookie).
+// - Hệ thống: phiên bản backend (GET /api/v1/version), trạng thái agent (GET /api/v1/status), chế độ dữ liệu.
+import { BotIcon, CheckIcon, CircleHelpIcon, CircleUserIcon, LogOutIcon, MoonIcon, ServerIcon, SunIcon, type LucideIcon } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { HELP_URL } from "@/components/app-nav";
+import { PageHeader } from "@/components/page-header";
+import { useDarkMode } from "@/components/theme-toggle";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useSidebar } from "@/components/ui/sidebar";
+import { Skeleton } from "@/components/ui/skeleton";
+import { api } from "@/lib/api";
+import { ROLE_LABEL, useAuth, USE_MOCKS } from "@/lib/auth";
+import { cn } from "@/lib/utils";
+
+interface VersionInfo {
+  version: string;
+  git_sha: string;
+  env: string;
+}
+
+interface AgentStatus {
+  status: string;
+  agent: string;
+}
+
+type Loaded<T> = { state: "loading" } | { state: "ok"; data: T } | { state: "error" };
+
+function useEndpoint<T>(path: string, mock: T): Loaded<T> {
+  const [value, setValue] = useState<Loaded<T>>(USE_MOCKS ? { state: "ok", data: mock } : { state: "loading" });
+  useEffect(() => {
+    if (USE_MOCKS) return;
+    let alive = true;
+    api<T>(path).then(
+      (data) => alive && setValue({ state: "ok", data }),
+      () => alive && setValue({ state: "error" }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [path]);
+  return value;
+}
+
+function Row({ label, hint, children }: { label: string; hint?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-4 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <p className="text-sm font-medium">{label}</p>
+        {hint ? <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p> : null}
+      </div>
+      <div className="flex items-center gap-2 text-sm">{children}</div>
+    </div>
+  );
+}
+
+function Section({ icon: Icon, title, description, children }: { icon: LucideIcon; title: string; description: string; children: ReactNode }) {
+  return (
+    <Card>
+      <CardHeader className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden>
+          <Icon className="size-5" />
+        </span>
+        <div className="min-w-0">
+          <CardTitle className="text-base font-semibold">{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </div>
+      </CardHeader>
+      <CardContent className="divide-y">{children}</CardContent>
+    </Card>
+  );
+}
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={cn(
+        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        checked ? "bg-primary" : "bg-input",
+      )}
+    >
+      <span className={cn("inline-block size-5 rounded-full bg-white shadow-sm transition-transform", checked ? "translate-x-5.5" : "translate-x-0.5")} />
+    </button>
+  );
+}
+
+function ThemeOption({ active, icon: Icon, label, onClick }: { active: boolean; icon: LucideIcon; label: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={active}
+      onClick={onClick}
+      className={cn(
+        "flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+        active ? "border-primary bg-primary/10 text-primary" : "bg-card text-muted-foreground hover:text-foreground",
+      )}
+    >
+      <Icon className="size-4" aria-hidden />
+      {label}
+      {active ? <CheckIcon className="size-4" aria-hidden /> : null}
+    </button>
+  );
+}
+
+function Value<T>({ v, render }: { v: Loaded<T>; render: (d: T) => ReactNode }) {
+  if (v.state === "loading") return <Skeleton className="h-5 w-28" />;
+  if (v.state === "error") return <span className="text-muted-foreground">Không lấy được</span>;
+  return <>{render(v.data)}</>;
+}
+
+export function SettingsView() {
+  const { user, loading, logout } = useAuth();
+  const [dark, setDark] = useDarkMode();
+  const { open, setOpen, isMobile } = useSidebar();
+  const version = useEndpoint<VersionInfo>("/version", { version: "mock", git_sha: "—", env: "local" });
+  const agent = useEndpoint<AgentStatus>("/status", { status: "ready", agent: "LangGraph Agent (mock)" });
+
+  return (
+    <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
+      <PageHeader title="Cài đặt" description="Tài khoản, giao diện và thông tin hệ thống" />
+
+      <div className="grid max-w-4xl gap-4">
+        <Section icon={CircleUserIcon} title="Tài khoản" description="Thông tin đăng nhập hiện tại">
+          {loading ? (
+            <Skeleton className="h-12 w-64" />
+          ) : user ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
+                <div className="flex items-center gap-3">
+                  <Avatar className="size-12">
+                    <AvatarFallback className="bg-primary/10 text-base font-semibold text-primary">
+                      {user.username.replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase()}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <p className="font-semibold">{user.display_name || user.username}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{user.username}</p>
+                  </div>
+                </div>
+                <Button variant="destructive" onClick={() => void logout()}>
+                  <LogOutIcon aria-hidden /> Đăng xuất
+                </Button>
+              </div>
+              <Row label="Vai trò" hint={user.role === "lead" ? "Được duyệt / từ chối đề xuất khắc phục" : "Xem incident, gửi đề xuất để Team Lead duyệt"}>
+                <Badge variant={user.role === "lead" ? "default" : "secondary"}>{ROLE_LABEL[user.role]}</Badge>
+              </Row>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">Chưa đăng nhập.</p>
+          )}
+        </Section>
+
+        <Section icon={SunIcon} title="Giao diện" description="Lưu trên trình duyệt này">
+          <Row label="Chế độ màu" hint="Lưu trên trình duyệt này">
+            <div role="radiogroup" aria-label="Chế độ màu" className="flex gap-2">
+              <ThemeOption active={!dark} icon={SunIcon} label="Sáng" onClick={() => setDark(false)} />
+              <ThemeOption active={dark} icon={MoonIcon} label="Tối" onClick={() => setDark(true)} />
+            </div>
+          </Row>
+          {!isMobile ? (
+            <Row label="Thu gọn sidebar" hint="Chỉ hiện biểu tượng · phím tắt Ctrl/⌘ + B">
+              <Switch checked={!open} onChange={(collapsed) => setOpen(!collapsed)} label="Thu gọn sidebar" />
+            </Row>
+          ) : null}
+        </Section>
+
+        <Section icon={ServerIcon} title="Hệ thống" description="Thông tin bản đang chạy">
+          <Row label="Phiên bản backend" hint="GET /api/v1/version">
+            <Value v={version} render={(d) => (
+              <span className="flex items-center gap-2">
+                <span className="font-mono">{d.version}</span>
+                <Badge variant="secondary">{d.env}</Badge>
+              </span>
+            )} />
+          </Row>
+          <Row label="Trợ lý AI" hint="GET /api/v1/status">
+            <Value v={agent} render={(d) => (
+              <span className="flex items-center gap-2">
+                <BotIcon className="size-4 text-muted-foreground" aria-hidden />
+                <span>{d.agent}</span>
+                <Badge className={d.status === "ready" ? "bg-success/15 text-success" : "bg-warning/15 text-warning"}>
+                  {d.status === "ready" ? "Sẵn sàng" : d.status}
+                </Badge>
+              </span>
+            )} />
+          </Row>
+          <Row label="Nguồn dữ liệu" hint={USE_MOCKS ? "NEXT_PUBLIC_USE_MOCKS=1 — không gọi backend" : "Gọi backend qua /api"}>
+            <Badge variant={USE_MOCKS ? "secondary" : "default"}>{USE_MOCKS ? "Dữ liệu mẫu (mock)" : "Backend thật"}</Badge>
+          </Row>
+          <Row label="Hướng dẫn & hỗ trợ" hint="README dự án: luồng demo, chạy local, liên hệ nhóm">
+            <a href={HELP_URL} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}>
+              <CircleHelpIcon aria-hidden /> Mở hướng dẫn
+            </a>
+          </Row>
+        </Section>
+      </div>
+    </main>
+  );
+}

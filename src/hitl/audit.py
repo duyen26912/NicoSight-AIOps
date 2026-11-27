@@ -4,7 +4,8 @@
 - `hash = sha256(prev_hash + JSON chuẩn hóa)` (`models.audit.record_hash`), bản ghi đầu nối với
   `GENESIS_HASH`. Sửa một bản ghi làm đứt mọi mắt xích phía sau → `verify()` / `GET /audit` /
   `scripts/verify_audit_chain.py` chỉ ra id đầu tiên sai.
-- Lưu trong bộ nhớ; `AUDIT_LOG_PATH` có giá trị thì ghi thêm mỗi bản ghi một dòng JSONL (mở file ở chế độ
+- DATABASE_URL có giá trị: Postgres (ưu tiên hơn JSONL). Không cấu hình DB: lưu trong bộ nhớ;
+  `AUDIT_LOG_PATH` có giá trị thì ghi thêm mỗi bản ghi một dòng JSONL (mở file ở chế độ
   append, flush ngay) và nạp lại khi khởi động để chuỗi nối tiếp qua các lần restart.
 - Vai trò của người làm nằm trong `detail["role"]` (contract MVP-02 không có cột riêng).
 """
@@ -20,6 +21,7 @@ from typing import Any
 
 from src.config import get_settings
 from src.models.audit import GENESIS_HASH, AuditOutcome, AuditRecord, record_hash, verify_chain
+from src.services.db import AuditRepository, get_database
 
 logger = logging.getLogger("itops.hitl.audit")
 
@@ -29,7 +31,8 @@ def _now() -> datetime:
 
 
 class AuditLog:
-    def __init__(self, path: str | Path | None = None, clock=_now):
+    def __init__(self, path: str | Path | None = None, clock=_now, *, repository: AuditRepository | None = None):
+        self._repository = repository
         self._lock = threading.Lock()
         self._records: list[AuditRecord] = []
         self._path = Path(path) if path else None
@@ -49,9 +52,11 @@ class AuditLog:
         *,
         role: str | None = None,
     ) -> AuditRecord:
-        detail = dict(detail or {})
+        detail = json.loads(json.dumps(detail or {}, default=str))
         if role:
             detail.setdefault("role", role)
+        if self._repository is not None:
+            return self._repository.append(actor, action, target, outcome, detail, self._clock())
         with self._lock:
             prev = self._records[-1].hash if self._records else GENESIS_HASH
             record = AuditRecord(
@@ -82,10 +87,16 @@ class AuditLog:
 
     def records(self) -> list[AuditRecord]:
         """Toàn bộ log theo id tăng dần (bản sao)."""
+        if self._repository is not None:
+            return self._repository.records()
         with self._lock:
             return [r.model_copy(deep=True) for r in self._records]
 
     def latest(self, limit: int = 200) -> list[AuditRecord]:
+        if self._repository is not None:
+            return self._repository.records(limit)
+        if limit <= 0:
+            return []
         with self._lock:
             return [r.model_copy(deep=True) for r in reversed(self._records[-limit:])]
 
@@ -94,6 +105,8 @@ class AuditLog:
         return verify_chain(self.records())
 
     def __len__(self) -> int:
+        if self._repository is not None:
+            return len(self._repository)
         return len(self._records)
 
 
@@ -112,7 +125,11 @@ def get_audit_log() -> AuditLog:
     global _default
     with _default_lock:
         if _default is None:
-            _default = AuditLog(get_settings().audit_log_path or None)
+            settings = get_settings()
+            repository = AuditRepository(get_database(settings.database_url)) if settings.database_url else None
+            _default = AuditLog(
+                None if repository is not None else settings.audit_log_path or None, repository=repository
+            )
         return _default
 
 

@@ -16,6 +16,10 @@ check no  rca-reader get secrets boutique
 check no  rca-reader delete pods boutique
 check no  rca-reader patch deployments.apps boutique
 check no  rca-reader create stresschaos.chaos-mesh.org boutique
+check no  rca-reader get secrets/aiops-db aiops
+check no  rca-reader get secrets/aiops-postgres aiops
+check no  rca-reader list secrets aiops
+check no  rca-reader create pods/exec aiops
 
 echo "remediation-executor: only approved-action verbs, only in boutique"
 check yes remediation-executor patch deployments.apps boutique
@@ -58,6 +62,9 @@ check yes aiops-deployer patch services aiops
 check no  aiops-deployer delete deployments.apps aiops
 check no  aiops-deployer create pods aiops
 check no  aiops-deployer get secrets aiops
+check no  aiops-deployer get secrets/aiops-db aiops
+check no  aiops-deployer patch statefulsets.apps aiops
+check no  aiops-deployer patch networkpolicies.networking.k8s.io aiops
 check no  aiops-deployer create rolebindings.rbac.authorization.k8s.io aiops
 check no  aiops-deployer patch deployments.apps boutique
 check no  aiops-deployer patch deployments.apps monitoring

@@ -80,7 +80,7 @@ Hệ thống gồm 6 lớp, đọc từ trên xuống (PRD §8.1, Hình 4):
   nên agent chạy giống nhau khi benchmark và khi chạy thật.
 - **Evidence & Statistical Layer** (`src/evidence/`, code, không LLM): gom alert thành incident, xếp hạng nghi
   phạm trên topology, chọn top-5 suspects.
-- **AI Agent Layer** (`src/agents/`): gọi gpt-6-luna qua LiteLLM, chỉ dùng read-only tools; **Verifier** kiểm lại
+- **AI Agent Layer** (`src/agents/`): gọi gpt-6-luna thẳng qua OpenAI API, chỉ dùng read-only tools; **Verifier** kiểm lại
   evidence trước khi trả kết quả.
 - **HITL / Policy Layer** (`src/hitl/`, code, không LLM): RBAC, SoD, allowlist, dry-run, rollback, hết hạn 15
   phút. Chỉ **Executor** được thay đổi cluster.
@@ -110,7 +110,7 @@ flowchart TB
     end
 
     subgraph L4["4. AI Agent Layer"]
-        LLM["LLM qua LiteLLM"]
+        LLM["LLM: OpenAI API"]
         AG["LangGraph ReAct agent<br/>read-only tools (đọc qua datasource interface)"]
         RAG["RAG (pgvector)<br/>runbook · sự cố Train · lý do bị từ chối"]
         VER["Verifier (code)<br/>grounding evidence · đường lan ∈ topology<br/>confidence theo luật"]
@@ -119,7 +119,7 @@ flowchart TB
     subgraph L5["5. HITL / Policy Layer (code, không LLM)"]
         POL["Policy<br/>RBAC · SoD · allowlist · hết hạn 15 phút"]
         DRY["Dry-run · rollback plan<br/>blast radius"]
-        EXE["Executor<br/>restart / scale, chỉ namespace boutique"]
+        EXE["Executor<br/>restart / scale / delete pod, chỉ namespace boutique"]
     end
 
     subgraph L6["6. Application & Observability"]
@@ -147,9 +147,9 @@ flowchart TB
     POL --> DRY --> EXE
 ```
 
-Sơ đồ trên là **thiết kế đích** trong PRD. Bản MVP hiện chạy: top-5 bằng BARO, 1 lời gọi LLM có Verifier, incident
-và đề xuất lưu trong bộ nhớ, audit log ghi file JSONL. RAG (pgvector), PostgreSQL, Langfuse, WebSocket là phần mở
-rộng. Thành phần đã chạy trên k3s, luồng demo và danh tính ServiceAccount:
+Sơ đồ trên là **thiết kế đích** trong PRD. Bản MVP hiện chạy: top-5 bằng BARO, 1 lời gọi LLM có Verifier.
+G3-13 bổ sung lưu incident, proposal, audit vào Postgres khi có `DATABASE_URL`; chế độ offline dùng bộ nhớ / JSONL.
+Chạy migration trước rollout backend ([hướng dẫn](docs/postgres-persistence.md)). Thành phần trên k3s, luồng demo và danh tính ServiceAccount:
 [docs/architecture_diagram.md](docs/architecture_diagram.md) (trạng thái từng thành phần ở mục 5).
 
 Thư mục chính (đầy đủ: [docs/project_structure.md](docs/project_structure.md)):
@@ -177,7 +177,7 @@ Thư mục chính (đầy đủ: [docs/project_structure.md](docs/project_struct
 | Docker | tuỳ chọn | `docker compose` |
 | k3s + Tailscale | tuỳ chọn | Chạy với cluster thật (xem [infra/README.md](infra/README.md)) |
 
-Chạy local **không cần** API key LLM, cluster hay database: incident, đề xuất và audit nằm trong bộ nhớ / file JSONL.
+Chạy local **không cần** API key LLM, cluster hay database: đặt `DATABASE_URL=` để incident, đề xuất và audit dùng bộ nhớ / file JSONL.
 
 <a id="muc-4"></a>
 
@@ -193,10 +193,13 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td><code>SESSION_SECRET</code></td><td>rỗng = khoá ngẫu nhiên mỗi lần chạy</td><td>≥ 32 ký tự</td></tr>
 <tr><td><code>SESSION_TTL_MINUTES</code></td><td><code>480</code></td><td></td></tr>
 <tr><td><code>SESSION_COOKIE_SECURE</code></td><td><code>false</code></td><td><code>true</code> khi chạy sau HTTPS</td></tr>
-<tr><td rowspan="4" align="center"><b>LLM</b><br><sub>agent RCA</sub></td><td><code>OPENAI_API_KEY</code></td><td>rỗng</td><td>Không có thì agent không gọi LLM</td></tr>
-<tr><td><code>LLM_BASE_URL</code></td><td>rỗng = gọi thẳng OpenAI</td><td>LiteLLM proxy (OpenAI-compatible)</td></tr>
+<tr><td rowspan="6" align="center"><b>LLM</b><br><sub>agent RCA</sub></td><td><code>OPENAI_API_KEY</code></td><td>rỗng</td><td>Không có thì agent không gọi LLM</td></tr>
+<tr><td><code>LLM_BASE_URL</code></td><td>rỗng = gọi thẳng OpenAI</td><td>Endpoint tương thích OpenAI khác (thường để trống)</td></tr>
 <tr><td><code>MODEL_RCA</code></td><td><code>gpt-6-luna</code></td><td>Model khoá cho bản nộp</td></tr>
-<tr><td><code>LLM_PRICE_INPUT_PER_MTOK</code><br><code>LLM_PRICE_OUTPUT_PER_MTOK</code></td><td><code>5.0</code>, <code>20.0</code></td><td>Tính <code>cost_usd</code> khi proxy không trả chi phí</td></tr>
+<tr><td><code>MODEL_EMBEDDING</code></td><td><code>text-embedding-3-small</code></td><td>Embedding cho kho RAG (1536 chiều, khớp <code>db/migrations/002_knowledge.sql</code>)</td></tr>
+<tr><td><code>LLM_PRICE_INPUT_PER_MTOK</code><br><code>LLM_PRICE_CACHED_INPUT_PER_MTOK</code><br><code>LLM_PRICE_OUTPUT_PER_MTOK</code></td><td><code>0.10</code>, <code>0.01</code>, <code>0.50</code></td><td>Giá USD / 1M token của gpt-6-luna, tính <code>cost_usd</code> khi proxy không trả chi phí</td></tr>
+<tr><td><code>LANGFUSE_PUBLIC_KEY</code><br><code>LANGFUSE_SECRET_KEY</code></td><td>rỗng = tắt tracing</td><td>Project <code>ncs-bench</code> (eval), <code>ncs-staging</code> / <code>ncs-prod</code> (Secret <code>aiops-langfuse</code>). Kiểm: <code>python -m src.services.tracing ping</code></td></tr>
+<tr><td><code>LANGFUSE_BASE_URL</code><br><code>LANGFUSE_TRACING_ENVIRONMENT</code></td><td><code>https://jp.cloud.langfuse.com</code>, <code>development</code></td><td>Giá model trên Langfuse: <code>python -m src.services.tracing sync-price</code></td></tr>
 <tr><td rowspan="4" align="center"><b>Nguồn dữ liệu</b></td><td><code>DATASOURCE_MODE</code></td><td><code>none</code></td><td><code>none</code> (local, không tự chẩn đoán) · <code>live</code> (k3s) · <code>replay</code> (RCAEval)</td></tr>
 <tr><td><code>PROMETHEUS_URL</code><br><code>JAEGER_URL</code></td><td>DNS trong cluster</td><td>Laptop: NodePort qua Tailscale (<code>make -C infra urls</code>)</td></tr>
 <tr><td><code>INCIDENT_WINDOW_MINUTES</code></td><td><code>10</code></td><td>Cửa sổ gom alert</td></tr>
@@ -204,6 +207,7 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td rowspan="3" align="center"><b>Thay đổi cluster</b></td><td><code>EXECUTOR_MODE</code></td><td><code>fake</code></td><td><code>k8s</code>: chạy thật bằng <code>KUBECONFIG_REMEDIATION_EXECUTOR</code></td></tr>
 <tr><td><code>CHAOS_MODE</code></td><td><code>fake</code></td><td><code>k8s</code>: tiêm thật bằng <code>KUBECONFIG_CHAOS_INJECTOR</code></td></tr>
 <tr><td><code>KUBECONFIG_RCA_READER</code><br><code>KUBECONFIG_REMEDIATION_EXECUTOR</code><br><code>KUBECONFIG_CHAOS_INJECTOR</code></td><td>rỗng</td><td><code>make -C infra kubeconfigs</code> → <code>infra/out/</code></td></tr>
+<tr><td rowspan="1" align="center"><b>Webhook</b><br><sub>Alertmanager → backend</sub></td><td><code>ALERTMANAGER_WEBHOOK_TOKEN</code></td><td>rỗng = từ chối mọi webhook</td><td>Header <code>Authorization: Bearer &lt;token&gt;</code> phải khớp, sai / thiếu → 401. k3s: <code>make -C infra aiops-webhook-secret</code></td></tr>
 <tr><td rowspan="1" align="center"><b>Audit</b></td><td><code>AUDIT_LOG_PATH</code></td><td><code>data/audit.jsonl</code></td><td>Rỗng = chỉ trong bộ nhớ</td></tr>
 <tr><td rowspan="1" align="center"><b>Eval</b></td><td><code>RECORDINGS_DIR</code></td><td>rỗng</td><td>Ghi recording mỗi lần chẩn đoán để chạy lại offline (<code>eval/live/regress.py</code>, MVP-22)</td></tr>
 <tr><td rowspan="4" align="center"><b>App</b></td><td><code>APP_ENV</code></td><td><code>development</code></td><td></td></tr>
@@ -231,6 +235,7 @@ source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 cp .env.example .env
 python scripts/hash_password.py sre1     # lặp lại với sre2, lead1; dán dòng in ra vào .env
+python -c "import secrets; print(secrets.token_urlsafe(32))"   # dán vào ALERTMANAGER_WEBHOOK_TOKEN trong .env
 make run                                  # = uvicorn src.main:app --reload --port 8000
 ```
 
@@ -289,29 +294,30 @@ CD: push vào `develop` → CI build image, deploy môi trường **testing**; p
 | `sre1`, `sre2` | SRE | Xem incident, tạo / gửi duyệt đề xuất, chẩn đoán lại, tiêm chaos |
 | `lead1` | Team Lead | Accept / Cancel đề xuất, reset chaos |
 
-Mật khẩu không nằm trong repo: local tự đặt bằng `scripts/hash_password.py`; môi trường testing / production hỏi
-Team Lead. Backend chặn bằng code (không chỉ ẩn nút): SRE không duyệt được, người gửi duyệt không tự duyệt được,
+Mật khẩu không nằm trong repo: local tự đặt bằng `scripts/hash_password.py`; môi trường testing thì nhóm gửi riêng
+cho mentor. Link testing (cần Tailscale): [docs/g2/01_mvp_demo.md](docs/g2/01_mvp_demo.md#truy-cap-demo). Backend chặn bằng code (không chỉ ẩn nút): SRE không duyệt được, người gửi duyệt không tự duyệt được,
 agent không bao giờ submit / approve.
 
 <a id="muc-8"></a>
 
 ## 8. Luồng demo
 
-Trên cluster (giám khảo dùng nút "Tạo sự cố"):
+Trên hệ thống thật (testing), giống lần chạy eval thật ([04_eval_evidence.md](docs/g2/04_eval_evidence.md)).
+Mentor dùng sre1 như các bước dưới; nhóm dùng sre2 để không vướng giới hạn 5 phút:
 
-1. **sre1** đăng nhập → trang **Chaos** → chọn 1 trong 7 kịch bản (vd. *Payment rò rỉ bộ nhớ*) → Tạo sự cố.
+1. sre1 đăng nhập → trang Chaos Experiments → chọn 1 trong 7 kịch bản (vd. *Payment rò rỉ bộ nhớ*) → Tạo sự cố.
    Mỗi lúc 1 sự cố, mỗi tài khoản 1 lần / 5 phút, tự xoá sau 10 phút.
-2. Alertmanager gửi webhook → trang **Incidents** hiện incident mới (poll 3 giây), các alert liên quan được gom vào.
+2. Alertmanager gửi webhook → trang Incidents hiện incident mới (poll 3 giây), các alert liên quan được gom vào.
 3. Pipeline tự chẩn đoán: mở incident → thấy top-5 BARO, root cause, fault type, propagation path, evidence
-   (metrics / logs / traces), confidence, chi phí LLM. Không đủ căn cứ → **Uncertain**, giao SRE.
-4. Agent tạo đề xuất **draft** (vd. `rollout_restart paymentservice`) kèm dry-run, blast radius, rollback.
-5. **sre1** bấm **Gửi duyệt** → đề xuất `pending`, hết hạn sau 15 phút.
-6. **lead1** đăng nhập → **Accept** (hoặc **Cancel** kèm lý do). Backend kiểm lại policy + dry-run rồi thực thi,
+   (metrics / logs / traces), confidence, chi phí LLM. Không đủ căn cứ → Không chắc (Uncertain), không có đề xuất, giao SRE.
+4. Agent tạo đề xuất draft (vd. `rollout_restart paymentservice`) kèm dry-run, blast radius, rollback.
+5. sre1 bấm Gửi duyệt → đề xuất `pending`, hết hạn sau 15 phút.
+6. lead1 đăng nhập → Accept (hoặc Cancel kèm lý do). Backend kiểm lại policy + dry-run rồi thực thi,
    theo dõi rollout → `executed` / `rolled_back` / `escalated`.
-7. Trang **Audit**: mọi bước (kể cả lần bị chặn) có bản ghi, hash chain hợp lệ.
+7. Trang Audit Logs: mọi bước (kể cả lần bị chặn) có bản ghi, hash chain hợp lệ.
 
 Local không có cluster (`DATASOURCE_MODE=none`, `EXECUTOR_MODE=fake`, `CHAOS_MODE=fake`): tạo incident bằng `curl`
-webhook ở mục dưới. Không có metrics nên pipeline **không tự chẩn đoán** (incident giữ `new`, không có draft của agent):
+webhook ở mục dưới. Không có metrics nên pipeline không tự chẩn đoán (incident giữ `new`, không có draft của agent):
 SRE tự tạo đề xuất rồi chạy bước 5–7; executor giả trả `executed` và incident chuyển `resolved`. Muốn xem đủ RCA
 trên giao diện thì dùng chế độ mock của dashboard.
 
@@ -324,12 +330,13 @@ Mọi endpoint nằm dưới `/api/v1` (Swagger: `/docs`). Ví dụ với backen
 
 ```bash
 API=http://localhost:8000/api/v1
+TOKEN=<giá trị ALERTMANAGER_WEBHOOK_TOKEN trong .env>
 ```
 
 **Webhook Alertmanager** (tạo incident):
 
 ```bash
-curl -X POST $API/alerts/alertmanager -H 'Content-Type: application/json' -d '{
+curl -X POST $API/alerts/alertmanager -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -d '{
   "alerts": [{
     "status": "firing",
     "labels": {"alertname": "HighErrorRate", "namespace": "boutique", "deployment": "paymentservice", "severity": "critical"},
@@ -341,6 +348,8 @@ curl -X POST $API/alerts/alertmanager -H 'Content-Type: application/json' -d '{
 curl $API/incidents                                   # danh sách, mới nhất trước
 curl $API/incidents/<incident_id>                     # chi tiết: alerts, rca, proposals
 ```
+
+Thiếu hoặc sai token → `401 UNAUTHENTICATED`, alert không được ghi nhận (có bản ghi audit `alert.webhook` bị chặn).
 
 **Đăng nhập** (lưu cookie phiên vào file):
 
@@ -375,11 +384,12 @@ curl -b lead1.txt -X POST $API/proposals/<proposal_id>/reject -H 'Content-Type: 
 
 | Bằng chứng | Ở đâu |
 |---|---|
-| Test case thủ công với output thật (MVP-13) | [eval/manual/README.md](eval/manual/README.md) → kết quả `eval/results/manual_cases.md` |
+| Test case thủ công với output thật (MVP-13) | [eval/results/manual_cases.md](eval/results/manual_cases.md): 5/5 case chaos có output, 2/2 case an toàn (cách chạy: [eval/manual/README.md](eval/manual/README.md)) |
 | Benchmark RCAEval (AC@k, ablation) | [eval/bench/](eval/bench/), `make bench-dev` |
 | Đo live: gom alert, phát hiện, FP 8 giờ | [eval/live/](eval/live/) |
 | Báo cáo tổng hợp | [eval/results/report.md](eval/results/report.md) |
-| Video demo 3 phút (MVP-16) | *cập nhật link khi có* |
+| Video demo ngắn (2:28) | <https://www.youtube.com/watch?v=DQGho07hCG0> |
+| Video demo đầy đủ (8:29) | <https://youtu.be/VhdkPv_9JLo> |
 
 <a id="muc-11"></a>
 
@@ -405,3 +415,6 @@ Mỗi task một nhánh `feat/MVP-xx` từ `develop`, mở PR vào `develop` the
 ([CODEOWNERS](.github/CODEOWNERS)). Lỗ hổng bảo mật: xem [SECURITY.md](SECURITY.md).
 
 License: [MIT](LICENSE).
+## PostgreSQL persistence (G3-13)
+
+Migration, audit append-only, kiểm hash chain và hướng dẫn restart k3s: [docs/postgres-persistence.md](docs/postgres-persistence.md).

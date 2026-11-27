@@ -131,3 +131,62 @@ def test_verdict_rules():
     assert measure.verdict({"n": 3}, {"a": "PASS", "b": "FAIL"}, th) == "FAIL"
     assert measure.verdict({"n": 3}, {"a": "PASS", "b": "MISSING"}, th) == "INCOMPLETE"
     assert measure.verdict({"n": 3}, {"a": "PASS"}, th) == "PASS"
+
+
+# ---------------- G3-04: chia chặng phát hiện, env_resets ----------------
+def _staged(cid, scenario, *, starts="05:01:30", received="05:01:45", opened="05:01:45.100000"):
+    d = "2026-11-18T"
+    inc = _inc("inc-" + cid, opened=f"{d}{starts}+00:00", rca=_rca("x", "delay", ["x"]))
+    inc["alerts"] = [{"id": "late", "name": "Other", "service": "y", "starts_at": f"{d}05:01:00+00:00",
+                      "received_at": f"{d}05:02:00+00:00"},
+                     {"id": "a1", "name": "ServiceLatencyP99High", "service": "frontend",
+                      "starts_at": f"{d}{starts}+00:00", "received_at": f"{d}{received}+00:00"}]
+    inc["timeline"] = [{"kind": "incident_opened", "at": f"{d}{opened}+00:00", "alert_id": None},
+                       {"kind": "alert_firing", "at": f"{d}{opened}+00:00", "alert_id": "a1"},
+                       {"kind": "alert_firing", "at": f"{d}05:02:00+00:00", "alert_id": "late"}]
+    s = _snap(cid, scenario, [inc])
+    s["case"] = {"id": cid, "scenario": scenario, "service": "x", "fault_type": "delay"}
+    return s
+
+
+def test_stages_split_detection():
+    st = measure.score_case(_staged("c01", "s"))["stages"]
+    assert (st["alert_s"], st["delivery_s"], st["open_s"], st["total_s"]) == (90.0, 15.0, 0.1, 105.1)
+    assert st["alert"] == "ServiceLatencyP99High" and st["received_overwritten"] is False
+
+
+def test_stages_survive_received_at_overwritten_by_resend():
+    st = measure.score_case(_staged("c01", "s", received="05:04:00"))["stages"]
+    assert st["received_overwritten"] is True
+    assert (st["alert_s"], st["delivery_s"], st["open_s"], st["total_s"]) == (90.0, 15.1, 0.0, 105.1)
+
+
+def test_stages_missing_for_old_snapshots():
+    s = _staged("c01", "s")
+    s["incidents"][0].pop("timeline")
+    row = measure.score_case(s)
+    assert row["stages"] is None and row["detection_s"] == 90.0
+    assert "không có" in "\n".join(measure.render_stages([row]))
+
+
+def test_report_lists_stages_resets_and_unsettled_cases(tmp_path):
+    b = tmp_path / "t"
+    (b / "cases").mkdir(parents=True)
+    (b / "plan.yaml").write_text(yaml.safe_dump(PLAN), encoding="utf-8")
+    (b / "baseline.json").write_text(json.dumps({"suspect": True}), encoding="utf-8")
+    s1 = _staged("c01", "productcatalog-delay")
+    s1.update(env_resets=[{"deployment": "paymentservice", "pod": "p", "memory_limit_ratio": 0.83, "ok": False}],
+              settle_s=640.0, settle={"baseline": "ok", "deviations": []})
+    s2 = _staged("c02", "currency-cpu-stress", starts="05:03:00", received="05:03:10", opened="05:03:10")
+    s2.update(settle_s=1200.0, settle={"baseline": "timeout", "deviations": ["paymentservice.cpu_cores: 1 (nền 0.01)"]})
+    for s in (s1, s2):
+        (b / "cases" / f"{s['case']['id']}.json").write_text(json.dumps(s), encoding="utf-8")
+    assert measure.main([str(b), "--results", str(tmp_path / "r")]) == 0
+    text = (tmp_path / "r" / "report.md").read_text(encoding="utf-8")
+    assert "| currency-cpu-stress | 1 | 180.0 | 10.0 | 0.0 | 190.0 | 1 | ServiceLatencyP99High (frontend) |" in text
+    assert "| **gộp** | 2 | 135.0 | 12.5 |" in text
+    assert "c01: `paymentservice` dùng 83% memory limit — **restart lỗi**" in text
+    assert "median 920.0 s, tối đa 1200.0 s" in text
+    assert "c02: tiêm khi chưa về nền (paymentservice.cpu_cores" in text and "không đáng tin" in text
+    out = json.loads((b / "score.json").read_text(encoding="utf-8"))
+    assert out["metrics"]["n"] == 2 and out["rows"][1]["settle_s"] == 1200.0  # chưa về nền không bị loại

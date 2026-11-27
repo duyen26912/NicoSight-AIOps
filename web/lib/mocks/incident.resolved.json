@@ -111,19 +111,23 @@
     "ruled_out": [],
     "summary": "Pod cartservice bị kill, frontend lỗi khi gọi giỏ hàng.",
     "references": [],
+    "citations": [],
     "recommendation": null,
     "runs": [],
     "cost_usd": 0.03,
     "elapsed_s": 40.0,
     "model": "gpt-6-luna",
     "started_at": "2026-11-20T01:03:00Z",
-    "finished_at": "2026-11-20T01:04:00Z"
+    "finished_at": "2026-11-20T01:04:00Z",
+    "trace_id": null,
+    "trace_url": null
   },
   "proposals": [
     {
       "action": "rollout_restart",
       "target": "cartservice",
       "replicas": null,
+      "pod": null,
       "id": "p_9c0d1e2f",
       "incident_id": "inc-9a0b1c2d3e",
       "namespace": "boutique",

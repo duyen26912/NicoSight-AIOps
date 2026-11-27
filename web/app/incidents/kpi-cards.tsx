@@ -2,7 +2,7 @@
 // không gọi thêm API và không có số ước lượng (uptime / SLA / AC@1 không có trong backend nên không hiện).
 // Giao diện dùng StatCard chung (cùng Tổng quan / Chaos); "đang mở" và "service bị ảnh hưởng" dùng định nghĩa
 // chung ở components/incident-display.ts để số liệu khớp với trang Tổng quan.
-import { BellRingIcon, CircleCheckIcon, LayersIcon, ShieldCheckIcon } from "lucide-react";
+import { ActivityIcon, CircleCheckIcon, FileClockIcon, LayersIcon } from "lucide-react";
 
 import { affectedServices, isOpenIncident } from "@/components/incident-display";
 import { StatCard } from "@/components/stat-card";
@@ -27,38 +27,31 @@ export function computeKpis(incidents: Incident[], now = new Date()) {
   };
 }
 
-export function KpiCards({ incidents }: { incidents: Incident[] | null }) {
+/** `loading` = lần tải đầu đang chạy; tải lỗi mà chưa có dữ liệu thì hiện "—" thay vì skeleton mãi (spec F7). */
+export function KpiCards({ incidents, loading = incidents === null }: { incidents: Incident[] | null; loading?: boolean }) {
   const k = incidents ? computeKpis(incidents) : null;
   return (
     <section aria-label="Thống kê incident" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
         label="Incident đang mở"
-        icon={BellRingIcon}
+        icon={ActivityIcon}
         tone="critical"
-        loading={!k}
+        loading={loading && !k}
         value={k?.open ?? "—"}
         footnote={k ? `${k.newToday} incident mới hôm nay` : undefined}
       />
       <StatCard
         label="Chờ duyệt"
-        icon={ShieldCheckIcon}
+        icon={FileClockIcon} // = icon badge Pending approval
         tone="warning"
-        loading={!k}
+        loading={loading && !k}
         value={k?.awaiting ?? "—"}
-        footnote={
-          k ? (
-            <span className="inline-flex items-center gap-1.5">
-              <span className="size-2 rounded-full bg-warning" aria-hidden />
-              Chờ Team Lead duyệt
-            </span>
-          ) : undefined
-        }
       />
       <StatCard
         label="Service bị ảnh hưởng"
         icon={LayersIcon}
         tone="info"
-        loading={!k}
+        loading={loading && !k}
         value={k?.services.length ?? "—"}
         footnote={k ? (k.services.length ? k.services.join(", ") : "Không có incident đang mở") : undefined}
       />
@@ -66,7 +59,7 @@ export function KpiCards({ incidents }: { incidents: Incident[] | null }) {
         label="Đã xử lý hôm nay"
         icon={CircleCheckIcon}
         tone="success"
-        loading={!k}
+        loading={loading && !k}
         value={k?.resolvedToday ?? "—"}
         footnote={k ? (k.failed ? `${k.failed} incident thất bại cần xem lại` : "Không có incident thất bại") : undefined}
       />

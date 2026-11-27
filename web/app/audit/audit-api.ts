@@ -5,10 +5,15 @@ import { USE_MOCKS } from "@/lib/auth";
 import { mocks } from "@/lib/mocks";
 import type { AuditLog } from "@/lib/types";
 
-/** Backend giới hạn `limit` tối đa 1000; lấy hết mức rồi lọc, phân trang ở client (giống MVP-11). */
+/** Spec §8: tải 200 bản ghi mới nhất; "Tải bản ghi cũ hơn" thêm từng 200, tối đa 1000 (giới hạn `limit` của backend,
+ *  không có offset). Lọc + phân trang ở client (giống MVP-11). */
+export const AUDIT_PAGE = 200;
 export const AUDIT_LIMIT = 1000;
 
-export async function getAuditLog(): Promise<AuditLog> {
-  if (USE_MOCKS) return structuredClone(mocks.audit);
-  return api<AuditLog>(`/audit?limit=${AUDIT_LIMIT}`);
+export async function getAuditLog(limit = AUDIT_PAGE): Promise<AuditLog> {
+  if (USE_MOCKS) {
+    const log = structuredClone(mocks.audit);
+    return { ...log, items: log.items.slice(0, limit) };
+  }
+  return api<AuditLog>(`/audit?limit=${limit}`);
 }

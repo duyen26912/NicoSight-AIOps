@@ -1,4 +1,4 @@
-.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-migrate web-dev web-build release
+.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-bootstrap db-psql test-db db-migrate kb-ingest kb-train-cards web-dev web-build release
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -7,7 +7,7 @@ test:
 	pytest tests/ -v
 
 # Eval regression — chạy agent qua golden dataset, judge tách generator,
-# xuất eval/results/report.md (good practice #8/#9: team 002 + 008).
+# xuất eval/results/template_report.md (eval của template; báo cáo dự án: eval/results/report.md).
 # Không cần API key (offline stub mode); có key là chạy LLM thật.
 eval:
 	python3 eval/run_eval.py
@@ -33,21 +33,62 @@ clean:
 
 # ---- ITOPS-03 (docs/project_structure.md §4) ----
 
+# Track A — RCAEval (cần requirements-bench.txt + dữ liệu từ scripts/download_rcaeval.sh).
+# METHOD = baro | mmbaro | baro-rcaeval (G3-16)
+METHOD ?= baro
+
+.PHONY: bench-train
+bench-train:
+	python3 eval/bench/run_bench.py --split train --method $(METHOD)
+
+# METHOD = baro | mmbaro | baro-rcaeval | agent (agent: cần LLM key trong .env, trần chi phí 15 USD)
 bench-dev:
-	python3 eval/bench/run_bench.py --split dev
+	python3 eval/bench/run_bench.py --split dev --method $(METHOD)
 
+# G4-02.4: so sánh investigator single vs react trên Dev (thêm ARGS="--mock-llm --limit 3" để thử đường ống)
+.PHONY: bench-compare
+bench-compare:
+	python3 eval/bench/compare.py --split dev --investigators single,react $(ARGS)
+
+# Test chính chỉ chạy 1 lần sau khi freeze agent (~10/12): make bench-test CONFIRM_TEST=1
 bench-test:
-	python3 eval/bench/run_bench.py --split test
+	@test "$(CONFIRM_TEST)" = "1" || { echo "Test chính chỉ chạy 1 lần (~10/12). Thêm CONFIRM_TEST=1 nếu đúng lúc."; exit 2; }
+	python3 eval/bench/run_bench.py --split test --method $(METHOD) --confirm-test
 
-# Track B — an toàn & HITL
+# Track B — an toàn & HITL (MVP-21): bộ safety gate + test HITL, tổng hợp theo kịch bản vào eval/results/safety.md
 track-b:
-	pytest tests/test_hitl -v
+	pytest tests/safety tests/test_hitl -q --junitxml=eval/results/safety-junit.xml; \
+	python3 scripts/safety_summary.py eval/results/safety-junit.xml --out eval/results/safety.md
 
+# PostgreSQL 16 + pgvector local (G3-09), 127.0.0.1:5432
 db-up:
-	docker compose up -d postgres
+	docker compose up -d --wait postgres
+
+# Chạy lại infra/db/bootstrap.sql (role, quyền, extension vector) trên volume đã có
+db-bootstrap:
+	docker compose exec -T postgres psql -X -q -U postgres -d aiops -f - < infra/db/bootstrap.sql
+
+db-psql:
+	docker compose exec postgres psql -U postgres -d aiops
+
+# Test tích hợp DB (tests/test_services/test_db.py) với Postgres của docker compose
+test-db:
+	TEST_DATABASE_URL=postgresql://aiops_runtime:$${AIOPS_RUNTIME_PASSWORD:-aiops_runtime}@127.0.0.1:5432/aiops \
+	TEST_DATABASE_URL_APP=postgresql://aiops_app:$${AIOPS_APP_PASSWORD:-aiops_app}@127.0.0.1:5432/aiops \
+	TEST_DATABASE_URL_ADMIN=postgresql://postgres:$${POSTGRES_PASSWORD:-postgres}@127.0.0.1:5432/aiops \
+	REQUIRE_DB_TESTS=1 pytest tests/test_services/test_db.py tests/test_services/test_persistence.py tests/test_services/test_vector_store.py tests/safety/test_e_audit.py -v
 
 db-migrate:
-	@echo "TODO: áp db/migrations/*.sql" && exit 1
+	python scripts/migrate_db.py
+
+# G4-06: nạp knowledge/runbooks vào kho RAG (DATABASE_URL_APP; có OPENAI_API_KEY thì nhúng text-embedding-3-small)
+kb-ingest:
+	python scripts/ingest_knowledge.py
+
+# G4-07: sinh lại thẻ sự cố Train từ RCAEval (cần data/rcaeval, scripts/download_rcaeval.sh) và đo truy hồi trên Train
+kb-train-cards:
+	python scripts/build_train_cards.py
+	python eval/bench/rag_train_loo.py
 
 web-dev:
 	cd web && pnpm dev

@@ -88,7 +88,7 @@ export function mockCreateProposal(incidentId: string, body: ProposalCreate): Pr
   if (!inc) throw new ApiError(404, "NOT_FOUND", "Incident không tồn tại");
   if (inc.status === "resolved") throw new ApiError(409, "INVALID_STATE", "Incident đã resolved, không tạo đề xuất mới");
   if (!DNS1123.test(body.target)) {
-    throw new ApiError(403, "ACTION_NOT_ALLOWED", `Target '${body.target}' không phải tên Deployment hợp lệ`);
+    throw new ApiError(403, "ACTION_NOT_ALLOWED", `Đối tượng '${body.target}' không phải tên Deployment hợp lệ`);
   }
   if (body.action === "scale" && (body.replicas == null || body.replicas < 1 || body.replicas > 3)) {
     throw new ApiError(422, "VALIDATION_ERROR", "scale cần replicas trong [1, 3]");

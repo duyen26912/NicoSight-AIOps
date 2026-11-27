@@ -32,6 +32,24 @@ else
   echo "Đây là bản release đầu tiên."
 fi
 
+# release.yml không chờ CI (một runner self-hosted: chờ trong job sẽ kẹt job image của CI), nên chỉ
+# tạo tag khi CI của commit này trên main đã xanh. Đang chạy thì chờ tại đây.
+if command -v gh > /dev/null; then
+  ci_run() { gh run list --workflow ci.yml --branch main --commit "$target" --event push --limit 1 \
+    --json databaseId,status,conclusion --jq '.[0] | "\(.databaseId) \(.status) \(.conclusion)"'; }
+  read -r run_id status conclusion <<< "$(ci_run)"
+  [ -n "${run_id:-}" ] && [ "$run_id" != null ] || { echo "Chưa thấy CI (push main) của ${target:0:7}. Thử lại sau." >&2; exit 1; }
+  if [ "$status" != completed ]; then
+    echo "CI của ${target:0:7} đang chạy (run ${run_id}), chờ..."
+    gh run watch "$run_id" --interval 20 > /dev/null || true
+    read -r run_id status conclusion <<< "$(ci_run)"
+  fi
+  [ "$conclusion" = success ] || { echo "CI của ${target:0:7} không xanh (${conclusion}). Không release." >&2; exit 1; }
+  echo "CI của ${target:0:7}: success (run ${run_id})."
+else
+  echo "Cảnh báo: không có gh, không kiểm được CI. Chỉ tạo tag khi CI của ${target:0:7} trên main đã xanh." >&2
+fi
+
 read -r -p "Tạo và đẩy tag ${VERSION}? [y/N] " ok
 [ "$ok" = y ] || [ "$ok" = Y ] || { echo "Huỷ."; exit 1; }
 

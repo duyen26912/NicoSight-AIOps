@@ -34,21 +34,45 @@ class Settings(BaseSettings):
     model_judge: str = "gpt-4o-mini"  # judge: khác model_generate mặc định
     llm_temperature: float = Field(default=0.7, ge=0.0, le=2.0)
 
-    # Agent RCA (MVP-03): gpt-6-luna qua API tương thích OpenAI. LLM_BASE_URL trỏ LiteLLM proxy
-    # (vd. http://litellm:4000); rỗng = gọi thẳng OpenAI. Không có OPENAI_API_KEY → agent dùng stub.
+    # Agent RCA (MVP-03): gpt-6-luna gọi thẳng OpenAI API (không dùng LiteLLM: G3-25 đã hủy 25/11).
+    # LLM_BASE_URL rỗng = api.openai.com; chỉ đặt khi cần endpoint tương thích OpenAI khác.
+    # Không có OPENAI_API_KEY → agent dùng stub.
     llm_base_url: str = ""
     model_rca: str = "gpt-6-luna"
-    # Giá USD / 1M token, dùng khi proxy không trả header chi phí. Mặc định cố ý cao hơn giá thật
-    # (ước lượng dư) để hard cap 1 USD / incident không bị vượt ngầm; điền giá thật khi chốt.
-    llm_price_input_per_mtok: float = Field(default=5.0, ge=0)
-    llm_price_output_per_mtok: float = Field(default=20.0, ge=0)
+    # Giá USD / 1M token của gpt-6-luna (G3-24, sửa giá G3-10). Backend tự tính cost từ usage.
+    # Input = token input KHÔNG cache; token đọc từ cache tính theo giá cached. Cùng bảng giá được khai báo
+    # vào Langfuse (`python -m src.services.tracing sync-price`) để cost trên Langfuse = cost backend.
+    # Giá ghi vào prompt cache (0.125 / 30 phút, 0.25 / 12 giờ) chưa tính: API không trả số token ghi cache riêng.
+    llm_price_input_per_mtok: float = Field(default=0.10, ge=0)
+    llm_price_cached_input_per_mtok: float = Field(default=0.01, ge=0)
+    llm_price_output_per_mtok: float = Field(default=0.50, ge=0)
+    # G4-02: investigator của chẩn đoán. single = code thu bằng chứng + 1 lời gọi LLM (mặc định tới quyết định 03/12);
+    # react = vòng ReAct có giới hạn (tool chỉ đọc + runbook). Giao thức tool: json (trên ChatFn) | native.
+    diagnose_investigator: Literal["single", "react"] = "single"
+    diagnose_tool_protocol: Literal["json", "native"] = "json"
+
+    # RAG (G4-06, F9): embedding OpenAI text-embedding-3-small, 1536 chiều (khớp cột vector(1536) của
+    # db/migrations/002_knowledge.sql). Dùng chung OPENAI_API_KEY / LLM_BASE_URL. Không có key → RAG tìm theo
+    # từ khoá (tsvector), không gọi mạng. Giá USD / 1M token input, cộng vào chi phí mỗi incident.
+    model_embedding: str = "text-embedding-3-small"
+    llm_price_embedding_per_mtok: float = Field(default=0.02, ge=0)
+    # G4-08: bật / tắt RAG trong chẩn đoán (ablation F9, so sánh trên Dev). Tắt → prompt không có tri thức tham khảo.
+    rag_enabled: bool = True
+
+    # Langfuse Cloud (G3-10): thiếu một trong hai key → tắt tracing, agent vẫn chạy. Mỗi môi trường một
+    # project: ncs-bench (eval offline, .env), ncs-staging / ncs-prod (k3s, Secret aiops-langfuse).
+    langfuse_public_key: str = ""
+    langfuse_secret_key: str = ""
+    langfuse_base_url: str = "https://jp.cloud.langfuse.com"
+    langfuse_tracing_environment: str = "development"
 
     # Agent loop — escape hatch chống loop vô hạn (bài học team 011:
     # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
     agent_max_iterations: int = Field(default=8, ge=1, le=50)
 
-    # Database
-    database_url: str = "sqlite:///./data/app.db"
+    # Database (G3-09): PostgreSQL 16 + pgvector, postgresql://<role>@<host>:5432/aiops. Rỗng = không dùng DB.
+    # Backend chạy bằng role aiops_runtime (k3s: Secret aiops-db; local: docker compose, make db-up).
+    database_url: str = ""
 
     # Vector Store
     chroma_persist_dir: str = "./data/chroma"
@@ -83,6 +107,11 @@ class Settings(BaseSettings):
     chaos_mode: Literal["fake", "k8s"] = "fake"
     chaos_labels_path: str = "data/chaos_labels.jsonl"
 
+    # Webhook Alertmanager (G3-22, PRD §8.3): header `Authorization: Bearer <token>` phải khớp.
+    # Rỗng = từ chối MỌI request (fail closed); dev / test tự đặt giá trị. Trên k3s: Secret aiops-webhook
+    # (`make -C infra aiops-webhook-secret`), Alertmanager đọc cùng token từ Secret monitoring/alertmanager-aiops-webhook.
+    alertmanager_webhook_token: str = ""
+
     # Mock PagerDuty: routing key (32 ký tự) được chấp nhận, phân cách bằng dấu phẩy.
     # Rỗng = chấp nhận mọi routing key đúng định dạng.
     pagerduty_routing_keys: str = ""
@@ -100,7 +129,8 @@ class Settings(BaseSettings):
     session_cookie_secure: bool = False
 
     # ---- Audit log (MVP-06) ----
-    # File JSONL append-only (mỗi bản ghi một dòng, hash chain). Rỗng = chỉ giữ trong bộ nhớ.
+    # Khi DATABASE_URL rỗng: file JSONL append-only (mỗi bản ghi một dòng, hash chain).
+    # Cả hai rỗng = chỉ giữ trong bộ nhớ. Có DATABASE_URL thì audit dùng Postgres.
     # Kiểm tra: python scripts/verify_audit_chain.py <path>
     audit_log_path: str = ""
 

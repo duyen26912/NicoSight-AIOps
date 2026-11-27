@@ -23,7 +23,8 @@ Trạng thái proposal: `draft, pending, executing, executed, rejected, expired,
 | Endpoint | Ai gọi | Trả về | Trạng thái | Ticket |
 |---|---|---|---|---|
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | mọi người | `User` (cookie `itops_session` httpOnly) | chạy | MVP-05 |
-| `POST /alerts/alertmanager` · `/alerts/pagerduty` | webhook | | chạy | US01 |
+| `POST /alerts/alertmanager` | Alertmanager, header `Authorization: Bearer <ALERTMANAGER_WEBHOOK_TOKEN>`; thiếu / sai → 401 `UNAUTHENTICATED` | `{ok, results[]}` | chạy | US01, G3-22 |
+| `POST /alerts/pagerduty` | mock PagerDuty, xác thực bằng `routing_key` (`PAGERDUTY_ROUTING_KEYS`) như Events API v2 | 202 | chạy | US01 |
 | `GET /incidents?status=&service=&severity=` | SRE, Lead | `Incident[]` | chạy | |
 | `GET /incidents/{id}` | SRE, Lead | `IncidentDetail` (`rca`, `proposals`) | chạy (`rca` = `null` tới khi chẩn đoán xong) | MVP-04 |
 | `POST /incidents/{id}/diagnose` | SRE | 202 `{incident_id, status: "diagnosing"}`; 409 khi đang `diagnosing` / `executing` / đã `resolved` | chạy | MVP-04 |
@@ -81,4 +82,6 @@ dạng của Events API v2). Mã FE cần xử lý:
   3 phút, không giữ request).
 - Thêm `GET /auth/me`, `GET /proposals/{id}`, `GET /chaos`, `GET /chaos/scenarios`.
 - Webhook Alertmanager giữ response hiện có (`{ok, results[]}`), chưa đổi sang `{incident_id, action, …}`.
-- MVP dùng polling 3 giây, `WS /ws` để sau.
+- G3-20: `WS /api/v1/ws` (cookie session, cùng origin) đẩy `incident.created` / `incident.updated` /
+  `proposal.updated` / `sync.required` để dashboard tải lại REST ngay; polling 3 giây giữ làm dự phòng.
+  Chỉ một chiều, không nhận lệnh. Chi tiết: `docs/realtime.md`.

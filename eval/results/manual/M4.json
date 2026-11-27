@@ -1,0 +1,595 @@
+{
+  "id": "M4",
+  "kind": "chaos",
+  "ok": true,
+  "problems": [],
+  "metrics": {
+    "chaos_id": "ch_5d572cdd",
+    "injected_at": "2026-11-21T04:48:05.054193+00:00",
+    "injected_by": "sre1",
+    "incident_id": "inc-efe9db0b2f",
+    "incident_status": "resolved",
+    "opened_at": "2026-11-21T04:49:40.039000Z",
+    "detected": true,
+    "detected_at": "2026-11-21T04:49:50.074189+00:00",
+    "alerts": [
+      {
+        "name": "ContainerCPUThrottled",
+        "service": "currencyservice",
+        "severity": "warning",
+        "status": "resolved",
+        "source": "alertmanager",
+        "starts_at": "2026-11-21T04:49:40.039000Z",
+        "received_at": "2026-11-21T04:49:50.056254Z"
+      }
+    ],
+    "detection_s": 105.0,
+    "top5": [
+      {
+        "rank": 1,
+        "service": "currencyservice",
+        "score": 99.705154
+      },
+      {
+        "rank": 2,
+        "service": "redis-cart",
+        "score": 50.0
+      },
+      {
+        "rank": 3,
+        "service": "shippingservice",
+        "score": 26.05
+      },
+      {
+        "rank": 4,
+        "service": "adservice",
+        "score": 14.0
+      },
+      {
+        "rank": 5,
+        "service": "frontend",
+        "score": 13.038927
+      }
+    ],
+    "baro_rank": 1,
+    "root_cause": "currencyservice",
+    "fault_type": "cpu",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "summary": "currencyservice bị throttle CPU nghiêm trọng (gần đây 89%, hiện tại 100%) đồng thời p99 tăng lên 95ms. Các lời gọi tới currencyservice từ checkoutservice và frontend đều chậm bất thường, phù hợp với độ trễ lan ngược lên frontend; không có dấu hiệu lỗi pod hay lỗi trong log. Vì vậy nguyên nhân gốc phù hợp nhất là nghẽn CPU tại currencyservice.",
+    "propagation_path": [
+      "currencyservice",
+      "checkoutservice",
+      "frontend",
+      "user"
+    ],
+    "ranking": [
+      "currencyservice",
+      "shippingservice",
+      "frontend",
+      "redis-cart",
+      "adservice"
+    ],
+    "rca_error": false,
+    "diagnosis_s": 12.991,
+    "open_to_rca_s": 23.0,
+    "inject_to_rca_s": 118.0,
+    "cost_usd": 0.000903,
+    "tokens": 5293,
+    "model": "gpt-6-luna",
+    "correct_service": true,
+    "correct_fault": true,
+    "proposals": [
+      {
+        "id": "p_79c0701e",
+        "action": "scale",
+        "target": "currencyservice",
+        "replicas": 2,
+        "status": "executed",
+        "created_by": "agent",
+        "requester": "sre1",
+        "approver": "lead1",
+        "reject_reason": null,
+        "execution_output": "scale 1 → 2 currencyservice: rollout xong, 2/2 replica available",
+        "error": null,
+        "submitted_at": "2026-11-21T04:52:23.835138Z",
+        "decided_at": "2026-11-21T04:53:20.235107Z",
+        "finished_at": "2026-11-21T04:53:32.297845Z"
+      }
+    ],
+    "decision": "Accept, thực thi thành công"
+  },
+  "raw": {
+    "case": {
+      "id": "M4",
+      "kind": "chaos",
+      "scenario": "currency-cpu-stress",
+      "expect": {
+        "service": "currencyservice",
+        "fault_type": "cpu"
+      },
+      "why": "Nghẽn CPU làm chậm mọi trang; kiểm tra phân biệt cpu với delay.",
+      "chaos_id": "ch_5d572cdd",
+      "incident_id": "inc-efe9db0b2f",
+      "screenshots": [
+        "manual/img/M4-1-detail.png",
+        "manual/img/M4-2-timeline.png",
+        "manual/img/M4-3-submitted.png",
+        "manual/img/M4-4-result.png"
+      ],
+      "notes": "Accept (lead1): scale currencyservice 1 → 2, executed."
+    },
+    "injection": {
+      "id": 61,
+      "at": "2026-11-21T04:48:05.054193Z",
+      "actor": "sre1",
+      "action": "chaos.inject",
+      "target": "currency-cpu-stress",
+      "outcome": "ok",
+      "detail": {
+        "chaos_id": "ch_5d572cdd",
+        "target": "currencyservice",
+        "fault_type": "cpu"
+      },
+      "prev_hash": "02b9034d298349571957ca92fe9bfad8f114c6c737c453e3f1ecf79bb2656fe6",
+      "hash": "5b5d390fd2c23572d379d7fd1647433aadd98c7ab8bf57552dd8b3adb0b9e645"
+    },
+    "incident": {
+      "id": "inc-efe9db0b2f",
+      "status": "resolved",
+      "severity": "warning",
+      "services": [
+        "currencyservice"
+      ],
+      "root_cause": "currencyservice",
+      "confidence": "medium",
+      "alert_ids": [
+        "9b2a85de800c49da8e56d7d45d5ab52b"
+      ],
+      "opened_at": "2026-11-21T04:49:40.039000Z",
+      "last_alert_at": "2026-11-21T04:49:40.039000Z",
+      "resolved_at": "2026-11-21T04:54:55.039000Z",
+      "timeline": [
+        {
+          "at": "2026-11-21T04:49:50.074189Z",
+          "kind": "incident_opened",
+          "message": "Mở incident từ alertmanager: ContainerCPUThrottled",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:49:50.074223Z",
+          "kind": "alert_firing",
+          "message": "[alertmanager] ContainerCPUThrottled currencyservice",
+          "alert_id": "9b2a85de800c49da8e56d7d45d5ab52b"
+        },
+        {
+          "at": "2026-11-21T04:49:50.074261Z",
+          "kind": "diagnosis_started",
+          "message": "Tự chẩn đoán incident mới",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:50:03.142145Z",
+          "kind": "rca_completed",
+          "message": "Chẩn đoán xong sau 13s: root cause currencyservice (medium)",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:50:03.152078Z",
+          "kind": "proposal_created",
+          "message": "agent tạo đề xuất scale currencyservice (p_79c0701e)",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:52:23.835442Z",
+          "kind": "proposal_submitted",
+          "message": "sre1 gửi duyệt scale currencyservice (p_79c0701e)",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:53:20.242525Z",
+          "kind": "proposal_approved",
+          "message": "lead1 duyệt scale currencyservice (p_79c0701e), đang thực thi",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:53:32.298376Z",
+          "kind": "execution_finished",
+          "message": "scale currencyservice: executed. scale 1 → 2 currencyservice: rollout xong, 2/2 replica available",
+          "alert_id": null
+        },
+        {
+          "at": "2026-11-21T04:55:20.064565Z",
+          "kind": "alert_resolved",
+          "message": "ContainerCPUThrottled",
+          "alert_id": "9b2a85de800c49da8e56d7d45d5ab52b"
+        },
+        {
+          "at": "2026-11-21T04:55:20.064582Z",
+          "kind": "incident_resolved",
+          "message": "Mọi alert đã resolved",
+          "alert_id": null
+        }
+      ],
+      "alerts": [
+        {
+          "id": "9b2a85de800c49da8e56d7d45d5ab52b",
+          "source": "alertmanager",
+          "dedup_key": "d13d366d1e1953ee",
+          "status": "resolved",
+          "acknowledged": false,
+          "service": "currencyservice",
+          "name": "ContainerCPUThrottled",
+          "severity": "warning",
+          "signal": "saturation",
+          "summary": "currencyservice CPU throttled 94.89%",
+          "starts_at": "2026-11-21T04:49:40.039000Z",
+          "ends_at": "2026-11-21T04:54:55.039000Z",
+          "received_at": "2026-11-21T04:49:50.056254Z",
+          "labels": {
+            "alertname": "ContainerCPUThrottled",
+            "namespace": "boutique",
+            "pod": "currencyservice-669884c77f-7z2fn",
+            "prometheus": "monitoring/kps-prometheus",
+            "service": "currencyservice",
+            "severity": "warning",
+            "signal": "saturation"
+          },
+          "incident_id": "inc-efe9db0b2f"
+        }
+      ],
+      "rca": {
+        "incident_id": "inc-efe9db0b2f",
+        "mode": "live",
+        "root_cause": "currencyservice",
+        "fault_type": "cpu",
+        "confidence": "medium",
+        "uncertain_reason": null,
+        "top5": [
+          {
+            "service": "currencyservice",
+            "score": 99.705154,
+            "rank": 1,
+            "first_anomaly_at": "2026-11-21T04:48:25.039000Z",
+            "per_method": {
+              "baro": 99.705154
+            }
+          },
+          {
+            "service": "redis-cart",
+            "score": 50.0,
+            "rank": 2,
+            "first_anomaly_at": "2026-11-21T04:47:55.039000Z",
+            "per_method": {
+              "baro": 50.0
+            }
+          },
+          {
+            "service": "shippingservice",
+            "score": 26.05,
+            "rank": 3,
+            "first_anomaly_at": "2026-11-21T04:49:10.039000Z",
+            "per_method": {
+              "baro": 26.05
+            }
+          },
+          {
+            "service": "adservice",
+            "score": 14.0,
+            "rank": 4,
+            "first_anomaly_at": "2026-11-21T04:47:40.039000Z",
+            "per_method": {
+              "baro": 14.0
+            }
+          },
+          {
+            "service": "frontend",
+            "score": 13.038927,
+            "rank": 5,
+            "first_anomaly_at": "2026-11-21T04:48:55.039000Z",
+            "per_method": {
+              "baro": 13.038927
+            }
+          }
+        ],
+        "ranking": [
+          "currencyservice",
+          "shippingservice",
+          "frontend",
+          "redis-cart",
+          "adservice"
+        ],
+        "evidence": [
+          {
+            "id": "m-6",
+            "source": "metrics",
+            "service": "currencyservice",
+            "text": "Alert ContainerCPUThrottled (warning, firing) trên currencyservice lúc 04:49:40: currencyservice CPU throttled 94.89%",
+            "observed_at": "2026-11-21T04:49:40.039000Z",
+            "ref": {
+              "tool": "alert",
+              "source": "alertmanager",
+              "dedup_key": "d13d366d1e1953ee"
+            }
+          },
+          {
+            "id": "m-23",
+            "source": "metrics",
+            "service": "currencyservice",
+            "text": "currencyservice CPU: nền 0.009 core → gần đây 0.165 core, hiện tại 0.200 core, đỉnh 0.200 core lúc 04:48:55 [bất thường]",
+            "observed_at": "2026-11-21T04:48:55.039000Z",
+            "ref": {
+              "tool": "metrics.resources",
+              "signal": "cpu_cores",
+              "split_at": "2026-11-21T04:48:25.039000+00:00"
+            }
+          },
+          {
+            "id": "m-24",
+            "source": "metrics",
+            "service": "currencyservice",
+            "text": "currencyservice CPU bị throttle: nền 1% → gần đây 89%, hiện tại 100%, đỉnh 100% lúc 04:48:55 [bất thường]",
+            "observed_at": "2026-11-21T04:48:55.039000Z",
+            "ref": {
+              "tool": "metrics.resources",
+              "signal": "cpu_throttle_ratio",
+              "split_at": "2026-11-21T04:48:25.039000+00:00"
+            }
+          },
+          {
+            "id": "m-11",
+            "source": "metrics",
+            "service": "currencyservice",
+            "text": "currencyservice p99 latency: nền 5ms → gần đây 34ms, hiện tại 95ms, đỉnh 95ms lúc 04:49:40 [bất thường]",
+            "observed_at": "2026-11-21T04:49:40.039000Z",
+            "ref": {
+              "tool": "metrics.golden",
+              "signal": "latency_p99_seconds",
+              "split_at": "2026-11-21T04:48:25.039000+00:00"
+            }
+          },
+          {
+            "id": "t-1",
+            "source": "traces",
+            "service": "currencyservice",
+            "text": "Lời gọi checkoutservice → currencyservice (đo phía checkoutservice) p99: nền 5ms → gần đây 48ms, hiện tại 96ms, đỉnh 96ms lúc 04:49:40 [bất thường]",
+            "observed_at": "2026-11-21T04:49:40.039000Z",
+            "ref": {
+              "tool": "service_graph.client_latency",
+              "client": "checkoutservice",
+              "server": "currencyservice",
+              "split_at": "2026-11-21T04:48:25.039000+00:00"
+            }
+          },
+          {
+            "id": "t-2",
+            "source": "traces",
+            "service": "checkoutservice",
+            "text": "Lời gọi frontend → checkoutservice (đo phía frontend) p99: nền 25ms → gần đây 244ms, hiện tại 247ms, đỉnh 247ms lúc 04:49:40 [bất thường]",
+            "observed_at": "2026-11-21T04:49:40.039000Z",
+            "ref": {
+              "tool": "service_graph.client_latency",
+              "client": "frontend",
+              "server": "checkoutservice",
+              "split_at": "2026-11-21T04:48:55.039000+00:00"
+            }
+          },
+          {
+            "id": "t-3",
+            "source": "traces",
+            "service": "currencyservice",
+            "text": "Lời gọi frontend → currencyservice (đo phía frontend) p99: nền 5ms → gần đây 50ms, hiện tại 97ms, đỉnh 97ms lúc 04:49:40 [bất thường]",
+            "observed_at": "2026-11-21T04:49:40.039000Z",
+            "ref": {
+              "tool": "service_graph.client_latency",
+              "client": "frontend",
+              "server": "currencyservice",
+              "split_at": "2026-11-21T04:48:25.039000+00:00"
+            }
+          }
+        ],
+        "propagation_path": [
+          "currencyservice",
+          "checkoutservice",
+          "frontend",
+          "user"
+        ],
+        "ruled_out": [
+          {
+            "service": "shippingservice",
+            "reason": "Độ trễ tăng nhưng CPU, throttle và bộ nhớ bình thường; không có dấu hiệu tự thân rõ như currencyservice.",
+            "evidence_ids": [
+              "m-17",
+              "m-35",
+              "m-36",
+              "m-37",
+              "l-5",
+              "l-6"
+            ]
+          },
+          {
+            "service": "frontend",
+            "reason": "Độ trễ tăng phù hợp với triệu chứng lan truyền; CPU, throttle và bộ nhớ bình thường.",
+            "evidence_ids": [
+              "m-14",
+              "m-27",
+              "m-28",
+              "m-29",
+              "m-30",
+              "t-1",
+              "t-3"
+            ]
+          },
+          {
+            "service": "redis-cart",
+            "reason": "CPU và bộ nhớ thấp, pod sẵn sàng và không có log lỗi.",
+            "evidence_ids": [
+              "m-31",
+              "m-32",
+              "m-33",
+              "m-34",
+              "l-3",
+              "l-4"
+            ]
+          },
+          {
+            "service": "adservice",
+            "reason": "Tỉ lệ lỗi và p99 không tăng; CPU, throttle và bộ nhớ bình thường.",
+            "evidence_ids": [
+              "m-7",
+              "m-8",
+              "m-19",
+              "m-20",
+              "m-21",
+              "m-22",
+              "l-7",
+              "l-8"
+            ]
+          }
+        ],
+        "summary": "currencyservice bị throttle CPU nghiêm trọng (gần đây 89%, hiện tại 100%) đồng thời p99 tăng lên 95ms. Các lời gọi tới currencyservice từ checkoutservice và frontend đều chậm bất thường, phù hợp với độ trễ lan ngược lên frontend; không có dấu hiệu lỗi pod hay lỗi trong log. Vì vậy nguyên nhân gốc phù hợp nhất là nghẽn CPU tại currencyservice.",
+        "references": [],
+        "recommendation": {
+          "action": "scale",
+          "target": "currencyservice",
+          "replicas": 2,
+          "rationale": "Tăng replicas có thể phân tán tải và giảm CPU throttling trên mỗi pod."
+        },
+        "runs": [
+          {
+            "ranking": [
+              "currencyservice",
+              "shippingservice",
+              "frontend",
+              "redis-cart",
+              "adservice"
+            ],
+            "root_cause": "currencyservice",
+            "fault_type": "cpu",
+            "propagation_path": [
+              "currencyservice",
+              "checkoutservice",
+              "frontend",
+              "user"
+            ],
+            "evidence_ids": [
+              "m-6",
+              "m-23",
+              "m-24",
+              "m-11",
+              "t-1",
+              "t-2",
+              "t-3"
+            ],
+            "ruled_out": [
+              {
+                "service": "shippingservice",
+                "reason": "Độ trễ tăng nhưng CPU, throttle và bộ nhớ bình thường; không có dấu hiệu tự thân rõ như currencyservice.",
+                "evidence_ids": [
+                  "m-17",
+                  "m-35",
+                  "m-36",
+                  "m-37",
+                  "l-5",
+                  "l-6"
+                ]
+              },
+              {
+                "service": "frontend",
+                "reason": "Độ trễ tăng phù hợp với triệu chứng lan truyền; CPU, throttle và bộ nhớ bình thường.",
+                "evidence_ids": [
+                  "m-14",
+                  "m-27",
+                  "m-28",
+                  "m-29",
+                  "m-30",
+                  "t-1",
+                  "t-3"
+                ]
+              },
+              {
+                "service": "redis-cart",
+                "reason": "CPU và bộ nhớ thấp, pod sẵn sàng và không có log lỗi.",
+                "evidence_ids": [
+                  "m-31",
+                  "m-32",
+                  "m-33",
+                  "m-34",
+                  "l-3",
+                  "l-4"
+                ]
+              },
+              {
+                "service": "adservice",
+                "reason": "Tỉ lệ lỗi và p99 không tăng; CPU, throttle và bộ nhớ bình thường.",
+                "evidence_ids": [
+                  "m-7",
+                  "m-8",
+                  "m-19",
+                  "m-20",
+                  "m-21",
+                  "m-22",
+                  "l-7",
+                  "l-8"
+                ]
+              }
+            ],
+            "summary": "currencyservice bị throttle CPU nghiêm trọng (gần đây 89%, hiện tại 100%) đồng thời p99 tăng lên 95ms. Các lời gọi tới currencyservice từ checkoutservice và frontend đều chậm bất thường, phù hợp với độ trễ lan ngược lên frontend; không có dấu hiệu lỗi pod hay lỗi trong log. Vì vậy nguyên nhân gốc phù hợp nhất là nghẽn CPU tại currencyservice.",
+            "references": [],
+            "recommendation": {
+              "action": "scale",
+              "target": "currencyservice",
+              "replicas": 2,
+              "rationale": "Tăng replicas có thể phân tán tải và giảm CPU throttling trên mỗi pod."
+            },
+            "cost_usd": 0.000903,
+            "tokens": 5293,
+            "iterations": 1
+          }
+        ],
+        "cost_usd": 0.000903,
+        "elapsed_s": 12.991,
+        "model": "gpt-6-luna",
+        "started_at": "2026-11-21T04:49:50.075981Z",
+        "finished_at": "2026-11-21T04:50:03.066522Z",
+        "trace_id": "e7837fbf79e8c5df16cfd06a54c3e4a5",
+        "trace_url": "https://jp.cloud.langfuse.com/project/cmwndvxqd0164ad0g2tthmxdt/traces/e7837fbf79e8c5df16cfd06a54c3e4a5"
+      },
+      "proposals": [
+        {
+          "action": "scale",
+          "target": "currencyservice",
+          "replicas": 2,
+          "id": "p_79c0701e",
+          "incident_id": "inc-efe9db0b2f",
+          "namespace": "boutique",
+          "status": "executed",
+          "created_by": "agent",
+          "rationale": "[medium] root cause currencyservice (cpu). Tăng replicas có thể phân tán tải và giảm CPU throttling trên mỗi pod.",
+          "previous_replicas": 1,
+          "dry_run": {
+            "ok": true,
+            "output": "deployment.apps/currencyservice scaled to 2 (server dry run)"
+          },
+          "rollback": "Rollout lỗi thì scale currencyservice về số replica hiện tại replica; hoàn tác cũng lỗi thì escalate.",
+          "blast_radius": null,
+          "requester": "sre1",
+          "approver": "lead1",
+          "comment": null,
+          "reject_reason": null,
+          "recheck": {
+            "policy": "pass",
+            "dry_run": "pass"
+          },
+          "execution_output": "scale 1 → 2 currencyservice: rollout xong, 2/2 replica available",
+          "error": null,
+          "created_at": "2026-11-21T04:50:03.145035Z",
+          "submitted_at": "2026-11-21T04:52:23.835138Z",
+          "expires_at": "2026-11-21T05:07:23.835138Z",
+          "decided_at": "2026-11-21T04:53:20.235107Z",
+          "finished_at": "2026-11-21T04:53:32.297845Z"
+        }
+      ]
+    }
+  }
+}
