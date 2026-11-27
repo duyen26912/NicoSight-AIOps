@@ -129,6 +129,33 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **27/11 — G4-19, tách stack chẩn đoán khỏi Online Boutique để deploy thử lên k3s của khách (ngoài scope PRD):**
+  - Vì sao: khách muốn chạy thử agent + stack giám sát trên k3s demo của họ, với app có sẵn đã gắn OpenTelemetry,
+    không dựng Online Boutique. PRD xếp "multi-cluster / public cloud" ngoài scope; đây là một cluster k3s đơn, nên
+    làm như một target triển khai, không đổi mục tiêu đánh giá. Track A/B/C vẫn chạy trên 3 server của nhóm.
+  - Phase A (chỉ infra): `infra/scripts/render.py` render manifest theo target (`targets/<tên>.env`:
+    `APP_NAMESPACE`, `WITH_BOUTIQUE`, `WITH_CHAOS`, `EXPOSE`, `AIOPS_IMAGE_TAG`). Biến đổi theo cấu trúc YAML,
+    không envsubst, để file nguồn vẫn hợp lệ cho CD (`deploy.yml` đọc thẳng `manifests/aiops/*.yaml`).
+    `helmfile.yaml` → `helmfile.yaml.gotmpl` (overlay ClusterIP, bỏ release chaos-mesh theo cờ).
+  - Rủi ro đã chặn: nếu chỉ đổi tên `boutique` thì `make down` (xoá mọi namespace trong `manifests/namespaces`) sẽ
+    xoá luôn namespace app của khách. Với `WITH_BOUTIQUE=0`, namespace app không nằm trong manifest của mình. NodePort
+    chỉ an toàn trên server nhóm (k3s giới hạn `nodeport-addresses`), nên target khách dùng `EXPOSE=clusterip`.
+  - Chống lệch môi trường: `make drift-check` (chỉ đọc, `kubectl diff` + `helm get values`). Trên khuathieu-server
+    trước khi merge: mốc `develop` và branch đều không lệch (7 nhóm manifest, 4 release); thử cố tình sửa 1 rule +
+    1 helm value thì bắt được cả hai. `tests/test_infra_render.py`: render mặc định giống hệt nguồn.
+  - Phase B (PR sau, trước freeze ~09/12, chạy lại Dev regression): profile app thay cho kiến thức Online Boutique
+    cứng trong code/prompt (`known_topology.py`, `STATIC_EDGES`, `PROTECTED_TARGETS`, mục telemetry trong
+    `prompts/rca_react.md`) + allowlist namespace từ config.
+- **27/11 — G4-18, chỉ còn 2 môi trường deploy: testing và production; `/version` để kiểm nhanh CD:**
+  - testing = `khuathieu-server` + `k3s-docker` (nhận deploy `develop`), production = `doan-prod` (tag `vX.Y.Z`).
+    Bỏ khái niệm "staging" trong repo. Tên project Langfuse `ncs-staging` giữ nguyên (tài nguyên bên ngoài, đổi thì
+    tách dữ liệu cũ).
+  - Lỗi đã thấy: `APP_ENV=production` ghi cứng trong `backend.yaml`, `deploy.yml` không thay, nên trang Cài đặt
+    trên testing cũng hiện `production`. Nay `deploy.yml` đặt `APP_ENV` theo GitHub environment; áp tay
+    (`make aiops`) hiện `development` / `main` để thấy ngay bản đó không qua CD.
+  - `GET /api/v1/version` (backend) và `GET /version` (web) cùng dạng: tag, commit, ngày commit (nướng lúc build),
+    môi trường, giờ process khởi động (biết pod đã restart chưa). Smoke test của `deploy.yml` kiểm commit + môi
+    trường ở cả hai, nên CD tự đỏ khi một bên chưa lên.
 - **27/11 — G4-02, quyết định lại: investigator ReAct có giới hạn (`react`) làm mặc định** (thay quyết định 26/11 bên
   dưới, sớm hơn mốc 03/12 vì đã có key OpenAI):
   - Lượt so sánh: `gpt-6-luna` gọi thẳng OpenAI, 30 case Dev, có RAG trên kho đầy (Postgres pgvector local, 35 runbook +
@@ -146,7 +173,7 @@
   - G4-02.1 trên `gpt-6-luna`: `/v1/chat/completions` từ chối `tools` khi `reasoning_effort` khác `none` (400). Native
     chỉ chạy khi tắt reasoning, nên giữ `DIAGNOSE_TOOL_PROTOCOL=json`.
   - `compare.py` giờ từ chối chạy có RAG khi kho trống / không vào được DB (bài học G4-10), thêm `--no-rag`.
-  - Chưa làm: live chaos trên staging bằng react (máy chạy chưa có quyền vào cluster). Đợt `b2` chạy với mặc định mới
+  - Chưa làm: live chaos trên testing (`khuathieu-server`) bằng react (máy chạy chưa có quyền vào cluster). Đợt `b2` chạy với mặc định mới
     phải đạt diagnosis p90 < 3 phút, chi phí ≤ 0,10 USD; không đạt thì quay về `single` bằng biến môi trường.
 - **26/11 — G4-16, thêm thao tác delete pod (F12.2, P1) + cấm target nguy hiểm (PRD v2.6):**
   - Vì sao cấm target: policy chỉ kiểm tên DNS-1123, nên `scale redis-cart 3` (redis dùng `emptyDir`: 3 replica là

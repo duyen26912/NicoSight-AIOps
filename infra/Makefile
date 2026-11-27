@@ -14,21 +14,47 @@ KUBECTL ?= kubectl
 IMAGE ?= ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:main
 export KUBECTL
 
+# ---- Target (G4-19): một bộ manifest, nhiều cluster ----
+# Không đặt TARGET = server của nhóm (khuathieu-server, k3s-docker, doan-prod): mọi giá trị mặc định dưới đây
+# cho ra đúng manifest như trước G4-19 (make drift-check: kubectl diff trên cluster phải rỗng).
+# Cluster khác: make TARGET=<tên> up  -> đọc targets/<tên>.env (xem targets/customer.env.example).
+TARGET ?=
+ifneq ($(TARGET),)
+include targets/$(TARGET).env
+endif
+APP_NAMESPACE ?= boutique
+WITH_BOUTIQUE ?= 1
+WITH_CHAOS ?= 1
+EXPOSE ?= nodeport
+AIOPS_IMAGE_TAG ?=
+AIOPS_APP_ENV ?=
+export APP_NAMESPACE WITH_BOUTIQUE WITH_CHAOS EXPOSE AIOPS_IMAGE_TAG AIOPS_APP_ENV
+R := out/render
+
 .PHONY: aiops-db-migrate
 aiops-db-migrate:  ## migration as aiops_app; operator kubeconfig, not CD
 	bash ./scripts/aiops-db-migrate.sh "$(IMAGE)"
 
-.PHONY: alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
+.PHONY: render drift-check alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
         aiops aiops-secrets aiops-llm-secret aiops-auth-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops-db aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
 
+# Manifest theo target vào $(R) (scripts/render.py). Mọi target apply/delete manifest đều qua đây.
+render:
+	@python3 scripts/render.py $(R)
+
+# So manifest + helm values của target với cluster đang chạy, KHÔNG sửa gì (kubectl diff + helm get values).
+# Chạy trước khi `make up` trên một server đã có stack: exit 0 = không lệch.
+drift-check: render
+	@./scripts/drift-check.sh $(R)
+
 tools:
 	@./scripts/install-tools.sh
 
-namespaces:
-	$(KUBECTL) apply -f manifests/namespaces/
+namespaces: render
+	$(KUBECTL) apply -f $(R)/manifests/namespaces/
 
 secrets:
 	@$(KUBECTL) -n monitoring get secret grafana-admin >/dev/null 2>&1 || { \
@@ -42,23 +68,38 @@ charts:
 	cd helm && helmfile sync
 
 boutique:
+ifeq ($(WITH_BOUTIQUE),1)
 	$(KUBECTL) apply -k manifests/boutique/
+else
+	@echo "WITH_BOUTIQUE=0: bỏ qua Online Boutique (app có sẵn trong namespace $(APP_NAMESPACE))"
+endif
 
-rbac:
-	$(KUBECTL) apply -f manifests/rbac/
+rbac: render
+	@$(KUBECTL) get namespace $(APP_NAMESPACE) >/dev/null || { echo "Thiếu namespace $(APP_NAMESPACE) (app phải có trước khi cấp quyền)"; exit 1; }
+	$(KUBECTL) apply -f $(R)/manifests/rbac/
 
-monitoring:
-	@if ls manifests/monitoring/*.yaml >/dev/null 2>&1; then $(KUBECTL) apply -f manifests/monitoring/; fi
+monitoring: render
+	@if ls $(R)/manifests/monitoring/*.yaml >/dev/null 2>&1; then $(KUBECTL) apply -f $(R)/manifests/monitoring/; fi
 
 dashboards:   ## regenerate dashboard JSON and load into Grafana
+ifeq ($(APP_NAMESPACE),boutique)
 	python3 dashboards/gen.py
 	$(KUBECTL) apply -k dashboards/
+else
+	python3 dashboards/gen.py $(R)/dashboards
+	cp dashboards/kustomization.yaml $(R)/dashboards/
+	$(KUBECTL) apply -k $(R)/dashboards/
+endif
 
-aiops:
-	$(KUBECTL) apply -f manifests/aiops/
+aiops: render
+	$(KUBECTL) apply -f $(R)/manifests/aiops/
 
 wait:
+ifeq ($(WITH_BOUTIQUE),1)
 	$(KUBECTL) -n boutique wait --for=condition=Available deploy --all --timeout=600s
+else
+	$(KUBECTL) -n aiops wait --for=condition=Available deploy --all --timeout=600s
+endif
 
 status:
 	@$(KUBECTL) get pods -A --sort-by=.metadata.namespace
@@ -71,6 +112,17 @@ verify:
 	./scripts/smoke-test.sh
 
 urls:
+ifeq ($(EXPOSE),clusterip)
+	@echo "EXPOSE=clusterip: không NodePort. Mở bằng port-forward (mỗi lệnh một terminal):"
+	@echo "  Dashboard     $(KUBECTL) -n aiops port-forward svc/aiops-web 3000:3000           -> http://127.0.0.1:3000"
+	@echo "  Grafana       $(KUBECTL) -n monitoring port-forward svc/kps-grafana 3001:80      -> http://127.0.0.1:3001"
+	@echo "  Prometheus    $(KUBECTL) -n monitoring port-forward svc/kps-prometheus 9090:9090"
+	@echo "  Alertmanager  $(KUBECTL) -n monitoring port-forward svc/kps-alertmanager 9093:9093"
+	@echo "  Jaeger UI     $(KUBECTL) -n monitoring port-forward svc/jaeger 16686:16686"
+	@echo "  OTLP cho app: otel-collector.monitoring.svc.cluster.local:4317 (gRPC) / :4318 (HTTP)"
+	@echo "  Grafana admin / $$($(KUBECTL) -n monitoring get secret grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d)"
+	@echo "  Dashboard     $$($(KUBECTL) -n aiops get secret aiops-auth-passwords -o go-template='{{range $$u, $$p := .data}}{{$$u}} / {{base64decode $$p}}   {{end}}' 2>/dev/null || echo '(chưa có: make aiops-auth-secret)')"
+else
 	@ip=$$(ip -4 -o addr show tailscale0 | awk '{print $$4}' | cut -d/ -f1); \
 	echo "Reachable over Tailscale only:"; \
 	echo "  Online Boutique  http://$$ip:30080"; \
@@ -80,6 +132,7 @@ urls:
 	echo "  Jaeger UI        http://$$ip:30686"; \
 	echo "  Dashboard        http://$$ip:30030   $$($(KUBECTL) -n aiops get secret aiops-auth-passwords -o go-template='{{range $$u, $$p := .data}}{{$$u}} / {{base64decode $$p}}   {{end}}' 2>/dev/null || echo '(chưa có: make aiops-auth-secret)')"; \
 	echo "  kubectl (laptop) scp $(HOST):~/.kube/config-tailscale ~/.kube/itops03 && KUBECONFIG=~/.kube/itops03 kubectl get nodes"
+endif
 
 kubeconfigs:
 	@mkdir -p out && chmod 700 out
@@ -119,7 +172,7 @@ aiops-webhook-secret:
 aiops-webhook: aiops-webhook-secret
 	cd helm && helmfile -l name=kps sync
 
-# Langfuse Cloud (G3-10): Secret aiops-langfuse từ dotenv trên stdin, chỉ staging + production (không nằm trong `make up`).
+# Langfuse Cloud (G3-10): Secret aiops-langfuse từ dotenv trên stdin, chỉ khuathieu-server + production (không nằm trong `make up`).
 #   ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env
 aiops-langfuse-secret:
 	@./scripts/aiops-secrets.sh langfuse
@@ -165,6 +218,7 @@ CHAOS := memleak:payment-memory-leak delay:productcatalog-delay podkill:cart-pod
          podfail:recommendation-pod-failure
 define chaos_rule
 chaos-$(word 1,$(subst :, ,$(1))):
+	@[ "$$(WITH_BOUTIQUE)" = 1 ] || { echo "Kịch bản chaos chỉ dành cho Online Boutique (WITH_BOUTIQUE=1)"; exit 1; }
 	$$(KUBECTL) delete --ignore-not-found -f $(CHAOS_DIR)/$(word 2,$(subst :, ,$(1))).yaml
 	$$(KUBECTL) create -f $(CHAOS_DIR)/$(word 2,$(subst :, ,$(1))).yaml
 endef
@@ -172,18 +226,21 @@ $(foreach c,$(CHAOS),$(eval $(call chaos_rule,$(c))))
 chaos-list:
 	@for c in $(CHAOS); do printf '  make chaos-%-10s %s\n' "$${c%%:*}" "$(CHAOS_DIR)/$${c#*:}.yaml"; done
 chaos-clear:
-	$(KUBECTL) -n boutique delete schedules.chaos-mesh.org,stresschaos,networkchaos,podchaos,iochaos,httpchaos,timechaos --all
+	$(KUBECTL) -n $(APP_NAMESPACE) delete schedules.chaos-mesh.org,stresschaos,networkchaos,podchaos,iochaos,httpchaos,timechaos --all
 
 alerts:   ## recent alerts received by the webhook sink/backend
 	@$(KUBECTL) get --raw /api/v1/namespaces/aiops/services/aiops-backend:8000/proxy/api/v1/alerts | python3 -c 'import json,sys; [print(a["received_at"], a["status"].ljust(8), str(a["severity"]).ljust(8), str(a["service"]).ljust(22), a["alertname"]) for a in json.load(sys.stdin)]'
 
-down:
+# WITH_BOUTIQUE=0: namespace app (của khách) không có trong $(R)/manifests/namespaces nên không bị xoá.
+down: render
+ifeq ($(WITH_BOUTIQUE),1)
 	-$(KUBECTL) delete -k manifests/boutique/ --ignore-not-found
+endif
 	-cd helm && helmfile destroy
-	-$(KUBECTL) delete -f manifests/aiops/ --ignore-not-found
+	-$(KUBECTL) delete -f $(R)/manifests/aiops/ --ignore-not-found
 	-$(KUBECTL) delete -f manifests/aiops-db/ --ignore-not-found   # PVC data-aiops-postgres-0 is kept
-	-$(KUBECTL) delete -f manifests/rbac/ --ignore-not-found
-	-$(KUBECTL) delete -f manifests/namespaces/ --ignore-not-found
+	-$(KUBECTL) delete -f $(R)/manifests/rbac/ --ignore-not-found
+	-$(KUBECTL) delete -f $(R)/manifests/namespaces/ --ignore-not-found
 
 # ---- run from the laptop ----
 push:

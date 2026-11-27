@@ -14,15 +14,18 @@ class Settings(BaseSettings):
 
     # App
     app_name: str = "AI20K Agent"
-    app_env: Literal["development", "production", "test"] = "development"
+    # Môi trường deploy (G4-18): deploy.yml đặt theo GitHub environment, chỉ có testing (khuathieu-server,
+    # k3s-docker) và production (doan-prod). development = máy dev, test = pytest / CI.
+    app_env: Literal["development", "testing", "production", "test"] = "development"
     app_port: int = Field(default=8000, ge=1, le=65535)
     app_host: str = "0.0.0.0"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     cors_origins: str = "http://localhost:3000"
     # Phiên bản đang chạy. APP_VERSION do deploy.yml đặt (vX.Y.Z trên production, sha-<commit> trên testing);
-    # GIT_SHA nướng vào image lúc build (Dockerfile ARG). Máy dev: "dev" / "unknown".
+    # GIT_SHA, GIT_COMMIT_DATE (ISO 8601) nướng vào image lúc build (Dockerfile ARG). Máy dev: "dev" / "unknown" / "".
     app_version: str = "dev"
     git_sha: str = "unknown"
+    git_commit_date: str = ""
 
     # LLM — cascade router: mỗi task type một model (bài học cost-management:
     # không đốt model mạnh cho việc classify). Judge PHẢI khác model generator

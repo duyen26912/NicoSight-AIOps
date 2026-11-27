@@ -50,6 +50,7 @@ jobs:
     timeout-minutes: 10
     env:
       TAG: ${{ inputs.tag }}
+      ENVIRONMENT: ${{ inputs.environment }}
     steps:
       - uses: actions/checkout@v4
 
@@ -74,6 +75,7 @@ jobs:
           for app in backend web; do
             sed -e "s|image: ghcr.io/.*/aiops-${app}:.*|image: ${registry}/aiops-${app}:${TAG}|" \
                 -e "s|{ name: APP_VERSION, value: .* }|{ name: APP_VERSION, value: \"${TAG}\" }|" \
+                -e "s|{ name: APP_ENV, value: .* }|{ name: APP_ENV, value: ${ENVIRONMENT} }|" \
               "infra/manifests/aiops/${app}.yaml" | kubectl apply -f -
           done
           kubectl -n aiops rollout status deploy/aiops-backend --timeout=180s
@@ -94,14 +96,35 @@ jobs:
           # schema do init container migrate (backend.yaml) tạo; thiếu bảng -> 500
           curl -fsS "http://${be}:8000/api/v1/incidents" > /dev/null \
             || { echo "::error::/api/v1/incidents lỗi: xem log init container migrate (bước Diagnose)"; exit 1; }
-          # đúng bản vừa deploy đang trả lời (thử lại vài lần phòng pod cũ chưa rời endpoint)
-          for i in 1 2 3 4 5; do
-            v=$(curl -fsS "http://${be}:8000/api/v1/version" || true)
-            echo "$v"
-            echo "$v" | grep -q "\"version\":\"${TAG}\"" && break
-            [ "$i" = 5 ] && { echo "::error::/api/v1/version không trả ${TAG}"; exit 1; }
-            sleep 3
-          done
+          # G4-18: đúng bản vừa deploy đang trả lời, ở cả backend lẫn web: tag, môi trường, commit nướng trong image.
+          # Commit mong đợi: sha-<commit> -> commit đó; vX.Y.Z -> commit của tag; tag khác (develop, main) -> bỏ qua.
+          expected_sha=""
+          if [[ "$TAG" =~ ^sha-([0-9a-f]{40})$ ]]; then
+            expected_sha="${BASH_REMATCH[1]}"
+          elif [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            git fetch --quiet --depth=1 origin "+refs/tags/${TAG}:refs/tags/${TAG}"
+            expected_sha=$(git rev-parse "${TAG}^{commit}")
+          fi
+          echo "expected: version=${TAG} env=${ENVIRONMENT} git_sha=${expected_sha:-<bỏ qua>}"
+          check_version() {  # $1 = tên, $2 = URL; thử lại vài lần phòng pod cũ chưa rời endpoint
+            for i in 1 2 3 4 5; do
+              v=$(curl -fsS "$2" || true)
+              echo "$1: $v"
+              if echo "$v" | EXPECTED_SHA="$expected_sha" python3 -c '
+          import json, os, sys
+          d = json.load(sys.stdin)
+          ok = d.get("version") == os.environ["TAG"] and d.get("env") == os.environ["ENVIRONMENT"]
+          sha = os.environ["EXPECTED_SHA"]
+          sys.exit(0 if ok and (not sha or d.get("git_sha") == sha) else 1)'; then
+                return 0
+              fi
+              sleep 3
+            done
+            echo "::error::$1 /version không khớp (version=${TAG}, env=${ENVIRONMENT}, git_sha=${expected_sha:-*})"
+            return 1
+          }
+          check_version backend "http://${be}:8000/api/v1/version"
+          check_version web "http://${web}:3000/version"
           # 7 kịch bản chaos đọc từ manifest trong image (MVP-09/10)
           test "$(curl -fsS "http://${be}:8000/api/v1/chaos/scenarios" | grep -o '"id"' | wc -l)" = 7
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "http://${web}:3000/login"

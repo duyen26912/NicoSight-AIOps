@@ -1,4 +1,11 @@
 # All chart versions pinned. `helmfile sync` is idempotent.
+# Go template (.gotmpl, G4-19): đọc biến môi trường do Makefile export từ targets/<TARGET>.env.
+#   EXPOSE=nodeport (mặc định, server của nhóm: NodePort chỉ nghe loopback + Tailscale)
+#         clusterip (k3s khác: không NodePort nào cho Prometheus / Alertmanager / Grafana)
+#   WITH_CHAOS=1 (mặc định) | 0: bỏ hẳn release chaos-mesh khỏi state (helmfile không đụng tới, KHÔNG gỡ).
+# Không đặt gì → state giống hệt trước G4-19 (scripts/drift-check.sh kiểm trên cluster).
+{{- $expose := env "EXPOSE" | default "nodeport" }}
+{{- $withChaos := env "WITH_CHAOS" | default "1" }}
 repositories:
   - name: prometheus-community
     url: https://prometheus-community.github.io/helm-charts
@@ -6,8 +13,10 @@ repositories:
     url: https://open-telemetry.github.io/opentelemetry-helm-charts
   - name: jaegertracing
     url: https://jaegertracing.github.io/helm-charts
+{{- if ne $withChaos "0" }}
   - name: chaos-mesh
     url: https://charts.chaos-mesh.org
+{{- end }}
 
 helmDefaults:
   wait: true
@@ -19,7 +28,11 @@ releases:
     namespace: monitoring
     chart: prometheus-community/kube-prometheus-stack
     version: 92.14.1
-    values: [values/kube-prometheus-stack.yaml]
+    values:
+      - values/kube-prometheus-stack.yaml
+{{- if eq $expose "clusterip" }}
+      - values/expose-clusterip/kube-prometheus-stack.yaml
+{{- end }}
 
   - name: jaeger
     namespace: monitoring
@@ -33,9 +46,11 @@ releases:
     version: 0.178.1
     values: [values/otel-collector.yaml]
     needs: [monitoring/kps, monitoring/jaeger]
+{{- if ne $withChaos "0" }}
 
   - name: chaos-mesh
     namespace: chaos-mesh
     chart: chaos-mesh/chaos-mesh
     version: 2.8.6
     values: [values/chaos-mesh.yaml]
+{{- end }}

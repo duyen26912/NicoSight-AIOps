@@ -147,7 +147,7 @@ Lượt 27/11 (`eval/results/g4-02-luna/`): `gpt-6-luna` gọi thẳng OpenAI, 3
   chi phí ~2,3×, vẫn xa ngưỡng.
 - `gpt-6-luna` trên `/v1/chat/completions` từ chối native tool calling khi bật reasoning (400), nên giao thức tool là
   JSON trên chat thường (smoke test G4-02.1 trong cùng thư mục).
-- Chưa làm: live chaos trên staging bằng react (máy chạy chưa có quyền vào cluster). Đợt live tiếp theo (`b2`) sẽ chạy
+- Chưa làm: live chaos trên testing (`khuathieu-server`) bằng react (máy chạy chưa có quyền vào cluster). Đợt live tiếp theo (`b2`) sẽ chạy
   với mặc định mới, cần kiểm diagnosis p90 < 3 phút và chi phí ≤ 0,10 USD ở đó.
 - Số tham khảo cũ bằng model free (26/11, 3 case): `eval/results/g4-02-free/`, không dùng cho quyết định.
 
