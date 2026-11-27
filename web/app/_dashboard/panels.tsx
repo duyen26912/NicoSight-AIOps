@@ -188,27 +188,8 @@ export function ProposalApprovalsCard({
                         ) : null}
                       </p>
                     </div>
-                  </div>
-                  {p ? (
-                    <p className="truncate font-mono text-xs text-foreground" title={describeAction(p)}>
-                      {describeAction(p)}
-                    </p>
-                  ) : !ready ? (
-                    <p className="text-xs text-muted-foreground">Đang tải đề xuất…</p>
-                  ) : null}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
-                    {p?.requester ? (
-                      <MetaItem icon={SendIcon}>
-                        <span className="font-mono">{p.requester}</span> gửi
-                      </MetaItem>
-                    ) : null}
-                    {waited ? (
-                      <MetaItem icon={ClockIcon}>
-                        <span title={`Gửi lúc ${formatDateTime(p?.submitted_at)}`}>Đã chờ {waited}</span>
-                      </MetaItem>
-                    ) : null}
-                    <Deadline expiresAt={expiresAt} nowMs={nowMs} />
-                    <div className="ml-auto flex gap-2">
+                    {/* Xem / Duyệt cùng hàng với incident. */}
+                    <div className="flex shrink-0 gap-2">
                       <Link href={href} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "bg-card")}>
                         <EyeIcon aria-hidden />
                         Xem
@@ -226,6 +207,28 @@ export function ProposalApprovalsCard({
                       )}
                     </div>
                   </div>
+                  {p ? (
+                    <p className="truncate font-mono text-xs text-foreground" title={describeAction(p)}>
+                      {describeAction(p)}
+                    </p>
+                  ) : !ready ? (
+                    <p className="text-xs text-muted-foreground">Đang tải đề xuất…</p>
+                  ) : null}
+                  {p?.requester || waited || expiresAt !== null ? (
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                      {p?.requester ? (
+                        <MetaItem icon={SendIcon}>
+                          <span className="font-mono">{p.requester}</span> gửi
+                        </MetaItem>
+                      ) : null}
+                      {waited ? (
+                        <MetaItem icon={ClockIcon}>
+                          <span title={`Gửi lúc ${formatDateTime(p?.submitted_at)}`}>Đã chờ {waited}</span>
+                        </MetaItem>
+                      ) : null}
+                      <Deadline expiresAt={expiresAt} nowMs={nowMs} />
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
