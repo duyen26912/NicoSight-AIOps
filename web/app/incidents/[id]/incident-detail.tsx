@@ -120,11 +120,10 @@ function Header({
           <SeverityBadge severity={incident.severity} />
           <StatusBadge status={incident.status} />
         </div>
-        {/* Dạng gọn: "ServiceLatencyHigh · Detected Nov 20, 09:30 · 1 Alert" (không giây, không nguồn alert). */}
+        {/* Dạng gọn: "ServiceLatencyHigh, phát hiện lúc 20 Th11, 09:30, gồm 1 alert" (không giây, không nguồn alert). */}
         <p className="mt-1 truncate text-sm text-muted-foreground">
           {summary ? <span className="font-medium text-foreground">{summary}</span> : null}
-          {summary ? " · " : null}
-          Detected {formatShortDateTime(incident.opened_at)} · {alertCountLabel(incident.alert_ids.length)}
+          {summary ? ", p" : "P"}hát hiện lúc {formatShortDateTime(incident.opened_at)}, gồm {alertCountLabel(incident.alert_ids.length)}
         </p>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
@@ -180,11 +179,11 @@ function DetailTabs({ incident, className }: { incident: IncidentDetail; classNa
             </TabsTrigger>
             <TabsTrigger value="evidence" className={TAB_TRIGGER}>
               <FileSearchIcon aria-hidden />
-              Evidence <TabCount n={evidence.length} />
+              Bằng chứng <TabCount n={evidence.length} />
             </TabsTrigger>
             <TabsTrigger value="timeline" className={TAB_TRIGGER}>
               <HistoryIcon aria-hidden />
-              Timeline <TabCount n={incident.timeline.length} />
+              Dòng thời gian <TabCount n={incident.timeline.length} />
             </TabsTrigger>
           </TabsList>
         </div>

@@ -46,7 +46,7 @@ describe("toCsv", () => {
   it("header + one line per record, quoting commas / quotes", () => {
     const csv = toCsv([rec(7, "2026-11-20T01:00:00Z", { actor: "sre1", action: "proposal.reject", target: 'p_1,"x"', outcome: "ok" })]);
     const [header, line] = csv.split("\r\n");
-    expect(header.startsWith("ID,Thời gian (ISO),Actor")).toBe(true);
+    expect(header.startsWith("ID,Thời gian (ISO),Người thực hiện")).toBe(true);
     expect(line.startsWith("7,2026-11-20T01:00:00Z,sre1,")).toBe(true);
     expect(line).toContain('"p_1,""x"""');
   });

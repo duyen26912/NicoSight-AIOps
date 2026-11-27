@@ -353,7 +353,7 @@ export function AgentChat() {
   return (
     <main className="flex h-[calc(100svh-var(--app-header-height))] flex-col gap-4 p-4 md:p-6 lg:p-8">
       <PageHeader
-        title="AI Agent"
+        title="Trợ lý AI"
         description={<>Hỏi đáp với agent về sự cố, dịch vụ và quy trình xử lý{USE_MOCKS ? " (dữ liệu mock)" : ""}</>}
         actions={
           <>

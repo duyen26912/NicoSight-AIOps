@@ -142,12 +142,12 @@ export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase:
             </ul>
           ) : (
             <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-              Tỉ lệ High / Medium / Uncertain hiện khi có incident được AI chẩn đoán trong kỳ.
+              Tỉ lệ độ tin cậy Cao / Trung bình / Không chắc hiện khi có incident được AI chẩn đoán trong kỳ.
             </p>
           )}
         </div>
         {ai.diagnosed ? (
-          <div className="mt-auto flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tỉ lệ confidence">
+          <div className="mt-auto flex h-2.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tỉ lệ độ tin cậy">
             {CONFIDENCE_ORDER.filter((c) => ai.mix[c] > 0).map((c) => (
               <span key={c} className={cn("h-full", BAR_CLASS[c])} style={{ width: `${(ai.mix[c] / ai.diagnosed) * 100}%` }} />
             ))}

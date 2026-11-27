@@ -166,12 +166,12 @@ export function AppSidebar({ openIncidents }: { openIncidents: number | null }) 
         <SidebarMenu className="gap-1">
           <SidebarMenuItem>
             <SidebarMenuButton
-              tooltip="Help & Support"
+              tooltip="Trợ giúp"
               className={ITEM}
               render={<a href={HELP_URL} target="_blank" rel="noopener noreferrer" onClick={closeMobile} />}
             >
               <CircleHelpIcon />
-              <span>Help &amp; Support</span>
+              <span>Trợ giúp</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>

@@ -64,7 +64,7 @@ export function prometheusLink(ev: Evidence): ToolLink {
       url: `${PROMETHEUS_URL}/query`,
       deep: false,
       passed: [],
-      notice: `Evidence không kèm câu PromQL (tool=${tool}), nên chỉ mở trang truy vấn của Prometheus.`,
+      notice: `Bằng chứng không kèm câu PromQL (tool=${tool}), nên chỉ mở trang truy vấn của Prometheus.`,
     };
   }
   const params = new URLSearchParams({ "g0.expr": expr, "g0.tab": "graph" });
@@ -79,7 +79,7 @@ export function prometheusLink(ev: Evidence): ToolLink {
     url: `${PROMETHEUS_URL}/query?${params.toString()}`,
     deep: true,
     passed,
-    notice: t === null ? "Evidence không có thời điểm quan sát, Prometheus dùng khoảng thời gian mặc định." : null,
+    notice: t === null ? "Bằng chứng không có thời điểm quan sát, Prometheus dùng khoảng thời gian mặc định." : null,
   };
 }
 
@@ -101,7 +101,7 @@ export function evidenceQuery(ev: Evidence): { label: string; value: string; key
   }
   const q = str(ev.ref.query);
   if (!q) return null;
-  return { label: ev.source === "metrics" ? "PromQL" : ev.source === "logs" ? "Log query" : "Query", value: q, key: "query" };
+  return { label: ev.source === "metrics" ? "PromQL" : ev.source === "logs" ? "Truy vấn log" : "Truy vấn", value: q, key: "query" };
 }
 
 export function jaegerLink(ev: Evidence): ToolLink {
@@ -111,7 +111,7 @@ export function jaegerLink(ev: Evidence): ToolLink {
   }
   const service = str(ev.ref.service) ?? ev.service;
   if (!service) {
-    return { url: JAEGER_URL, deep: false, passed: [], notice: "Evidence không có Trace ID hay service, nên chỉ mở trang chủ Jaeger." };
+    return { url: JAEGER_URL, deep: false, passed: [], notice: "Bằng chứng không có Trace ID hay service, nên chỉ mở trang chủ Jaeger." };
   }
   const params = new URLSearchParams({ service, limit: "20" });
   const passed = ["service"];
@@ -131,7 +131,7 @@ export function jaegerLink(ev: Evidence): ToolLink {
     url: `${JAEGER_URL}/search?${params.toString()}`,
     deep: true,
     passed,
-    notice: "Evidence không kèm Trace ID, nên mở trang tìm trace theo service.",
+    notice: "Bằng chứng không kèm Trace ID, nên mở trang tìm trace theo service.",
   };
 }
 
@@ -156,7 +156,7 @@ export function grafanaLink(ev: Evidence): ToolLink {
       url: GRAFANA_URL,
       deep: false,
       passed: [],
-      notice: "Evidence không gắn service, nên chỉ mở trang chủ Grafana.",
+      notice: "Bằng chứng không gắn service, nên chỉ mở trang chủ Grafana.",
     };
   }
   const params = new URLSearchParams({ orgId: "1", "var-service": ev.service });
@@ -171,6 +171,6 @@ export function grafanaLink(ev: Evidence): ToolLink {
     url: `${GRAFANA_URL}/d/${GRAFANA_SERVICE_DASHBOARD_UID}?${params.toString()}`,
     deep: true,
     passed,
-    notice: t === null ? "Evidence không có thời điểm quan sát, dashboard mở với khoảng thời gian mặc định." : null,
+    notice: t === null ? "Bằng chứng không có thời điểm quan sát, dashboard mở với khoảng thời gian mặc định." : null,
   };
 }

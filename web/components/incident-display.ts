@@ -1,5 +1,5 @@
 // Nguồn nhãn + màu DUY NHẤT cho enum của backend (spec F5): Severity, IncidentStatus, ProposalStatus, Confidence.
-// Nhãn enum giữ tiếng Anh, đúng giá trị backend (src/models); câu chữ xung quanh vẫn tiếng Việt.
+// Nhãn hiển thị tiếng Việt lấy từ lib/i18n.ts (G4-15); khoá map vẫn đúng giá trị enum backend (src/models).
 // Màu theo token semantic (app/globals.css): đỏ = critical / thất bại · cam = error · vàng = warning / chờ xử lý ·
 // xanh lá = thành công · xanh dương = thông tin. Hình dạng / icon đi kèm nằm ở components/incident-badges.tsx.
 // Dùng chung cho Dashboard, danh sách và chi tiết incident.
@@ -15,19 +15,18 @@ import type {
   Severity,
   UncertainReason,
 } from "@/lib/types";
+import {
+  ACTION_VI,
+  CONFIDENCE_VI,
+  EVIDENCE_SOURCE_VI,
+  INCIDENT_STATUS_VI,
+  MONTH_SHORT_VI,
+  PROPOSAL_STATUS_VI,
+  SEVERITY_VI,
+} from "@/lib/i18n";
 
 /** `IncidentStatus` hiển thị đúng giá trị backend (không suy diễn lại từ timeline; spec F5 v2). */
-export const STATUS_LABEL: Record<IncidentStatus, string> = {
-  new: "New",
-  diagnosing: "Diagnosing",
-  uncertain: "Uncertain",
-  awaiting_approval: "Pending approval",
-  executing: "Executing",
-  resolved: "Resolved",
-  rejected: "Rejected",
-  expired: "Expired",
-  failed: "Failed",
-};
+export const STATUS_LABEL: Record<IncidentStatus, string> = INCIDENT_STATUS_VI;
 
 // Màu lấy từ token semantic trong app/globals.css (info / warning / progress / success / critical) — không hardcode palette.
 const TONE = {
@@ -67,12 +66,7 @@ export function affectedServices(incidents: Pick<Incident, "root_cause" | "servi
  * Mức độ của incident = mức cao nhất trong các alert đã gom (backend tính). Đúng 4 giá trị `Severity` của backend;
  * không dùng P1–P4 hay "High / Medium" (spec D6). `error` dùng token `--high` có sẵn (không đổi tên token).
  */
-export const SEVERITY_LABEL: Record<Severity, string> = {
-  critical: "Critical",
-  error: "Error",
-  warning: "Warning",
-  info: "Info",
-};
+export const SEVERITY_LABEL: Record<Severity, string> = SEVERITY_VI;
 
 /** Badge đặc (solid): danh sách incident, header chi tiết. */
 export const SEVERITY_CLASS: Record<Severity, string> = {
@@ -109,21 +103,14 @@ export const CONFIDENCE_CLASS: Record<Confidence, string> = {
  * `Confidence` do code backend tính (Verifier / consensus), không từ LLM. Nhãn không kèm "3/3": số lần chạy
  * thực tế nằm ở `rca.runs` (mặc định 1), nên tỉ lệ cố định dễ hiểu sai.
  */
-export const CONFIDENCE_LABEL: Record<Confidence, string> = {
-  high: "High",
-  medium: "Medium",
-  uncertain: "Uncertain",
-};
+export const CONFIDENCE_LABEL: Record<Confidence, string> = CONFIDENCE_VI;
 
 /** Nghĩa tiếng Việt, ghép sau nhãn gốc ở thẻ "Độ tin cậy": "Medium (Trung bình)". Badge vẫn dùng CONFIDENCE_LABEL. */
-export const CONFIDENCE_LABEL_VI: Record<Confidence, string> = {
-  high: "Cao",
-  medium: "Trung bình",
-  uncertain: "Không chắc",
-};
+export const CONFIDENCE_LABEL_VI: Record<Confidence, string> = CONFIDENCE_VI;
 
+/** Trước đây ghép nhãn Anh + nghĩa Việt; giao diện đã Việt hoá nên chỉ còn nhãn tiếng Việt. */
 export function confidenceWithGloss(c: Confidence): string {
-  return `${CONFIDENCE_LABEL[c]} (${CONFIDENCE_LABEL_VI[c]})`;
+  return CONFIDENCE_LABEL[c];
 }
 
 export const FAULT_TYPE_LABEL: Record<FaultType, string> = {
@@ -149,23 +136,9 @@ export const UNCERTAIN_REASON_LABEL: Record<UncertainReason, string> = {
   not_implemented: "Chẩn đoán chưa được bật",
 };
 
-export const EVIDENCE_SOURCE_LABEL: Record<EvidenceSource, string> = {
-  metrics: "Metrics",
-  logs: "Logs",
-  traces: "Traces",
-  topology: "Topology",
-};
+export const EVIDENCE_SOURCE_LABEL: Record<EvidenceSource, string> = EVIDENCE_SOURCE_VI;
 
-export const PROPOSAL_STATUS_LABEL: Record<ProposalStatus, string> = {
-  draft: "Draft",
-  pending: "Pending",
-  executing: "Executing",
-  executed: "Executed",
-  rejected: "Rejected",
-  expired: "Expired",
-  rolled_back: "Rolled back",
-  escalated: "Escalated",
-};
+export const PROPOSAL_STATUS_LABEL: Record<ProposalStatus, string> = PROPOSAL_STATUS_VI;
 
 export const PROPOSAL_STATUS_CLASS: Record<ProposalStatus, string> = {
   draft: "border-border bg-muted text-foreground",
@@ -178,11 +151,7 @@ export const PROPOSAL_STATUS_CLASS: Record<ProposalStatus, string> = {
   escalated: STATUS_CLASS.failed,
 };
 
-export const ACTION_LABEL: Record<ProposalAction, string> = {
-  rollout_restart: "rollout restart",
-  scale: "scale",
-  delete_pod: "delete pod",
-};
+export const ACTION_LABEL: Record<ProposalAction, string> = ACTION_VI;
 
 /** Câu lệnh đọc được cho người duyệt, vd. "rollout restart deployment/paymentservice". */
 export function describeAction(p: Pick<Proposal, "action" | "target" | "replicas"> & Pick<Partial<Proposal>, "pod">): string {
@@ -217,19 +186,18 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${formatClock(d)}`;
 }
 
-const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
-/** "Nov 20, 09:30" giờ địa phương, không có giây — dòng mô tả header chi tiết incident. */
+/** "20 Th11, 09:30" giờ địa phương, không có giây — dòng mô tả header chi tiết incident. */
 export function formatShortDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return `${MONTH_SHORT[d.getMonth()]} ${d.getDate()}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  return `${d.getDate()} ${MONTH_SHORT_VI[d.getMonth()]}, ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** "1 Alert" / "3 Alerts". */
+/** "1 alert" / "3 alert". */
 export function alertCountLabel(n: number): string {
-  return `${n} ${n === 1 ? "Alert" : "Alerts"}`;
+  return `${n} alert`;
 }
 
 /** Đếm ngược "mm:ss" (hoặc "h:mm:ss" khi ≥ 1 giờ) tới `iso`; null nếu đã qua hoặc không có. */

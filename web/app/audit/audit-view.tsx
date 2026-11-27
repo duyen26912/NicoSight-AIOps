@@ -79,7 +79,7 @@ export function AuditView() {
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
-        title="Audit log"
+        title="Nhật ký audit"
         description={
           <>
             <span className="block">Lịch sử thao tác đăng nhập, đề xuất, duyệt, thực thi và chaos</span>
@@ -202,7 +202,7 @@ export function AuditView() {
               value={filters.q}
               onChange={(q) => setFilter("q", q)}
               ariaLabel="Tìm bản ghi audit"
-              placeholder="#id, actor, resource, mã lỗi…"
+              placeholder="#id, người thực hiện, đối tượng, mã lỗi…"
             />
           </div>
         </CardHeader>
@@ -222,9 +222,9 @@ export function AuditView() {
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-16 pl-4 md:pl-6">ID</TableHead>
               <TableHead>Thời gian</TableHead>
-              <TableHead>Actor</TableHead>
+              <TableHead>Người thực hiện</TableHead>
               <TableHead>Hành động</TableHead>
-              <TableHead>Resource</TableHead>
+              <TableHead>Đối tượng</TableHead>
               <TableHead>Kết quả</TableHead>
               <TableHead className="pr-4 md:pr-6">Tóm tắt</TableHead>
             </TableRow>
@@ -300,7 +300,7 @@ function ChainStatus({ data, limit }: { data: AuditLog | null; limit: number }) 
       >
         <ShieldAlertIcon className="mt-0.5 size-4 shrink-0" />
         <span>
-          <strong>Hash chain bị phá</strong> từ bản ghi #{data.broken_at ?? "?"}: audit log đã bị sửa ngoài hệ thống. Báo
+          <strong>Chuỗi hash bị phá</strong> từ bản ghi #{data.broken_at ?? "?"}: audit log đã bị sửa ngoài hệ thống. Báo
           Tech Lead và kiểm lại bằng <code className="font-mono">scripts/verify_audit_chain.py</code>.
         </span>
       </div>
@@ -310,7 +310,7 @@ function ChainStatus({ data, limit }: { data: AuditLog | null; limit: number }) 
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
       <span className="inline-flex items-center gap-2">
         <ShieldCheckIcon className="size-4 shrink-0" />
-        Hash chain hợp lệ: không bản ghi nào bị sửa hoặc xoá
+        Chuỗi hash hợp lệ: không bản ghi nào bị sửa hoặc xoá
       </span>
       {truncated ? (
         <span className="text-success/80">

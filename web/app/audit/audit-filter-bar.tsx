@@ -62,12 +62,12 @@ export function AuditFilterBar({ filters, actors, actions, setFilter, clearFilte
           ariaLabel="Lọc theo thời gian"
         />
       </Field>
-      <Field label="Actor">
+      <Field label="Người thực hiện">
         <FilterSelect
           items={actorItems}
           value={filters.actor ?? ALL}
           onChange={(v) => setFilter("actor", v === ALL ? null : v)}
-          ariaLabel="Lọc theo actor"
+          ariaLabel="Lọc theo người thực hiện"
         />
       </Field>
       <Field label="Hành động">
@@ -78,12 +78,12 @@ export function AuditFilterBar({ filters, actors, actions, setFilter, clearFilte
           ariaLabel="Lọc theo hành động"
         />
       </Field>
-      <Field label="Loại resource">
+      <Field label="Loại đối tượng">
         <FilterSelect
           items={resourceItems}
           value={filters.resource ?? ALL}
           onChange={(v) => setFilter("resource", v === ALL ? null : (v as ResourceType))}
-          ariaLabel="Lọc theo loại resource"
+          ariaLabel="Lọc theo loại đối tượng"
         />
       </Field>
       <Field label="Kết quả">

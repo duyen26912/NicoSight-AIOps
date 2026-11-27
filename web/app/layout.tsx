@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "ITOPS-03 AIOps",
-  description: "Dashboard xử lý sự cố cho SRE và Team Lead",
+  description: "Bảng điều khiển xử lý sự cố cho SRE và Team Lead",
   icons: { icon: "/brand/nicosight-mark.png", apple: "/brand/nicosight-mark.png" },
 };
 

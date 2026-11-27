@@ -29,10 +29,10 @@ describe("countdown", () => {
 });
 
 describe("formatShortDateTime (incident header)", () => {
-  it('formats local time as "Nov 20, 09:30" without seconds', () => {
+  it('formats local time as "20 Th11, 09:30" without seconds', () => {
     // Dựng từ giờ địa phương để test không phụ thuộc múi giờ máy chạy.
     const local = new Date(2026, 10, 20, 9, 30, 45).toISOString();
-    expect(formatShortDateTime(local)).toBe("Nov 20, 09:30");
+    expect(formatShortDateTime(local)).toBe("20 Th11, 09:30");
   });
 
   it("handles missing / invalid input", () => {
@@ -43,9 +43,9 @@ describe("formatShortDateTime (incident header)", () => {
 
 describe("alertCountLabel", () => {
   it("singular and plural", () => {
-    expect(alertCountLabel(1)).toBe("1 Alert");
-    expect(alertCountLabel(3)).toBe("3 Alerts");
-    expect(alertCountLabel(0)).toBe("0 Alerts");
+    expect(alertCountLabel(1)).toBe("1 alert");
+    expect(alertCountLabel(3)).toBe("3 alert");
+    expect(alertCountLabel(0)).toBe("0 alert");
   });
 });
 

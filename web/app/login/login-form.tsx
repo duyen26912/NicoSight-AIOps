@@ -57,7 +57,7 @@ export function LoginForm({ next }: { next?: string }) {
           <LockIcon className="size-5" />
         </div>
         <CardTitle className="text-lg">Đăng nhập ITOPS-03</CardTitle>
-        <CardDescription>Dashboard xử lý sự cố cho SRE và Team Lead.</CardDescription>
+        <CardDescription>Bảng điều khiển xử lý sự cố cho SRE và Team Lead.</CardDescription>
       </CardHeader>
       <form onSubmit={onSubmit} noValidate>
         <CardContent className="flex flex-col gap-4">

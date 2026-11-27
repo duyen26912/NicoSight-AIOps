@@ -67,7 +67,7 @@ export function RcaStats({ incident }: { incident: IncidentDetail }) {
         tone="high"
         valueClassName={TEXT_VALUE}
         value={<span title={rca?.fault_type ? FAULT_TYPE_LABEL[rca.fault_type] : undefined}>{rca?.fault_type ? FAULT_TYPE_LABEL[rca.fault_type] : "—"}</span>}
-        footnote={evidenceSources.length ? `Evidence: ${evidenceSources.map((s) => EVIDENCE_SOURCE_LABEL[s].toLowerCase()).join(", ")}` : undefined}
+        footnote={evidenceSources.length ? `Bằng chứng: ${evidenceSources.map((s) => EVIDENCE_SOURCE_LABEL[s].toLowerCase()).join(", ")}` : undefined}
       />
       <StatCard
         label="Độ tin cậy"
@@ -105,12 +105,12 @@ function SuspectsTable({ suspects, root }: { suspects: Suspect[]; root: string |
   const topService = rows[0]?.service;
   return (
     <section className="min-w-0">
-      <SectionTitle>Top-5 nghi phạm</SectionTitle>
+      <SectionTitle>5 nghi phạm hàng đầu</SectionTitle>
       <div className="overflow-hidden rounded-lg border">
         <Table>
           <TableHeader>
             <TableRow className="bg-muted/60 hover:bg-muted/60">
-              <TableHead className="w-14 pl-3 text-xs text-muted-foreground">Rank</TableHead>
+              <TableHead className="w-14 pl-3 text-xs text-muted-foreground">Hạng</TableHead>
               <TableHead className="text-xs text-muted-foreground">Service</TableHead>
               <TableHead className="w-20 text-right text-xs text-muted-foreground">Điểm</TableHead>
               <TableHead className="w-20 text-right text-xs text-muted-foreground">BARO</TableHead>
@@ -141,7 +141,7 @@ function SuspectsTable({ suspects, root }: { suspects: Suspect[]; root: string |
                       <span className={cn("font-mono text-sm", top && "font-semibold text-critical")}>{s.service}</span>
                       {/* Root cause do agent kết luận có thể khác hạng 1 của tầng thống kê: đánh dấu riêng. */}
                       {s.service === root && !top ? (
-                        <span className="text-[11px] font-medium text-critical">· nguyên nhân gốc</span>
+                        <span className="text-[11px] font-medium text-critical">(nguyên nhân gốc)</span>
                       ) : null}
                     </div>
                     <div className="mt-1 h-1.5 rounded-full bg-muted" aria-hidden>
@@ -184,7 +184,7 @@ function DiagnosisInfo({ rca }: { rca: RCAResult }) {
     <section className="min-w-0">
       <SectionTitle>Thông tin chẩn đoán</SectionTitle>
       <dl className="divide-y rounded-lg border">
-        <Meta label="Nguồn evidence">
+        <Meta label="Nguồn bằng chứng">
           {sources.length ? (
             <>
               {sources.map((s) => EVIDENCE_SOURCE_LABEL[s].toLowerCase()).join(", ")}
@@ -197,7 +197,7 @@ function DiagnosisInfo({ rca }: { rca: RCAResult }) {
         <Meta label="Model">
           <span className="font-mono">{rca.model}</span>
         </Meta>
-        <Meta label="Thời gian · chi phí">
+        <Meta label="Thời gian, chi phí">
           <span className="tabular-nums">
             {rca.elapsed_s.toFixed(1)} s · ${rca.cost_usd.toFixed(3)}
           </span>
@@ -243,7 +243,7 @@ function RuledOutCards({ items }: { items: RCAResult["ruled_out"] }) {
               </p>
               <p className="text-sm text-foreground">{r.reason}</p>
               <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
-                <span className="text-xs text-muted-foreground">Evidence:</span>
+                <span className="text-xs text-muted-foreground">Bằng chứng:</span>
                 {r.evidence_ids.length ? (
                   r.evidence_ids.map((id) => (
                     <Badge key={id} variant="outline" className="font-mono">
@@ -324,7 +324,7 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
           <SuspectsTable suspects={rca.top5} root={rca.root_cause} />
         ) : (
           <section className="min-w-0">
-            <SectionTitle>Top-5 nghi phạm</SectionTitle>
+            <SectionTitle>5 nghi phạm hàng đầu</SectionTitle>
             <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
               Tầng thống kê không thấy service bất thường.
             </p>
