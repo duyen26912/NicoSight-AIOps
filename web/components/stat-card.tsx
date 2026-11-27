@@ -4,7 +4,7 @@
 import type { LucideIcon } from "lucide-react";
 import { ArrowDownIcon, ArrowUpIcon, MinusIcon } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -118,6 +118,7 @@ export function StatCard({
   active?: boolean;
 }) {
   const sm = size === "sm";
+  const hintId = useId();
   if (layout === "figure") {
     const FigureIcon = icon;
     return (
@@ -205,13 +206,18 @@ export function StatCard({
           e.preventDefault();
           onClick();
         }}
-        // Tên đọc cho trình đọc màn hình giữ cố định; trạng thái chọn báo bằng aria-current, gợi ý thao tác ở title.
-        aria-current={active ? "true" : undefined}
+        // Tên đọc giữ cố định; trạng thái chọn báo bằng aria-current, thao tác của lần bấm tới đọc qua aria-describedby
+        // (đổi theo trạng thái) và title cho người dùng chuột. KpiRow thông báo thêm khi đổi thẻ (aria-live).
+        aria-current={active || undefined}
         aria-label={label}
+        aria-describedby={hintId}
         title={active ? "Bấm để xem danh sách" : "Bấm để chọn thẻ này"}
         className={cn(wrap, active && "hover:[&>[data-slot=card]]:bg-primary")}
       >
         {card}
+        <span id={hintId} className="sr-only">
+          {active ? "Đang chọn. Bấm để xem danh sách đã lọc." : "Bấm để chọn thẻ này."}
+        </span>
       </Link>
     );
   }

@@ -12,11 +12,24 @@ type KpiProps = Omit<ComponentProps<typeof StatCard>, "active" | "onClick" | "pr
 
 export function KpiRow({ items, className }: { items: KpiProps[]; className?: string }) {
   const [active, setActive] = useState(0);
+  // Thông báo cho trình đọc màn hình khi người dùng đổi thẻ (lần tải đầu không đọc gì).
+  const [announce, setAnnounce] = useState("");
   return (
     <section aria-label="Chỉ số chính" className={cn("grid gap-4 sm:grid-cols-2 xl:grid-cols-4", className)}>
       {items.map((item, i) => (
-        <StatCard key={item.label} {...item} active={i === active} onClick={() => setActive(i)} />
+        <StatCard
+          key={item.label}
+          {...item}
+          active={i === active}
+          onClick={() => {
+            setActive(i);
+            setAnnounce(`Đã chọn ${item.label}. Bấm lần nữa để xem danh sách.`);
+          }}
+        />
       ))}
+      <p className="sr-only" aria-live="polite">
+        {announce}
+      </p>
     </section>
   );
 }
