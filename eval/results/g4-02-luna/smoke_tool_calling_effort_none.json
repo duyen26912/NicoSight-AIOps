@@ -1,0 +1,195 @@
+{
+  "model": "gpt-6-luna",
+  "reasoning_effort": "none",
+  "rows": [
+    {
+      "check": "native_basic",
+      "ok": true,
+      "latency_s": 2.72,
+      "input_tokens": 191,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 2.86e-05,
+      "tool_calls": [
+        "get_weather"
+      ],
+      "content": ""
+    },
+    {
+      "check": "parallel",
+      "ok": true,
+      "latency_s": 2.59,
+      "input_tokens": 205,
+      "output_tokens": 66,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 5.35e-05,
+      "tool_calls": [
+        "get_weather",
+        "get_weather",
+        "lookup_number"
+      ],
+      "content": ""
+    },
+    {
+      "check": "choice_forced",
+      "ok": true,
+      "latency_s": 2.37,
+      "input_tokens": 188,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 2.83e-05,
+      "tool_calls": [
+        "lookup_number"
+      ],
+      "content": ""
+    },
+    {
+      "check": "choice_required",
+      "ok": true,
+      "latency_s": 1.12,
+      "input_tokens": 188,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 2.83e-05,
+      "tool_calls": [
+        "get_weather"
+      ],
+      "content": ""
+    },
+    {
+      "check": "choice_none",
+      "ok": true,
+      "latency_s": 1.73,
+      "input_tokens": 188,
+      "output_tokens": 25,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 3.13e-05,
+      "tool_calls": [],
+      "content": "Hiện mình không có dữ liệu thời tiết trực tiếp để cho biết nhiệt độ ở Hà Nội lúc này."
+    },
+    {
+      "check": "unknown_tool",
+      "ok": true,
+      "latency_s": 1.33,
+      "input_tokens": 203,
+      "output_tokens": 28,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 3.43e-05,
+      "tool_calls": [],
+      "content": "Hiện không có tool `get_stock_price` trong danh sách công cụ, nên tôi không thể tra giá VNM.",
+      "behavior": "từ chối / trả lời chữ"
+    },
+    {
+      "check": "multi_round_1",
+      "ok": false,
+      "latency_s": 1.71,
+      "input_tokens": 214,
+      "output_tokens": 19,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 3.09e-05,
+      "tool_calls": [
+        "get_weather"
+      ],
+      "content": ""
+    },
+    {
+      "check": "multi_round_2",
+      "ok": false,
+      "latency_s": 1.36,
+      "input_tokens": 259,
+      "output_tokens": 20,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 3.5900000000000005e-05,
+      "tool_calls": [
+        "get_weather"
+      ],
+      "content": ""
+    },
+    {
+      "check": "multi_round_3",
+      "ok": false,
+      "latency_s": 1.47,
+      "input_tokens": 306,
+      "output_tokens": 17,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 3.91e-05,
+      "tool_calls": [
+        "lookup_number"
+      ],
+      "content": ""
+    },
+    {
+      "check": "multi_round_4",
+      "ok": true,
+      "latency_s": 2.81,
+      "input_tokens": 379,
+      "output_tokens": 40,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 5.79e-05,
+      "tool_calls": [],
+      "content": "{\"answer\":\"Hà Nội: 31°C; Đà Lạt: 24°C; alpha: 42.\",\"used_tools\":[\"tra thời tiết\",\"tra con số\"]}"
+    },
+    {
+      "check": "multi_round",
+      "ok": true,
+      "rounds": 4,
+      "latency_s": 7.35,
+      "cost_usd": 0.000164
+    },
+    {
+      "check": "json_with_tools",
+      "ok": true,
+      "latency_s": 2.28,
+      "input_tokens": 422,
+      "output_tokens": 41,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 6.27e-05,
+      "tool_calls": [],
+      "content": "{\"answer\":\"Hà Nội: 31°C; Đà Lạt: 24°C; alpha: 42.\",\"used_tools\":[\"get_weather\",\"lookup_number\"]}"
+    },
+    {
+      "check": "final_choice_none",
+      "ok": true,
+      "latency_s": 1.58,
+      "input_tokens": 422,
+      "output_tokens": 40,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 6.220000000000001e-05,
+      "tool_calls": [],
+      "content": "{\"answer\":\"Hà Nội: 31°C; Đà Lạt: 24°C; alpha: 42.\",\"used_tools\":[\"tra thời tiết\",\"tra con số\"]}"
+    },
+    {
+      "check": "json_protocol",
+      "ok": true,
+      "latency_s": 1.8,
+      "input_tokens": 86,
+      "output_tokens": 25,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 2.11e-05,
+      "tool_calls": [],
+      "content": "{\"tool_calls\":[{\"name\":\"get_weather\",\"args\":{\"city\":\"Hà Nội\"}}]}"
+    }
+  ],
+  "summary": {
+    "cost_per_call_median_usd": 3.43e-05,
+    "latency_per_call_median_s": 1.73,
+    "cost_header_present": false,
+    "prompt_cache_hit": false,
+    "estimate_6_rounds_usd": 0.0002,
+    "estimate_6_rounds_s": 10.4,
+    "recommend_protocol": "native"
+  }
+}

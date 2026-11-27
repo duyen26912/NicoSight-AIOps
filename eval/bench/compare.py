@@ -65,11 +65,13 @@ def held_out_refusal(split: str, *, confirm: bool, today: date | None = None) ->
 
 # ---------------- cấu hình / investigator ----------------
 def make_config(investigator: str, *, mock_llm: bool, max_iterations: int | None = None,
-                tool_protocol: str | None = None):
+                tool_protocol: str | None = None, use_rag: bool = True):
     from src.agents.diagnose import DiagnoseConfig
 
     base = DiagnoseConfig(model="mock-llm") if mock_llm else agent.default_config()
     overrides: dict = {"investigator": investigator}
+    if not use_rag:
+        overrides["use_rag"] = False
     if max_iterations is not None:
         overrides["max_iterations"] = max_iterations
     if tool_protocol is not None:
@@ -338,6 +340,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--mock-llm", action="store_true", help="LLM giả xác định: chỉ kiểm đường ống, số không dùng")
     ap.add_argument("--max-iterations", type=int, help="ghi đè DiagnoseConfig.max_iterations cho mọi bản")
     ap.add_argument("--tool-protocol", choices=("json", "native"))
+    ap.add_argument("--no-rag", action="store_true", help="tắt RAG cho mọi bản (ablation, như method agent-norag)")
     ap.add_argument("--budget-usd-total", type=float, default=15.0, help="trần tổng chi phí của mọi bản cộng lại")
     ap.add_argument("--splits", type=Path, default=splits.SPLITS)
     ap.add_argument("--answers", type=Path, default=splits.ANSWERS)
@@ -356,11 +359,19 @@ def main(argv: list[str] | None = None) -> int:
             print(problem, file=sys.stderr)
             return 2
     configs = {n: make_config(n, mock_llm=args.mock_llm, max_iterations=args.max_iterations,
-                              tool_protocol=args.tool_protocol) for n in names}
+                              tool_protocol=args.tool_protocol, use_rag=not args.no_rag) for n in names}
     if not args.mock_llm and any(c.model == "mock" for c in configs.values()):
         print("Thiếu OPENAI_API_KEY / cấu hình LiteLLM. Điền .env, hoặc --mock-llm nếu chỉ thử đường ống.",
               file=sys.stderr)
         return 3
+    if not args.mock_llm:  # như run_bench: RAG bật mà kho trống / không vào được DB → không ra số "có RAG" giả
+        try:
+            for c in configs.values():
+                agent.require_knowledge(c)
+        except Exception as exc:  # noqa: BLE001  SetupError hoặc lỗi kết nối DB
+            print(f"Không chạy được so sánh có RAG: {exc}. Sửa DATABASE_URL / nạp kho, hoặc --no-rag.",
+                  file=sys.stderr)
+            return 3
 
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
     if args.recordings:

@@ -1,0 +1,150 @@
+{
+  "n": 30,
+  "covered": 30,
+  "service": {
+    "ac@1": 0.9333333333333333,
+    "ac@3": 1.0,
+    "ac@5": 1.0,
+    "avg@5": 0.9800000000000001,
+    "ac@1_ci95": [
+      0.8333333333333334,
+      1.0
+    ],
+    "ac@3_ci95": [
+      1.0,
+      1.0
+    ]
+  },
+  "indicator": {
+    "ac@1": 0.43333333333333335,
+    "ac@3": 0.43333333333333335,
+    "ac@5": 0.43333333333333335,
+    "avg@5": 0.4333333333333334,
+    "ac@1_ci95": [
+      0.26666666666666666,
+      0.6
+    ],
+    "ac@3_ci95": [
+      0.26666666666666666,
+      0.6
+    ]
+  },
+  "avg@5_by_fault": {
+    "cpu": 0.9199999999999999,
+    "delay": 1.0,
+    "disk": 1.0,
+    "loss": 1.0,
+    "mem": 0.96,
+    "socket": 1.0
+  },
+  "errors": 0,
+  "by_dataset": {
+    "re2-ob": {
+      "n": 30,
+      "covered": 30,
+      "service": {
+        "ac@1": 0.9333333333333333,
+        "ac@3": 1.0,
+        "ac@5": 1.0,
+        "avg@5": 0.9800000000000001,
+        "ac@1_ci95": [
+          0.8333333333333334,
+          1.0
+        ],
+        "ac@3_ci95": [
+          1.0,
+          1.0
+        ]
+      },
+      "indicator": {
+        "ac@1": 0.43333333333333335,
+        "ac@3": 0.43333333333333335,
+        "ac@5": 0.43333333333333335,
+        "avg@5": 0.4333333333333334,
+        "ac@1_ci95": [
+          0.26666666666666666,
+          0.6
+        ],
+        "ac@3_ci95": [
+          0.26666666666666666,
+          0.6
+        ]
+      },
+      "avg@5_by_fault": {
+        "cpu": 0.9199999999999999,
+        "delay": 1.0,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 0.96,
+        "socket": 1.0
+      },
+      "errors": 0
+    }
+  },
+  "split": "dev",
+  "method": "agent-react",
+  "git": "52b987a-dirty",
+  "created": "20261127T085735",
+  "predictions": "dev-agent-react-20261127T085735.jsonl",
+  "limit": null,
+  "cost_usd_total": 0.091381,
+  "stopped": null,
+  "agent": {
+    "n": 30,
+    "valid_outputs": 30,
+    "grounding_mean": 1.0,
+    "path_valid_rate": 0.9333333333333333,
+    "cost_usd": {
+      "total": 0.091381,
+      "p50": 0.002896,
+      "p90": 0.003538
+    },
+    "elapsed_s": {
+      "total": 1342.666,
+      "p50": 40.871,
+      "p90": 58.246
+    },
+    "uncertain_reasons": {
+      "insufficient_sources": 2,
+      "none": 28
+    },
+    "rag": {
+      "with_citation": 25,
+      "n": 30,
+      "by_source": {
+        "train_incident": 35,
+        "runbook": 31
+      },
+      "references": 66,
+      "dropped_references": 0
+    }
+  },
+  "vs": {},
+  "vs_missing": [
+    "baro",
+    "baro-rcaeval",
+    "mmbaro"
+  ],
+  "vs_rejected": {},
+  "config": {
+    "runs": 1,
+    "budget_usd": 1.0,
+    "timeout_s": 150.0,
+    "max_iterations": 12,
+    "top_k": 5,
+    "use_rag": true,
+    "rag_k_train": 3,
+    "rag_k_runbook": 2,
+    "model": "gpt-6-luna",
+    "investigator": "react",
+    "tool_protocol": "json"
+  },
+  "prompts_sha256": {
+    "rca_mvp.md": "70b9decf13551fd3c8dfcea275b1bc7e573c4800f2478a8e177fd11c0bcefced",
+    "rca_mvp_context.md": "c800293e6c0afb7907fcec786cfe228f37b1650fee0c4cc80a96e92fb82dbbd3",
+    "rca_output.md": "ec95ab6c427f52e0a954c6bb98c188ca211bf5f3c1d2729500893abec88ce770",
+    "rca_react.md": "cbc511673dc8f2a716855b5a67e73320a480ba5c2e51165fd4b3345885b858c1",
+    "rca_react_protocol_json.md": "2230475dc58eadb251ae599d612ea3158a06bc0eeff2324212201481d0f42f1d",
+    "rca_react_protocol_native.md": "0477a9bf31b6ff94fdd60a4bf70f33b25c4334344b88d29bf1c763bace69d187"
+  }
+}

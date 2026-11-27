@@ -65,7 +65,7 @@ class DiagnoseConfig:
     rag_k_train: int = 3  # số thẻ sự cố Train mỗi nghi phạm (investigator single)
     rag_k_runbook: int = 2  # số mục runbook (tra riêng, không trộn với thẻ Train)
     model: str = "mock"  # "mock" = stub không LLM; còn lại = model ID thật (gpt-6-luna)
-    investigator: Literal["single", "react"] = "single"  # G4-02: giữ "single" tới quyết định 03/12
+    investigator: Literal["single", "react"] = "react"  # G4-02: react từ 27/11; "single" / max_iterations=0 = đường lùi
     tool_protocol: Literal["json", "native"] = "json"  # ReAct: giao thức JSON trên ChatFn hay native tool calling
 
     @classmethod
