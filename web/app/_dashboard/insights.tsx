@@ -25,7 +25,7 @@ import { formatDuration, submittableProposals, type AiQuality, type Timing } fro
 function Header({ title, description, action }: { title: string; description: ReactNode; action?: ReactNode }) {
   return (
     <CardHeader>
-      <div className="min-w-0">
+      <div className="min-w-0 space-y-1">
         <CardTitle className="text-base font-semibold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
@@ -204,7 +204,7 @@ export function SreWorkCard({
     <Card className="gap-0 py-0">
       <CardHeader className="border-b pt-4 pb-0">
         {/* "Xem tất cả" cùng hàng với dòng mô tả (không căn giữa theo cả khối tiêu đề). */}
-        <div className="col-span-full min-w-0">
+        <div className="col-span-full min-w-0 space-y-1">
           <CardTitle className="text-base font-semibold">Công việc cần xử lý</CardTitle>
           <div className="flex items-baseline justify-between gap-3">
             <CardDescription>Các nhiệm vụ đang chờ SRE thực hiện</CardDescription>

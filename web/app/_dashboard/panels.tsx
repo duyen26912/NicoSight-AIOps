@@ -58,7 +58,7 @@ const LIST_PAGE_SIZE = 5;
 function ListHeader({ title, description }: { title: string; description: ReactNode }) {
   return (
     <CardHeader>
-      <div className="min-w-0">
+      <div className="min-w-0 space-y-1">
         <CardTitle className="text-base font-semibold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
@@ -150,7 +150,7 @@ export function ProposalApprovalsCard({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b py-4">
-        <div className="col-span-full min-w-0">
+        <div className="col-span-full min-w-0 space-y-1">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
             Đề xuất chờ phê duyệt
             <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-xs tabular-nums" aria-label={`${count ?? "…"} đề xuất đang chờ`}>
