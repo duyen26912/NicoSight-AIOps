@@ -23,8 +23,8 @@
 # DB (G3-09): Secret aiops-db (`make aiops-db`): DATABASE_URL của role aiops_runtime (không sửa/xoá audit) tới
 # Postgres aiops-postgres:5432 (infra/manifests/aiops-db/, không qua CD). Nhãn aiops.io/db-client=true để qua
 # NetworkPolicy aiops-postgres. Trạng thái kết nối: GET /health -> "db".
-# Langfuse (G3-10): Secret aiops-langfuse (`make aiops-langfuse-secret`), TUỲ CHỌN: chỉ staging (project ncs-staging)
-# và production (ncs-prod) có; testing không có → tracing tắt, GET /health -> "langfuse": "off".
+# Langfuse (G3-10): Secret aiops-langfuse (`make aiops-langfuse-secret`), TUỲ CHỌN: chỉ khuathieu-server (testing,
+# project ncs-staging) và production (ncs-prod) có; k3s-docker không có → tracing tắt, GET /health -> "langfuse": "off".
 # Migration (G3-13): init container `migrate` chạy scripts/migrate_db.py bằng Secret aiops-db-app (role aiops_app)
 # trước khi backend lên; container backend vẫn chỉ có aiops_runtime.
 # Bốn Secret còn lại là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
@@ -97,8 +97,9 @@ spec:
           imagePullPolicy: Always
           ports: [{ name: http, containerPort: 8000 }]
           env:
-            - { name: APP_ENV, value: production }
-            # deploy.yml thay bằng tag đang deploy (vX.Y.Z | sha-<commit>); áp tay (make aiops) giữ "main"
+            # deploy.yml thay APP_ENV bằng môi trường đích (testing | production) và APP_VERSION bằng tag đang
+            # deploy (vX.Y.Z | sha-<commit>); áp tay (make aiops) giữ "development" / "main" (G4-18).
+            - { name: APP_ENV, value: development }
             - { name: APP_VERSION, value: main }
             - { name: DATASOURCE_MODE, value: live }
             - { name: PROMETHEUS_URL, value: "http://kps-prometheus.monitoring.svc.cluster.local:9090" }
@@ -117,7 +118,7 @@ spec:
             - secretRef: { name: aiops-auth }  # AUTH_<USER>_PASSWORD_HASH, SESSION_SECRET
             - secretRef: { name: aiops-db }    # DATABASE_URL (role aiops_runtime)
             - secretRef: { name: aiops-webhook }  # ALERTMANAGER_WEBHOOK_TOKEN (G3-22, make aiops-webhook-secret)
-            - secretRef: { name: aiops-langfuse, optional: true }  # LANGFUSE_* (G3-10), chỉ staging + production
+            - secretRef: { name: aiops-langfuse, optional: true }  # LANGFUSE_* (G3-10), chỉ khuathieu-server + production
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 20, periodSeconds: 20 }
           resources:

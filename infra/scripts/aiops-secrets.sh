@@ -43,7 +43,8 @@
 #         (Alertmanager tự đọc lại file credentials, không cần restart)
 #
 #   aiops-secrets.sh langfuse  < file-dotenv
-#       Langfuse Cloud (G3-10), CHỈ staging (project ncs-staging) và production (ncs-prod); testing không đặt.
+#       Langfuse Cloud (G3-10), CHỈ khuathieu-server (testing, project ncs-staging) và production (ncs-prod);
+#       k3s-docker không đặt.
 #       Secret aiops/aiops-langfuse (aiops-backend nạp bằng envFrom, optional). Đọc dotenv từ stdin, CHỈ giữ
 #       LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_BASE_URL, LANGFUSE_TRACING_ENVIRONMENT.
 #       Từ laptop:  ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env

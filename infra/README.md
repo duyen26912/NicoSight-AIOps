@@ -129,7 +129,7 @@ Cài đặt một lần trên server (không cần sudo):
      aiops-auth aiops-auth-passwords`, chạy lại, rồi `kubectl -n aiops rollout restart deploy/aiops-backend`.
    - `make aiops-db`: Postgres + Secret `aiops/aiops-db` (`DATABASE_URL` của backend). Đã nằm trong `make up`;
      xem mục "PostgreSQL" bên dưới.
-   - (Chỉ staging + production) `make aiops-langfuse-secret` → Secret `aiops/aiops-langfuse`, tuỳ chọn; xem
+   - (Chỉ `khuathieu-server` và production) `make aiops-langfuse-secret` → Secret `aiops/aiops-langfuse`, tuỳ chọn; xem
      mục "Langfuse" bên dưới.
    - Backend chạy `EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s` (manifests/aiops/backend.yaml); mặc định của code
      là `fake` nên máy dev không bao giờ chạm cluster.
@@ -149,10 +149,12 @@ Mỗi môi trường một project để số liệu không lẫn nhau:
 | Project | Ai gửi trace | Key nằm ở | `LANGFUSE_TRACING_ENVIRONMENT` |
 |---|---|---|---|
 | `ncs-bench` | eval RCAEval offline (Dev / Test / Generalization) | `.env` của máy chạy eval | `bench` |
-| `ncs-staging` | backend trên `khuathieu-server` | Secret `aiops/aiops-langfuse` | `staging` |
+| `ncs-staging` | backend trên `khuathieu-server` (testing) | Secret `aiops/aiops-langfuse` | `staging` |
 | `ncs-prod` | backend trên `doan-prod` (incident live D2) | Secret `aiops/aiops-langfuse` | `production` |
 
-Testing (`k3s-docker`) không có key: Secret `aiops-langfuse` khai báo `optional: true` trong
+Môi trường deploy chỉ có testing (`khuathieu-server`, `k3s-docker`) và production (`doan-prod`) (G4-18). Tên
+project `ncs-staging` và `LANGFUSE_TRACING_ENVIRONMENT=staging` là tên cũ, giữ nguyên để không tách dữ liệu đã có trên
+Langfuse. `k3s-docker` không có key: Secret `aiops-langfuse` khai báo `optional: true` trong
 `manifests/aiops/backend.yaml`, nên thiếu Secret thì pod vẫn lên, tracing tắt. `GET /health` → `"langfuse": "on (<env>)"`
 hoặc `"off"`; log khởi động in cùng dòng.
 
