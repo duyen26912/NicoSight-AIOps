@@ -1,6 +1,6 @@
 # CLAUDE.md — Project context cho Claude Code (C4/C5)
 
-> Inspire team 001 (PROJECT_CONTEXT Quick Rehydrate) + team 008 (CLAUDE.md structure).
+> Inspire team 008 (CLAUDE.md structure).
 
 ## Quick Rehydrate (≤ 60s)
 
@@ -50,7 +50,7 @@ src/agents/
   #                     # + safety, retrieve, synthesize, validate (pattern pipeline)
   tools/knowledge.py  # @tool: search_knowledge (RAG+citation), calculate (safe eval)
 prompts/              # system_prompt.md, safeguards.md, citation_rules.md
-eval/                 # golden_dataset + runner + LLM-judge + cost + thresholds
+eval/                 # bench (Track A), live (Track C), runner mẫu + thresholds
 ```
 
 ## Quyết định kỹ thuật (ADR ngắn)

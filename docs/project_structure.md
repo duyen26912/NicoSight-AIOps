@@ -13,8 +13,8 @@
 ```text
 repo/
 ├── README.md                      (mở rộng) giới thiệu ITOPS-03, cách chạy bench / live / web
-├── CLAUDE.md, PROJECT_CONTEXT.md  (mở rộng) cập nhật layout mới
-├── ARCHITECTURE.md                (giữ)
+├── CLAUDE.md                      (mở rộng) cập nhật layout mới
+├── ARCHITECTURE.md                (giữ) chỉ trỏ sang docs/architecture_diagram.md
 ├── JOURNAL.md, WORKLOG.md         (giữ) deliverable chấm điểm
 ├── Makefile                       (mở rộng) thêm target bench, web, infra, db
 ├── Dockerfile, docker-compose.yml (mở rộng) compose thêm postgres + pgvector
@@ -118,8 +118,8 @@ repo/
 │                                  cột prev_hash/hash), extension pgvector
 │
 ├── eval/
-│   ├── run_eval.py, judge.py, cost_benchmark.py, golden_dataset.yaml,
-│   │   thresholds.yaml, datasets/                  (giữ) eval mẫu của template
+│   ├── run_eval.py, datasets/     (giữ) eval mẫu của template (make eval)
+│   ├── thresholds.yaml            (mở rộng) ngưỡng MVP
 │   ├── splits/rcaeval.json        (mới) chia Train / Dev / Test, commit trước dòng prompt đầu tiên
 │   ├── bench/                     (mới) Track A
 │   │   ├── run_bench.py           chạy agent / baseline trên một split, ghi predictions
@@ -239,4 +239,4 @@ Luật import (nên kiểm bằng một test đơn giản):
 3. `eval/splits/` + `scripts/make_splits.py` (phải xong trước dòng prompt đầu tiên).
 4. `datasources/replay.py` → `evidence/` → mở rộng `agents/` (bench chạy được trên Dev).
 5. `hitl/` + `db/migrations/` + `tests/test_hitl/` → `api/` → `web/`.
-6. Cập nhật `CLAUDE.md`, `PROJECT_CONTEXT.md`, `docs/architecture_diagram.md` cho khớp layout.
+6. Cập nhật `CLAUDE.md`, `docs/architecture_diagram.md` cho khớp layout.
