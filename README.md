@@ -212,10 +212,8 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td rowspan="1" align="center"><b>Webhook</b><br><sub>Alertmanager → backend</sub></td><td><code>ALERTMANAGER_WEBHOOK_TOKEN</code></td><td>rỗng = từ chối mọi webhook</td><td>Header <code>Authorization: Bearer &lt;token&gt;</code> phải khớp, sai / thiếu → 401. k3s: <code>make -C infra aiops-webhook-secret</code></td></tr>
 <tr><td rowspan="1" align="center"><b>Audit</b></td><td><code>AUDIT_LOG_PATH</code></td><td><code>data/audit.jsonl</code></td><td>Rỗng = chỉ trong bộ nhớ</td></tr>
 <tr><td rowspan="1" align="center"><b>Eval</b></td><td><code>RECORDINGS_DIR</code></td><td>rỗng</td><td>Ghi recording mỗi lần chẩn đoán để chạy lại offline (<code>eval/live/regress.py</code>, MVP-22)</td></tr>
-<tr><td rowspan="4" align="center"><b>App</b></td><td><code>APP_ENV</code></td><td><code>development</code></td><td><code>testing</code> / <code>production</code> do <code>deploy.yml</code> đặt; hiện ở trang Cài đặt (<code>GET /api/v1/version</code>)</td></tr>
-<tr><td><code>APP_PORT</code></td><td><code>8000</code></td><td></td></tr>
+<tr><td rowspan="2" align="center"><b>App</b></td><td><code>APP_ENV</code></td><td><code>development</code></td><td><code>testing</code> / <code>production</code> do <code>deploy.yml</code> đặt; hiện ở trang Cài đặt (<code>GET /api/v1/version</code>)</td></tr>
 <tr><td><code>CORS_ORIGINS</code></td><td><code>http://localhost:3000</code></td><td>Origin của dashboard</td></tr>
-<tr><td><code>LOG_LEVEL</code></td><td><code>INFO</code></td><td></td></tr>
 <tr><td rowspan="1" align="center"><b>AI-log</b></td><td><code>AI_LOG_API_KEY</code><br><code>AI_LOG_SERVER</code></td><td></td><td>Token đội lấy trên Phoenix, xem <a href="#muc-11">AI usage logging</a></td></tr>
 <tr><td rowspan="3" align="center"><b>Dashboard</b><br><sub><code>web/.env.local</code> hoặc dòng lệnh, không đọc <code>.env</code> gốc</sub></td><td><code>BACKEND_URL</code></td><td><code>http://localhost:8000</code></td><td>Đọc lúc <code>next build</code> / <code>next dev</code> để proxy <code>/api/*</code></td></tr>
 <tr><td><code>NEXT_PUBLIC_USE_MOCKS</code></td><td>tắt</td><td><code>1</code> = dùng dữ liệu giả, không cần backend</td></tr>

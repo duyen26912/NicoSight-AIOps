@@ -13,13 +13,9 @@ class Settings(BaseSettings):
     )
 
     # App
-    app_name: str = "AI20K Agent"
     # Môi trường deploy (G4-18): deploy.yml đặt theo GitHub environment, chỉ có testing (khuathieu-server,
     # k3s-docker) và production (doan-prod). development = máy dev, test = pytest / CI.
     app_env: Literal["development", "testing", "production", "test"] = "development"
-    app_port: int = Field(default=8000, ge=1, le=65535)
-    app_host: str = "0.0.0.0"
-    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     cors_origins: str = "http://localhost:3000"
     # Phiên bản đang chạy. APP_VERSION do deploy.yml đặt (vX.Y.Z trên production, sha-<commit> trên testing);
     # GIT_SHA, GIT_COMMIT_DATE (ISO 8601) nướng vào image lúc build (Dockerfile ARG). Máy dev: "dev" / "unknown" / "".
@@ -27,11 +23,9 @@ class Settings(BaseSettings):
     git_sha: str = "unknown"
     git_commit_date: str = ""
 
-    # LLM — cascade router: mỗi task type một model (bài học cost-management:
-    # không đốt model mạnh cho việc classify). Judge PHẢI khác model generator
-    # để tránh self-preference bias (bài học team 002 — eval judge riêng).
+    # OpenAI API key: dùng chung cho agent RCA, embedding RAG và agent chat của template. Rỗng = stub, không gọi mạng.
     openai_api_key: str = ""
-    model_name: str = "gpt-4o"  # legacy alias cho model_generate
+    # Agent chat của template (src/services/llm.py, POST /chat): gỡ ở G4-21 đợt 3, agent RCA không dùng.
     model_classify: str = "gpt-4o-mini"  # cheap: classify / route / quyết định tool
     model_generate: str = "gpt-4o"  # strong: sinh câu trả lời cuối
     model_judge: str = "gpt-4o-mini"  # judge: khác model_generate mặc định
@@ -77,9 +71,6 @@ class Settings(BaseSettings):
     # Database (G3-09): PostgreSQL 16 + pgvector, postgresql://<role>@<host>:5432/aiops. Rỗng = không dùng DB.
     # Backend chạy bằng role aiops_runtime (k3s: Secret aiops-db; local: docker compose, make db-up).
     database_url: str = ""
-
-    # Vector Store
-    chroma_persist_dir: str = "./data/chroma"
 
     # ---- Nguồn dữ liệu ----
     # none: không topology (gom alert chỉ theo thời gian); live: k3s; replay: RCAEval.
