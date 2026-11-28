@@ -25,7 +25,7 @@ import { formatDuration, submittableProposals, type AiQuality, type Timing } fro
 function Header({ title, description, action }: { title: string; description: ReactNode; action?: ReactNode }) {
   return (
     <CardHeader>
-      <div className="min-w-0 space-y-1">
+      <div className="row-span-2 min-w-0 space-y-1">
         <CardTitle className="text-base font-semibold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
@@ -120,39 +120,45 @@ export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase:
         title="Chất lượng chẩn đoán AI"
         description={ai.diagnosed ? `${ai.diagnosed} incident ${rangePhrase}` : `Chưa có chẩn đoán ${rangePhrase}`}
       />
-      {/* Ngang như Phân bố trạng thái: số lớn bên trái, tỉ lệ từng mức bên phải, thanh tỉ lệ (dày 14px) ngay bên dưới. */}
-      <CardContent className="flex flex-1 flex-col gap-4">
-        <div className="flex items-start gap-5">
-          <div className="shrink-0">
-            <div className="text-[13px] whitespace-nowrap text-muted-foreground">Tỉ lệ AI không chắc</div>
-            <div className="mt-1 text-3xl leading-9 font-semibold tracking-tight tabular-nums">
-              {ai.uncertainRate === null ? "—" : `${Math.round(ai.uncertainRate * 100)}%`}
+      {/* Ngang như Phân bố trạng thái: số lớn bên trái, tỉ lệ từng mức bên phải, thanh tỉ lệ (dày 14px) dưới cùng.
+          Khung cao 155px = vị trí mép dưới donut card bên cạnh (donut 152px căn giữa danh sách trạng thái cao ~157px),
+          hai card cùng hàng, cùng chiều cao header → mép dưới thanh ngang mép dưới donut. */}
+      <CardContent>
+        <div className="flex h-[155px] flex-col">
+          {/* flex-1: hàng trên chiếm hết phần còn lại phía trên thanh; danh sách mức độ căn giữa theo chiều dọc
+              trong khoảng đó (giữa đầu card và thanh tỉ lệ), số "Tỉ lệ AI không chắc" vẫn ở trên cùng. */}
+          <div className="flex flex-1 items-start gap-5">
+            <div className="shrink-0">
+              <div className="text-[13px] whitespace-nowrap text-muted-foreground">Tỉ lệ AI không chắc</div>
+              <div className="mt-1 text-3xl leading-9 font-semibold tracking-tight tabular-nums">
+                {ai.uncertainRate === null ? "—" : `${Math.round(ai.uncertainRate * 100)}%`}
+              </div>
             </div>
+            {ai.diagnosed ? (
+              <ul className="min-w-0 flex-1 space-y-2 self-center">
+                {CONFIDENCE_ORDER.map((c) => (
+                  <li key={c} className="flex items-center gap-2 text-[13px]">
+                    <ConfidenceBadge confidence={c} />
+                    <span className="flex-1" />
+                    <span className="font-medium tabular-nums">{ai.mix[c]}</span>
+                    <span className="w-9 text-right font-mono text-xs text-muted-foreground tabular-nums">{pct(ai.mix[c])}%</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
+                Tỉ lệ độ tin cậy Cao / Trung bình / Không chắc hiện khi có incident được AI chẩn đoán trong kỳ.
+              </p>
+            )}
           </div>
           {ai.diagnosed ? (
-            <ul className="min-w-0 flex-1 space-y-2">
-              {CONFIDENCE_ORDER.map((c) => (
-                <li key={c} className="flex items-center gap-2 text-[13px]">
-                  <ConfidenceBadge confidence={c} />
-                  <span className="flex-1" />
-                  <span className="font-medium tabular-nums">{ai.mix[c]}</span>
-                  <span className="w-9 text-right font-mono text-xs text-muted-foreground tabular-nums">{pct(ai.mix[c])}%</span>
-                </li>
+            <div className="mt-auto flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tỉ lệ độ tin cậy">
+              {CONFIDENCE_ORDER.filter((c) => ai.mix[c] > 0).map((c) => (
+                <span key={c} className={cn("h-full", BAR_CLASS[c])} style={{ width: `${(ai.mix[c] / ai.diagnosed) * 100}%` }} />
               ))}
-            </ul>
-          ) : (
-            <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-              Tỉ lệ độ tin cậy Cao / Trung bình / Không chắc hiện khi có incident được AI chẩn đoán trong kỳ.
-            </p>
-          )}
+            </div>
+          ) : null}
         </div>
-        {ai.diagnosed ? (
-          <div className="flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tỉ lệ độ tin cậy">
-            {CONFIDENCE_ORDER.filter((c) => ai.mix[c] > 0).map((c) => (
-              <span key={c} className={cn("h-full", BAR_CLASS[c])} style={{ width: `${(ai.mix[c] / ai.diagnosed) * 100}%` }} />
-            ))}
-          </div>
-        ) : null}
       </CardContent>
     </Card>
   );
@@ -203,7 +209,7 @@ export function SreWorkCard({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b pt-4 pb-0">
-        <div className="min-w-0 space-y-1">
+        <div className="row-span-2 min-w-0 space-y-1">
           <CardTitle className="text-base font-semibold">Công việc cần xử lý</CardTitle>
           <CardDescription>Các nhiệm vụ đang chờ SRE thực hiện</CardDescription>
         </div>
@@ -222,7 +228,8 @@ export function SreWorkCard({
           </TabsList>
         </Tabs>
       </CardHeader>
-      <CardContent className="px-0">
+      {/* flex-1: phần thân chiếm hết chiều cao còn lại của card để trạng thái rỗng nằm giữa. */}
+      <CardContent className="flex flex-1 flex-col px-0">
         {active === "triage" ? (
           triage.length ? (
             <ul className="divide-y">
@@ -242,7 +249,7 @@ export function SreWorkCard({
               ))}
             </ul>
           ) : (
-            <EmptyState icon={CircleCheckIcon} className="py-8">
+            <EmptyState icon={CircleCheckIcon} className="flex-1 py-8">
               Không có incident nào cần phân loại.
             </EmptyState>
           )
@@ -269,7 +276,7 @@ export function SreWorkCard({
             ))}
           </ul>
         ) : (
-          <EmptyState icon={CircleCheckIcon} className="py-8">
+          <EmptyState icon={CircleCheckIcon} className="flex-1 py-8">
             Không có đề xuất nào cần gửi duyệt.
           </EmptyState>
         )}
