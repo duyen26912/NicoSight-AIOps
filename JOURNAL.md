@@ -129,6 +129,26 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **28/11 — G4-21, dọn phần template AI20K còn sót** (so commit gốc `e668281` với `develop`: 74 file còn y nguyên
+  template, 58 trong `docs/guide/`):
+  - Đợt 1 (#117): xoá placeholder (`README_boilerplate.md`, `PROJECT_CONTEXT.md`), eval mẫu (`judge.py`,
+    `cost_benchmark.py`, `golden_dataset.yaml`), svg create-next-app; `ARCHITECTURE.md` chỉ trỏ sang
+    `docs/architecture_diagram.md`. Đợt 2 (#118): `.env.example` / `config.py` chỉ còn biến code thật sự đọc
+    (bỏ LangSmith, Chroma / Pinecone, provider khác, `APP_PORT` / `APP_HOST` / `LOG_LEVEL`).
+  - Đợt 3 (G4-21.3): **pipeline chẩn đoán chạy trên LangGraph** (`src/agents/graph.py`, state `DiagnosisState` ở
+    `src/agents/state.py`): topology → rank → investigate → verify → finalize, node nào kết thúc sớm thì đi thẳng
+    END. Trước đó `graph.py` là graph chat của template, còn pipeline thật là hàm tuần tự trong `diagnose.py`, nên PRD
+    ghi "LangGraph ReAct agent" mà code chẩn đoán không dùng LangGraph. Chọn giữ LangGraph (không bỏ) vì nhóm định
+    chuyển vòng ReAct sang LangGraph thật: sau này thay node `investigate` bằng subgraph reason → act → assess, và
+    F11 fan-out `investigate` ×3 bằng `Send`. Đợt này **không đổi logic**: cùng code từng bước, cùng tên span
+    Langfuse; mock Dev 30 case (`compare.py --mock-llm`, single + react) cho RCA giống hệt `develop` 30/30.
+  - Agent chat của template (trang "AI Agent" của dashboard) giữ nguyên theo quyết định của nhóm, chuyển sang
+    `chat_graph.py` / `chat_state.py`. Vá lỗ an toàn: `POST /chat` cần đăng nhập, `POST /chat/resume` (duyệt tool
+    rủi ro `send_email` giả) chỉ Team Lead; trước đây backend không kiểm, chỉ giao diện chặn.
+  - Bỏ phần template không ai dùng: node "pattern pipeline" (safety / retrieve / synthesize / validate),
+    `personas.py`, `AgentAnswer`, `build_system_prompt()` + `prompts/{system_prompt,safeguards,citation_rules}.md`,
+    stub `verify_node.py` (việc của nó nay là node `verify`); `requirements.txt` bỏ `langchain`,
+    `langchain-anthropic` (không ai import).
 - **27/11 — G4-20, app profile thay kiến thức Online Boutique cứng trong code/prompt (phase B của G4-19):**
   - Vì sao: sau phase A stack chạy được trên k3s của khách, nhưng agent vẫn bù cạnh / node ảo của Online Boutique
     (chẩn đoán sai lệch trên app khác) và HITL khoá `Literal["boutique"]` (mọi đề xuất bị chặn).

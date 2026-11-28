@@ -1,153 +1,244 @@
-"""Graph v2 — harness ReAct đúng: loop có hạn, router thật, HITL, checkpointer.
+"""Graph chẩn đoán (LangGraph) — PRD Hình 5, bước 2–6. `diagnose()` (agents/diagnose.py) là điểm vào duy nhất.
 
-Vì sao tồn tại: graph v1 (đúng lỗi trong e1-current-docs) có 2 node format
-chuỗi, should_continue() là no-op (error không bao giờ được set), tools
-không bao giờ được gọi. Bản v2 sửa cả bốn lỗi harness:
+    topology → rank → investigate → verify → finalize → END
+        │        │         │
+        └────────┴─────────┴──→ END   (đặt `result` sớm: datasource lỗi, không nghi phạm, timeout, agent lỗi)
 
-  (a) ReAct loop có max_iterations (default 8) + node assess (self-
-      assessment) + node finalize_with_partial (escape hatch — luôn có
-      đường tới END, good practice #5 của team 011).
-  (b) Conditional edges THẬT: 4 router, mỗi router trả giá trị khác nhau
-      theo state (route_after_guardrail / route_after_reason /
-      route_after_act / route_after_assess).
-  (c) Checkpointer MemorySaver (langgraph 1.x import path) — bắt buộc để
-      interrupt()/resume hoạt động.
-  (d) HITL: tool rủi ro (RISKY_TOOL_NAMES, vd send_email) đi qua node
-      human_review dùng interrupt() + Command(resume=...).
+- `topology`, `rank`, `verify`, `finalize`: code, không LLM (Evidence & Statistical Layer + Verifier).
+- `investigate`: investigator chỉ đọc (stub / single / ReAct có giới hạn, chọn theo `DiagnoseConfig`), có timeout.
+- Không node nào thay đổi hệ thống. Đề xuất khắc phục (live) chỉ là gợi ý; mọi thao tác đi qua HITL ở `src/hitl/`.
 
-build_graph() nhận reason_fn / generate_fn injectable để test không cần
-API key — mock LLM, không mock graph.
+Mở rộng sau (giữ nguyên router "có `result` thì END"):
+- ReAct trên LangGraph: thay node `investigate` bằng subgraph reason → act (tool chỉ đọc) → assess, vòng có giới hạn.
+- Self-consistency F11: fan-out `investigate` ×3 bằng `Send`, gộp Borda trong `verify` (`decide_confidence` nhận list).
+
+Tên span Langfuse (`topology`, `ranking`, `investigate`, `grounding`) giữ như bản trước khi tách node.
+Agent chat của template (`/api/v1/chat`) là graph khác, ở `chat_graph.py`.
 """
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
-from langgraph.types import Command
 
-from src.agents.guardrails import GuardrailViolation, guardrails
-from src.agents.nodes.act_node import act_node
-from src.agents.nodes.assess_node import assess_node
-from src.agents.nodes.finalize_node import GenerateFn, _make_finalize, llm_generate
-from src.agents.nodes.human_review_node import human_review_node
-from src.agents.nodes.reason_node import ReasonFn, llm_reason, make_reason_node
-from src.agents.state import AgentState
-from src.config import get_settings
+from src.agents import diagnose as dg
+from src.agents.state import DiagnosisState
+from src.evidence.grounding import check_grounding, decide_confidence
+from src.evidence.known_topology import with_known_edges
+from src.evidence.ledger import EvidenceLedger
+from src.evidence.ranking import rank_suspects
+from src.evidence.topology import build_service_graph
+from src.models.rca import RCAResult, utcnow
+from src.services import tracing
 
-logger = logging.getLogger("ai20k.graph")
+logger = logging.getLogger("itops.agents.graph")
 
-__all__ = ["Command", "build_graph", "agent"]
-
-
-async def guardrail_check_node(state: AgentState) -> dict:
-    """Lớp guardrail 1 — chặn prompt injection TRƯỚC khi query chạm LLM."""
-    try:
-        guardrails.check_input(state.get("query", ""))
-    except GuardrailViolation as exc:
-        # Từ chối tường minh — KHÔNG phải silent fallback: state ghi rõ lý do.
-        return {"refusal_reason": exc.detail, "stage": "refusal"}
-    return {"stage": "guardrail"}
+__all__ = ["build_diagnosis_graph", "diagnosis_graph", "run_diagnosis_graph"]
 
 
-def make_entry_node(max_iterations: int):
-    """Seed state loop-limit MỘT lần ở entry — router sau chỉ đọc state.
-
-    Checkpointer giữ state theo thread_id, nên mỗi lượt chat mới phải reset các
-    field per-turn — nếu không refusal/tool_trace/iteration_count của lượt trước
-    dính sang lượt sau. Resume HITL đi qua Command, không qua entry, nên an toàn.
-    """
-
-    async def entry_node(state: AgentState) -> dict:
-        return {
-            "max_iterations": state.get("max_iterations", max_iterations),
-            "iteration_count": 0,
-            "refusal_reason": "",
-            "tool_trace": [],
-            "last_decision": {},
-            "pending_action": None,
-            "human_decisions": [],
-            "response": "",
-        }
-
-    return entry_node
-
-
-# ---------------------------------------------------------------------------
-# Conditional edges THẬT — mỗi router trả về đích KHÁC NHAU theo state.
-# (should_continue() cũ trả về 1 trong 2 giá trị mà nhánh error không bao
-# giờ xảy ra — tức no-op. Bốn router dưới đây đều được test phủ.)
-# ---------------------------------------------------------------------------
-
-def route_after_guardrail(state: AgentState) -> str:
-    """Input bị chặn -> finalize (nhắn từ chối); hợp lệ -> reason."""
-    return "finalize" if state.get("refusal_reason") else "reason"
-
-
-def route_after_reason(state: AgentState) -> str:
-    """Quyết định vòng này: gọi tool -> act; đã đủ -> finalize."""
-    decision = state.get("last_decision", {})
-    return "act" if decision.get("action") == "tool" else "finalize"
-
-
-def route_after_act(state: AgentState) -> str:
-    """Tool rủi ro -> human_review (HITL); tool thường -> assess."""
-    return "human_review" if state.get("pending_action") else "assess"
-
-
-def route_after_assess(state: AgentState) -> str:
-    """Self-assessment: đủ dữ kiện -> finalize; hết vòng -> partial; còn lại -> reason."""
-    if state.get("last_decision", {}).get("enough_data", False):
-        return "finalize"
-    if state.get("iteration_count", 0) >= state.get("max_iterations", 8):
-        logger.warning(
-            "assess — hết %d vòng, escape hatch -> finalize_with_partial",
-            state.get("max_iterations", 8),
-        )
-        return "finalize_with_partial"
-    return "reason"
-
-
-def build_graph(
-    *,
-    reason_fn: ReasonFn | None = None,
-    generate_fn: GenerateFn | None = None,
-    max_iterations: int | None = None,
-    checkpointer=None,
-) -> StateGraph:
-    """Compile graph. Tham số injectable để test mock LLM, không gọi API thật."""
-    settings = get_settings()
-    max_iter = max_iterations if max_iterations is not None else settings.agent_max_iterations
-
-    graph = StateGraph(AgentState)
-
-    graph.add_node("entry", make_entry_node(max_iter))
-    graph.add_node("guardrail_check", guardrail_check_node)
-    graph.add_node("reason", make_reason_node(reason_fn or llm_reason))
-    graph.add_node("act", act_node)
-    graph.add_node("human_review", human_review_node)
-    graph.add_node("assess", assess_node)
-    graph.add_node("finalize", _make_finalize(generate_fn or llm_generate, partial=False))
-    graph.add_node("finalize_with_partial", _make_finalize(generate_fn or llm_generate, partial=True))
-
-    graph.set_entry_point("entry")
-    graph.add_edge("entry", "guardrail_check")
-    graph.add_conditional_edges("guardrail_check", route_after_guardrail, ["reason", "finalize"])
-    graph.add_conditional_edges("reason", route_after_reason, ["act", "finalize"])
-    graph.add_conditional_edges("act", route_after_act, ["human_review", "assess"])
-    graph.add_edge("human_review", "assess")
-    graph.add_conditional_edges(
-        "assess",
-        route_after_assess,
-        ["reason", "finalize", "finalize_with_partial"],
+def _result(state: DiagnosisState, **fields) -> RCAResult:
+    """RCAResult với phần chung của mọi lối ra (id, mode, model, thời gian)."""
+    return RCAResult(
+        incident_id=state["incident_id"],
+        mode=state["mode"],
+        model=state["config"].model,
+        started_at=state["started_at"],
+        finished_at=utcnow(),
+        elapsed_s=round(time.monotonic() - state["t0"], 3),
+        **fields,
     )
-    graph.add_edge("finalize", END)
-    graph.add_edge("finalize_with_partial", END)
-
-    # (c) Checkpointer — MemorySaver (in-process). Prod đổi sang SqliteSaver/
-    # PostgresSaver giữ nguyên phần còn lại (team 011 dùng SqliteSaver).
-    return graph.compile(checkpointer=checkpointer if checkpointer is not None else MemorySaver())
 
 
-agent = build_graph()
+def _base(state: DiagnosisState) -> dict:
+    top5 = state["top5"]
+    return {"top5": top5, "ranking": [s.service for s in top5]}
+
+
+# ---------------------------------------------------------------------------
+# Node
+# ---------------------------------------------------------------------------
+
+async def topology_node(state: DiagnosisState) -> dict:
+    window = state["window"]
+    try:
+        with tracing.observe("topology", input={"window": [window.start.isoformat(), window.end.isoformat()]}) as sp:
+            graph = build_service_graph(state["ds"].topology(window))
+            if state["mode"] == "live":
+                graph = with_known_edges(graph)
+            sp.update(output={"nodes": len(graph.nodes), "edges": len(graph.edges),
+                              "static_edges": sum(1 for e in graph.edges.values() if e.static)})
+    except Exception as exc:  # datasource lỗi: không chặn pipeline, trả uncertain
+        return {"result": _result(state, uncertain_reason="error", summary=f"Không đọc được dữ liệu: {exc}")}
+    return {"graph": graph}
+
+
+async def rank_node(state: DiagnosisState) -> dict:
+    config, alerts = state["config"], state["alerts"]
+    try:
+        with tracing.observe("ranking", input={"k": config.top_k, "alerts": len(alerts)}) as sp:
+            top5 = rank_suspects(state["ds"], state["window"], graph=state["graph"], alerts=alerts, k=config.top_k)
+            sp.update(output=[{"rank": s.rank, "service": s.service, "score": round(s.score, 4),
+                               "per_method": s.per_method} for s in top5])
+    except Exception as exc:
+        return {"result": _result(state, uncertain_reason="error", summary=f"Không đọc được dữ liệu: {exc}")}
+
+    if not top5:
+        return {"result": _result(state, uncertain_reason="no_suspects",
+                                  summary="Tầng thống kê không thấy service bất thường.")}
+
+    ledger = EvidenceLedger()
+    for s in top5:
+        ledger.add(
+            "metrics",
+            f"Tầng thống kê xếp hạng {s.rank}, điểm {s.score:.3f}",
+            service=s.service,
+            observed_at=s.first_anomaly_at,
+            ref={"tool": "rank_suspects", "per_method": s.per_method},
+        )
+    return {"top5": top5, "ledger": ledger}
+
+
+async def investigate_node(state: DiagnosisState) -> dict:
+    config = state["config"]
+    knowledge = state.get("knowledge")
+    if knowledge is None and config.use_rag and config.model != "mock":
+        knowledge = dg._default_knowledge()
+    ctx = dg.InvestigationContext(
+        ds=state["ds"], window=state["window"], graph=state["graph"], top5=state["top5"], ledger=state["ledger"],
+        alerts=state["alerts"], config=config, incident_id=state["incident_id"], mode=state["mode"],
+        knowledge=knowledge if config.use_rag else None,
+    )
+    investigator = state.get("investigator")
+    if investigator is None:
+        investigator = dg._investigate_stub if config.model == "mock" else dg.default_investigator(config)
+    try:
+        with tracing.observe("investigate", as_type="chain", metadata={"run_index": ctx.run_index,
+                                                                      "timeout_s": config.timeout_s}) as sp:
+            run = await asyncio.wait_for(investigator(ctx), timeout=config.timeout_s)
+            sp.update(output={"root_cause": run.root_cause, "ranking": run.ranking, "cost_usd": run.cost_usd,
+                              "tokens": run.tokens, "iterations": run.iterations,
+                              "tool_calls": len(ctx.tool_trace)})
+    except TimeoutError:
+        return {"result": _result(state, **_base(state), uncertain_reason="timeout",
+                                  summary=f"Chẩn đoán quá {config.timeout_s:.0f}s.")}
+    except Exception as exc:  # LLM / mạng lỗi: giao SRE, vẫn tính chi phí đã tiêu
+        logger.warning("investigator lỗi: %s", exc)
+        return {"result": _result(state, **_base(state), uncertain_reason="error", summary=f"Agent lỗi: {exc}",
+                                  cost_usd=round(getattr(exc, "cost_usd", 0.0) + ctx.retrievals.cost_usd, 6))}
+
+    # Chi phí embedding của các lần tra RAG tính vào incident (hard cap gồm cả phần này).
+    if ctx.retrievals.cost_usd:
+        run = run.model_copy(update={"cost_usd": round(run.cost_usd + ctx.retrievals.cost_usd, 6)})
+    return {"ctx": ctx, "investigator_used": investigator, "run": run}
+
+
+async def verify_node(state: DiagnosisState) -> dict:
+    """Verifier (code): bỏ evidence / citation không có thật, kiểm path theo topology, confidence theo luật, hard cap."""
+    config, run, ctx, ledger = state["config"], state["run"], state["ctx"], state["ledger"]
+    with tracing.observe("grounding", as_type="guardrail") as sp:
+        report = check_grounding(run, ledger, state["graph"], state["window"], retrieved=ctx.retrievals.ids)
+        citations = ctx.retrievals.citations(report.cited_refs)
+        evidence, _ = ledger.resolve(report.grounded_ids)
+        if config.model == "mock" and state["investigator_used"] is dg._investigate_stub:
+            confidence, reason = "uncertain", "not_implemented"
+        else:
+            confidence, reason = decide_confidence([run], [report])
+        # Hard cap / incident tính ở đây, không phụ thuộc Langfuse.
+        over_budget = run.cost_usd > config.budget_usd
+        if over_budget:
+            confidence, reason = "uncertain", "budget_exceeded"
+        sp.update(
+            output={
+                "confidence": confidence,
+                "uncertain_reason": reason,
+                "grounded": len(report.grounded_ids),
+                "dropped_ids": report.dropped_ids,
+                "bad_edges": [f"{c}→{s}" for c, s in report.bad_edges],
+                "citations": report.cited_refs,
+                "dropped_refs": report.dropped_refs,
+                "cost_usd": run.cost_usd,
+                "budget_usd": config.budget_usd,
+            },
+            level="WARNING" if over_budget or report.dropped_ids or report.dropped_refs else "DEFAULT",
+        )
+    return {"report": report, "citations": citations, "evidence": evidence,
+            "confidence": confidence, "uncertain_reason": reason}
+
+
+async def finalize_node(state: DiagnosisState) -> dict:
+    run, report, confidence, reason = state["run"], state["report"], state["confidence"], state["uncertain_reason"]
+    summary = run.summary
+    if report.dropped_ids:
+        summary += f" (Verifier bỏ {len(report.dropped_ids)} evidence không có thật: {', '.join(report.dropped_ids[:5])})"
+    if report.dropped_refs:
+        summary += (f" (Verifier bỏ {len(report.dropped_refs)} trích dẫn không có trong kết quả tra cứu: "
+                    f"{', '.join(report.dropped_refs[:5])})")
+    if reason == "path_invalid" and report.bad_edges:
+        summary += " (Cạnh không có trong topology: " + ", ".join(f"{c}→{s}" for c, s in report.bad_edges) + ")"
+
+    recommendation = None
+    # Replay (bench RCAEval) dừng sau kết luận (PRD Hình 5, bước 6): không gợi ý khắc phục, không HITL;
+    # bỏ cả gợi ý thô trong `runs` để file kết quả bench không mang đề xuất nào.
+    if state["mode"] == "replay":
+        run = run.model_copy(update={"recommendation": None})
+    elif confidence != "uncertain":
+        recommendation = dg._check_recommendation(run.recommendation, run.root_cause, state["graph"], state["top5"])
+    return {"result": _result(
+        state,
+        confidence=confidence,
+        uncertain_reason=reason,
+        top5=state["top5"],
+        ranking=run.ranking or _base(state)["ranking"],
+        evidence=state["evidence"],
+        propagation_path=run.propagation_path,
+        ruled_out=run.ruled_out,
+        root_cause=run.root_cause if confidence != "uncertain" else None,
+        fault_type=run.fault_type if confidence != "uncertain" else None,
+        summary=summary.strip(),
+        references=report.cited_refs,
+        citations=state["citations"],
+        recommendation=recommendation,
+        runs=[run],
+        cost_usd=run.cost_usd,
+    )}
+
+
+# ---------------------------------------------------------------------------
+# Router + graph
+# ---------------------------------------------------------------------------
+
+def _next_or_end(next_node: str):
+    def route(state: DiagnosisState) -> str:
+        return END if "result" in state else next_node
+
+    route.__name__ = f"route_to_{next_node}"
+    return route
+
+
+def build_diagnosis_graph():
+    """Compile graph chẩn đoán. Không checkpointer: mỗi lần chạy một state mới, không resume."""
+    g = StateGraph(DiagnosisState)
+    g.add_node("topology", topology_node)
+    g.add_node("rank", rank_node)
+    g.add_node("investigate", investigate_node)
+    g.add_node("verify", verify_node)
+    g.add_node("finalize", finalize_node)
+
+    g.set_entry_point("topology")
+    g.add_conditional_edges("topology", _next_or_end("rank"), ["rank", END])
+    g.add_conditional_edges("rank", _next_or_end("investigate"), ["investigate", END])
+    g.add_conditional_edges("investigate", _next_or_end("verify"), ["verify", END])
+    g.add_edge("verify", "finalize")
+    g.add_edge("finalize", END)
+    return g.compile()
+
+
+diagnosis_graph = build_diagnosis_graph()
+
+
+async def run_diagnosis_graph(state: DiagnosisState) -> RCAResult:
+    final = await diagnosis_graph.ainvoke(state)
+    return final["result"]

@@ -9,11 +9,6 @@ Thư mục này chứa prompt dưới dạng `.md` file tách khỏi code (inspi
 
 ## Cấu trúc
 
-- `system_prompt.md` — system prompt đầy đủ, XML tags (`<role>` / `<context>` /
-  `<instructions>` / `<rules>` / `<safeguards>` / `<output_format>` /
-  `<verification>`). Inspire team 002, 004, 007.
-- `safeguards.md` — quy tắc an toàn tách bạch khỏi personality (inspire team 005).
-- `citation_rules.md` — contract citation với frontend (inspire team 006).
 - `rca_mvp.md` + `rca_mvp_context.md` — investigator 1 lần gọi (MVP-03): system + context sự cố.
 - `rca_react.md` + `rca_react_protocol_json.md` / `rca_react_protocol_native.md` — investigator ReAct có giới hạn
   (G4-02): `{{tools}}`, `{{protocol}}`, `{{max_iterations}}`, `{{max_calls_per_round}}`; context sự cố dùng chung
@@ -21,18 +16,15 @@ Thư mục này chứa prompt dưới dạng `.md` file tách khỏi code (inspi
 
 ## Placeholder
 
-Dùng `{{tên_biến}}` — `src/agents/prompts.py` sẽ substitute. Ví dụ:
-`{{shared_rules}}`, `{{safeguards}}`.
+Dùng `{{tên_biến}}`; code render thay thế bằng `str.replace` (vd. `render_app_context()` trong
+`src/agents/prompts.py` điền `{{app_description}}`, `{{telemetry_notes}}` từ app profile).
 
 ## Loader
 
 ```python
-from src.agents.prompts import load_prompt, SHARED_RULES
+from src.agents.prompts import load_prompt, render_app_context
 
-prompt = load_prompt("system_prompt.md").format(
-    shared_rules=SHARED_RULES,
-    safeguards=load_prompt("safeguards.md"),
-)
+system = render_app_context(load_prompt("rca_react.md"))
 ```
 
-Loader cache (`@lru_cache`) để không đọc disk nhiều lần (inspire team 003).
+Loader cache (`@lru_cache`) để không đọc disk nhiều lần.

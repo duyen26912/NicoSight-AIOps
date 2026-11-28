@@ -25,7 +25,7 @@ class Settings(BaseSettings):
 
     # OpenAI API key: dùng chung cho agent RCA, embedding RAG và agent chat của template. Rỗng = stub, không gọi mạng.
     openai_api_key: str = ""
-    # Agent chat của template (src/services/llm.py, POST /chat): gỡ ở G4-21 đợt 3, agent RCA không dùng.
+    # Agent chat của template (trang "AI Agent", POST /chat; src/services/llm.py, chat_graph.py). Agent RCA không dùng.
     model_classify: str = "gpt-4o-mini"  # cheap: classify / route / quyết định tool
     model_generate: str = "gpt-4o"  # strong: sinh câu trả lời cuối
     model_judge: str = "gpt-4o-mini"  # judge: khác model_generate mặc định
@@ -64,8 +64,7 @@ class Settings(BaseSettings):
     langfuse_base_url: str = "https://jp.cloud.langfuse.com"
     langfuse_tracing_environment: str = "development"
 
-    # Agent loop — escape hatch chống loop vô hạn (bài học team 011:
-    # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
+    # Số vòng ReAct tối đa của agent chat template (chat_graph.py). Agent RCA dùng DiagnoseConfig.max_iterations.
     agent_max_iterations: int = Field(default=8, ge=1, le=50)
 
     # Database (G3-09): PostgreSQL 16 + pgvector, postgresql://<role>@<host>:5432/aiops. Rỗng = không dùng DB.

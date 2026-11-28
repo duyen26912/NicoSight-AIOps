@@ -16,14 +16,14 @@
 
 - **Source of truth kỹ thuật**: code trong `src/`. File `.md` (kể cả file này) chỉ là
   tóm tắt — khi mâu thuẫn, CODE WINS (inspire team 011 source-of-truth rule).
-- **Agent graph**: `src/agents/graph.py` — ReAct harness loop: guardrail → reason → act
-  (tools, HITL interrupt cho risky tools) → assess → finalize (escape hatch max-iterations).
-  Pattern pipeline thay thế: safety → retrieve → synthesize → validate (nodes/ còn lại,
-  dùng khi cần RAG pipeline tuyến tính thay vì ReAct loop). Đừng thêm node mà không cập nhật state schema.
+- **Graph chẩn đoán**: `src/agents/graph.py` (LangGraph, state `DiagnosisState` ở `state.py`):
+  topology → rank → investigate → verify → finalize; `diagnose()` là điểm vào duy nhất.
+  Đừng thêm node mà không cập nhật state schema.
+- **Agent chat của template** (trang "AI Agent", `POST /api/v1/chat`): `src/agents/chat_graph.py` +
+  `chat_state.py`, nodes reason → act → human_review → assess → finalize trong `nodes/`.
 - **Prompts**: nằm ở `prompts/*.md` (external file, `{{placeholder}}`). KHÔNG nhúng
   prompt dài trong Python string.
-- **Safety guardrail**: DANGER_KEYWORDS ở `nodes/safety_node.py`. Domain-specific →
-  team phải cập nhật theo app của mình.
+- **Guardrail agent chat**: `src/agents/guardrails.py` (chặn prompt injection trước LLM).
 - **Logging hooks**: `.claude/.cursor/.codex/.gemini/.github` auto-log prompt vào
   `.ai-log/`. KHÔNG disable, KHÔNG bypass `--no-verify`.
 
@@ -42,14 +42,12 @@ Slash commands (Claude Code): `/feature`, `/eval` (xem `.claude/commands/`).
 
 ```
 src/agents/
-  graph.py            # LangGraph orchestration (retry loop, safety gate)
-  state.py            # AgentState TypedDict
-  prompts.py          # loader + SHARED_RULES
-  personas.py         # persona registry (frozen dataclass)
-  nodes/              # reason, act, assess, human_review, finalize (ReAct loop)
-  #                     # + safety, retrieve, synthesize, validate (pattern pipeline)
-  tools/knowledge.py  # @tool: search_knowledge (RAG+citation), calculate (safe eval)
-prompts/              # system_prompt.md, safeguards.md, citation_rules.md
+  diagnose.py         # diagnose(): điểm vào chẩn đoán, chạy graph.py
+  graph.py, state.py  # LangGraph chẩn đoán: topology → rank → investigate → verify → finalize
+  investigator.py, react_investigator.py  # investigator chỉ đọc (single / ReAct có giới hạn)
+  chat_graph.py, chat_state.py, nodes/    # agent chat của template (POST /api/v1/chat)
+  prompts.py          # loader + render_app_context
+prompts/              # rca_*.md (investigator), postmortem.md
 eval/                 # bench (Track A), live (Track C), runner mẫu + thresholds
 ```
 
@@ -57,6 +55,4 @@ eval/                 # bench (Track A), live (Track C), runner mẫu + threshol
 
 - **Mock-first LLM**: để template chạy được ngay khi clone → giảm friction sinh viên.
 - **External prompt files**: tách prompt khỏi code → mentor review được, diff rõ.
-- **Defence-in-depth safety**: guardrail ở cả prompt (safeguards.md) LẪN code
-  (safety_node) → chống jailbreak bỏ qua 1 lớp.
 - **Retry loop trong graph**: dùng conditional edge thay vì try/except đệ quy.

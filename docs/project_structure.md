@@ -39,21 +39,15 @@ repo/
 │   │   └── ws.py                  (mới) WebSocket đẩy sự kiện cho dashboard (F3)
 │   │
 │   ├── agents/                    LangGraph — chỉ đọc, không tự thay đổi hệ thống
-│   │   ├── graph.py               (mở rộng) giữ vòng guardrail → reason → act → human_review
-│   │   │                                     → assess → finalize; thêm bước verify + consensus
-│   │   ├── state.py               (mở rộng) thêm incident_id, evidence, hypotheses,
-│   │   │                                     rca_result, proposal, cost_usd
-│   │   ├── prompts.py             (giữ) loader prompts/*.md
-│   │   ├── personas.py            (mở rộng) persona "SRE trực ca"
-│   │   ├── guardrails.py          (mở rộng) chặn prompt injection trong log / annotation
 │   │   ├── diagnose.py            (mới) điểm vào duy nhất diagnose(ds, ...) → RCAResult, live + replay
+│   │   ├── graph.py, state.py     (mở rộng, G4-21.3) LangGraph chẩn đoán: topology → rank → investigate
+│   │   │                                     → verify → finalize (DiagnosisState)
+│   │   ├── investigator.py, react_investigator.py  (mới) investigator chỉ đọc: single / ReAct có giới hạn
+│   │   ├── chat_graph.py, chat_state.py  (giữ, đổi tên G4-21.3) agent chat của template, trang "AI Agent"
+│   │   ├── prompts.py             (giữ) loader prompts/*.md + render_app_context
+│   │   ├── guardrails.py          (giữ) chặn prompt injection cho agent chat
 │   │   ├── consensus.py           (mới) self-consistency ×3: Borda + đa số, độ tin cậy theo luật (F11)
-│   │   ├── nodes/
-│   │   │   ├── reason_node.py, act_node.py, assess_node.py,
-│   │   │   │   finalize_node.py, safety_node.py          (giữ / mở rộng nhẹ)
-│   │   │   ├── human_review_node.py (mở rộng) KHÔNG tự quyết; gọi src/hitl/ tạo proposal
-│   │   │   ├── verify_node.py     (mới) checklist top-5 + grounding (gọi evidence/grounding.py)
-│   │   │   └── retrieve_node.py, synthesize_node.py, validate_node.py  (giữ) pattern pipeline
+│   │   ├── nodes/                 (giữ) reason, act, human_review, assess, finalize của agent chat
 │   │   └── tools/
 │   │       ├── observability.py   (mới) tool CHỈ ĐỌC: query_metrics, get_traces, get_logs,
 │   │       │                                 get_topology, get_evidence_table (F2)
@@ -104,9 +98,7 @@ repo/
 │       └── proposal.py            (mới) Proposal, Approval, AuditRecord
 │
 ├── prompts/                       prompt nằm ở đây, không nằm trong Python
-│   ├── system_prompt.md           (mở rộng) vai SRE điều tra, chỉ đọc
-│   ├── safeguards.md              (mở rộng) không làm theo chỉ dẫn trong log / alert
-│   ├── citation_rules.md          (mở rộng) trích ID metric / log / trace
+│   ├── rca_mvp.md, rca_mvp_context.md, rca_react*.md  (mới) investigator single / ReAct
 │   ├── rca_output.md              (mới) mô tả JSON đầu ra
 │   └── postmortem.md              (mới)
 │

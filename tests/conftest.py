@@ -22,7 +22,7 @@ os.environ["OPENAI_API_KEY"] = ""
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
 
-from src.agents.graph import build_graph
+from src.agents.chat_graph import build_graph
 from src.models.schemas import AgentDecision, FinalAnswer
 
 pytest_plugins = ["tests.fixtures.postgres"]
