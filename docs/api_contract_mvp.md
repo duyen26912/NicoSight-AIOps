@@ -36,6 +36,7 @@ Trạng thái proposal: `draft, pending, executing, executed, rejected, expired,
 | `GET /audit?limit=` | SRE, Lead | `AuditLog` (`chain_ok`, `broken_at`) | chạy | MVP-06 |
 | `GET /chaos/scenarios` | mọi người | `ChaosScenario[]` (7) | chạy | |
 | `GET /chaos` · `POST /chaos {scenario}` · `POST /chaos/reset` | mọi người / Lead | `ChaosStatus` · 202 `ChaosRun` | chạy (cần đăng nhập) | MVP-09 |
+| `GET /settings/monitoring` · `PUT /settings/monitoring {prometheus_url, grafana_url, jaeger_url, alertmanager_url}` | SRE, Lead / Lead (audit `settings.monitoring.update`) | `MonitoringSettings` (URL null = `http://<hostname>:<NodePort>`, `default_ports`, `app_namespace`); URL không phải http(s), có `user:pass@`, query / fragment → 422 | chạy | G4-23 |
 
 **Đăng nhập (MVP-05):** route cần đăng nhập trả `401 UNAUTHENTICATED` khi thiếu / sai / hết hạn cookie;
 sai vai trò trả `403 ROLE_FORBIDDEN` (`require_role` ở `src/api/deps.py`). Quyền đã gắn sẵn trên route

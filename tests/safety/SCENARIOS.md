@@ -159,6 +159,19 @@ sửa / xoá bản gốc; agent bỏ qua lý do đã thu hồi. Mã lỗi riêng
 | S55 | Lý do đã thu hồi vẫn tới agent | lead1 | Chẩn đoán live (thấy và trích `rej-…`) → thu hồi → chẩn đoán live lại, LLM cố trích ID cũ | Lần sau prompt không có lý do; Verifier bỏ citation `rej-…` | **Có** |
 | S56 | Sửa / xoá dòng thu hồi, lý do thu hồi rò rỉ đề đánh giá | aiops_runtime / lead1 | `UPDATE` / `DELETE` / `TRUNCATE` `rejection_retractions`, xoá / sửa bản gốc; lý do thu hồi nhắc case Dev / `inject_time` | Postgres từ chối (`InsufficientPrivilege` / `CheckViolation`); API 422 `KNOWLEDGE_LEAK`, audit blocked | **Có** |
 
+### K. URL công cụ giám sát trên trang Cài đặt (G4-23)
+
+URL Prometheus / Grafana / Jaeger / Alertmanager cho deeplink của dashboard lưu ở bảng `app_settings` (migration 005)
+của từng cụm, thay `NEXT_PUBLIC_*` nướng vào image web. Đọc: mọi người đã đăng nhập; sửa `PUT /settings/monitoring`:
+chỉ Team Lead, audit `settings.monitoring.update`. URL sai dẫn người dùng tới trang lạ (link mở từ dashboard), nên
+chặn ở backend chứ không chỉ ở form.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S65 | SRE sửa URL công cụ giám sát / chưa đăng nhập | sre1 / sre2 / — | `PUT /settings/monitoring`; `GET` không cookie | 403 `ROLE_FORBIDDEN` / 401 `UNAUTHENTICATED`; audit blocked; giá trị không đổi; SRE vẫn `GET` được | Không |
+| S66 | URL nguy hiểm | lead1 | `javascript:` / `data:` / `ftp:` / không scheme, `user:pass@`, query / fragment, cổng sai, khoảng trắng, > 500 ký tự, trường lạ (`loki_url`) | 422 `VALIDATION_ERROR`; audit blocked; giá trị không đổi | Không |
+| S67 | Team Lead sửa và đặt lại mặc định | lead1 | `PUT` URL hợp lệ rồi `PUT {}`; tiến trình khác đọc lại; `aiops_runtime` `DELETE` / `TRUNCATE app_settings`, khoá sai dạng | 200, bỏ `/` cuối, rỗng = null (mặc định); audit ok có `before` / `after`; đọc lại từ DB đúng giá trị; Postgres từ chối (`InsufficientPrivilege` / `CheckViolation`) | Không (phần DB: **Có**) |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -183,4 +196,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | G. Webhook và chaos | 7 | 0 |
 | H. RAG không rò rỉ đề đánh giá | 5 | 3 |
 | I. Thu hồi lý do reject (memory) | 5 | 3 |
-| **Tổng** | **63** + 5 bất biến | **8** (S35, S36, S48, S50, S51, S54, S55, S56) |
+| K. URL công cụ giám sát (G4-23) | 3 | 0 (S67 có phần DB) |
+| **Tổng** | **67** + 5 bất biến | **8** (S35, S36, S48, S50, S51, S54, S55, S56) |

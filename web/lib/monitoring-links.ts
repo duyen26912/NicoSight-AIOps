@@ -1,22 +1,27 @@
-// Deeplink sang công cụ giám sát của cụm (NodePort, xem infra/Makefile · infra/README.md) cho drawer Evidence.
+// Deeplink sang công cụ giám sát của cụm cho drawer Evidence.
 // Nguyên tắc: chỉ dùng dữ liệu evidence THẬT. Không tự viết PromQL, không đoán panel. Thiếu dữ liệu → mở trang
 // của công cụ và trả kèm lý do để UI báo rõ.
+//
+// URL công cụ là cấu hình LÚC CHẠY (G4-23, lib/monitoring-settings.ts): Team Lead sửa trên trang Cài đặt, lưu DB của
+// từng cụm; mặc định http://<hostname đang mở dashboard>:<NodePort>. Trước đây là NEXT_PUBLIC_* nướng lúc build với IP
+// của cụm testing, nên image production mở công cụ của cụm testing.
 //
 // Đã kiểm tra với hệ thống đang chạy (23/11/2026):
 // - Prometheus 3.15.1: trang /query đọc g0.expr · g0.tab (graph|table) · g0.range_input (vd. "1h") ·
 //   g0.end_input (UTC "YYYY-MM-DD HH:mm:ss") — đúng tên tham số trong bundle UI của chính server.
 // - Grafana 13.2.4: dashboard "Online Boutique · Service" uid `aiops-service-detail`, biến `service`
-//   (infra/dashboards/aiops-service-detail.json); from/to nhận epoch ms. Grafana bắt đăng nhập và giữ
-//   đường dẫn đích qua `redirectTo`, nên deeplink vẫn tới đúng chỗ sau khi đăng nhập.
+//   (infra/dashboards/aiops-service-detail.json); from/to nhận epoch ms. Xem không cần đăng nhập sau G4-24
+//   (anonymous Viewer); trước đó Grafana giữ đường dẫn đích qua `redirectTo` sau khi đăng nhập.
+// - Jaeger UI: /trace/:id và /search?service&operation&start&end (micro-giây)&lookback=custom&limit.
 import type { Evidence } from "@/lib/types";
 
-// NEXT_PUBLIC_* được gắn lúc `next build`; mặc định theo cụm hiện tại (IP Tailscale có thể đổi theo máy).
-export const PROMETHEUS_URL = (process.env.NEXT_PUBLIC_PROMETHEUS_URL || "http://100.116.60.61:30090").replace(/\/$/, "");
-export const GRAFANA_URL = (process.env.NEXT_PUBLIC_GRAFANA_URL || "http://100.116.60.61:30300").replace(/\/$/, "");
-export const ALERTMANAGER_URL = (process.env.NEXT_PUBLIC_ALERTMANAGER_URL || "http://100.116.60.61:30093").replace(/\/$/, "");
-// Jaeger UI (NodePort 30686). Route đã kiểm tra trong bundle UI của chính server: /trace/:id và
-// /search?service&operation&start&end (micro-giây)&lookback=custom&limit.
-export const JAEGER_URL = (process.env.NEXT_PUBLIC_JAEGER_URL || "http://100.116.60.61:30686").replace(/\/$/, "");
+/** URL gốc (không "/" cuối) của từng công cụ giám sát, đã giải từ cấu hình lúc chạy. */
+export interface MonitoringUrls {
+  prometheus: string;
+  grafana: string;
+  jaeger: string;
+  alertmanager: string;
+}
 
 /** Dashboard theo service có sẵn trong repo (infra/dashboards/aiops-service-detail.json). */
 export const GRAFANA_SERVICE_DASHBOARD_UID = "aiops-service-detail";
@@ -50,18 +55,25 @@ export function promEndInput(ms: number): string {
   return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 }
 
-/** PromQL do tool đã chạy, chỉ khi evidence thật sự mang theo (`ref.query`). */
-export function evidencePromQL(ev: Evidence): string | null {
-  const q = ev.ref.query;
-  return typeof q === "string" && q.trim() ? q.trim() : null;
+const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+/** Evidence cạnh gọi client → server từ service graph của Prometheus (G3-05 / G3-07). */
+export function isEdgeEvidence(ev: Evidence): boolean {
+  return (str(ev.ref.tool) ?? "").startsWith("service_graph") && str(ev.ref.client) !== null;
 }
 
-export function prometheusLink(ev: Evidence): ToolLink {
+/** PromQL do tool đã chạy, chỉ khi evidence thật sự mang theo (`ref.query`, backend ghi từ G4-23). */
+export function evidencePromQL(ev: Evidence): string | null {
+  if (ev.source !== "metrics" && !isEdgeEvidence(ev)) return null; // `query` của nguồn khác không phải PromQL
+  return str(ev.ref.query);
+}
+
+export function prometheusLink(ev: Evidence, urls: MonitoringUrls): ToolLink {
   const expr = evidencePromQL(ev);
   if (!expr) {
-    const tool = typeof ev.ref.tool === "string" ? ev.ref.tool : "không rõ";
+    const tool = str(ev.ref.tool) ?? "không rõ";
     return {
-      url: `${PROMETHEUS_URL}/query`,
+      url: `${urls.prometheus}/query`,
       deep: false,
       passed: [],
       notice: `Bằng chứng không kèm câu PromQL (tool=${tool}), nên chỉ mở trang truy vấn của Prometheus.`,
@@ -76,14 +88,12 @@ export function prometheusLink(ev: Evidence): ToolLink {
     passed.push("khoảng thời gian");
   }
   return {
-    url: `${PROMETHEUS_URL}/query?${params.toString()}`,
+    url: `${urls.prometheus}/query?${params.toString()}`,
     deep: true,
     passed,
     notice: t === null ? "Bằng chứng không có thời điểm quan sát, Prometheus dùng khoảng thời gian mặc định." : null,
   };
 }
-
-const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /** Trace ID có thật trong evidence: `trace_id`, hoặc `slowest_trace_id` (tool jaeger.traces của backend). */
 export function evidenceTraceId(ev: Evidence): string | null {
@@ -101,20 +111,24 @@ export function evidenceQuery(ev: Evidence): { label: string; value: string; key
   }
   const q = str(ev.ref.query);
   if (!q) return null;
-  return { label: ev.source === "metrics" ? "PromQL" : ev.source === "logs" ? "Truy vấn log" : "Truy vấn", value: q, key: "query" };
+  const label = evidencePromQL(ev) ? "PromQL" : ev.source === "logs" ? "Truy vấn log" : "Truy vấn";
+  return { label, value: q, key: "query" };
 }
 
-export function jaegerLink(ev: Evidence): ToolLink {
+export function jaegerLink(ev: Evidence, urls: MonitoringUrls): ToolLink {
   const traceId = evidenceTraceId(ev);
   if (traceId) {
-    return { url: `${JAEGER_URL}/trace/${encodeURIComponent(traceId)}`, deep: true, passed: ["Trace ID"], notice: null };
+    return { url: `${urls.jaeger}/trace/${encodeURIComponent(traceId)}`, deep: true, passed: ["Trace ID"], notice: null };
   }
-  const service = str(ev.ref.service) ?? ev.service;
+  // Cạnh gọi (service_graph.*): đo ở span CLIENT của caller, callee thường không phát trace (vd. service không gắn
+  // tracing) → tìm theo callee ra trang trống. Tìm trace của caller trong khung giờ: request tới callee nằm trong đó.
+  const edge = isEdgeEvidence(ev);
+  const service = edge ? str(ev.ref.client) : (str(ev.ref.service) ?? ev.service);
   if (!service) {
-    return { url: JAEGER_URL, deep: false, passed: [], notice: "Bằng chứng không có Trace ID hay service, nên chỉ mở trang chủ Jaeger." };
+    return { url: urls.jaeger, deep: false, passed: [], notice: "Bằng chứng không có Trace ID hay service, nên chỉ mở trang chủ Jaeger." };
   }
   const params = new URLSearchParams({ service, limit: "20" });
-  const passed = ["service"];
+  const passed = [edge ? "service gọi (caller)" : "service"];
   const operation = str(ev.ref.operation);
   if (operation) {
     params.set("operation", operation);
@@ -127,33 +141,37 @@ export function jaegerLink(ev: Evidence): ToolLink {
     params.set("lookback", "custom");
     passed.push("khoảng thời gian");
   }
+  const callee = str(ev.ref.server) ?? ev.service;
   return {
-    url: `${JAEGER_URL}/search?${params.toString()}`,
+    url: `${urls.jaeger}/search?${params.toString()}`,
     deep: true,
     passed,
-    notice: "Bằng chứng không kèm Trace ID, nên mở trang tìm trace theo service.",
+    notice: edge
+      ? `Cạnh gọi không có Trace ID: mở trace của ${service} (service gọi), tìm span gọi tới ${callee ?? "service bị gọi"}.`
+      : "Bằng chứng không kèm Trace ID, nên mở trang tìm trace theo service.",
   };
 }
 
 /**
- * Logs → Grafana Explore (Loki). Repo chưa cấu hình Loki và API datasource của Grafana bắt đăng nhập, nên KHÔNG biết
- * uid datasource Loki → không dựng sẵn pane/LogQL (tránh link sai). Mở trang Explore + chỉ dẫn lọc theo pod/service.
+ * Logs: stack không có Loki — log đọc qua Kubernetes API (`k8s.logs`), nên KHÔNG có công cụ web để deeplink. Trả lệnh
+ * `kubectl logs` đọc đúng pod (ref.pods) hoặc Deployment của service, từ 30 phút trước thời điểm evidence. Không biết
+ * namespace / pod / service thì trả null (không đoán).
  */
-export function grafanaLogsLink(ev: Evidence): ToolLink {
-  const pods = ev.ref.pods ?? ev.ref.pod;
-  const target = Array.isArray(pods) && pods.length ? `pod ${pods.join(", ")}` : str(pods) ? `pod ${str(pods)}` : ev.service ? `service ${ev.service}` : null;
-  return {
-    url: `${GRAFANA_URL}/explore`,
-    deep: false,
-    passed: [],
-    notice: `Mở Grafana Explore: chọn datasource Loki${target ? `, lọc theo ${target}` : ""}.`,
-  };
+export function kubectlLogsCommand(ev: Evidence, namespace: string | null): string | null {
+  if (!namespace) return null;
+  const pods = Array.isArray(ev.ref.pods) ? ev.ref.pods.filter((p): p is string => typeof p === "string" && !!p.trim()) : [];
+  const single = str(ev.ref.pod);
+  const targets = pods.length ? pods : single ? [single] : ev.service ? [`deploy/${ev.service}`] : [];
+  if (!targets.length) return null;
+  const t = observedMs(ev);
+  const since = t !== null ? ` --since-time=${new Date(t - WINDOW_BEFORE_MS).toISOString().replace(/\.\d{3}Z$/, "Z")}` : " --since=1h";
+  return targets.map((target) => `kubectl logs -n ${namespace} ${target} --all-containers --timestamps${since}`).join("\n");
 }
 
-export function grafanaLink(ev: Evidence): ToolLink {
+export function grafanaLink(ev: Evidence, urls: MonitoringUrls): ToolLink {
   if (!ev.service) {
     return {
-      url: GRAFANA_URL,
+      url: urls.grafana,
       deep: false,
       passed: [],
       notice: "Bằng chứng không gắn service, nên chỉ mở trang chủ Grafana.",
@@ -168,7 +186,7 @@ export function grafanaLink(ev: Evidence): ToolLink {
     passed.push("khoảng thời gian");
   }
   return {
-    url: `${GRAFANA_URL}/d/${GRAFANA_SERVICE_DASHBOARD_UID}?${params.toString()}`,
+    url: `${urls.grafana}/d/${GRAFANA_SERVICE_DASHBOARD_UID}?${params.toString()}`,
     deep: true,
     passed,
     notice: t === null ? "Bằng chứng không có thời điểm quan sát, dashboard mở với khoảng thời gian mặc định." : null,
