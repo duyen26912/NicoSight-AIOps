@@ -181,7 +181,7 @@ async def test_runbook_references_are_counted_by_code(monkeypatch):
     from src.agents.tools import observability as obs
 
     monkeypatch.setattr(obs, "RUNBOOK_SEARCH", lambda q, k: [obs.RunbookHit("rb:memory#0", "OOM", "tăng limit")])
-    llm = ScriptedLLM(tools(("search_runbook", {"query": "OOMKilled memory"})),
+    llm = ScriptedLLM(tools(("search_knowledge", {"query": "OOMKilled memory"})),
                       lambda m: final(m, references=["rb:bịa#9"]))
     res, _ = await run(llm)
     assert "[rb:memory#0]" in llm.calls[1][-1]["content"]
@@ -209,26 +209,95 @@ async def test_first_turn_gets_same_rag_knowledge_as_single(monkeypatch):
     assert res.references == ["re2-ss-0001"] and [c.ref for c in res.citations] == ["re2-ss-0001"]
 
 
-def test_search_runbook_uses_knowledge_store_when_present():
+class SyncStore:
+    """KnowledgeStore giả, bản đồng bộ (tool chạy trong thread gọi `store.search`): lọc theo nguồn, ghi lời tra."""
+
+    def __init__(self, hits, fail=False):
+        self.hits, self.fail, self.calls = hits, fail, []
+
+    def search(self, query, k=5, sources=None):
+        from src.services.vector_store import SearchResult
+
+        self.calls.append((query, k, list(sources) if sources is not None else None))
+        if self.fail:
+            raise RuntimeError("db down")
+        return SearchResult([h for h in self.hits if sources is None or h.kind in sources][:k], "vector",
+                            "text-embedding-3-small", input_tokens=20, cost_usd=0.000002)
+
+    async def asearch(self, query, k=5, sources=None):  # lượt 0 (retrieve_for_prompt) dùng bản async
+        return self.search(query, k, sources)
+
+
+def _hits():
+    from src.services.vector_store import KnowledgeHit
+
+    return [KnowledgeHit(id="rb-02#a", kind="runbook", source="rb-02.md", title="OOM", content="tăng limit", score=0.8),
+            KnowledgeHit(id="re1-ob-0007", kind="train_incident", source="rcaeval:re1-ob/re1-ob-0007",
+                         title="re1-ob-0007: mem tại y", content="memory tăng rất mạnh", score=0.9)]
+
+
+def test_search_knowledge_tool_calls_g408_core_with_source_filter():
+    """Tool ReAct đi qua đúng `rag.search_knowledge_sync` (G4-08): lọc nguồn, ghi sổ tra cứu + chi phí embedding."""
     from types import SimpleNamespace
 
     from src.agents.tools import observability as obs
     from src.agents.tools.rag import RetrievalLog
-    from src.services.vector_store import KnowledgeHit, SearchResult
 
-    hit = KnowledgeHit(id="rb-02#a", kind="runbook", source="rb-02.md", title="OOM", content="tăng limit", score=0.8)
-    store = SimpleNamespace(search=lambda q, k, sources=None: SearchResult([hit], "vector"))
-    ctx = SimpleNamespace(config=DiagnoseConfig(model="mock-llm"), knowledge=store, retrievals=RetrievalLog())
-    sink = SimpleNamespace(references=[])
-    notes = obs._search_runbook(ctx, sink, "OOMKilled", 2)
-    assert sink.references == ["rb-02#a"] and ctx.retrievals.ids == {"rb-02#a"} and "[rb-02#a]" in notes[0]
+    store = SyncStore(_hits())
+    ctx = SimpleNamespace(config=DiagnoseConfig(model="mock-llm"), knowledge=store, retrievals=RetrievalLog(),
+                          ledger=None)
+    res = obs.run_tool(ctx, "search_knowledge", {"query": "memory tăng mạnh", "source": "train_incident", "k": 2})
+    assert res.ok and res.references == ["re1-ob-0007"] and "(train_incident)" in res.content
+    assert store.calls == [("memory tăng mạnh", 2, ["train_incident"])]
+    assert ctx.retrievals.ids == {"re1-ob-0007"} and ctx.retrievals.cost_usd > 0
+    assert ctx.retrievals.searches[0]["sources"] == ["train_incident"]
+    assert not res.evidence_ids  # tri thức tham khảo không phải evidence của sự cố
 
-    def boom(q, k, sources=None):
-        raise RuntimeError("db down")
+    both = obs.run_tool(ctx, "search_knowledge", {"query": "OOMKilled"})
+    assert set(both.references) == {"rb-02#a", "re1-ob-0007"} and store.calls[-1][2] is None
 
-    ctx.knowledge = SimpleNamespace(search=boom)
-    assert "lỗi" in obs._search_runbook(ctx, SimpleNamespace(references=[]), "x", 2)[0]
-    assert ctx.retrievals.errors
+    bad = obs.run_tool(ctx, "search_knowledge", {"query": "x", "source": "dev_case"})
+    assert not bad.ok and bad.error == "bad_args" and "train_incident" in bad.content
+    assert len(store.calls) == 2  # tham số sai không chạm kho
+
+
+def test_search_knowledge_tool_store_error_and_no_store():
+    from types import SimpleNamespace
+
+    from src.agents.tools import observability as obs
+    from src.agents.tools.rag import RetrievalLog
+
+    ctx = SimpleNamespace(config=DiagnoseConfig(model="mock-llm"), knowledge=SyncStore([], fail=True),
+                          retrievals=RetrievalLog(), ledger=None)
+    res = obs.run_tool(ctx, "search_knowledge", {"query": "x"})
+    assert res.ok and "lỗi" in res.content and not res.references and ctx.retrievals.errors
+
+    ctx.knowledge = None  # máy dev / test không có pgvector: thẻ Train không tra được, runbook theo từ khoá
+    res = obs.run_tool(ctx, "search_knowledge", {"query": "x", "source": "train_incident"})
+    assert res.ok and "chưa sẵn sàng" in res.content and not res.references
+
+
+def test_search_knowledge_schema_has_source_enum():
+    from src.agents.tools import observability as obs
+    from src.agents.tools.rag import KNOWLEDGE_SOURCES
+
+    spec = next(t["function"] for t in obs.openai_tools() if t["function"]["name"] == "search_knowledge")
+    assert spec["parameters"]["properties"]["source"]["enum"] == list(KNOWLEDGE_SOURCES)
+    assert spec["parameters"]["required"] == ["query"]
+    assert "source?: runbook|train_incident|rejection" in obs.render_tool_catalog()
+    assert "search_runbook" not in obs.TOOLS  # một tên RAG duy nhất, trùng hàm G4-08
+
+
+async def test_react_loop_cites_train_incident_found_by_search_knowledge():
+    """LLM tra thẻ Train bằng `search_knowledge` → ID vào references (code đếm) → qua Verifier → citation."""
+    store = SyncStore(_hits())
+    llm = ScriptedLLM(tools(("search_knowledge", {"query": "memory tăng rất mạnh", "source": "train_incident"})),
+                      final)
+    res = await diagnose(FakeDataSource(), incident_id="inc-k", mode="replay", config=REACT,
+                         investigator=make_react_investigator(llm), knowledge=store)
+    assert "[re1-ob-0007]" in llm.calls[1][-1]["content"]
+    assert res.references == ["re1-ob-0007"] and [c.ref for c in res.citations] == ["re1-ob-0007"]
+    assert store.calls[-1][2] == ["train_incident"]
 
 
 async def test_tool_trace_is_counted_by_code():

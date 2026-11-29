@@ -156,17 +156,17 @@ def test_edge_errors_with_latency_and_without():
     assert none.ok and "Không có cạnh gọi" in none.content
 
 
-def test_search_runbook_respects_use_rag_and_returns_references(tmp_path, monkeypatch):
-    assert obs.run_tool(make_ctx(use_rag=False), "search_runbook", {"query": "oom"}).error == "rag_disabled"
+def test_search_knowledge_respects_use_rag_and_returns_references(tmp_path, monkeypatch):
+    assert obs.run_tool(make_ctx(use_rag=False), "search_knowledge", {"query": "oom"}).error == "rag_disabled"
     (tmp_path / "memory.md").write_text("# Memory\n\n## OOMKilled\nPod bị OOMKilled: kiểm memory limit.\n\n"
                                         "## CPU\nThrottle cao.\n", encoding="utf-8")
     monkeypatch.setattr(obs, "RUNBOOK_DIR", tmp_path)
     obs._runbook_sections.cache_clear()
     try:
-        res = obs.run_tool(make_ctx(), "search_runbook", {"query": "pod OOMKilled memory", "k": 2})
+        res = obs.run_tool(make_ctx(), "search_knowledge", {"query": "pod OOMKilled memory", "k": 2})
         assert res.ok and res.references[0] == "rb:memory#0" and "memory limit" in res.content
         assert not res.evidence_ids  # runbook không phải evidence của sự cố
-        miss = obs.run_tool(make_ctx(), "search_runbook", {"query": "zzzz qqqq"})
+        miss = obs.run_tool(make_ctx(), "search_knowledge", {"query": "zzzz qqqq"})
         assert miss.ok and not miss.references and "Không có runbook" in miss.content
     finally:
         obs._runbook_sections.cache_clear()
@@ -184,6 +184,6 @@ def test_tools_only_call_read_methods():
     for name, args in [("get_golden_signals", {"service": ROOT_CAUSE}), ("get_resources", {"service": ROOT_CAUSE}),
                        ("get_pod_status", {"service": ROOT_CAUSE}), ("get_error_logs", {"service": ROOT_CAUSE}),
                        ("get_traces", {"service": ROOT_CAUSE}), ("get_neighbors", {"service": ROOT_CAUSE}),
-                       ("get_edge_errors", {"service": ROOT_CAUSE}), ("search_runbook", {"query": "oom"})]:
+                       ("get_edge_errors", {"service": ROOT_CAUSE}), ("search_knowledge", {"query": "oom"})]:
         assert obs.run_tool(ctx, name, args).ok, name
     assert {c[0] for c in ds.calls} <= READ_METHODS

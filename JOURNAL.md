@@ -147,6 +147,22 @@
     đúng pod + khung giờ để copy. Jaeger cho evidence cạnh gọi tìm theo caller (`ref.client`): callee thường không
     phát trace nên tìm theo callee ra trang trống; cạnh gọi có PromQL thì có thêm nút Prometheus.
   - Chưa kiểm: trên testing sau CD (deeplink thật, Grafana không đăng nhập sau G4-24); test DB của S67 chạy ở CI.
+- **29/11 — G4-12, prompt ReAct v2 + tool `search_knowledge` (nối investigator react vào `diagnose()` đã xong ở G4-02):**
+  - Khoảng trống so với ticket: tool RAG của react là `search_runbook`, gọi thẳng `store.search` không lọc nguồn, nên
+    câu "ReAct gọi lại đúng `search_knowledge` của G4-08" (mục G4-08 bên dưới) chưa đúng. Nay tool tên
+    `search_knowledge(query, source?, k?)` gọi `rag.search_knowledge_sync`: cùng kiểm tra, cùng sổ tra cứu (Verifier),
+    cùng span retriever với bản async của investigator single. `source` ∈ runbook / train_incident / rejection (enum
+    trong schema + kiểm bằng code) để agent tra riêng từng nguồn (bài học G4-07). Bỏ tên `search_runbook`.
+  - Prompt `rca_react.md` v2 thêm mục "Tách loại lỗi": dấu hiệu ủng hộ / chống và tool nên gọi cho từng loại (cpu /
+    mem / disk / delay / loss / socket / pod_failure / code), rồi đối chiếu thẻ Train và runbook bằng `search_knowledge`.
+    Kiến thức SRE chung, không nêu service / loại lỗi học từ Dev; test chặn tên service trong các mục hướng dẫn.
+  - Config giữ `investigator = "react"` mặc định theo quyết định 27/11 (ticket viết trước đó ghi mặc định `single`).
+    Verifier, confidence theo luật, kiểm path, trần ngân sách vẫn ở `diagnose()`, không đổi.
+  - Smoke 3 case Dev (`gpt-6-luna`, **không RAG** vì Postgres local không chạy): 3/3 hợp lệ, 0 lỗi, p90 79 s, chi phí
+    median 0,004 USD; tool lỗi duy nhất là `search_knowledge: rag_disabled` (agent có gọi tool mới theo prompt). n = 3
+    và không RAG: chỉ kiểm chạy được, không phải số chất lượng. Chưa có trace Langfuse (máy chạy không có key).
+  - Chưa làm: chạy lại 30 case Dev có RAG + Langfuse cho prompt v2 trước freeze 09/12; kém v1 (service + fault 0.433)
+    thì quay lại prompt v1.
 - **28/11 — G4-21, dọn phần template AI20K còn sót** (so commit gốc `e668281` với `develop`: 74 file còn y nguyên
   template, 58 trong `docs/guide/`):
   - Đợt 1 (#117): xoá placeholder (`README_boilerplate.md`, `PROJECT_CONTEXT.md`), eval mẫu (`judge.py`,
