@@ -6,8 +6,9 @@ ingest). Mọi kết quả tra được ghi vào `ctx.retrievals` (`RetrievalLog
 (`evidence/grounding.py`) chỉ giữ citation có trong sổ này, và `diagnose()` cộng chi phí embedding vào incident.
 Mỗi lần tra là một span Langfuse (`search_knowledge`, loại retriever).
 
-Investigator ReAct (G4-02 / G4-12) gọi lại đúng hàm này làm tool; investigator `single` (1 lời gọi LLM) gọi
-`retrieve_for_prompt()`: code tự dựng truy vấn từ dấu hiệu của top-5 và đưa kết quả vào prompt.
+Investigator ReAct (G4-12) gọi lại đúng phần lõi này làm tool `search_knowledge` (`search_knowledge_sync`: cùng
+kiểm tra, cùng sổ tra cứu, cùng span, chỉ khác là đồng bộ vì tool chạy trong thread); investigator `single` (1 lời gọi
+LLM) gọi `retrieve_for_prompt()`: code tự dựng truy vấn từ dấu hiệu của top-5 và đưa kết quả vào prompt.
 
 Cách dựng truy vấn theo bài học G4-07 (đo LOO trên Train bằng text-embedding-3-small):
 - Truy vấn thẻ Train sinh bằng CÙNG hàm mô tả với thẻ (`src/evidence/signature.py`), chỉ có dấu hiệu, không câu hỏi.
@@ -94,6 +95,39 @@ def _excerpt(text: str, limit: int = EXCERPT_CHARS) -> str:
     return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
 
 
+def _check_search(ctx: InvestigationContext, k: int, sources: Sequence[str] | None) -> int:
+    """Kiểm chung cho hai bản `search_knowledge`: RAG bật, nguồn hợp lệ. Trả `k` đã kẹp vào [1, MAX_K]."""
+    if not ctx.config.use_rag:
+        raise RagDisabledError("RAG đang tắt (config.use_rag = False)")
+    if sources is not None:
+        unknown = set(sources) - set(KNOWLEDGE_SOURCES)
+        if unknown:
+            raise ValueError(f"nguồn tri thức không hợp lệ: {sorted(unknown)}; chọn trong {list(KNOWLEDGE_SOURCES)}")
+    return max(1, min(int(k), MAX_K))
+
+
+def _search_failed(ctx: InvestigationContext, sp, exc: Exception) -> SearchResult:
+    """DB / mạng lỗi: chẩn đoán vẫn chạy, không có tri thức tham khảo; lỗi ghi vào sổ tra cứu."""
+    msg = f"{type(exc).__name__}: {str(exc)[:150]}"
+    logger.warning("search_knowledge lỗi: %s", msg)
+    ctx.retrievals.errors.append(msg)
+    sp.update(output={"error": msg}, level="WARNING")
+    return SearchResult([], "none")
+
+
+def _search_done(ctx: InvestigationContext, sp, query: str, k: int, sources: Sequence[str] | None,
+                 result: SearchResult) -> SearchResult:
+    ctx.retrievals.record(query, k, sources, result)
+    sp.update(output={"mode": result.mode, "hits": [{"id": h.id, "score": round(h.score, 4)} for h in result.hits],
+                      "cost_usd": result.cost_usd, "input_tokens": result.input_tokens})
+    return result
+
+
+def _span(query: str, k: int, sources: Sequence[str] | None):
+    return tracing.observe("search_knowledge", as_type="retriever",
+                           input={"query": query[:500], "k": k, "sources": list(sources or KNOWLEDGE_SOURCES)})
+
+
 async def search_knowledge(
     ctx: InvestigationContext, query: str, k: int = 3, sources: Sequence[str] | None = None
 ) -> SearchResult:
@@ -102,30 +136,33 @@ async def search_knowledge(
     Kết quả ghi vào `ctx.retrievals`. Không có kho / kho lỗi → `SearchResult([], "none")`, không raise.
     Raise `RagDisabledError` khi RAG bị tắt bằng config và `ValueError` khi `sources` lạ (lỗi của người gọi tool).
     """
-    if not ctx.config.use_rag:
-        raise RagDisabledError("RAG đang tắt (config.use_rag = False)")
-    if sources is not None:
-        unknown = set(sources) - set(KNOWLEDGE_SOURCES)
-        if unknown:
-            raise ValueError(f"nguồn tri thức không hợp lệ: {sorted(unknown)}; chọn trong {list(KNOWLEDGE_SOURCES)}")
-    k = max(1, min(int(k), MAX_K))
+    k = _check_search(ctx, k, sources)
     store = ctx.knowledge
     if store is None:
         return SearchResult([], "none")
-    with tracing.observe("search_knowledge", as_type="retriever",
-                         input={"query": query[:500], "k": k, "sources": list(sources or KNOWLEDGE_SOURCES)}) as sp:
+    with _span(query, k, sources) as sp:
         try:
             result = await store.asearch(query, k, sources)
-        except Exception as exc:  # DB / mạng lỗi: chẩn đoán vẫn chạy, không có tri thức tham khảo
-            msg = f"{type(exc).__name__}: {str(exc)[:150]}"
-            logger.warning("search_knowledge lỗi: %s", msg)
-            ctx.retrievals.errors.append(msg)
-            sp.update(output={"error": msg}, level="WARNING")
-            return SearchResult([], "none")
-        ctx.retrievals.record(query, k, sources, result)
-        sp.update(output={"mode": result.mode, "hits": [{"id": h.id, "score": round(h.score, 4)} for h in result.hits],
-                          "cost_usd": result.cost_usd, "input_tokens": result.input_tokens})
-    return result
+        except Exception as exc:  # noqa: BLE001
+            return _search_failed(ctx, sp, exc)
+        return _search_done(ctx, sp, query, k, sources, result)
+
+
+def search_knowledge_sync(
+    ctx: InvestigationContext, query: str, k: int = 3, sources: Sequence[str] | None = None
+) -> SearchResult:
+    """Bản đồng bộ của `search_knowledge` (cùng kiểm tra, cùng sổ tra cứu, cùng span) cho tool `search_knowledge` của
+    investigator ReAct (G4-12): tool chạy trong thread của `run_tool`, nên gọi `store.search` thay vì `asearch`."""
+    k = _check_search(ctx, k, sources)
+    store = ctx.knowledge
+    if store is None:
+        return SearchResult([], "none")
+    with _span(query, k, sources) as sp:
+        try:
+            result = store.search(query, k, sources)
+        except Exception as exc:  # noqa: BLE001
+            return _search_failed(ctx, sp, exc)
+        return _search_done(ctx, sp, query, k, sources, result)
 
 
 # ---------------- investigator single: tra tự động, đưa vào prompt ----------------
