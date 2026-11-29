@@ -325,6 +325,9 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
   `k3s_guard` drops 6443/10250/10256/9100 on `eth0`. Flannel `host-gw` (no VXLAN port).
 - UIs: Online Boutique :30080, Grafana :30300, Prometheus :30090, Alertmanager :30093,
   Jaeger :30686 — Tailscale only.
+- Grafana: anonymous access with role Viewer (G4-24), so deeplinks from the dashboard's evidence open
+  without a login; viewers cannot edit or save, admin still logs in (`make urls`). Safe only because
+  Grafana is never exposed on `eth0` / the public nginx.
 - `rca-reader` (read-only, no secrets) / `remediation-executor` (restart, scale, delete pod in
   `boutique`) / `chaos-injector` (chaos CRs in `boutique`). `make kubeconfigs` writes
   time-limited kubeconfigs for each to `out/`.
