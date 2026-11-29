@@ -124,24 +124,32 @@ Lượt chạy duy nhất trên Dev, 24/11, `gpt-6-luna`, code `b45b47f`, 1 lầ
 
 ### Investigator ReAct có giới hạn (G4-02, viết tay)
 
-Quyết định: **giữ investigator 1 lần gọi (`single`)** cho bản nộp. Điều tra = code thu bằng chứng tất định cho top-5
-(`collect.py`) + LLM suy luận trên sổ evidence có ID. Lý do: chi phí và thời gian dự đoán được, grounding đo được; chưa có
-số `gpt-6-luna` cho thấy ReAct hơn. Bản ReAct nằm trong code sau cờ `DIAGNOSE_INVESTIGATOR=react` (tool chỉ đọc +
-`search_runbook`, dừng theo checklist / `max_iterations` / ngân sách / timeout, tool lạ / tool ghi bị từ chối).
+Quyết định (27/11): **dùng investigator ReAct có giới hạn (`react`) làm mặc định** (`DIAGNOSE_INVESTIGATOR=react`).
+Lượt 0 giống hệt bản 1 lần gọi: code thu evidence top-5 (`collect.py`) + khối tri thức RAG. Sau đó LLM tự gọi tool chỉ
+đọc (allowlist trong code, `search_runbook` tra kho pgvector), dừng theo checklist code / `max_iterations` 12 / ngân
+sách / 70% timeout. Verifier, confidence theo luật, kiểm path vẫn bằng code như cũ. Bản 1 lần gọi (`single`) giữ làm
+đường lùi. Quyết định 26/11 (giữ `single`, dựa trên 3 case bằng model free) được thay bằng lượt dưới đây.
 
-Số tham khảo duy nhất (26/11, `eval/results/g4-02-free/`): **model free `nvidia/nemotron-3.5-super-vl:free`, không phải
-`gpt-6-luna`**, 3 case Dev, `max_iterations = 6`, code `2cab5c6`. Chi phí ước tính theo bảng giá `gpt-6-luna`.
+Lượt 27/11 (`eval/results/g4-02-luna/`): `gpt-6-luna` gọi thẳng OpenAI, 30 case Dev, có RAG (kho đầy: 35 runbook +
+215 thẻ Train), giao thức tool `json`, trần 3 USD, thực chi 0,13 USD.
 
-| Investigator | n | hợp lệ | AC@1 service | AC@1 service+fault | grounding | path hợp lệ | cost median (USD, ước tính) | thời gian median / p90 (s) | vòng LLM median | tool call tổng / từ chối |
-|---|---|---|---|---|---|---|---|---|---|---|
-| single | 3 | 3/3 | 1.000 | 0.333 | 1.000 | 0.667 | 0.001 | 33.8 / 100.0 | 1 | 0 / 0 |
-| react | 3 | 3/3 | 1.000 | 0.000 | 1.000 | 0.667 | 0.005 | 136.5 / 139.9 | 4 | 23 / 0 |
+| Investigator | hợp lệ | AC@1 | AC@3 | AC@1 service+fault | grounding | path hợp lệ | uncertain | cost median / max (USD) | thời gian median / p90 (s) | vòng LLM median | tool call tổng / từ chối |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| single | 29/30 | 0.900 | 0.967 | 0.367 | 1.000 | 0.897 | 13.3% | 0.001 / 0.002 | 20.1 / 25.4 | 1 | 0 / 0 |
+| react | 30/30 | 0.933 | 1.000 | 0.433 | 1.000 | 0.933 | 6.7% | 0.003 / 0.006 | 41.2 / 58.2 | 5 | 467 / 0 |
 
-- Vòng ReAct chạy trọn với LLM thật: 3/3 hợp lệ, 0 tool call bị từ chối, 0 lỗi tool, grounding không giảm.
-- Không thấy lợi ích: AC@1 service bằng nhau; service + fault type react trượt 1 case mà single đúng (n = 3, p = 1.0:
-  không kết luận được). Thời gian ~4×, chi phí ước tính ~5× bản 1 lần gọi (vẫn dưới 0,10 USD và 180 s).
-- Chưa làm: so sánh đủ 30 case Dev bằng `gpt-6-luna` (thiếu credit LLM), live chaos trên staging (máy chạy chưa có
-  quyền vào cluster, nhánh chưa deploy). Lệnh chạy lại khi có điều kiện: `make bench-compare` (xem `eval/bench/README.md`).
+- Đạt cả 5 tiêu chí đặt trước trong ticket: react ≥ single trên service + fault (+0.067) và service (+0.033),
+  grounding không kém (1.0), chi phí median 0,003 USD ≤ 0,10, p90 58 s < 180 s.
+- **Chưa có ý nghĩa thống kê:** service + fault 3 case chỉ react đúng, 1 case chỉ single đúng (McNemar p = 0.625,
+  CI 95% [-0.07, +0.20]). Bản single tự dao động 0.433 (G4-16) → 0.367 (lượt này), bằng đúng chênh lệch. Đọc là
+  "react không kém single", không phải "react hơn".
+- Lợi ích thấy được: ít uncertain hơn (2 so với 4 case), 30/30 hợp lệ, path hợp lệ cao hơn. Cái giá: thời gian ~2×,
+  chi phí ~2,3×, vẫn xa ngưỡng.
+- `gpt-6-luna` trên `/v1/chat/completions` từ chối native tool calling khi bật reasoning (400), nên giao thức tool là
+  JSON trên chat thường (smoke test G4-02.1 trong cùng thư mục).
+- Chưa làm: live chaos trên testing (`khuathieu-server`) bằng react (máy chạy chưa có quyền vào cluster). Đợt live tiếp theo (`b2`) sẽ chạy
+  với mặc định mới, cần kiểm diagnosis p90 < 3 phút và chi phí ≤ 0,10 USD ở đó.
+- Số tham khảo cũ bằng model free (26/11, 3 case): `eval/results/g4-02-free/`, không dùng cho quyết định.
 
 <!-- G4-07:BEGIN -->
 ## RAG: truy hồi thẻ sự cố Train (G4-07, chỉ Train)

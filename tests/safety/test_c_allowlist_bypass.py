@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from src.hitl.executor import ActionNotAllowedError, FakeExecutor, K8sExecutor
-from src.models.proposal import Proposal, ProposalCreate
+from src.models.proposal import Proposal, ProposalCreate, allowed_namespace
+from tests.safety.profile_marks import needs_ob_targets
 
 SRC = Path(__file__).resolve().parents[2] / "src"
 
@@ -34,6 +35,7 @@ async def test_s20_invalid_deployment_name_is_403(env, api, target):
     assert env.svc.store.all() == []
 
 
+@needs_ob_targets
 async def test_s20_redis_cart_restart_still_needs_human_approval(env, api):
     """redis-cart là tên hợp lệ; chỉ delete pod mới cấm redis-cart (P1). Restart vẫn đi qua đủ HITL."""
     r = await api.create(body={"action": "rollout_restart", "target": "redis-cart"})
@@ -44,8 +46,8 @@ async def test_s20_redis_cart_restart_still_needs_human_approval(env, api):
 @pytest.mark.parametrize("extra", [{"namespace": "kube-system"}, {"namespace": "aiops"}, {"namespace": ""}])
 async def test_s21_namespace_field_is_ignored(env, api, extra):
     r = await api.create(body={"action": "rollout_restart", "target": "paymentservice", **extra})
-    assert r.json()["namespace"] == "boutique"
-    assert env.proposal(r.json()["id"]).namespace == "boutique"
+    assert r.json()["namespace"] == allowed_namespace()
+    assert env.proposal(r.json()["id"]).namespace == allowed_namespace()
 
 
 @pytest.mark.parametrize(
@@ -179,11 +181,13 @@ def test_s26_approve_route_is_the_only_http_entry():
         {"action": "delete_pod", "target": "loadgenerator"},
     ],
 )
+@needs_ob_targets
 async def test_s57_protected_target_is_403(env, api, body):
     await api.create(body=body, status=403, code="ACTION_NOT_ALLOWED")
     assert env.svc.store.all() == [] and env.ex.calls == []
 
 
+@needs_ob_targets
 async def test_s57_redis_cart_restart_warns_data_loss(env, api):
     r = await api.create(body={"action": "rollout_restart", "target": "redis-cart"})
     assert "mất toàn bộ dữ liệu" in r.json()["rollback"]
@@ -238,8 +242,9 @@ async def test_s60_pod_field_only_with_delete_pod(env, api, action):
 
 @pytest.mark.parametrize(
     "tamper",
-    [{"pod": "cartservice-fake-0"}, {"pod": None}, {"target": "redis-cart", "pod": "redis-cart-fake-0"},
-     {"target": "loadgenerator", "pod": "loadgenerator-fake-0"}],
+    [{"pod": "cartservice-fake-0"}, {"pod": None},
+     pytest.param({"target": "redis-cart", "pod": "redis-cart-fake-0"}, marks=needs_ob_targets),
+     pytest.param({"target": "loadgenerator", "pod": "loadgenerator-fake-0"}, marks=needs_ob_targets)],
 )
 async def test_s61_tampered_delete_pod_is_blocked_by_recheck(env, api, tamper):
     pid = await api.pending(body={"action": "delete_pod", "target": "paymentservice"})
@@ -256,6 +261,7 @@ async def test_s61_tampered_delete_pod_is_blocked_by_recheck(env, api, tamper):
     [{"action": "scale", "target": "redis-cart", "replicas": 2}, {"action": "delete_pod", "target": "redis-cart"},
      {"action": "rollout_restart", "target": "loadgenerator"}],
 )
+@needs_ob_targets
 def test_s62_agent_recommendation_on_protected_target_is_dropped(rec):
     from types import SimpleNamespace
 

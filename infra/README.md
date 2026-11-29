@@ -32,6 +32,41 @@ make push      # rsync infra/ to the server
 make remote-up # push + make up
 ```
 
+**Trước khi `make up` trên server đã có stack** (sau khi kéo infra mới về): `make drift-check`. Chỉ đọc
+(`kubectl diff` + `helm get values`), exit 0 = repo và cluster khớp; có lệch thì in đúng dòng khác. Image /
+`APP_ENV` / `APP_VERSION` của aiops-backend, aiops-web lấy theo bản CD đang chạy nên không báo lệch giả.
+
+### Target: cùng bộ manifest cho cluster khác (G4-19)
+
+`make up` apply từ `out/render/` do `scripts/render.py` sinh từ `manifests/` (biến đổi theo cấu trúc YAML, file
+nguồn không đổi, CD vẫn đọc thẳng `manifests/aiops/*.yaml`). **Không đặt `TARGET` = 3 server của nhóm**, output
+giống hệt nguồn (`tests/test_infra_render.py` + `make drift-check` rỗng trên khuathieu-server, 27/11).
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `APP_NAMESPACE` | `boutique` | namespace app được giám sát / khắc phục (rules saturation, dashboard, Role executor, `BOUTIQUE_NAMESPACE` của backend) |
+| `WITH_BOUTIQUE` | `1` | `0`: app có sẵn → không dựng Online Boutique, **không tạo / gắn nhãn / xoá namespace app** (`make down` an toàn), `make chaos-*` bị chặn |
+| `APP_PROFILE` | rỗng | app profile của backend (G4-20, `profiles/*.yaml`): rỗng = `online-boutique` khi `WITH_BOUTIQUE=1`, `generic` khi `0` |
+| `WITH_CHAOS` | `1` | `0`: không release chaos-mesh, không Role chaos-injector, backend `CHAOS_MODE=fake` |
+| `EXPOSE` | `nodeport` | `clusterip`: không NodePort (Prometheus/Alertmanager/Grafana/Jaeger UI/web); `make urls` in lệnh port-forward. Bắt buộc trên k3s không giới hạn `nodeport-addresses` như `bootstrap/install-k3s.sh` |
+| `AIOPS_IMAGE_TAG` | rỗng | cluster không có CD: tag image backend/web (+ `APP_VERSION`) |
+| `AIOPS_APP_ENV` | rỗng | ghi đè `APP_ENV` |
+
+```bash
+cp targets/customer.env.example targets/customer.env   # sửa APP_NAMESPACE, tag... (gitignored)
+make TARGET=customer render        # xem trước out/render/
+make TARGET=customer up            # app phải gửi OTLP tới otel-collector.monitoring.svc.cluster.local:4317
+make TARGET=customer verify        # RBAC theo APP_NAMESPACE, smoke test qua API proxy khi clusterip
+make TARGET=customer drift-check
+```
+
+Kiến thức riêng của app nằm trong **app profile** của backend (G4-20, `profiles/*.yaml`, biến `APP_PROFILE`):
+namespace (cũng là allowlist namespace của HITL), cạnh bù topology, service không tracing, target cấm, ghi chú
+telemetry trong prompt, có/không chaos. Target khách dùng `generic` (rỗng): chẩn đoán chỉ dựa vào telemetry đo được,
+đề xuất restart/scale trong `APP_NAMESPACE` qua policy + dry-run như trên server của nhóm. Muốn thêm hiểu biết về
+app của mình: chép `profiles/generic.yaml`, điền, mount vào pod và đặt `APP_PROFILE=/đường/dẫn/profile.yaml`.
+Cần image có G4-20 (`AIOPS_IMAGE_TAG` từ release sau v1.0.0).
+
 Fault scenarios (`manifests/chaos-examples/`):
 
 | target | effect observed (2026-11-11) |
@@ -129,7 +164,7 @@ Cài đặt một lần trên server (không cần sudo):
      aiops-auth aiops-auth-passwords`, chạy lại, rồi `kubectl -n aiops rollout restart deploy/aiops-backend`.
    - `make aiops-db`: Postgres + Secret `aiops/aiops-db` (`DATABASE_URL` của backend). Đã nằm trong `make up`;
      xem mục "PostgreSQL" bên dưới.
-   - (Chỉ staging + production) `make aiops-langfuse-secret` → Secret `aiops/aiops-langfuse`, tuỳ chọn; xem
+   - (Chỉ `khuathieu-server` và production) `make aiops-langfuse-secret` → Secret `aiops/aiops-langfuse`, tuỳ chọn; xem
      mục "Langfuse" bên dưới.
    - Backend chạy `EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s` (manifests/aiops/backend.yaml); mặc định của code
      là `fake` nên máy dev không bao giờ chạm cluster.
@@ -149,10 +184,12 @@ Mỗi môi trường một project để số liệu không lẫn nhau:
 | Project | Ai gửi trace | Key nằm ở | `LANGFUSE_TRACING_ENVIRONMENT` |
 |---|---|---|---|
 | `ncs-bench` | eval RCAEval offline (Dev / Test / Generalization) | `.env` của máy chạy eval | `bench` |
-| `ncs-staging` | backend trên `khuathieu-server` | Secret `aiops/aiops-langfuse` | `staging` |
+| `ncs-staging` | backend trên `khuathieu-server` (testing) | Secret `aiops/aiops-langfuse` | `staging` |
 | `ncs-prod` | backend trên `doan-prod` (incident live D2) | Secret `aiops/aiops-langfuse` | `production` |
 
-Testing (`k3s-docker`) không có key: Secret `aiops-langfuse` khai báo `optional: true` trong
+Môi trường deploy chỉ có testing (`khuathieu-server`, `k3s-docker`) và production (`doan-prod`) (G4-18). Tên
+project `ncs-staging` và `LANGFUSE_TRACING_ENVIRONMENT=staging` là tên cũ, giữ nguyên để không tách dữ liệu đã có trên
+Langfuse. `k3s-docker` không có key: Secret `aiops-langfuse` khai báo `optional: true` trong
 `manifests/aiops/backend.yaml`, nên thiếu Secret thì pod vẫn lên, tracing tắt. `GET /health` → `"langfuse": "on (<env>)"`
 hoặc `"off"`; log khởi động in cùng dòng.
 
@@ -288,6 +325,14 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
   `k3s_guard` drops 6443/10250/10256/9100 on `eth0`. Flannel `host-gw` (no VXLAN port).
 - UIs: Online Boutique :30080, Grafana :30300, Prometheus :30090, Alertmanager :30093,
   Jaeger :30686 — Tailscale only.
+- Public tools, production only (G4-25): `c5-grafana-t060`, `c5-prom-t060`, `c5-jaeger-t060`, `c5-alert-t060`
+  `.hieukd.dev` (Cloudflare proxy → host nginx TLS, `nginx/hieukd-tools.conf`), plus Online Boutique on
+  `c5-ob-t060.hieukd.dev` (`ob.hieukd.dev` → 301). Each tool host does `auth_request` → `/api/v1/auth/me`; 401 →
+  `https://c5-app-t060.hieukd.dev/api/v1/auth/continue/<host><uri>` → login → back. The session cookie has
+  `Domain=hieukd.dev` (ConfigMap `aiops/aiops-public` from `public/hieukd/backend.env`, `make aiops-public`) and nginx
+  strips it before proxying. Blocked: Prometheus `/api/v1/{write,otlp,admin}` + `/-/reload|quit`, Alertmanager and
+  Jaeger non-GET. On doan-prod `infra/local.env` (gitignored, kept by `make push`) holds `PUBLIC_SITE = hieukd`, which
+  also adds `helm/values/public/hieukd/` (Grafana `root_url`, Prometheus / Alertmanager `externalUrl`).
 - `rca-reader` (read-only, no secrets) / `remediation-executor` (restart, scale, delete pod in
   `boutique`) / `chaos-injector` (chaos CRs in `boutique`). `make kubeconfigs` writes
   time-limited kubeconfigs for each to `out/`.

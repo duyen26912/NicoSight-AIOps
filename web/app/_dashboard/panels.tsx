@@ -58,7 +58,7 @@ const LIST_PAGE_SIZE = 5;
 function ListHeader({ title, description }: { title: string; description: ReactNode }) {
   return (
     <CardHeader>
-      <div className="min-w-0 space-y-1">
+      <div className="row-span-2 min-w-0 space-y-1">
         <CardTitle className="text-base font-semibold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
@@ -150,7 +150,7 @@ export function ProposalApprovalsCard({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b py-4">
-        <div className="min-w-0 space-y-1">
+        <div className="row-span-2 min-w-0 space-y-1">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
             Đề xuất Team Lead duyệt
             <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-xs tabular-nums" aria-label={`${count ?? "…"} đề xuất đang chờ`}>
@@ -164,7 +164,8 @@ export function ProposalApprovalsCard({
           <ViewAll href="/incidents?status=awaiting_approval" />
         </CardAction>
       </CardHeader>
-      <CardContent className="px-0">
+      {/* flex-1: phần thân chiếm hết chiều cao còn lại của card để trạng thái rỗng nằm giữa. */}
+      <CardContent className="flex flex-1 flex-col px-0">
         {rows.length ? (
           <ul className="divide-y">
             {rows.map(({ inc, proposal: p, expiresAt }) => {
@@ -234,7 +235,7 @@ export function ProposalApprovalsCard({
             })}
           </ul>
         ) : (
-          <EmptyState icon={CircleCheckIcon} className="py-8">
+          <EmptyState icon={CircleCheckIcon} className="flex-1 py-8">
             Không có đề xuất nào đang chờ duyệt.
           </EmptyState>
         )}
@@ -281,7 +282,7 @@ export function TopServicesCard({
                 <TableHead className="text-center text-xs text-muted-foreground" title="Số incident service này chỉ bị lan sang">
                   Bị ảnh hưởng
                 </TableHead>
-                <TableHead className="pr-3 text-center text-xs text-muted-foreground">Mức độ ảnh hưởng</TableHead>
+                <TableHead className="pr-3 text-left text-xs text-muted-foreground">Mức độ ảnh hưởng</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -308,7 +309,8 @@ export function TopServicesCard({
                       {s.asRoot}
                     </TableCell>
                     <TableCell className="text-center tabular-nums">{s.asAffected}</TableCell>
-                    <TableCell className="pr-3 text-center">
+                    <TableCell className="pr-3 text-left">
+                      {/* Badge vừa khít nội dung, căn trái ô: mọi badge bắt đầu cùng một vị trí ngang. */}
                       <SeverityBadge
                         severity={imp.severity}
                         tone="soft"
@@ -395,7 +397,8 @@ export function ActivityCard({
                       <MetaItem icon={HashIcon}>
                         <span className="font-mono">{it.incidentId}</span>
                       </MetaItem>
-                      <SeverityText severity={it.severity} />
+                      {/* Cột mức độ rộng cố định (vừa "Nghiêm trọng") để đồng hồ + thời gian thẳng một trục dọc ở mọi dòng. */}
+                      <SeverityText severity={it.severity} className="w-[6.5rem] shrink-0" />
                       <MetaItem icon={ClockIcon}>{relativeTime(it.event.at, now)}</MetaItem>
                     </p>
                   </Link>

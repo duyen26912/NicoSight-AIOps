@@ -10,8 +10,10 @@ của `collect.py` (bản 1 lần gọi), nên cùng dữ liệu thì cùng câu
   rollout_restart, scale, ...) → `ToolResult(ok=False, error=...)`, không exception, không chạm hệ thống. Không tool
   nào có handle ghi K8s: `InvestigationContext` chỉ chứa datasource chỉ đọc.
 - Kết quả cắt ở `MAX_RESULT_CHARS` để không phá ngân sách token.
-- `search_runbook` (RAG F9): chỉ runbook / sự cố Train / lý do reject (`knowledge/`), không phải evidence của sự cố
-  nên không vào sổ; trả ID tài liệu (`rb:...`) để agent ghi vào `references`.
+- `search_knowledge` (RAG F9, G4-12): gọi lại `rag.search_knowledge_sync` của G4-08, lọc theo một nguồn tuỳ chọn
+  (runbook / train_incident / rejection). Chỉ runbook / sự cố Train / lý do reject, không phải evidence của sự cố nên
+  không vào sổ; trả ID tài liệu để agent ghi vào `references` (ghi cả vào `ctx.retrievals` cho Verifier). Không có kho
+  pgvector (`ctx.knowledge`) thì runbook tìm theo từ khoá trên `knowledge/runbooks/*.md`.
 """
 
 from __future__ import annotations
@@ -37,9 +39,10 @@ from src.agents.collect import (
     read_traces,
     split_point,
 )
+from src.agents.tools import rag
 from src.agents.tools.risky_tools import RISKY_TOOL_NAMES
 from src.datasources.base import TimeWindow
-from src.evidence.topology import ROOT_CLIENT, UNINSTRUMENTED
+from src.evidence.topology import ROOT_CLIENT, uninstrumented
 from src.models.rca import Evidence, EvidenceSource
 
 if TYPE_CHECKING:
@@ -70,6 +73,7 @@ class Param:
     required: bool = False
     minimum: int | None = None
     maximum: int | None = None
+    enum: tuple[str, ...] | None = None  # chuỗi chỉ nhận các giá trị này
 
     def schema(self) -> dict:
         out: dict[str, Any] = {"type": self.type, "description": self.description}
@@ -77,6 +81,8 @@ class Param:
             out["minimum"] = self.minimum
         if self.maximum is not None:
             out["maximum"] = self.maximum
+        if self.enum is not None:
+            out["enum"] = list(self.enum)
         return out
 
 
@@ -223,7 +229,7 @@ def _error_logs(ctx, sink, service: str, limit: int = LOG_LIMIT, start: str | No
 
 def _traces(ctx, sink, service: str, start: str | None = None, end: str | None = None) -> list[str]:
     service = _check_service(ctx, service)
-    if service in UNINSTRUMENTED:
+    if service in uninstrumented():
         return [f"{service} không phát span (không có tracing): xem get_edge_errors / log / tài nguyên thay thế."]
     w, _ = _window(ctx, start, end)
     read_traces(ctx.ds, service, w, sink)
@@ -315,16 +321,31 @@ def keyword_search(query: str, k: int) -> list[RunbookHit]:
 RUNBOOK_SEARCH: Callable[[str, int], list[RunbookHit]] = keyword_search
 
 
-def _search_runbook(ctx, sink, query: str, k: int = 3) -> list[str]:
+def _search_knowledge(ctx, sink, query: str, source: str | None = None, k: int = 3) -> list[str]:
+    """Tool `search_knowledge` (G4-12): gọi lại `rag.search_knowledge_sync` của G4-08 (cùng kiểm tra, cùng sổ tra cứu
+    `ctx.retrievals`, cùng span retriever). Không có kho pgvector (máy dev, test) thì runbook tìm theo từ khoá trên
+    `knowledge/runbooks/*.md`; thẻ Train / lý do reject chỉ có trong kho."""
     if not ctx.config.use_rag:
         raise _RagDisabledError
-    k = max(1, min(int(k), 5))
-    hits = RUNBOOK_SEARCH(query, k)
-    sink.references.extend(h.doc_id for h in hits)
-    _record_retrievals(ctx, query, k, hits)
-    if not hits:
-        return ["Không có runbook nào khớp (kho runbook chưa có tài liệu liên quan)."]
-    return [f"[{h.doc_id}] {h.title}\n{h.text[:600]}" for h in hits]
+    k = max(1, min(int(k), rag.MAX_K))
+    sources = [source] if source else None
+    if getattr(ctx, "knowledge", None) is None:
+        if source not in (None, "runbook"):
+            return [f"Kho tri thức chưa sẵn sàng: không tra được nguồn '{source}' (chỉ có runbook theo từ khoá)."]
+        hits = RUNBOOK_SEARCH(query, k)
+        sink.references.extend(h.doc_id for h in hits)
+        _record_retrievals(ctx, query, k, hits)
+        if not hits:
+            return ["Không có runbook nào khớp (kho runbook chưa có tài liệu liên quan)."]
+        return [f"[{h.doc_id}] (runbook) {h.title}\n{h.text[:600]}" for h in hits]
+    n_errors = len(ctx.retrievals.errors)
+    result = rag.search_knowledge_sync(ctx, query, k, sources)
+    if len(ctx.retrievals.errors) > n_errors:
+        return ["Kho tri thức đang lỗi, không tra được."]
+    sink.references.extend(h.id for h in result.hits)
+    if not result.hits:
+        return ["Không có tài liệu nào khớp trong kho tri thức."]
+    return [f"[{h.id}] ({h.kind}) {h.title}\n{h.content[:600]}" for h in result.hits]
 
 
 def _record_retrievals(ctx, query: str, k: int, hits: list[RunbookHit]) -> None:
@@ -372,10 +393,14 @@ TOOLS: dict[str, ToolSpec] = {
         ToolSpec("get_edge_errors",
                  "Cạnh gọi tới / từ service bị lỗi (service graph) hoặc chậm bất thường đo phía caller.",
                  {"service": _SERVICE, "start": _START, "end": _END}, _edge_errors),
-        ToolSpec("search_runbook",
-                 "Tra runbook / sự cố đã biết (RAG). Trả ID tài liệu để ghi vào references; không phải bằng chứng.",
-                 {"query": Param("string", "Mô tả triệu chứng cần tra", required=True),
-                  "k": Param("integer", "Số tài liệu tối đa", minimum=1, maximum=5)}, _search_runbook),
+        ToolSpec("search_knowledge",
+                 "Tra kho tri thức (RAG, chỉ đọc): runbook (cách phân biệt lỗi giống nhau, hành động khắc phục), "
+                 "sự cố tập Train đã biết loại lỗi, lý do Team Lead từng từ chối đề xuất. Mỗi nguồn nên tra riêng. "
+                 "Trả ID tài liệu để ghi vào references; không phải bằng chứng của sự cố này.",
+                 {"query": Param("string", "Mô tả dấu hiệu đã thấy (tín hiệu nào tăng / giảm, mạnh hay yếu), "
+                                           "không phải câu hỏi", required=True),
+                  "source": Param("string", "Chỉ tra một nguồn; bỏ trống = cả ba", enum=rag.KNOWLEDGE_SOURCES),
+                  "k": Param("integer", "Số tài liệu tối đa", minimum=1, maximum=rag.MAX_K)}, _search_knowledge),
     )
 }
 READ_ONLY_TOOL_NAMES: frozenset[str] = frozenset(TOOLS)
@@ -391,7 +416,8 @@ def render_tool_catalog() -> str:
     """Danh sách tool cho giao thức JSON (đưa vào prompt)."""
     lines = []
     for t in TOOLS.values():
-        args = ", ".join(f"{k}{'' if p.required else '?'}: {p.type}" for k, p in t.params.items())
+        args = ", ".join(f"{k}{'' if p.required else '?'}: {'|'.join(p.enum) if p.enum else p.type}"
+                         for k, p in t.params.items())
         lines.append(f"- `{t.name}({args})`: {t.description}")
     return "\n".join(lines)
 
@@ -419,6 +445,8 @@ def _validate(spec: ToolSpec, args: Any) -> dict:
                 raise ToolArgError(f"'{name}' phải trong [{p.minimum}, {p.maximum}]")
         elif not isinstance(v, str):
             raise ToolArgError(f"'{name}' phải là chuỗi")
+        elif p.enum is not None and v not in p.enum:
+            raise ToolArgError(f"'{name}' phải là một trong: {', '.join(p.enum)}")
         out[name] = v
     return out
 

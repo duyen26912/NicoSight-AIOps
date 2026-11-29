@@ -129,6 +129,125 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **29/11 — G4-25, mở công cụ giám sát trên domain production (đổi ràng buộc "không expose", PRD v2.8, brief v1.4):**
+  - Lý do: deeplink Prometheus / Grafana / Jaeger từ evidence (G4-23) chỉ mở được khi có Tailscale; giám khảo và
+    người xem demo vào qua `c5-app-t060.hieukd.dev` nên link chết. Chỉ production có domain; testing vẫn chỉ Tailscale.
+  - Cân nhắc IdP nhẹ (Authelia / oauth2-proxy + Dex): bỏ. SSO là Out of scope trong PRD, danh tính sẽ nằm hai nơi
+    (3 tài khoản cố định + SoD + audit theo username), sát freeze 09/12.
+  - Cân nhắc sub-path cùng domain (`/grafana`, `/prometheus`…): bỏ vì phải đổi `routePrefix` / `base_path` từng công
+    cụ, ảnh hưởng URL nội bộ của backend và NodePort Tailscale. Chọn **subdomain phẳng** `c5-<app>-t060.hieukd.dev`
+    (Universal SSL của Cloudflare chỉ phủ `*.hieukd.dev` một cấp) + **cookie session `Domain=hieukd.dev`** + nginx
+    `auth_request` → `/api/v1/auth/me`. Rủi ro cookie đi tới subdomain khác của hieukd.dev (minecraft, AdGuard,
+    trang cá nhân): cookie httpOnly, các host đó không phải web nhận cookie → chấp nhận; nginx xoá cookie trước khi
+    chuyển lên OB / công cụ.
+  - Không có đăng nhập nào ở Prometheus / Alertmanager nên chặn đường ghi ở nginx: remote-write (đang bật, bơm metric
+    giả → incident giả), admin API, `/-/reload|quit`, silence Alertmanager (tắt alert → không có incident). Đăng nhập
+    được không có nghĩa là được ghi.
+  - `GET /auth/continue/<host><uri>` chỉ chuyển tới host trong `SESSION_REDIRECT_HOSTS` (chống open redirect). URL gốc
+    nằm trong path chứ không trong `?rd=`: nginx không URL-encode được `$request_uri`, còn rewrite `/api` của Next
+    viết lại query (đã thử: `rd=` bị encode lại, `&` tách thành tham số riêng, PromQL có `+` / `%2B` sẽ hỏng); query
+    gốc là query cấp cao nhất thì viết lại vẫn giữ nghĩa.
+- **29/11 — G4-12, prompt ReAct v2 + tool `search_knowledge` (nối investigator react vào `diagnose()` đã xong ở G4-02):**
+  - Khoảng trống so với ticket: tool RAG của react là `search_runbook`, gọi thẳng `store.search` không lọc nguồn, nên
+    câu "ReAct gọi lại đúng `search_knowledge` của G4-08" (mục G4-08 bên dưới) chưa đúng. Nay tool tên
+    `search_knowledge(query, source?, k?)` gọi `rag.search_knowledge_sync`: cùng kiểm tra, cùng sổ tra cứu (Verifier),
+    cùng span retriever với bản async của investigator single. `source` ∈ runbook / train_incident / rejection (enum
+    trong schema + kiểm bằng code) để agent tra riêng từng nguồn (bài học G4-07). Bỏ tên `search_runbook`.
+  - Prompt `rca_react.md` v2 thêm mục "Tách loại lỗi": dấu hiệu ủng hộ / chống và tool nên gọi cho từng loại (cpu /
+    mem / disk / delay / loss / socket / pod_failure / code), rồi đối chiếu thẻ Train và runbook bằng `search_knowledge`.
+    Kiến thức SRE chung, không nêu service / loại lỗi học từ Dev; test chặn tên service trong các mục hướng dẫn.
+  - Config giữ `investigator = "react"` mặc định theo quyết định 27/11 (ticket viết trước đó ghi mặc định `single`).
+    Verifier, confidence theo luật, kiểm path, trần ngân sách vẫn ở `diagnose()`, không đổi.
+  - Smoke 3 case Dev (`gpt-6-luna`, **không RAG** vì Postgres local không chạy): 3/3 hợp lệ, 0 lỗi, p90 79 s, chi phí
+    median 0,004 USD; tool lỗi duy nhất là `search_knowledge: rag_disabled` (agent có gọi tool mới theo prompt). n = 3
+    và không RAG: chỉ kiểm chạy được, không phải số chất lượng. Chưa có trace Langfuse (máy chạy không có key).
+  - Chưa làm: chạy lại 30 case Dev có RAG + Langfuse cho prompt v2 trước freeze 09/12; kém v1 (service + fault 0.433)
+    thì quay lại prompt v1.
+- **28/11 — G4-21, dọn phần template AI20K còn sót** (so commit gốc `e668281` với `develop`: 74 file còn y nguyên
+  template, 58 trong `docs/guide/`):
+  - Đợt 1 (#117): xoá placeholder (`README_boilerplate.md`, `PROJECT_CONTEXT.md`), eval mẫu (`judge.py`,
+    `cost_benchmark.py`, `golden_dataset.yaml`), svg create-next-app; `ARCHITECTURE.md` chỉ trỏ sang
+    `docs/architecture_diagram.md`. Đợt 2 (#118): `.env.example` / `config.py` chỉ còn biến code thật sự đọc
+    (bỏ LangSmith, Chroma / Pinecone, provider khác, `APP_PORT` / `APP_HOST` / `LOG_LEVEL`).
+  - Đợt 3 (G4-21.3): **pipeline chẩn đoán chạy trên LangGraph** (`src/agents/graph.py`, state `DiagnosisState` ở
+    `src/agents/state.py`): topology → rank → investigate → verify → finalize, node nào kết thúc sớm thì đi thẳng
+    END. Trước đó `graph.py` là graph chat của template, còn pipeline thật là hàm tuần tự trong `diagnose.py`, nên PRD
+    ghi "LangGraph ReAct agent" mà code chẩn đoán không dùng LangGraph. Chọn giữ LangGraph (không bỏ) vì nhóm định
+    chuyển vòng ReAct sang LangGraph thật: sau này thay node `investigate` bằng subgraph reason → act → assess, và
+    F11 fan-out `investigate` ×3 bằng `Send`. Đợt này **không đổi logic**: cùng code từng bước, cùng tên span
+    Langfuse; mock Dev 30 case (`compare.py --mock-llm`, single + react) cho RCA giống hệt `develop` 30/30.
+  - Agent chat của template (trang "AI Agent" của dashboard) giữ nguyên theo quyết định của nhóm, chuyển sang
+    `chat_graph.py` / `chat_state.py`. Vá lỗ an toàn: `POST /chat` cần đăng nhập, `POST /chat/resume` (duyệt tool
+    rủi ro `send_email` giả) chỉ Team Lead; trước đây backend không kiểm, chỉ giao diện chặn.
+  - Bỏ phần template không ai dùng: node "pattern pipeline" (safety / retrieve / synthesize / validate),
+    `personas.py`, `AgentAnswer`, `build_system_prompt()` + `prompts/{system_prompt,safeguards,citation_rules}.md`,
+    stub `verify_node.py` (việc của nó nay là node `verify`); `requirements.txt` bỏ `langchain`,
+    `langchain-anthropic` (không ai import).
+- **27/11 — G4-20, app profile thay kiến thức Online Boutique cứng trong code/prompt (phase B của G4-19):**
+  - Vì sao: sau phase A stack chạy được trên k3s của khách, nhưng agent vẫn bù cạnh / node ảo của Online Boutique
+    (chẩn đoán sai lệch trên app khác) và HITL khoá `Literal["boutique"]` (mọi đề xuất bị chặn).
+  - Kiến thức riêng của app chuyển vào `profiles/<tên>.yaml` (`src/app_profile.py`, chọn bằng `APP_PROFILE`):
+    namespace, nhãn tìm pod, `uninstrumented`, `static_edges`, `known_edges`, target cấm + lý do, target có trạng thái,
+    câu mô tả app và đoạn telemetry trong prompt (`{{app_description}}`, `{{telemetry_notes}}`), có/không chaos.
+    `online-boutique` (mặc định) = đúng hằng số cũ (test so từng giá trị); `generic` rỗng. Render infra đặt
+    `APP_PROFILE` theo target (`WITH_BOUTIQUE=0` → `generic`).
+  - Policy vẫn là code, vẫn đúng 1 namespace: chỉ giá trị lấy từ cấu hình (`APP_NAMESPACE`, tên cũ
+    `BOUTIQUE_NAMESPACE` vẫn đọc). Bỏ `Literal` ở `Proposal.namespace` nên giá trị lạ parse được; policy và executor
+    tự chặn (S63). Profile hỏng / generic thiếu namespace → backend không khởi động (fail closed).
+  - Track B chạy dưới cả hai profile (CI thêm một lượt `APP_PROFILE=generic APP_NAMESPACE=shop pytest tests/safety`);
+    test cần target cấm / chaos của Online Boutique tự bỏ qua dưới generic. Thêm S63, S64.
+  - Prompt: `rca_react.md` (investigator mặc định) render ra trùng từng byte với bản trước; `rca_mvp.md` (single, đường
+    lùi) bỏ cụm "(frontend chậm/lỗi …)" để không còn tên service của Online Boutique dưới generic.
+  - Dev regression (react, 30 case, `gpt-6-luna`, có RAG; `eval/results/g4-20/`): AC@1 service 0.933 (không đổi),
+    AC@3 1.000, grounding 1.000, path 0.933, uncertain 6.7% (không đổi); service + fault 0.433 → 0.400 (2 case chỉ
+    lượt cũ đúng, 1 case chỉ lượt mới đúng, McNemar p = 1.0). Đầu vào agent không đổi: chạy `--mock-llm` (xác định) trên
+    `develop` và branch cho kết quả react giống hệt 30/30 case, nên chênh lệch là do model không xác định.
+- **27/11 — G4-19, tách stack chẩn đoán khỏi Online Boutique để deploy thử lên k3s của khách (ngoài scope PRD):**
+  - Vì sao: khách muốn chạy thử agent + stack giám sát trên k3s demo của họ, với app có sẵn đã gắn OpenTelemetry,
+    không dựng Online Boutique. PRD xếp "multi-cluster / public cloud" ngoài scope; đây là một cluster k3s đơn, nên
+    làm như một target triển khai, không đổi mục tiêu đánh giá. Track A/B/C vẫn chạy trên 3 server của nhóm.
+  - Phase A (chỉ infra): `infra/scripts/render.py` render manifest theo target (`targets/<tên>.env`:
+    `APP_NAMESPACE`, `WITH_BOUTIQUE`, `WITH_CHAOS`, `EXPOSE`, `AIOPS_IMAGE_TAG`). Biến đổi theo cấu trúc YAML,
+    không envsubst, để file nguồn vẫn hợp lệ cho CD (`deploy.yml` đọc thẳng `manifests/aiops/*.yaml`).
+    `helmfile.yaml` → `helmfile.yaml.gotmpl` (overlay ClusterIP, bỏ release chaos-mesh theo cờ).
+  - Rủi ro đã chặn: nếu chỉ đổi tên `boutique` thì `make down` (xoá mọi namespace trong `manifests/namespaces`) sẽ
+    xoá luôn namespace app của khách. Với `WITH_BOUTIQUE=0`, namespace app không nằm trong manifest của mình. NodePort
+    chỉ an toàn trên server nhóm (k3s giới hạn `nodeport-addresses`), nên target khách dùng `EXPOSE=clusterip`.
+  - Chống lệch môi trường: `make drift-check` (chỉ đọc, `kubectl diff` + `helm get values`). Trên khuathieu-server
+    trước khi merge: mốc `develop` và branch đều không lệch (7 nhóm manifest, 4 release); thử cố tình sửa 1 rule +
+    1 helm value thì bắt được cả hai. `tests/test_infra_render.py`: render mặc định giống hệt nguồn.
+  - Phase B (PR sau, trước freeze ~09/12, chạy lại Dev regression): profile app thay cho kiến thức Online Boutique
+    cứng trong code/prompt (`known_topology.py`, `STATIC_EDGES`, `PROTECTED_TARGETS`, mục telemetry trong
+    `prompts/rca_react.md`) + allowlist namespace từ config.
+- **27/11 — G4-18, chỉ còn 2 môi trường deploy: testing và production; `/version` để kiểm nhanh CD:**
+  - testing = `khuathieu-server` + `k3s-docker` (nhận deploy `develop`), production = `doan-prod` (tag `vX.Y.Z`).
+    Bỏ khái niệm "staging" trong repo. Tên project Langfuse `ncs-staging` giữ nguyên (tài nguyên bên ngoài, đổi thì
+    tách dữ liệu cũ).
+  - Lỗi đã thấy: `APP_ENV=production` ghi cứng trong `backend.yaml`, `deploy.yml` không thay, nên trang Cài đặt
+    trên testing cũng hiện `production`. Nay `deploy.yml` đặt `APP_ENV` theo GitHub environment; áp tay
+    (`make aiops`) hiện `development` / `main` để thấy ngay bản đó không qua CD.
+  - `GET /api/v1/version` (backend) và `GET /version` (web) cùng dạng: tag, commit, ngày commit (nướng lúc build),
+    môi trường, giờ process khởi động (biết pod đã restart chưa). Smoke test của `deploy.yml` kiểm commit + môi
+    trường ở cả hai, nên CD tự đỏ khi một bên chưa lên.
+- **27/11 — G4-02, quyết định lại: investigator ReAct có giới hạn (`react`) làm mặc định** (thay quyết định 26/11 bên
+  dưới, sớm hơn mốc 03/12 vì đã có key OpenAI):
+  - Lượt so sánh: `gpt-6-luna` gọi thẳng OpenAI, 30 case Dev, có RAG trên kho đầy (Postgres pgvector local, 35 runbook +
+    215 thẻ Train), giao thức `json`, `max_iterations` 12, chạy một lần, thực chi 0,13 USD (`eval/results/g4-02-luna/`).
+  - react so với single: service 0.933 / 0.900, service + fault 0.433 / 0.367, grounding 1.0 / 1.0, hợp lệ 30 / 29,
+    uncertain 2 / 4 case, chi phí median 0,003 / 0,001 USD, p90 58 / 25 s. Đạt cả 5 tiêu chí đặt trước trong ticket.
+  - Không nói "react hơn": McNemar p = 0.625 (service + fault 3 case chỉ react đúng, 1 case chỉ single đúng), và bản
+    single tự dao động 0.433 → 0.367 giữa G4-16 và lượt này. Chọn react vì tiêu chí ticket là "≥", có thêm điều tra
+    sâu đúng như PRD Hình 5 bước 4, còn chi phí / thời gian vẫn xa ngưỡng. `single` giữ làm đường lùi
+    (`DIAGNOSE_INVESTIGATOR=single` hoặc `max_iterations=0`). PRD §8.2 cập nhật (v2.7).
+  - Trước lượt chạy, sửa để hai bản nhận cùng đầu vào: lượt 0 của react chưa có khối tri thức RAG mà single có từ
+    G4-08/G4-10, `search_runbook` chỉ tìm từ khoá trên file runbook (không có thẻ Train), `references` của LLM bị ghi
+    đè. Phát hiện khi lượt thử 2 case ra 0 citation ở cả hai bản. Lượt thử đó bỏ, không dùng số. Prompt `rca_react.md`
+    thêm mục "Dùng tri thức tham khảo" chép từ `rca_mvp.md`, không nêu service / loại lỗi của Dev.
+  - G4-02.1 trên `gpt-6-luna`: `/v1/chat/completions` từ chối `tools` khi `reasoning_effort` khác `none` (400). Native
+    chỉ chạy khi tắt reasoning, nên giữ `DIAGNOSE_TOOL_PROTOCOL=json`.
+  - `compare.py` giờ từ chối chạy có RAG khi kho trống / không vào được DB (bài học G4-10), thêm `--no-rag`.
+  - Chưa làm: live chaos trên testing (`khuathieu-server`) bằng react (máy chạy chưa có quyền vào cluster). Đợt `b2` chạy với mặc định mới
+    phải đạt diagnosis p90 < 3 phút, chi phí ≤ 0,10 USD; không đạt thì quay về `single` bằng biến môi trường.
 - **26/11 — G4-16, thêm thao tác delete pod (F12.2, P1) + cấm target nguy hiểm (PRD v2.6):**
   - Vì sao cấm target: policy chỉ kiểm tên DNS-1123, nên `scale redis-cart 3` (redis dùng `emptyDir`: 3 replica là
     3 kho giỏ hàng tách rời) và mọi thao tác lên `loadgenerator` (scale = tự gây sự cố, restart làm sai số đo live)
@@ -255,7 +374,7 @@
   - RAG: `search_runbook` tra `knowledge/runbooks/*.md` theo từ khoá (kho đang trống); thay retriever pgvector sau.
   - Gộp G3-07 (develop 26/11): tỉ lệ lỗi theo cạnh có so nền thành hàm đọc `read_edge_error_ratio`, gọi trong
     `collect_evidence()` đúng chỗ cũ và trong tool `get_edge_errors` của ReAct (cùng câu chữ → cùng ID ở hai bản).
-- **26/11 — G4-02, quyết định: giữ investigator 1 lần gọi (`single`), theo "phương án tối thiểu" của ticket** (chốt sớm
+- **26/11 — G4-02, quyết định: giữ investigator 1 lần gọi (`single`), theo "phương án tối thiểu" của ticket** (đã thay bằng quyết định 27/11 ở trên; chốt sớm
   hơn mốc 03/12 vì hạn task là 26/11):
   - Không chạy được so sánh 30 case Dev bằng `gpt-6-luna`: tài khoản OpenRouter (`LLM_BASE_URL=https://openrouter.ai/api/v1`,
     `MODEL_RCA=openai/gpt-6-luna`, giá trùng `LLM_PRICE_*`) chưa có credit, mọi lời gọi bị 402.

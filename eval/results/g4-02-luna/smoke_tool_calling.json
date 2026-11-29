@@ -1,0 +1,87 @@
+{
+  "model": "gpt-6-luna",
+  "rows": [
+    {
+      "check": "native_basic",
+      "ok": false,
+      "latency_s": 1.58,
+      "error": "BadRequestError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    },
+    {
+      "check": "parallel",
+      "ok": false,
+      "latency_s": 0.75,
+      "error": "BadRequestError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    },
+    {
+      "check": "choice_forced",
+      "ok": false,
+      "latency_s": 0.26,
+      "error": "BadRequestError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    },
+    {
+      "check": "choice_required",
+      "ok": false,
+      "latency_s": 0.49,
+      "error": "BadRequestError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    },
+    {
+      "check": "choice_none",
+      "ok": false,
+      "latency_s": 0.56,
+      "error": "BadRequestError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    },
+    {
+      "check": "unknown_tool",
+      "ok": false,
+      "latency_s": 0.63,
+      "error": "BadRequestError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    },
+    {
+      "check": "multi_round_1",
+      "ok": false,
+      "latency_s": 0.46,
+      "error": "BadRequestError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    },
+    {
+      "check": "multi_round",
+      "ok": false,
+      "rounds": 0,
+      "latency_s": 0,
+      "cost_usd": 0
+    },
+    {
+      "check": "json_with_tools",
+      "ok": false,
+      "latency_s": 0.3,
+      "error": "BadRequestError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    },
+    {
+      "check": "final_choice_none",
+      "ok": false,
+      "latency_s": 0.51,
+      "error": "BadRequestError: Error code: 400 - Function tools with reasoning_effort are not supported for gpt-6-luna in /v1/chat/completions. To use function tools, use /v1/responses or set reasoning_effort to 'none'."
+    },
+    {
+      "check": "json_protocol",
+      "ok": true,
+      "latency_s": 1.42,
+      "input_tokens": 86,
+      "output_tokens": 44,
+      "cached_tokens": 0,
+      "cost_header": false,
+      "cost_usd": 3.06e-05,
+      "tool_calls": [],
+      "content": "{\"tool_calls\":[{\"name\":\"get_weather\",\"args\":{\"city\":\"Hà Nội\"}}]}"
+    }
+  ],
+  "summary": {
+    "cost_per_call_median_usd": 3.06e-05,
+    "latency_per_call_median_s": 1.42,
+    "cost_header_present": false,
+    "prompt_cache_hit": false,
+    "estimate_6_rounds_usd": 0.0002,
+    "estimate_6_rounds_s": 8.5,
+    "recommend_protocol": "json"
+  }
+}

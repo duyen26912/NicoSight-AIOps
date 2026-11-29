@@ -176,7 +176,7 @@ export interface ProposalCreate {
 export interface Proposal extends ProposalCreate {
   id: string;
   incident_id: string;
-  namespace: "boutique";
+  namespace: string; // do backend đặt theo app profile (G4-20), mặc định "boutique"
   status: ProposalStatus;
   created_by: string; // "agent" hoặc username
   rationale: string;

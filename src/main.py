@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -6,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from src.api import alerts, audit, auth, chaos, incidents, knowledge, proposals, ws
 from src.api.errors import install_error_handlers
 from src.api.routes import router
+from src.app_profile import get_profile
 from src.config import get_settings
 from src.services import auth as auth_service
 from src.services import db, events, tracing
@@ -14,7 +16,10 @@ from src.services import db, events, tracing
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
-    print(f"Starting {settings.app_name} {settings.app_version} ({settings.git_sha[:12]}) in {settings.app_env} mode")
+    print(f"Starting ITOPS-03 backend {settings.app_version} ({settings.git_sha[:12]}) in {settings.app_env} mode")
+    # G4-20: app profile hỏng / thiếu namespace → không khởi động (fail closed, không chạy HITL với giá trị đoán)
+    profile = get_profile()
+    print(f"App profile: {profile.name} (namespace {profile.namespace}, chaos {'on' if profile.chaos else 'off'})")
     auth_service.warn_locked_accounts(settings)  # MVP-05: tài khoản chưa đặt mật khẩu, SESSION_SECRET rỗng
     if not settings.alertmanager_webhook_token:  # G3-22: fail closed, mọi alert từ Alertmanager bị 401
         print("WARNING: ALERTMANAGER_WEBHOOK_TOKEN rỗng: webhook /api/v1/alerts/alertmanager từ chối mọi request")
@@ -33,10 +38,12 @@ async def lifespan(app: FastAPI):
 
 
 settings = get_settings()
+# Giờ process khởi động (G4-18): /version trả về để biết pod đã thực sự restart sau lần deploy chưa.
+STARTED_AT = datetime.now(UTC)
 
 app = FastAPI(
-    title="AI20K Agent",
-    description="AI Agent built with LangGraph",
+    title="ITOPS-03 backend",
+    description="AI agent giám sát hạ tầng và phân tích nguyên nhân gốc (RCA) cho k3s",
     version=settings.app_version,
     lifespan=lifespan,
 )
@@ -70,13 +77,24 @@ async def health():
         "version": settings.app_version,
         "db": await db.check(settings),
         "langfuse": _langfuse_status(),
+        "app_profile": f"{get_profile().name} ({get_profile().namespace})",  # G4-20
     }
 
 
 @app.get("/api/v1/version")
 async def version():
-    """Bản đang chạy: tag release (vX.Y.Z) hoặc sha-<commit>, kèm commit nướng trong image."""
-    return {"version": settings.app_version, "git_sha": settings.git_sha, "env": settings.app_env}
+    """Bản đang chạy, để kiểm nhanh CD đã lên chưa (G4-18).
+
+    version: tag deploy (vX.Y.Z trên production, sha-<commit> trên testing, main khi áp tay);
+    git_sha, commit_date: nướng trong image lúc build; env: môi trường deploy; started_at: giờ process khởi động.
+    """
+    return {
+        "version": settings.app_version,
+        "git_sha": settings.git_sha,
+        "commit_date": settings.git_commit_date or None,
+        "env": settings.app_env,
+        "started_at": STARTED_AT.isoformat(),
+    }
 
 
 @app.get("/healthz")

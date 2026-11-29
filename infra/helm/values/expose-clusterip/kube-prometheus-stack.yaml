@@ -1,0 +1,8 @@
+# EXPOSE=clusterip (G4-19): k3s không giới hạn nodeport-addresses (vd. k3s của khách) → không mở NodePort.
+# Truy cập bằng `kubectl port-forward` (make urls in lệnh). Ghi đè values/kube-prometheus-stack.yaml.
+prometheus:
+  service: { type: ClusterIP, nodePort: null }
+alertmanager:
+  service: { type: ClusterIP, nodePort: null }
+grafana:
+  service: { type: ClusterIP, nodePort: null }

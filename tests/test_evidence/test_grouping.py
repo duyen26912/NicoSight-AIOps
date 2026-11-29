@@ -6,12 +6,12 @@ from datetime import UTC, datetime, timedelta
 
 from src.datasources.base import EdgeSample
 from src.evidence.grouping import MAX_HOPS, call_distance, find_incident, relation
-from src.evidence.known_topology import ONLINE_BOUTIQUE_EDGES
+from src.evidence.known_topology import known_edges
 from src.evidence.topology import build_service_graph
 from src.models.incident import Alert
 from src.services.incident_service import IncidentService
 
-GRAPH = build_service_graph([EdgeSample(c, s, requests=10.0) for c, s in ONLINE_BOUTIQUE_EDGES])
+GRAPH = build_service_graph([EdgeSample(c, s, requests=10.0) for c, s in known_edges()])
 T0 = datetime(2026, 11, 18, 6, 59, 52, tzinfo=UTC)
 
 

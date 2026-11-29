@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.6 | Ngày cập nhật | 26/11/2026 |
+| Phiên bản | v2.8 | Ngày cập nhật | 29/11/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -433,7 +433,7 @@ Các yêu cầu về độ chính xác, thời gian, chi phí và an toàn có s
 | **An toàn thao tác** | Agent chỉ có quyền đọc; Executor chỉ chạy trong namespace `boutique` bằng ServiceAccount riêng; allowlist MVP chỉ có restart và scale 1–3 replica (P1 thêm delete pod, trừ redis-cart); không thao tác lên `loadgenerator`, không scale `redis-cart`; AI không bao giờ tự duyệt; Policy viết bằng code, không dùng LLM |
 | **Dữ liệu** | Agent chỉ đọc bản export đã ẩn đáp án; kho RAG không chứa case Dev / Test; prompt không nhắc tên service hay fault type rút ra từ Dev; mọi tinh chỉnh chỉ làm trên 30 case Dev; Test chính chỉ chạy **1 lần** |
 | **Chi phí và model** | Hard cap 1 USD / incident; bản nộp khóa model gpt-6-luna |
-| **Bảo mật** | API key, kubeconfig để trong `.env`, không commit; mật khẩu hash bằng argon2; không expose Prometheus, Grafana, Jaeger ra ngoài |
+| **Bảo mật** | API key, kubeconfig để trong `.env`, không commit; mật khẩu hash bằng argon2; Prometheus, Grafana, Jaeger, Alertmanager không mở port mới; chỉ production cho xem qua nginx TLS trên subdomain riêng, sau cổng đăng nhập của dashboard (cookie session, `auth_request`), chặn mọi đường ghi (Prometheus remote-write / admin, silence Alertmanager) (G4-25) |
 | **Thời gian** | 5 tuần: CP1 ~27/11, freeze agent ~09/12, chạy Test ~10/12, CP2 ~11/12, Demo Day ~17–18/12 |
 
 
@@ -665,16 +665,26 @@ flowchart TD
 
 *Hình 5. Agent flow từ lúc nhận sự cố đến khi thực thi*
 
-**Ghi chú hiện thực:** các bước chạy trên vòng ReAct của template (guardrail → reason → act → human_review → assess → finalize); node human_review giao quyết định cho `src/hitl/`.
+**Ghi chú hiện thực (v2.7, G4-02):** bước 2–6 nằm trong `diagnose()` (`src/agents/diagnose.py`), không đi qua vòng ReAct mẫu của template (`src/agents/graph.py`). Bước 4 là **investigator ReAct có giới hạn** (`src/agents/react_investigator.py`, mặc định `DIAGNOSE_INVESTIGATOR=react`):
 
-**AgentState** (thiết kế đích; code hiện vẫn là state mẫu của template):
+- Lượt 0: code thu sẵn evidence top-5 vào sổ có ID (`collect.py`) và tra RAG (sự cố Train tương tự theo nghi phạm, runbook, memory live).
+- Mỗi vòng: LLM gọi tool **chỉ đọc** qua allowlist trong code (golden signals, resources, pods, logs, traces, hàng xóm, cạnh lỗi theo 1 service + khung giờ; `search_knowledge` tra kho RAG theo nguồn: runbook, sự cố Train, lý do reject — G4-12). Kết quả tool ghi vào sổ evidence. Tool lạ / tool ghi bị từ chối, ghi Langfuse. Giao thức tool là JSON trên chat thường (`DIAGNOSE_TOOL_PROTOCOL=json`), vì `gpt-6-luna` từ chối native tool calling khi bật reasoning.
+- Dừng khi LLM kết luận **và** checklist code đạt (root cause có evidence từ ≥ 2 nguồn, path ∈ topology, đủ 5 nghi phạm đã xét), hoặc chạm `max_iterations` (12) / ngân sách (`budget_usd` 1 USD) / 70% `timeout_s` (150 s) → ép kết luận với cái đang có.
+- Bước 5–6 (Verifier, confidence theo luật, kiểm path, chặn ngân sách) vẫn bằng code, áp như nhau cho mọi investigator.
+- Đường lùi: `DIAGNOSE_INVESTIGATOR=single` hoặc `max_iterations = 0` = code thu evidence + 1 lời gọi LLM.
+- Chọn react theo so sánh 30 case Dev ngày 27/11 (`gpt-6-luna`, có RAG): AC@1 service 0.933 vs 0.900, service + fault 0.433 vs 0.367, grounding 1.0 cả hai, chi phí median 0,003 USD, thời gian p90 58 s. Chênh lệch chưa có ý nghĩa thống kê (n = 30), react đạt tiêu chí đã đặt trước ("≥ bản 1 lần gọi, không kém grounding, đạt chi phí / thời gian"). Chi tiết: `eval/results/report.md`, JOURNAL.
 
-| Nhóm | Trường |
+Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều tra.
+
+**Trạng thái một lần chẩn đoán** (hiện thực; không dùng `AgentState` của template):
+
+| Nhóm | Trường (nơi định nghĩa) |
 |---|---|
-| Đầu vào | `mode` (live / replay), `incident_id`, `time_window`, `alerts` |
-| Evidence | `anomalies` (bảng bất thường), `topology`, `top5` (service, điểm, thời điểm bất thường đầu tiên) |
-| Vòng điều tra | `stage`, `iteration_count`, `max_iterations`, `tool_trace`, `cost_usd` (dừng khi > 1 USD) |
-| Kết quả | `runs` (1 bản, hoặc 3 bản khi bật self-consistency), `rca` (root cause, fault type, evidence, propagation path, ruled_out, confidence), `proposal` |
+| Đầu vào | `mode` (live / replay), `incident_id`, `window`, `alerts`, `ds` (datasource chỉ đọc) — `InvestigationContext` |
+| Evidence | `graph` (topology), `top5` (service, điểm, thời điểm bất thường đầu tiên), `ledger` (sổ evidence có ID) — `InvestigationContext` |
+| Tri thức | `knowledge` (kho RAG chỉ đọc), `retrievals` (sổ tài liệu đã tra; Verifier chỉ giữ citation có trong sổ) — `InvestigationContext` |
+| Vòng điều tra | `tool_trace` (tool, tham số, ok / lỗi, evidence ID; code đếm), `max_iterations`, `budget_usd`, `timeout_s` — `InvestigationContext`, `DiagnoseConfig`; `iterations`, `cost_usd`, `tokens` — `RunResult` |
+| Kết quả | `runs` (1 bản, hoặc 3 bản khi bật self-consistency), root cause, fault type, evidence, propagation path, ruled_out, references / citations, confidence, recommendation — `RCAResult` |
 
 <a id="muc-8-3"></a>
 
@@ -1022,4 +1032,6 @@ gantt
 | 19/11/2026 | 2.3 | Ghi quyết định nhóm 19/11 (G3-12): Langfuse dùng bản Cloud (8.1, 8.4, 10.2); đóng câu hỏi inject_time, agent thấy mốc này dưới tên `alert_time` (7.3, 7.4, Phụ lục); thứ tự cắt scope khi W2 không kịp: giữ Langfuse, cắt WebSocket trước (5, 10.3); sửa số phiên bản ở đầu tài liệu | Nguyễn Thị Duyên |
 | 26/11/2026 | 2.5 | F9: thêm trang Memory trên dashboard (xem lý do bị từ chối, runbook, sự cố Train) và thu hồi lý do bị từ chối (Team Lead, chỉ thêm, có audit); ghi rõ memory live không dùng cho replay; thêm 2 dòng endpoint `/knowledge/*` ở 8.3. Ticket G4-14 (backend), G4-15 (frontend). Không có dòng changelog cho v2.4 ở đầu tài liệu | Khuất Duy Hiếu |
 | 26/11/2026 | 2.6 | F4, F12.2, 8.3: thêm thao tác delete pod (P1, 1 pod / lần, không cho redis-cart) và trường `pod` của `POST /incidents/{id}/proposals`; cấm thao tác lên `loadgenerator` và scale `redis-cart` (trước đây policy chỉ kiểm tên). Ticket G4-16 | Khuất Duy Hiếu |
+| 27/11/2026 | 2.7 | 8.2: ghi chú hiện thực theo code. Bước 4 chạy investigator ReAct có giới hạn (mặc định từ 27/11, theo so sánh 30 case Dev), bản 1 lần gọi là đường lùi; bảng AgentState thay bằng trạng thái thật (`InvestigationContext` / `RunResult` / `RCAResult`). Ticket G4-02 | Đỗ Hoàng |
+| 29/11/2026 | 2.8 | Ràng buộc bảo mật (mục 10): công cụ giám sát không còn "không expose" tuyệt đối. Production cho xem Grafana / Prometheus / Jaeger / Alertmanager qua nginx TLS trên subdomain riêng, chỉ sau khi đăng nhập dashboard (cookie session domain cha + `auth_request`), chặn mọi đường ghi; không thêm SSO / IdP (vẫn Out of scope). Lý do: deeplink từ evidence (G4-23) phải mở được khi giám khảo xem qua domain public, không có Tailscale. Ticket G4-25 | Khuất Duy Hiếu |
 

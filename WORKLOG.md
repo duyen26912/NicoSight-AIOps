@@ -207,5 +207,7 @@
 |---|---|---|---|
 | Duyên | G3-21 checklist CP1, JOURNAL / WORKLOG, khung `eval/results/report.md` | 🔄 WIP | `docs/cp1_checklist.md` |
 | Nhóm | Buổi chốt CP1 | 🔄 WIP | |
+| Hiếu | G4-18 `/version` phản ánh đúng bản đang chạy (commit, ngày commit, testing / production) + phiên bản frontend | 🔄 WIP | `feat/G4-18` |
+| Hiếu | G4-20 app profile thay kiến thức Online Boutique cứng trong code/prompt + allowlist namespace từ config | 🔄 WIP | `feat/G4-20` |
 
 <!-- Format: copy block trên cho mỗi ngày làm việc -->

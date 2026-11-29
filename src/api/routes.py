@@ -1,17 +1,21 @@
-"""API routes v2 — truyền thread_id cho checkpointer để HITL resume hoạt động.
+"""Agent chat của template (trang "AI Agent" của dashboard): `POST /chat`, `POST /chat/resume`, `GET /status`.
 
-Vì sao đổi: graph v2 compile với MemorySaver — invoke bắt buộc có
-`config={"configurable": {"thread_id": ...}}`. Client giữ session_id,
-gửi lại kèm Command(resume=...) khi user duyệt/từ chối hành động rủi ro.
+Graph ở `src/agents/chat_graph.py` (compile với MemorySaver, nên invoke phải có
+`config={"configurable": {"thread_id": ...}}`). Client giữ session_id, gửi lại kèm Command(resume=...) khi duyệt /
+từ chối tool rủi ro (chỉ có `send_email` giả, không chạm cluster). Pipeline chẩn đoán thật không đi qua đây.
+
+G4-21.3: `/chat` cần đăng nhập; `/chat/resume` chỉ Team Lead (trước đây không kiểm, giao diện tự chặn).
 """
 
 import logging
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from langgraph.types import Command
 from pydantic import BaseModel
 
-from src.agents.graph import agent
+from src.agents.chat_graph import agent
+from src.api.deps import current_user, require_role
+from src.models.auth import User
 from src.models.schemas import ChatRequest, ChatResponse
 
 logger = logging.getLogger("ai20k.api")
@@ -39,7 +43,7 @@ def _to_chat_response(result: dict, session_id: str) -> ChatResponse:
 
 
 @router.post("/chat", response_model=ChatResponse)
-async def chat(request: ChatRequest) -> ChatResponse:
+async def chat(request: ChatRequest, user: User = Depends(current_user)) -> ChatResponse:
     """Chat với AI agent. Nếu agent đang chờ human review, response chứa hướng dẫn resume."""
     try:
         result = await agent.ainvoke({"query": request.message}, config=_config(request.session_id))
@@ -55,7 +59,7 @@ class ResumeRequest(BaseModel):
 
 
 @router.post("/chat/resume", response_model=ChatResponse)
-async def chat_resume(request: ResumeRequest) -> ChatResponse:
+async def chat_resume(request: ResumeRequest, user: User = Depends(require_role("lead"))) -> ChatResponse:
     """Resume sau HITL interrupt — phê duyệt hoặc từ chối hành động rủi ro."""
     try:
         result = await agent.ainvoke(Command(resume=request.resume), config=_config(request.session_id))

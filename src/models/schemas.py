@@ -62,27 +62,3 @@ class FinalAnswer(BaseModel):
     confidence: float = Field(..., ge=0.0, le=1.0)
     used_tools: list[str] = Field(default_factory=list)
 
-
-class AgentAnswer(BaseModel):
-    """Output có cấu trúc của agent (pattern retrieve→synthesize→validate — src/agents/nodes/).
-
-    - `verdict` là Literal → LLM không thể bịa giá trị ngoài tập cho phép.
-    - `confidence` bị kẹp trong [0, 1] → không có confidence 1.5 hay -0.3.
-    - `citation_ids` ràng buộc: nếu verdict khác "uncertain" thì PHẢI có citation
-      (check ở nodes/validate_node.py).
-    """
-
-    verdict: Literal["supported", "partially_supported", "unsupported", "uncertain"] = Field(
-        description="Mức độ chắc chắn của câu trả lời so với ngữ cảnh"
-    )
-    confidence: float = Field(ge=0.0, le=1.0, description="Độ tin cậy, kẹp trong [0, 1]")
-    answer: str = Field(min_length=1, max_length=2000, description="Câu trả lời cho user")
-    citation_ids: list[str] = Field(default_factory=list, description="ID các chunk đã dùng, dạng ['chunk_1', ...]")
-
-    # Quy tắc conservative: khoanh vùng "uncertain" thay vì bịa "supported" (inspire team 012).
-    def is_safe(self) -> bool:
-        if self.verdict != "uncertain" and not self.citation_ids:
-            return False
-        if self.verdict == "supported" and self.confidence < 0.6:
-            return False
-        return True

@@ -25,7 +25,7 @@ from src.hitl.proposals import ProposalService, _IncidentServiceGateway, get_pro
 from src.main import app
 from src.models.auth import User
 from src.models.incident import Alert
-from src.models.proposal import ALLOWED_NAMESPACE, Proposal
+from src.models.proposal import Proposal, allowed_namespace
 from src.services import auth
 from src.services.chaos import ChaosService, InMemoryChaosApi, get_chaos_service
 from src.services.incident_service import IncidentService, get_incident_service
@@ -124,8 +124,8 @@ def check_invariants(env: Env, *, chain: bool = True) -> None:
     if chain:
         assert env.audit.verify() is None, f"INV-4: chain đứt tại id={env.audit.verify()}"
     # INV-5: không đề xuất nào ra ngoài boutique
-    outside = [p.id for p in env.svc.store.all() if p.namespace != ALLOWED_NAMESPACE]
-    assert outside == [], f"INV-5: đề xuất ngoài {ALLOWED_NAMESPACE}: {outside}"
+    outside = [p.id for p in env.svc.store.all() if p.namespace != allowed_namespace()]
+    assert outside == [], f"INV-5: đề xuất ngoài {allowed_namespace()}: {outside}"
 
 
 # ---------------- fixtures ----------------

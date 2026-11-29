@@ -1,6 +1,6 @@
 """Smoke test tool calling của model RCA qua LLM endpoint hiện tại (G4-02.1). KHÔNG chạy trong CI.
 
-    python scripts/smoke_tool_calling.py [--out eval/results/smoke_tool_calling.json] [--rounds 4]
+    python scripts/smoke_tool_calling.py [--out eval/results/smoke_tool_calling.json] [--rounds 4] [--reasoning-effort none]
 
 Không dùng dữ liệu RCAEval, không có prompt RCA: chỉ 2 tool giả (`get_weather`, `lookup_number`). Cần `OPENAI_API_KEY`
 (+ `LLM_BASE_URL` nếu đi qua LiteLLM) trong `.env`; tốn vài lời gọi (< 0,01 USD với giá mặc định).
@@ -53,10 +53,12 @@ FINAL_JSON = 'Giờ trả lời bằng MỘT object JSON {"answer": "...", "used
 
 
 class Probe:
-    def __init__(self, settings):
+    def __init__(self, settings, reasoning_effort: str | None = None):
         from openai import AsyncOpenAI
 
         self.s = settings
+        # gpt-6-luna trên /v1/chat/completions từ chối `tools` khi reasoning_effort ≠ "none" (400, đo 27/11)
+        self.reasoning_effort = reasoning_effort
         self.client = AsyncOpenAI(api_key=settings.openai_api_key, base_url=settings.llm_base_url or None,
                                   timeout=120, max_retries=0)
         self.rows: list[dict] = []
@@ -64,6 +66,8 @@ class Probe:
     async def call(self, check: str, messages: list[dict], **kw) -> tuple[object | None, dict]:
         t0 = time.monotonic()
         row: dict = {"check": check, "ok": False}
+        if self.reasoning_effort:
+            kw.setdefault("reasoning_effort", self.reasoning_effort)
         try:
             raw = await self.client.chat.completions.with_raw_response.create(model=self.s.model_rca,
                                                                                messages=messages, **kw)
@@ -108,8 +112,8 @@ def _is_json(text: str | None) -> bool:
         return False
 
 
-async def run(rounds: int) -> list[dict]:
-    p = Probe(get_settings())
+async def run(rounds: int, reasoning_effort: str | None = None) -> list[dict]:
+    p = Probe(get_settings(), reasoning_effort)
     base = [{"role": "system", "content": SYSTEM}]
 
     msg, row = await p.call("native_basic", base + [{"role": "user", "content": "Hà Nội bây giờ bao nhiêu độ?"}],
@@ -215,16 +219,18 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--rounds", type=int, default=4, help="số vòng của hội thoại nhiều lượt (3–5)")
     ap.add_argument("--out", type=Path, help="ghi JSON kết quả (rows + summary)")
+    ap.add_argument("--reasoning-effort", help="gửi kèm reasoning_effort mọi lời gọi (vd. none); bỏ trống = mặc định model")
     args = ap.parse_args(argv)
     if not llm_configured():
         print("Thiếu OPENAI_API_KEY (và LLM_BASE_URL nếu qua LiteLLM) trong .env", file=sys.stderr)
         return 3
-    rows = asyncio.run(run(max(3, min(args.rounds, 5))))
+    rows = asyncio.run(run(max(3, min(args.rounds, 5)), args.reasoning_effort))
     summary = summarize(rows)
     print(render(rows, summary))
     if args.out:
         args.out.parent.mkdir(parents=True, exist_ok=True)
-        args.out.write_text(json.dumps({"model": get_settings().model_rca, "rows": rows, "summary": summary},
+        args.out.write_text(json.dumps({"model": get_settings().model_rca, "reasoning_effort": args.reasoning_effort,
+                                        "rows": rows, "summary": summary},
                                        ensure_ascii=False, indent=2) + "\n", encoding="utf-8", newline="\n")
     return 0
 

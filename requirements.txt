@@ -12,13 +12,10 @@ kubernetes>=31.0.0
 # Đăng nhập 3 tài khoản cố định (MVP-05): hash mật khẩu
 argon2-cffi>=23.1.0
 
-# AI / LangChain (pin floor theo phiên bản đã verify 2026-09 — xem cost-management.md về chọn model)
-langchain>=1.4.0
+# AI: LangGraph điều phối graph chẩn đoán (src/agents/graph.py) và agent chat của template (src/agents/chat_graph.py).
+# langchain-openai chỉ agent chat dùng (src/services/llm.py); agent RCA gọi thẳng OpenAI API (src/agents/llm_client.py).
 langgraph>=1.2.0
-# Chọn provider theo model đội dùng (đủ cả 3 để học viên đổi model không đổi code flow):
-langchain-openai>=1.6.0        # GPT series
-langchain-anthropic>=1.7.0     # Claude series
-# langchain-google-genai>=4.4.0 # Gemini series (uncomment nếu dùng)
+langchain-openai>=1.6.0
 
 # Langfuse Cloud (G3-10): trace bước / token / chi phí của agent (src/services/tracing.py)
 langfuse>=5.2.0

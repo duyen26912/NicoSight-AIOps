@@ -176,14 +176,128 @@ async def test_max_iterations_zero_is_the_single_investigator():
 
 
 async def test_runbook_references_are_counted_by_code(monkeypatch):
+    """ID tool trả luôn vào references (code đếm); ID LLM trích được giữ như bản single, nhưng Verifier chỉ để lại
+    ID có trong sổ tra cứu `ctx.retrievals` → ID bịa không tới kết quả cuối."""
     from src.agents.tools import observability as obs
 
     monkeypatch.setattr(obs, "RUNBOOK_SEARCH", lambda q, k: [obs.RunbookHit("rb:memory#0", "OOM", "tăng limit")])
-    llm = ScriptedLLM(tools(("search_runbook", {"query": "OOMKilled memory"})),
+    llm = ScriptedLLM(tools(("search_knowledge", {"query": "OOMKilled memory"})),
                       lambda m: final(m, references=["rb:bịa#9"]))
     res, _ = await run(llm)
     assert "[rb:memory#0]" in llm.calls[1][-1]["content"]
-    assert res.references == ["rb:memory#0"] and res.runs[0].references == ["rb:memory#0"]  # LLM không tự khai
+    assert set(res.runs[0].references) == {"rb:bịa#9", "rb:memory#0"}
+    assert res.references == ["rb:memory#0"]
+    assert [c.ref for c in res.citations] == ["rb:memory#0"]
+
+
+async def test_first_turn_gets_same_rag_knowledge_as_single(monkeypatch):
+    """Lượt 0 của react = đầu vào của bản single, gồm cả khối tri thức RAG; ID LLM trích từ khối đó qua Verifier."""
+    import src.agents.react_investigator as react_mod
+    from src.agents.tools.rag import PromptKnowledge
+    from src.services.vector_store import KnowledgeHit, SearchResult
+
+    hit = KnowledgeHit(id="re2-ss-0001", kind="train_incident", source="train", title="thẻ", content="mem", score=0.9)
+
+    async def fake_retrieve(ctx, **kw):
+        ctx.retrievals.record("q", 3, None, SearchResult([hit], "vector"))
+        return PromptKnowledge("### Sự cố tương tự trong tập Train\n- [re2-ss-0001] loại lỗi mem")
+
+    monkeypatch.setattr(react_mod, "retrieve_for_prompt", fake_retrieve)
+    llm = ScriptedLLM(lambda m: final(m, references=["re2-ss-0001"]))
+    res, _ = await run(llm)
+    assert "[re2-ss-0001]" in llm.calls[0][1]["content"]
+    assert res.references == ["re2-ss-0001"] and [c.ref for c in res.citations] == ["re2-ss-0001"]
+
+
+class SyncStore:
+    """KnowledgeStore giả, bản đồng bộ (tool chạy trong thread gọi `store.search`): lọc theo nguồn, ghi lời tra."""
+
+    def __init__(self, hits, fail=False):
+        self.hits, self.fail, self.calls = hits, fail, []
+
+    def search(self, query, k=5, sources=None):
+        from src.services.vector_store import SearchResult
+
+        self.calls.append((query, k, list(sources) if sources is not None else None))
+        if self.fail:
+            raise RuntimeError("db down")
+        return SearchResult([h for h in self.hits if sources is None or h.kind in sources][:k], "vector",
+                            "text-embedding-3-small", input_tokens=20, cost_usd=0.000002)
+
+    async def asearch(self, query, k=5, sources=None):  # lượt 0 (retrieve_for_prompt) dùng bản async
+        return self.search(query, k, sources)
+
+
+def _hits():
+    from src.services.vector_store import KnowledgeHit
+
+    return [KnowledgeHit(id="rb-02#a", kind="runbook", source="rb-02.md", title="OOM", content="tăng limit", score=0.8),
+            KnowledgeHit(id="re1-ob-0007", kind="train_incident", source="rcaeval:re1-ob/re1-ob-0007",
+                         title="re1-ob-0007: mem tại y", content="memory tăng rất mạnh", score=0.9)]
+
+
+def test_search_knowledge_tool_calls_g408_core_with_source_filter():
+    """Tool ReAct đi qua đúng `rag.search_knowledge_sync` (G4-08): lọc nguồn, ghi sổ tra cứu + chi phí embedding."""
+    from types import SimpleNamespace
+
+    from src.agents.tools import observability as obs
+    from src.agents.tools.rag import RetrievalLog
+
+    store = SyncStore(_hits())
+    ctx = SimpleNamespace(config=DiagnoseConfig(model="mock-llm"), knowledge=store, retrievals=RetrievalLog(),
+                          ledger=None)
+    res = obs.run_tool(ctx, "search_knowledge", {"query": "memory tăng mạnh", "source": "train_incident", "k": 2})
+    assert res.ok and res.references == ["re1-ob-0007"] and "(train_incident)" in res.content
+    assert store.calls == [("memory tăng mạnh", 2, ["train_incident"])]
+    assert ctx.retrievals.ids == {"re1-ob-0007"} and ctx.retrievals.cost_usd > 0
+    assert ctx.retrievals.searches[0]["sources"] == ["train_incident"]
+    assert not res.evidence_ids  # tri thức tham khảo không phải evidence của sự cố
+
+    both = obs.run_tool(ctx, "search_knowledge", {"query": "OOMKilled"})
+    assert set(both.references) == {"rb-02#a", "re1-ob-0007"} and store.calls[-1][2] is None
+
+    bad = obs.run_tool(ctx, "search_knowledge", {"query": "x", "source": "dev_case"})
+    assert not bad.ok and bad.error == "bad_args" and "train_incident" in bad.content
+    assert len(store.calls) == 2  # tham số sai không chạm kho
+
+
+def test_search_knowledge_tool_store_error_and_no_store():
+    from types import SimpleNamespace
+
+    from src.agents.tools import observability as obs
+    from src.agents.tools.rag import RetrievalLog
+
+    ctx = SimpleNamespace(config=DiagnoseConfig(model="mock-llm"), knowledge=SyncStore([], fail=True),
+                          retrievals=RetrievalLog(), ledger=None)
+    res = obs.run_tool(ctx, "search_knowledge", {"query": "x"})
+    assert res.ok and "lỗi" in res.content and not res.references and ctx.retrievals.errors
+
+    ctx.knowledge = None  # máy dev / test không có pgvector: thẻ Train không tra được, runbook theo từ khoá
+    res = obs.run_tool(ctx, "search_knowledge", {"query": "x", "source": "train_incident"})
+    assert res.ok and "chưa sẵn sàng" in res.content and not res.references
+
+
+def test_search_knowledge_schema_has_source_enum():
+    from src.agents.tools import observability as obs
+    from src.agents.tools.rag import KNOWLEDGE_SOURCES
+
+    spec = next(t["function"] for t in obs.openai_tools() if t["function"]["name"] == "search_knowledge")
+    assert spec["parameters"]["properties"]["source"]["enum"] == list(KNOWLEDGE_SOURCES)
+    assert spec["parameters"]["required"] == ["query"]
+    assert "source?: runbook|train_incident|rejection" in obs.render_tool_catalog()
+    assert "search_runbook" not in obs.TOOLS  # một tên RAG duy nhất, trùng hàm G4-08
+
+
+async def test_react_loop_cites_train_incident_found_by_search_knowledge():
+    """LLM tra thẻ Train bằng `search_knowledge` → ID vào references (code đếm) → qua Verifier → citation."""
+    store = SyncStore(_hits())
+    llm = ScriptedLLM(tools(("search_knowledge", {"query": "memory tăng rất mạnh", "source": "train_incident"})),
+                      final)
+    res = await diagnose(FakeDataSource(), incident_id="inc-k", mode="replay", config=REACT,
+                         investigator=make_react_investigator(llm), knowledge=store)
+    assert "[re1-ob-0007]" in llm.calls[1][-1]["content"]
+    assert res.references == ["re1-ob-0007"] and [c.ref for c in res.citations] == ["re1-ob-0007"]
+    assert store.calls[-1][2] == ["train_incident"]
 
 
 async def test_tool_trace_is_counted_by_code():
@@ -279,15 +393,19 @@ def test_checklist_rules():
 
 
 # ---------------- chọn investigator bằng config ----------------
-def test_default_config_keeps_single_and_dispatches_by_config(monkeypatch):
-    assert DiagnoseConfig().investigator == "single" and DiagnoseConfig().tool_protocol == "json"
+def test_default_config_is_react_and_dispatches_by_config(monkeypatch):
+    """Quyết định G4-02 (27/11, JOURNAL): mặc định react, giao thức json; single vẫn chọn được (đường lùi)."""
+    from src.config import Settings
+
+    assert DiagnoseConfig().investigator == "react" and DiagnoseConfig().tool_protocol == "json"
+    assert Settings.model_fields["diagnose_investigator"].default == "react"
     made = []
     import src.agents.llm_client as llm_client
 
     monkeypatch.setattr(llm_client, "openai_chat", lambda *a, **kw: made.append(kw) or ScriptedLLM())
-    assert diagnose_mod.default_investigator(DiagnoseConfig()).__qualname__.startswith("make_llm_investigator")
-    react = diagnose_mod.default_investigator(DiagnoseConfig(investigator="react"))
-    assert react.__qualname__.startswith("make_react_investigator")
+    assert diagnose_mod.default_investigator(DiagnoseConfig()).__qualname__.startswith("make_react_investigator")
+    single = diagnose_mod.default_investigator(DiagnoseConfig(investigator="single"))
+    assert single.__qualname__.startswith("make_llm_investigator")
     made.clear()
     diagnose_mod.default_investigator(DiagnoseConfig(investigator="react", tool_protocol="native"))
     assert made[0]["tools"] and made[1]["tool_choice"] == "none"

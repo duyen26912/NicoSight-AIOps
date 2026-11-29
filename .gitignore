@@ -64,6 +64,8 @@ out/
 data/*
 !data/MANIFEST
 infra/out/
+infra/local.env
+infra/targets/*.env
 web/node_modules/
 web/.next/
 
