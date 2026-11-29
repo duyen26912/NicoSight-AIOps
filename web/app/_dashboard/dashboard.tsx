@@ -151,7 +151,8 @@ export function Dashboard() {
             tone: "info",
             loading: loading,
             value: stats ? stats.openCount : "—",
-            trend: stats ? trendOf(stats.newCount, stats.prevNewCount, false) : undefined,
+            // Thẻ này tô màu theo chiều: tăng xanh lá, giảm đỏ (thẻ đang chọn nền xanh: chữ trắng như các thẻ khác).
+            trend: stats ? trendOf(stats.newCount, stats.prevNewCount, true) : undefined,
             footnote: stats ? (stats.prevNewCount === null ? `${stats.newCount} incident mới` : vsPrev) : undefined,
           },
           {
