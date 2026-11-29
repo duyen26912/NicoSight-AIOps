@@ -49,7 +49,7 @@ def test_networkpolicy_admits_backend_and_backup_only_by_label():
 
 def test_backend_loads_runtime_secret_only():
     container = BACKEND["spec"]["template"]["spec"]["containers"][0]
-    refs = [e["secretRef"]["name"] for e in container["envFrom"]]
+    refs = [e["secretRef"]["name"] for e in container["envFrom"] if "secretRef" in e]
     assert "aiops-db" in refs
     assert "aiops-db-app" not in refs and "aiops-postgres" not in refs
     # container backend không có secretKeyRef / volume nào trỏ tới secret của owner/superuser
@@ -136,8 +136,18 @@ def test_cd_cannot_manage_postgres():
 def test_only_langfuse_secret_is_optional():
     """G3-10: testing không có key Langfuse → Secret aiops-langfuse tuỳ chọn; các Secret khác vẫn bắt buộc."""
     env_from = BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]
-    optional = {e["secretRef"]["name"] for e in env_from if e["secretRef"].get("optional")}
+    optional = {e["secretRef"]["name"] for e in env_from if "secretRef" in e and e["secretRef"].get("optional")}
     assert optional == {"aiops-langfuse"}
+
+
+def test_public_configmap_is_optional_and_holds_no_secret():
+    """G4-25: ConfigMap aiops-public (chỉ production) tuỳ chọn; chỉ chứa biến cookie / host, không bí mật."""
+    env_from = BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]
+    cms = [e["configMapRef"] for e in env_from if "configMapRef" in e]
+    assert cms == [{"name": "aiops-public", "optional": True}]
+    for env_file in (ROOT / "infra/public").glob("*/backend.env"):
+        keys = {ln.split("=", 1)[0] for ln in env_file.read_text().splitlines() if ln and not ln.startswith("#")}
+        assert keys <= {"SESSION_COOKIE_DOMAIN", "SESSION_COOKIE_SECURE", "SESSION_REDIRECT_HOSTS"}, env_file
 
 
 def test_migration_job_uses_owner_secret_without_serviceaccount_token():

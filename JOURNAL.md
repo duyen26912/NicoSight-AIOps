@@ -129,6 +129,22 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **29/11 — G4-25, mở công cụ giám sát trên domain production (đổi ràng buộc "không expose", PRD v2.8, brief v1.4):**
+  - Lý do: deeplink Prometheus / Grafana / Jaeger từ evidence (G4-23) chỉ mở được khi có Tailscale; giám khảo và
+    người xem demo vào qua `c5-app-t060.hieukd.dev` nên link chết. Chỉ production có domain; testing vẫn chỉ Tailscale.
+  - Cân nhắc IdP nhẹ (Authelia / oauth2-proxy + Dex): bỏ. SSO là Out of scope trong PRD, danh tính sẽ nằm hai nơi
+    (3 tài khoản cố định + SoD + audit theo username), sát freeze 09/12.
+  - Cân nhắc sub-path cùng domain (`/grafana`, `/prometheus`…): bỏ vì phải đổi `routePrefix` / `base_path` từng công
+    cụ, ảnh hưởng URL nội bộ của backend và NodePort Tailscale. Chọn **subdomain phẳng** `c5-<app>-t060.hieukd.dev`
+    (Universal SSL của Cloudflare chỉ phủ `*.hieukd.dev` một cấp) + **cookie session `Domain=hieukd.dev`** + nginx
+    `auth_request` → `/api/v1/auth/me`. Rủi ro cookie đi tới subdomain khác của hieukd.dev (minecraft, AdGuard,
+    trang cá nhân): cookie httpOnly, các host đó không phải web nhận cookie → chấp nhận; nginx xoá cookie trước khi
+    chuyển lên OB / công cụ.
+  - Không có đăng nhập nào ở Prometheus / Alertmanager nên chặn đường ghi ở nginx: remote-write (đang bật, bơm metric
+    giả → incident giả), admin API, `/-/reload|quit`, silence Alertmanager (tắt alert → không có incident). Đăng nhập
+    được không có nghĩa là được ghi.
+  - `GET /auth/continue?rd=` chỉ nhận https tới host trong `SESSION_REDIRECT_HOSTS` (chống open redirect); `rd` lấy
+    nguyên phần sau `rd=` vì nginx không URL-encode được `$request_uri`.
 - **29/11 — G4-12, prompt ReAct v2 + tool `search_knowledge` (nối investigator react vào `diagnose()` đã xong ở G4-02):**
   - Khoảng trống so với ticket: tool RAG của react là `search_runbook`, gọi thẳng `store.search` không lọc nguồn, nên
     câu "ReAct gọi lại đúng `search_knowledge` của G4-08" (mục G4-08 bên dưới) chưa đúng. Nay tool tên

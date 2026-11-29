@@ -1,0 +1,16 @@
+# G4-25: production, công cụ mở qua subdomain public (nginx auth_request, xem infra/nginx/aiops-tools.conf).
+# helmfile thêm file này khi PUBLIC_SITE=hieukd (infra/local.env trên doan-prod). Chỉ đổi link do UI / alert sinh ra;
+# route vẫn ở "/" nên backend (PROMETHEUS_URL), datasource Grafana và NodePort Tailscale giữ nguyên.
+prometheus:
+  prometheusSpec:
+    externalUrl: https://c5-prom-t060.hieukd.dev/
+    routePrefix: /
+alertmanager:
+  alertmanagerSpec:
+    externalUrl: https://c5-alert-t060.hieukd.dev/
+    routePrefix: /
+grafana:
+  grafana.ini:
+    server:
+      domain: c5-grafana-t060.hieukd.dev
+      root_url: https://c5-grafana-t060.hieukd.dev/

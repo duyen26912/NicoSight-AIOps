@@ -18,6 +18,7 @@ import secrets
 import time
 from dataclasses import dataclass
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -136,13 +137,28 @@ def verify_session(token: str | None, settings: Settings | None = None, now: flo
     return _to_user(account)
 
 
+def _cookie_domain(settings: Settings) -> str | None:
+    return settings.session_cookie_domain.strip().lstrip(".") or None
+
+
+def _delete_cookie(response: Response, settings: Settings, domain: str | None) -> None:
+    response.delete_cookie(
+        SESSION_COOKIE, path="/", domain=domain, httponly=True, secure=settings.session_cookie_secure, samesite="lax"
+    )
+
+
 def set_session_cookie(response: Response, user: User, settings: Settings | None = None) -> None:
     settings = settings or get_settings()
+    domain = _cookie_domain(settings)
+    if domain:
+        # G4-25: cookie host-only cũ (trước khi bật domain) cùng tên sẽ bị gửi kèm → xoá để chỉ còn một cookie.
+        _delete_cookie(response, settings, None)
     response.set_cookie(
         SESSION_COOKIE,
         create_session(user, settings),
         max_age=settings.session_ttl_minutes * 60,
         path="/",
+        domain=domain,
         httponly=True,
         secure=settings.session_cookie_secure,
         samesite="lax",
@@ -151,6 +167,26 @@ def set_session_cookie(response: Response, user: User, settings: Settings | None
 
 def clear_session_cookie(response: Response, settings: Settings | None = None) -> None:
     settings = settings or get_settings()
-    response.delete_cookie(
-        SESSION_COOKIE, path="/", httponly=True, secure=settings.session_cookie_secure, samesite="lax"
-    )
+    domain = _cookie_domain(settings)
+    _delete_cookie(response, settings, None)
+    if domain:
+        _delete_cookie(response, settings, domain)
+
+
+def redirect_hosts(settings: Settings | None = None) -> frozenset[str]:
+    settings = settings or get_settings()
+    return frozenset(h.strip().lower() for h in settings.session_redirect_hosts.split(",") if h.strip())
+
+
+def safe_redirect(rd: str | None, settings: Settings | None = None) -> str | None:
+    """`rd` nếu là URL https tới host trong SESSION_REDIRECT_HOSTS (không user:pass, không cổng lạ); ngược lại None."""
+    if not rd or len(rd) > 2048 or any(c in rd for c in "\\\r\n\t"):
+        return None
+    try:
+        u = urlsplit(rd)
+        port = u.port
+    except ValueError:
+        return None
+    if u.scheme != "https" or u.username or u.password or port not in (None, 443) or not u.hostname:
+        return None
+    return rd if u.hostname.lower() in redirect_hosts(settings) else None

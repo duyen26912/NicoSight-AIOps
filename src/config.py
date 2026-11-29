@@ -126,6 +126,11 @@ class Settings(BaseSettings):
     session_ttl_minutes: int = Field(default=480, ge=5, le=7 * 24 * 60)
     # Secure: trình duyệt chỉ gửi cookie qua HTTPS. Bật khi chạy sau TLS; tắt khi dev http://localhost.
     session_cookie_secure: bool = False
+    # G4-25: domain cha của cookie để các subdomain công cụ (Grafana / Prometheus / Jaeger / Alertmanager, sau
+    # nginx auth_request) dùng chung phiên dashboard, ví dụ "hieukd.dev". Rỗng = cookie host-only (testing, dev).
+    session_cookie_domain: str = ""
+    # G4-25: host được phép làm đích của GET /auth/continue?rd=... (phẩy ngăn cách, chỉ https). Rỗng = tắt.
+    session_redirect_hosts: str = ""
 
     # ---- Audit log (MVP-06) ----
     # Khi DATABASE_URL rỗng: file JSONL append-only (mỗi bản ghi một dòng, hash chain).

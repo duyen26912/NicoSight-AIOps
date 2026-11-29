@@ -120,6 +120,9 @@ spec:
             - secretRef: { name: aiops-db }    # DATABASE_URL (role aiops_runtime)
             - secretRef: { name: aiops-webhook }  # ALERTMANAGER_WEBHOOK_TOKEN (G3-22, make aiops-webhook-secret)
             - secretRef: { name: aiops-langfuse, optional: true }  # LANGFUSE_* (G3-10), chỉ khuathieu-server + production
+            # G4-25: SESSION_COOKIE_DOMAIN / SESSION_REDIRECT_HOSTS / SESSION_COOKIE_SECURE cho domain public (chỉ production,
+            # `make aiops-public` từ public/<PUBLIC_SITE>/backend.env). Không có ConfigMap = cookie host-only như cũ.
+            - configMapRef: { name: aiops-public, optional: true }
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 20, periodSeconds: 20 }
           resources:
