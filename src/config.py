@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,13 +13,9 @@ class Settings(BaseSettings):
     )
 
     # App
-    app_name: str = "AI20K Agent"
     # Môi trường deploy (G4-18): deploy.yml đặt theo GitHub environment, chỉ có testing (khuathieu-server,
     # k3s-docker) và production (doan-prod). development = máy dev, test = pytest / CI.
     app_env: Literal["development", "testing", "production", "test"] = "development"
-    app_port: int = Field(default=8000, ge=1, le=65535)
-    app_host: str = "0.0.0.0"
-    log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     cors_origins: str = "http://localhost:3000"
     # Phiên bản đang chạy. APP_VERSION do deploy.yml đặt (vX.Y.Z trên production, sha-<commit> trên testing);
     # GIT_SHA, GIT_COMMIT_DATE (ISO 8601) nướng vào image lúc build (Dockerfile ARG). Máy dev: "dev" / "unknown" / "".
@@ -27,11 +23,9 @@ class Settings(BaseSettings):
     git_sha: str = "unknown"
     git_commit_date: str = ""
 
-    # LLM — cascade router: mỗi task type một model (bài học cost-management:
-    # không đốt model mạnh cho việc classify). Judge PHẢI khác model generator
-    # để tránh self-preference bias (bài học team 002 — eval judge riêng).
+    # OpenAI API key: dùng chung cho agent RCA, embedding RAG và agent chat của template. Rỗng = stub, không gọi mạng.
     openai_api_key: str = ""
-    model_name: str = "gpt-4o"  # legacy alias cho model_generate
+    # Agent chat của template (trang "AI Agent", POST /chat; src/services/llm.py, chat_graph.py). Agent RCA không dùng.
     model_classify: str = "gpt-4o-mini"  # cheap: classify / route / quyết định tool
     model_generate: str = "gpt-4o"  # strong: sinh câu trả lời cuối
     model_judge: str = "gpt-4o-mini"  # judge: khác model_generate mặc định
@@ -70,16 +64,12 @@ class Settings(BaseSettings):
     langfuse_base_url: str = "https://jp.cloud.langfuse.com"
     langfuse_tracing_environment: str = "development"
 
-    # Agent loop — escape hatch chống loop vô hạn (bài học team 011:
-    # luôn phải có một đường tới END dù LLM cứ đòi gọi tool mãi)
+    # Số vòng ReAct tối đa của agent chat template (chat_graph.py). Agent RCA dùng DiagnoseConfig.max_iterations.
     agent_max_iterations: int = Field(default=8, ge=1, le=50)
 
     # Database (G3-09): PostgreSQL 16 + pgvector, postgresql://<role>@<host>:5432/aiops. Rỗng = không dùng DB.
     # Backend chạy bằng role aiops_runtime (k3s: Secret aiops-db; local: docker compose, make db-up).
     database_url: str = ""
-
-    # Vector Store
-    chroma_persist_dir: str = "./data/chroma"
 
     # ---- Nguồn dữ liệu ----
     # none: không topology (gom alert chỉ theo thời gian); live: k3s; replay: RCAEval.
@@ -89,7 +79,12 @@ class Settings(BaseSettings):
     # Mặc định là DNS trong cluster; chạy trên laptop thì trỏ NodePort qua Tailscale.
     prometheus_url: str = "http://kps-prometheus.monitoring.svc.cluster.local:9090"
     jaeger_url: str = "http://jaeger.monitoring.svc.cluster.local:16686"
-    boutique_namespace: str = "boutique"
+    # App profile (G4-20): kiến thức riêng của app được giám sát (src/app_profile.py, profiles/*.yaml).
+    # Tên profile (online-boutique | generic) hoặc đường dẫn file .yaml.
+    app_profile: str = "online-boutique"
+    # Namespace app được giám sát = allowlist namespace của HITL. Rỗng = lấy theo profile. Tên cũ BOUTIQUE_NAMESPACE
+    # vẫn đọc (manifest và image cũ dùng tên này).
+    app_namespace: str = Field(default="", validation_alias=AliasChoices("APP_NAMESPACE", "BOUTIQUE_NAMESPACE", "app_namespace"))
     live_window_minutes: int = Field(default=15, ge=1, le=360)
     http_timeout_seconds: float = Field(default=10.0, gt=0)
 

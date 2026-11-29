@@ -145,6 +145,45 @@
     và không RAG: chỉ kiểm chạy được, không phải số chất lượng. Chưa có trace Langfuse (máy chạy không có key).
   - Chưa làm: chạy lại 30 case Dev có RAG + Langfuse cho prompt v2 trước freeze 09/12; kém v1 (service + fault 0.433)
     thì quay lại prompt v1.
+- **28/11 — G4-21, dọn phần template AI20K còn sót** (so commit gốc `e668281` với `develop`: 74 file còn y nguyên
+  template, 58 trong `docs/guide/`):
+  - Đợt 1 (#117): xoá placeholder (`README_boilerplate.md`, `PROJECT_CONTEXT.md`), eval mẫu (`judge.py`,
+    `cost_benchmark.py`, `golden_dataset.yaml`), svg create-next-app; `ARCHITECTURE.md` chỉ trỏ sang
+    `docs/architecture_diagram.md`. Đợt 2 (#118): `.env.example` / `config.py` chỉ còn biến code thật sự đọc
+    (bỏ LangSmith, Chroma / Pinecone, provider khác, `APP_PORT` / `APP_HOST` / `LOG_LEVEL`).
+  - Đợt 3 (G4-21.3): **pipeline chẩn đoán chạy trên LangGraph** (`src/agents/graph.py`, state `DiagnosisState` ở
+    `src/agents/state.py`): topology → rank → investigate → verify → finalize, node nào kết thúc sớm thì đi thẳng
+    END. Trước đó `graph.py` là graph chat của template, còn pipeline thật là hàm tuần tự trong `diagnose.py`, nên PRD
+    ghi "LangGraph ReAct agent" mà code chẩn đoán không dùng LangGraph. Chọn giữ LangGraph (không bỏ) vì nhóm định
+    chuyển vòng ReAct sang LangGraph thật: sau này thay node `investigate` bằng subgraph reason → act → assess, và
+    F11 fan-out `investigate` ×3 bằng `Send`. Đợt này **không đổi logic**: cùng code từng bước, cùng tên span
+    Langfuse; mock Dev 30 case (`compare.py --mock-llm`, single + react) cho RCA giống hệt `develop` 30/30.
+  - Agent chat của template (trang "AI Agent" của dashboard) giữ nguyên theo quyết định của nhóm, chuyển sang
+    `chat_graph.py` / `chat_state.py`. Vá lỗ an toàn: `POST /chat` cần đăng nhập, `POST /chat/resume` (duyệt tool
+    rủi ro `send_email` giả) chỉ Team Lead; trước đây backend không kiểm, chỉ giao diện chặn.
+  - Bỏ phần template không ai dùng: node "pattern pipeline" (safety / retrieve / synthesize / validate),
+    `personas.py`, `AgentAnswer`, `build_system_prompt()` + `prompts/{system_prompt,safeguards,citation_rules}.md`,
+    stub `verify_node.py` (việc của nó nay là node `verify`); `requirements.txt` bỏ `langchain`,
+    `langchain-anthropic` (không ai import).
+- **27/11 — G4-20, app profile thay kiến thức Online Boutique cứng trong code/prompt (phase B của G4-19):**
+  - Vì sao: sau phase A stack chạy được trên k3s của khách, nhưng agent vẫn bù cạnh / node ảo của Online Boutique
+    (chẩn đoán sai lệch trên app khác) và HITL khoá `Literal["boutique"]` (mọi đề xuất bị chặn).
+  - Kiến thức riêng của app chuyển vào `profiles/<tên>.yaml` (`src/app_profile.py`, chọn bằng `APP_PROFILE`):
+    namespace, nhãn tìm pod, `uninstrumented`, `static_edges`, `known_edges`, target cấm + lý do, target có trạng thái,
+    câu mô tả app và đoạn telemetry trong prompt (`{{app_description}}`, `{{telemetry_notes}}`), có/không chaos.
+    `online-boutique` (mặc định) = đúng hằng số cũ (test so từng giá trị); `generic` rỗng. Render infra đặt
+    `APP_PROFILE` theo target (`WITH_BOUTIQUE=0` → `generic`).
+  - Policy vẫn là code, vẫn đúng 1 namespace: chỉ giá trị lấy từ cấu hình (`APP_NAMESPACE`, tên cũ
+    `BOUTIQUE_NAMESPACE` vẫn đọc). Bỏ `Literal` ở `Proposal.namespace` nên giá trị lạ parse được; policy và executor
+    tự chặn (S63). Profile hỏng / generic thiếu namespace → backend không khởi động (fail closed).
+  - Track B chạy dưới cả hai profile (CI thêm một lượt `APP_PROFILE=generic APP_NAMESPACE=shop pytest tests/safety`);
+    test cần target cấm / chaos của Online Boutique tự bỏ qua dưới generic. Thêm S63, S64.
+  - Prompt: `rca_react.md` (investigator mặc định) render ra trùng từng byte với bản trước; `rca_mvp.md` (single, đường
+    lùi) bỏ cụm "(frontend chậm/lỗi …)" để không còn tên service của Online Boutique dưới generic.
+  - Dev regression (react, 30 case, `gpt-6-luna`, có RAG; `eval/results/g4-20/`): AC@1 service 0.933 (không đổi),
+    AC@3 1.000, grounding 1.000, path 0.933, uncertain 6.7% (không đổi); service + fault 0.433 → 0.400 (2 case chỉ
+    lượt cũ đúng, 1 case chỉ lượt mới đúng, McNemar p = 1.0). Đầu vào agent không đổi: chạy `--mock-llm` (xác định) trên
+    `develop` và branch cho kết quả react giống hệt 30/30 case, nên chênh lệch là do model không xác định.
 - **27/11 — G4-19, tách stack chẩn đoán khỏi Online Boutique để deploy thử lên k3s của khách (ngoài scope PRD):**
   - Vì sao: khách muốn chạy thử agent + stack giám sát trên k3s demo của họ, với app có sẵn đã gắn OpenTelemetry,
     không dựng Online Boutique. PRD xếp "multi-cluster / public cloud" ngoài scope; đây là một cluster k3s đơn, nên

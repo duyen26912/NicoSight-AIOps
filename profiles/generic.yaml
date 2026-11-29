@@ -1,0 +1,16 @@
+# App profile rỗng (G4-20) cho app bất kỳ trên k3s của khách (infra/targets/customer.env.example).
+# Không cạnh bù, không node ảo, không target cấm riêng, không đoạn telemetry, không kịch bản chaos: agent chỉ dựa
+# vào telemetry đo được. Namespace PHẢI đặt bằng APP_NAMESPACE (render infra lấy từ target).
+# Muốn thêm hiểu biết về app của mình: chép file này, điền, trỏ APP_PROFILE tới đường dẫn file .yaml.
+
+name: generic
+namespace: ""
+pod_label_selector: "app={service}"
+app_description: "ứng dụng microservice (namespace `{namespace}`)"
+uninstrumented: []
+static_edges: []
+known_edges: []
+protected_targets: {}
+stateful_targets: []
+telemetry_notes: ""
+chaos: false

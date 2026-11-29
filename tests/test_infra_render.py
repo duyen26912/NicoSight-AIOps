@@ -84,6 +84,19 @@ def test_customer_rules_and_backend_env_follow_app_namespace(tmp_path):
     assert env["BOUTIQUE_NAMESPACE"] == "shop"
     assert env["CHAOS_MODE"] == "fake"
     assert env["APP_VERSION"] == "v1.0.0" and env["APP_ENV"] == "testing"
+    assert env["APP_PROFILE"] == "generic"  # G4-20: WITH_BOUTIQUE=0 → profile rỗng nếu không chọn
+
+
+@pytest.mark.parametrize("extra, profile", [
+    ({}, "online-boutique"),
+    ({"APP_PROFILE": "generic"}, "generic"),
+    ({"APP_PROFILE": "/etc/aiops/profile.yaml"}, "/etc/aiops/profile.yaml"),
+])
+def test_app_profile_follows_target(tmp_path, extra, profile):
+    docs = _rendered(tmp_path, extra)
+    backend = next(d for d in docs["manifests/aiops/backend.yaml"] if d["kind"] == "Deployment")
+    env = {e["name"]: e.get("value") for e in backend["spec"]["template"]["spec"]["containers"][0]["env"]}
+    assert env["APP_PROFILE"] == profile
 
 
 @pytest.mark.parametrize("env, msg", [
@@ -92,6 +105,8 @@ def test_customer_rules_and_backend_env_follow_app_namespace(tmp_path):
     ({"APP_NAMESPACE": "shop"}, "WITH_BOUTIQUE=1"),
     ({"EXPOSE": "loadbalancer"}, "EXPOSE"),
     ({"WITH_CHAOS": "yes"}, "WITH_CHAOS"),
+    ({"APP_PROFILE": "Online Boutique"}, "APP_PROFILE"),
+    ({"APP_PROFILE": "/etc/../root/x.yaml"}, "APP_PROFILE"),
     ({"AIOPS_IMAGE_TAG": "v1; rm"}, "AIOPS_IMAGE_TAG"),
 ])
 def test_invalid_params_are_rejected(tmp_path, env, msg):

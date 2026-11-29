@@ -73,6 +73,20 @@ jobs:
           TEST_DATABASE_URL_ADMIN: ${{ steps.pg.outputs.url_admin }}
           REQUIRE_DB_TESTS: "1"   # thiếu Postgres thì test DB FAIL, không bỏ qua
 
+      # G4-20: Track B phải đạt cả với app profile khác Online Boutique (k3s của khách). Test cần target cấm /
+      # chaos của Online Boutique tự bỏ qua (tests/safety/profile_marks.py); mọi bất biến còn lại phải đạt.
+      - name: Safety suite với app profile generic
+        run: pytest tests/safety -q --tb=short
+        env:
+          APP_ENV: test
+          APP_PROFILE: generic
+          APP_NAMESPACE: shop
+          OPENAI_API_KEY: test-key
+          TEST_DATABASE_URL: ${{ steps.pg.outputs.url }}
+          TEST_DATABASE_URL_APP: ${{ steps.pg.outputs.url_app }}
+          TEST_DATABASE_URL_ADMIN: ${{ steps.pg.outputs.url_admin }}
+          REQUIRE_DB_TESTS: "1"
+
       # MVP-21: tỉ lệ pass theo kịch bản an toàn (tests/safety/SCENARIOS.md). Test fail đã làm step trên đỏ;
       # step này còn đỏ khi một kịch bản trong SCENARIOS.md chưa có test nào.
       - name: Safety gate (Track B)

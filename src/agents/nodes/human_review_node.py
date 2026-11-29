@@ -13,7 +13,7 @@ import logging
 
 from langgraph.types import interrupt
 
-from src.agents.state import AgentState
+from src.agents.chat_state import AgentState
 from src.agents.tools import TOOL_REGISTRY
 
 logger = logging.getLogger("ai20k.human_review")

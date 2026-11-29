@@ -49,7 +49,7 @@ from src.agents.investigator import (
     render_context,
 )
 from src.agents.llm_client import ChatFn, LLMReply, ToolCall
-from src.agents.prompts import load_prompt
+from src.agents.prompts import load_prompt, render_app_context
 from src.agents.tools.observability import ToolResult, refusal, render_tool_catalog, run_tool
 from src.agents.tools.rag import retrieve_for_prompt
 from src.evidence.grounding import check_grounding
@@ -75,7 +75,7 @@ def render_system_prompt(protocol: Protocol, max_iterations: int, max_calls_per_
     proto = load_prompt(f"rca_react_protocol_{protocol}.md")
     values = {"tools": render_tool_catalog(), "protocol": proto, "max_iterations": str(max_iterations),
               "max_calls_per_round": str(max_calls_per_round)}
-    out = load_prompt("rca_react.md")
+    out = render_app_context(load_prompt("rca_react.md"))
     for _ in range(2):  # protocol chứa placeholder của chính nó
         for k, v in values.items():
             out = out.replace("{{" + k + "}}", v)

@@ -42,7 +42,7 @@ from src.agents.collect import (
 from src.agents.tools import rag
 from src.agents.tools.risky_tools import RISKY_TOOL_NAMES
 from src.datasources.base import TimeWindow
-from src.evidence.topology import ROOT_CLIENT, UNINSTRUMENTED
+from src.evidence.topology import ROOT_CLIENT, uninstrumented
 from src.models.rca import Evidence, EvidenceSource
 
 if TYPE_CHECKING:
@@ -229,7 +229,7 @@ def _error_logs(ctx, sink, service: str, limit: int = LOG_LIMIT, start: str | No
 
 def _traces(ctx, sink, service: str, start: str | None = None, end: str | None = None) -> list[str]:
     service = _check_service(ctx, service)
-    if service in UNINSTRUMENTED:
+    if service in uninstrumented():
         return [f"{service} không phát span (không có tracing): xem get_edge_errors / log / tài nguyên thay thế."]
     w, _ = _window(ctx, start, end)
     read_traces(ctx.ds, service, w, sink)

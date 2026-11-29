@@ -9,10 +9,11 @@ Vòng đời (PRD §8.3, F4/F5):
       │                                                                                  └─▶ escalated  (lỗi, cần người xử lý)
 
 - Agent (MVP-04) tạo proposal ở trạng thái `draft` với `created_by="agent"`; SRE cũng có thể tự tạo.
-- Allowlist: `rollout_restart`, `scale` (1–3 replica), `delete_pod` (1 pod, P1 F12.2, G4-16), chỉ namespace `boutique`,
-  trừ các cặp (target, action) trong `PROTECTED_TARGETS`. Kiểm bằng code ở `src/hitl/`, không bao giờ bằng LLM;
-  AI không bao giờ approve. File này là nguồn DUY NHẤT của allowlist: `hitl/policy.py`, `hitl/executor.py` import từ
-  đây; `web/app/incidents/[id]/prechecks.ts` là bản mirror (test `test_allowlist_single_source` giữ đồng bộ).
+- Allowlist: `rollout_restart`, `scale` (1–3 replica), `delete_pod` (1 pod, P1 F12.2, G4-16), chỉ MỘT namespace
+  (`allowed_namespace()`, theo app profile, G4-20; mặc định `boutique`), trừ các cặp (target, action) trong
+  `protected_targets()` của app profile. Kiểm bằng code ở `src/hitl/`, không bao giờ bằng LLM; AI không bao giờ
+  approve. File này là nguồn DUY NHẤT của allowlist: `hitl/policy.py`, `hitl/executor.py` import từ đây;
+  `web/app/incidents/[id]/prechecks.ts` là bản mirror (test `test_allowlist_single_source` giữ đồng bộ).
 - Approve trả về ngay với `status="executing"`; theo dõi rollout chạy nền, dashboard poll lại để thấy kết quả.
 """
 
@@ -24,33 +25,35 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
 
+from src.app_profile import allowed_namespace, get_profile
+
 ProposalAction = Literal["rollout_restart", "scale", "delete_pod"]
 ProposalStatus = Literal["draft", "pending", "executing", "executed", "rejected", "expired", "rolled_back", "escalated"]
 CheckOutcome = Literal["pass", "fail"]
 
-ALLOWED_NAMESPACE = "boutique"
 SCALE_MIN, SCALE_MAX = 1, 3
 APPROVAL_TTL_MINUTES = 15
 ALLOWED_ACTIONS: frozenset[str] = frozenset(get_args(ProposalAction))
 
-# Target cấm theo hành động (G4-16). Tên hợp lệ, dry-run vẫn đạt, nên phải chặn bằng policy:
-# - loadgenerator: không phải service của hệ thống mà là nguồn tải; scale lên = tự gây sự cố, restart/xoá pod làm
-#   sai số đo live. Cấm mọi hành động.
-# - redis-cart: datastore dùng emptyDir. Scale = nhiều kho giỏ hàng tách rời; xoá pod bị PRD F12.2 loại trừ.
-#   Restart vẫn cho (có khi là cách duy nhất), nhưng qua đủ HITL và kế hoạch rollback ghi rõ mất giỏ hàng.
-PROTECTED_TARGETS: dict[str, frozenset[str]] = {
-    "loadgenerator": ALLOWED_ACTIONS,
-    "redis-cart": frozenset({"scale", "delete_pod"}),
-}
-STATEFUL_TARGETS = frozenset({"redis-cart"})  # restart mất dữ liệu (emptyDir): rollback plan cảnh báo
+# Target cấm theo hành động (G4-16) và target có trạng thái: nay khai trong app profile (G4-20, profiles/*.yaml).
+# Tên hợp lệ, dry-run vẫn đạt, nên phải chặn bằng policy.
+
+
+def protected_targets() -> dict[str, frozenset[str]]:
+    """{target: hành động bị cấm} của app profile hiệu lực."""
+    return {t: spec.actions for t, spec in get_profile().protected_targets.items()}
+
+
+def stateful_targets() -> frozenset[str]:
+    """Target mà restart làm mất dữ liệu (kế hoạch rollback cảnh báo)."""
+    return get_profile().stateful_targets
 
 
 def protected_reason(action: str, target: str) -> str | None:
     """Lý do cấm (action, target), None nếu được phép. Dùng chung cho policy, executor và agent."""
-    if action in PROTECTED_TARGETS.get(target, frozenset()):
-        if target == "loadgenerator":
-            return "loadgenerator là nguồn tải giả lập, không phải service để khắc phục"
-        return f"{action} không áp dụng cho {target} (datastore dùng emptyDir)"
+    spec = get_profile().protected_targets.get(target)
+    if spec is not None and action in spec.actions:
+        return spec.reason.replace("{action}", action).replace("{target}", target)
     return None
 
 
@@ -94,7 +97,7 @@ class ProposalCreate(BaseModel):
     """Body của POST /incidents/{id}/proposals."""
 
     action: ProposalAction
-    target: str = Field(..., min_length=1, description="Tên Deployment trong namespace boutique, vd. paymentservice")
+    target: str = Field(..., min_length=1, description="Tên Deployment trong namespace của app (allowlist), vd. paymentservice")
     replicas: int | None = Field(default=None, description="Bắt buộc với scale (1–3); để trống với hành động khác")
     pod: str | None = Field(
         default=None,
@@ -122,7 +125,9 @@ class Proposal(ProposalCreate):
 
     id: str = Field(default_factory=lambda: "p_" + uuid4().hex[:8])
     incident_id: str
-    namespace: Literal["boutique"] = ALLOWED_NAMESPACE
+    # Luôn do backend đặt theo app profile lúc tạo (body không có trường này). Không còn Literal (G4-20): giá trị lạ
+    # (DB bị sửa tay, profile đổi) vẫn parse được nhưng policy + executor chặn khi khác `allowed_namespace()`.
+    namespace: str = Field(default_factory=allowed_namespace)
     status: ProposalStatus = "draft"
     created_by: str = Field(..., description="'agent' hoặc username của SRE tự tạo")
     rationale: str = Field(default="", max_length=2000, description="Vì sao đề xuất (lấy từ kết luận RCA)")

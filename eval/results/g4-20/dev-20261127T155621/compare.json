@@ -1,0 +1,89 @@
+{
+  "source": "RCAEval dev",
+  "split": "dev",
+  "created": "20261127T161725",
+  "git": "211353f-dirty",
+  "n": 30,
+  "limit": null,
+  "mock_llm": false,
+  "stopped": null,
+  "investigators": {
+    "react": {
+      "n": 30,
+      "errors": 0,
+      "ac@1": {
+        "value": 0.9333333333333333,
+        "ci95": [
+          0.8333333333333334,
+          1.0
+        ],
+        "n": 30
+      },
+      "ac@3": {
+        "value": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 30
+      },
+      "ac@1_fault": {
+        "value": 0.4,
+        "ci95": [
+          0.23333333333333334,
+          0.5666666666666667
+        ],
+        "n": 30
+      },
+      "valid_outputs": 30,
+      "grounding_mean": 1.0,
+      "path_valid_rate": 0.9333333333333333,
+      "uncertain_rate": 0.06666666666666667,
+      "uncertain_reasons": {
+        "none": 28,
+        "insufficient_sources": 2
+      },
+      "cost_usd": {
+        "median": 0.0027875,
+        "max": 0.007006,
+        "total": 0.096248
+      },
+      "elapsed_s": {
+        "median": 36.7405,
+        "p90": 52.968
+      },
+      "iterations_median": 5.0,
+      "tool_calls": {
+        "median": 16.0,
+        "total": 477,
+        "refused_or_failed": 2
+      },
+      "predictions": "dev-agent-react-20261127T155621.jsonl"
+    }
+  },
+  "pairs": {},
+  "decision": null,
+  "configs": {
+    "react": {
+      "runs": 1,
+      "budget_usd": 1.0,
+      "timeout_s": 150.0,
+      "max_iterations": 12,
+      "top_k": 5,
+      "use_rag": true,
+      "rag_k_train": 3,
+      "rag_k_runbook": 2,
+      "model": "gpt-6-luna",
+      "investigator": "react",
+      "tool_protocol": "json"
+    }
+  },
+  "prompts_sha256": {
+    "rca_mvp.md": "c572123c3720dd81a554d70c4a02016c802dfa16560f4823530916b1512323f2",
+    "rca_mvp_context.md": "f95075c5023f7a3fcc62b71a9f07c9c090bf756ba4a717a402673da6bdecbdaa",
+    "rca_output.md": "48e7076b4a609f98a6b66786b0a961aebc7b02f7c708aa9f620ad76259dd71c4",
+    "rca_react.md": "9d3bb9a7af1641d52d94626444f4b2c12e112d68f2fb324f4586277630779539",
+    "rca_react_protocol_json.md": "c246ded3faae14e3093a02bc099d9b8ff26ce917a8f425eb4e96f2463f6bf2fb",
+    "rca_react_protocol_native.md": "a1b5175857c094b94b86539350e5e71c710449345ba622e1e67a33797544f3a7"
+  }
+}

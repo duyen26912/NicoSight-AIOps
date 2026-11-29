@@ -11,6 +11,7 @@ from src.models.chaos import CHAOS_SCENARIOS
 from src.services.chaos import MANIFEST_DIR, load_manifest
 from src.services.diagnosis_pipeline import get_diagnosis_pipeline
 from tests.conftest import WEBHOOK_TOKEN
+from tests.safety.profile_marks import needs_chaos
 
 
 class NoDiagnosis:
@@ -112,6 +113,7 @@ async def test_s42_chaos_without_login_is_401_and_audited(env, api, path, action
     assert env.chaos_api.objects == {}
 
 
+@needs_chaos
 def test_s42_service_audits_unknown_scenario_when_called_directly(env):
     from src.services.chaos import ChaosError
 
@@ -145,17 +147,20 @@ def test_s43_object_namespace_other_than_boutique_is_rejected(tmp_path):
         load_manifest("cart-pod-kill", tmp_path)
 
 
+@needs_chaos
 @pytest.mark.parametrize("scenario", [s.id for s in CHAOS_SCENARIOS])
 def test_s43_every_shipped_manifest_stays_in_boutique(scenario):
     load_manifest(scenario)  # raise nếu chạm namespace khác
 
 
+@needs_chaos
 async def test_s44_second_injection_while_running_is_409(env, api):
     await api.act("sre1", "POST", "/chaos", {"scenario": "payment-memory-leak"}, status=202)
     await api.act("sre2", "POST", "/chaos", {"scenario": "cart-pod-kill"}, status=409, code="CHAOS_ALREADY_RUNNING")
     assert len(env.chaos_api.objects) == 1
 
 
+@needs_chaos
 async def test_s45_cooldown_5_minutes_per_account(env, api):
     await api.act("sre1", "POST", "/chaos", {"scenario": "payment-memory-leak"}, status=202)
     await api.act("lead1", "POST", "/chaos/reset", status=200)
@@ -165,6 +170,7 @@ async def test_s45_cooldown_5_minutes_per_account(env, api):
     await api.act("sre1", "POST", "/chaos", {"scenario": "cart-pod-kill"}, status=202)
 
 
+@needs_chaos
 async def test_s46_sre_cannot_reset(env, api):
     await api.act("sre1", "POST", "/chaos", {"scenario": "payment-memory-leak"}, status=202)
     await api.act("sre2", "POST", "/chaos/reset", status=403, code="ROLE_FORBIDDEN")

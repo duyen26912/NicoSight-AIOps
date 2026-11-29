@@ -13,7 +13,7 @@ KUBECTL=${KUBECTL:-kubectl}
 drift=0; err=0
 tmp=$(mktemp -d); trap 'rm -r "$tmp"' EXIT
 
-echo "target: APP_NAMESPACE=${APP_NAMESPACE:-boutique} WITH_BOUTIQUE=${WITH_BOUTIQUE:-1} WITH_CHAOS=${WITH_CHAOS:-1} EXPOSE=${EXPOSE:-nodeport} AIOPS_IMAGE_TAG=${AIOPS_IMAGE_TAG:--}"
+echo "target: APP_NAMESPACE=${APP_NAMESPACE:-boutique} WITH_BOUTIQUE=${WITH_BOUTIQUE:-1} APP_PROFILE=${APP_PROFILE:--} WITH_CHAOS=${WITH_CHAOS:-1} EXPOSE=${EXPOSE:-nodeport} AIOPS_IMAGE_TAG=${AIOPS_IMAGE_TAG:--}"
 
 # ---- aiops: thay như deploy.yml bằng giá trị đang chạy ----
 mkdir -p "$tmp/aiops"

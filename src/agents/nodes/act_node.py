@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import logging
 
-from src.agents.state import AgentState
+from src.agents.chat_state import AgentState
 from src.agents.tools import RISKY_TOOL_NAMES, TOOL_REGISTRY
 
 logger = logging.getLogger("ai20k.act")

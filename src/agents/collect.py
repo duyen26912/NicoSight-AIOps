@@ -26,7 +26,7 @@ from statistics import fmean, median
 from typing import Protocol
 
 from src.datasources.base import DataSource, LogLine, MetricSeries, TimeWindow
-from src.evidence.topology import UNINSTRUMENTED, ServiceGraph
+from src.evidence.topology import ServiceGraph, uninstrumented
 from src.models.incident import Alert
 from src.models.rca import Evidence, EvidenceSource, Suspect
 
@@ -100,7 +100,7 @@ def collect_evidence(
         if has_pods:
             guarded(f"pods {svc}", lambda svc=svc: read_pods(ds, svc, window, ledger))
         guarded(f"logs {svc}", lambda svc=svc: read_logs(ds, svc, window, ledger))
-        if svc in UNINSTRUMENTED:
+        if svc in uninstrumented():
             report.notes.append(f"{svc} không phát span (không có tracing): chỉ thấy qua span client của caller.")
         else:
             guarded(f"traces {svc}", lambda svc=svc: read_traces(ds, svc, window, ledger))

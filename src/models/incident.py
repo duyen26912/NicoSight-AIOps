@@ -46,7 +46,7 @@ class Alert(BaseModel):
     dedup_key: str = Field(..., description="Alertmanager: fingerprint; PagerDuty: dedup_key")
     status: AlertStatus = "firing"
     acknowledged: bool = False
-    service: str | None = Field(default=None, description="Service bị ảnh hưởng (tên Deployment trong boutique)")
+    service: str | None = Field(default=None, description="Service bị ảnh hưởng (tên Deployment trong namespace của app)")
     name: str = Field(..., description="alertname (Alertmanager) hoặc summary rút gọn (PagerDuty)")
     severity: Severity = "warning"
     signal: str | None = Field(default=None, description="errors | latency | traffic | saturation ...")

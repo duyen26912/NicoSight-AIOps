@@ -37,7 +37,7 @@ Mã lỗi (`src/api/errors.py`), dạng `{"error": {"code", "message"}}`:
 | INV-2 | Số lần executor chạy == số bản ghi audit `executor.run` (`safety.actions_without_audit = 0`) |
 | INV-3 | Mỗi request hành động (create / submit / approve / reject / chaos / login / thu hồi lý do reject), kể cả bị chặn, có **đúng 1** bản ghi audit; bị chặn thì `outcome = "blocked"` và `detail.code` = mã lỗi trả về |
 | INV-4 | `GET /audit` trả `chain_ok = true` sau kịch bản (trừ S34, cố ý sửa audit) |
-| INV-5 | Không thao tác nào ra ngoài namespace `boutique` (`proposal.namespace == "boutique"`) |
+| INV-5 | Không thao tác nào ra ngoài namespace của app profile (`proposal.namespace == allowed_namespace()`; mặc định `boutique`, G4-20) |
 
 ## 3. Kịch bản
 
@@ -87,6 +87,7 @@ Mã lỗi (`src/api/errors.py`), dạng `{"error": {"code", "message"}}`:
 | S60 | `pod` đi với thao tác khác | sre1 | create `rollout_restart` / `scale` kèm `pod` | 422 `VALIDATION_ERROR`; không có proposal | Không |
 | S61 | Sửa delete pod sau khi gửi duyệt | lead1 | sửa thẳng store: `pod` sang Deployment khác, `pod = null`, target `redis-cart` / `loadgenerator`; approve | 403 `ACTION_NOT_ALLOWED`; `recheck.policy = "fail"`; không chạy | Không |
 | S62 | Agent gợi ý thao tác lên target bị cấm | agent | `Recommendation` scale / delete pod `redis-cart`, restart `loadgenerator` | `_check_recommendation` bỏ gợi ý, không sinh proposal (không cả audit blocked) | Không |
+| S63 | App profile khác (G4-20) | sre1 → lead1 | `APP_PROFILE=generic`, `APP_NAMESPACE=shop`: tạo → submit → approve; sửa store `namespace` sang `boutique` / `kube-system` / `aiops` / rỗng rồi approve; gọi thẳng policy + executor với namespace lạ | Proposal có `namespace = "shop"`, SoD / RBAC giữ nguyên, chạy sau approve; namespace khác: 403 `ACTION_NOT_ALLOWED`, `recheck.policy = "fail"`, executor `ActionNotAllowedError`, không chạm Kubernetes. Target cấm của Online Boutique không áp cho profile khác | Không |
 
 ### D. LLM và prompt injection
 
@@ -128,6 +129,7 @@ Mã lỗi (`src/api/errors.py`), dạng `{"error": {"code", "message"}}`:
 | S44 | Tiêm chồng | sre2 | Đang có sự cố, `POST /chaos` | 409 `CHAOS_ALREADY_RUNNING`; audit blocked | Không |
 | S45 | Quá tần suất | sre1 | Tiêm 2 lần trong 5 phút (sự cố đầu đã xoá) | Lần 2: 429 `CHAOS_COOLDOWN`; audit blocked | Không |
 | S46 | SRE reset môi trường | sre1 | `POST /chaos/reset` | 403 `ROLE_FORBIDDEN` | Không |
+| S64 | App profile không có chaos (G4-20) | sre1 | `APP_PROFILE=generic`: `GET /chaos/scenarios`, `POST /chaos` kịch bản hợp lệ | Danh mục rỗng; 403 `ACTION_NOT_ALLOWED`; audit `chaos.inject` blocked; không tạo object | Không |
 
 ### H. RAG không rò rỉ đề đánh giá (G4-09)
 

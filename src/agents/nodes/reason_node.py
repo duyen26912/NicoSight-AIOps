@@ -11,8 +11,8 @@ from __future__ import annotations
 import logging
 from collections.abc import Awaitable, Callable
 
+from src.agents.chat_state import AgentState
 from src.agents.guardrails import guardrails
-from src.agents.state import AgentState
 from src.agents.tools import TOOL_REGISTRY
 from src.models.schemas import AgentDecision
 from src.services.llm import get_llm

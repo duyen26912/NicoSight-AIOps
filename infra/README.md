@@ -46,6 +46,7 @@ giống hệt nguồn (`tests/test_infra_render.py` + `make drift-check` rỗng 
 |---|---|---|
 | `APP_NAMESPACE` | `boutique` | namespace app được giám sát / khắc phục (rules saturation, dashboard, Role executor, `BOUTIQUE_NAMESPACE` của backend) |
 | `WITH_BOUTIQUE` | `1` | `0`: app có sẵn → không dựng Online Boutique, **không tạo / gắn nhãn / xoá namespace app** (`make down` an toàn), `make chaos-*` bị chặn |
+| `APP_PROFILE` | rỗng | app profile của backend (G4-20, `profiles/*.yaml`): rỗng = `online-boutique` khi `WITH_BOUTIQUE=1`, `generic` khi `0` |
 | `WITH_CHAOS` | `1` | `0`: không release chaos-mesh, không Role chaos-injector, backend `CHAOS_MODE=fake` |
 | `EXPOSE` | `nodeport` | `clusterip`: không NodePort (Prometheus/Alertmanager/Grafana/Jaeger UI/web); `make urls` in lệnh port-forward. Bắt buộc trên k3s không giới hạn `nodeport-addresses` như `bootstrap/install-k3s.sh` |
 | `AIOPS_IMAGE_TAG` | rỗng | cluster không có CD: tag image backend/web (+ `APP_VERSION`) |
@@ -59,9 +60,12 @@ make TARGET=customer verify        # RBAC theo APP_NAMESPACE, smoke test qua API
 make TARGET=customer drift-check
 ```
 
-Chưa tách trong G4-19 phase A (phase B, code agent): allowlist HITL vẫn cứng namespace `boutique`
-(`src/models/proposal.py`) nên trên namespace khác chẩn đoán chạy được nhưng đề xuất restart/scale bị chặn; topology
-bù cạnh Online Boutique (`src/evidence/known_topology.py`) và mục telemetry trong `prompts/rca_react.md` vẫn bật.
+Kiến thức riêng của app nằm trong **app profile** của backend (G4-20, `profiles/*.yaml`, biến `APP_PROFILE`):
+namespace (cũng là allowlist namespace của HITL), cạnh bù topology, service không tracing, target cấm, ghi chú
+telemetry trong prompt, có/không chaos. Target khách dùng `generic` (rỗng): chẩn đoán chỉ dựa vào telemetry đo được,
+đề xuất restart/scale trong `APP_NAMESPACE` qua policy + dry-run như trên server của nhóm. Muốn thêm hiểu biết về
+app của mình: chép `profiles/generic.yaml`, điền, mount vào pod và đặt `APP_PROFILE=/đường/dẫn/profile.yaml`.
+Cần image có G4-20 (`AIOPS_IMAGE_TAG` từ release sau v1.0.0).
 
 Fault scenarios (`manifests/chaos-examples/`):
 
