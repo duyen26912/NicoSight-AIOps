@@ -249,85 +249,96 @@ async def test_logout_clears_both_cookies(api, tools):
     assert any("domain=example.dev" in c for c in cookies)
 
 
+C = "/api/v1/auth/continue/"
+
+
 async def test_continue_redirects_to_tool_when_logged_in(dash, tools):
     await login(dash, "lead1")
-    r = await dash.get("/api/v1/auth/continue", params={"rd": TOOL})
+    r = await dash.get(C + TOOL.removeprefix("https://"))
     assert r.status_code == 302 and r.headers["location"] == TOOL
 
 
-async def test_continue_sends_to_login_when_logged_out(api, tools):
-    r = await api.get("/api/v1/auth/continue", params={"rd": TOOL})
+async def test_continue_sends_to_login_when_logged_out(dash, tools):
+    r = await dash.get(C + TOOL.removeprefix("https://"))
     assert r.status_code == 302
-    loc = r.headers["location"]
-    assert loc.startswith("/login?next=%2Fapi%2Fv1%2Fauth%2Fcontinue%3Frd%3D")
     from urllib.parse import parse_qs, urlsplit
 
-    nxt = parse_qs(urlsplit(loc).query)["next"][0]
-    assert parse_qs(urlsplit(nxt).query)["rd"][0] == TOOL
+    nxt = parse_qs(urlsplit(r.headers["location"]).query)["next"][0]
+    assert r.headers["location"].startswith("/login?next=")
+    assert nxt == C + TOOL.removeprefix("https://")  # form login mở lại URL này (đường dẫn tương đối, safeNext)
 
 
-async def test_continue_rejects_forged_cookie(api, tools):
-    api.cookies.set(auth.SESSION_COOKIE, "lead1.9999999999.forged")
-    r = await api.get("/api/v1/auth/continue", params={"rd": TOOL})
+async def test_continue_rejects_forged_cookie(dash, tools):
+    dash.cookies.set(auth.SESSION_COOKIE, "lead1.9999999999.forged", domain="example.dev")
+    r = await dash.get(C + "c5-grafana-t060.example.dev/")
     assert r.status_code == 302 and r.headers["location"].startswith("/login?")
 
 
 @pytest.mark.parametrize(
-    "rd",
+    "path",
     [
-        "https://evil.example.com/",
-        "http://c5-grafana-t060.example.dev/",  # không https
-        "https://c5-grafana-t060.example.dev.evil.com/",
-        "https://user:pw@c5-grafana-t060.example.dev/",
-        "https://evil.com@c5-grafana-t060.example.dev/",
-        "https://c5-grafana-t060.example.dev:8443/",
-        "//c5-grafana-t060.example.dev/",
-        "/incidents",
-        "javascript:alert(1)",
-        "https://c5-grafana-t060.example.dev\\@evil.com/",
-        "https://c5-grafana-t060.example.dev/\r\nSet-Cookie: x=1",
-        "https://example.dev/",  # domain cha không nằm trong danh sách
+        "evil.example.com/",
+        "c5-grafana-t060.example.dev.evil.com/",
+        "user:pw@c5-grafana-t060.example.dev/",
+        "evil.com@c5-grafana-t060.example.dev/",
+        "c5-grafana-t060.example.dev:8443/",
+        "c5-grafana-t060.example.dev%2F@evil.com/",
+        "/evil.com/",
+        "example.dev/",  # domain cha không nằm trong danh sách
+        "",
     ],
 )
-async def test_continue_rejects_unsafe_redirect(dash, tools, rd):
+async def test_continue_rejects_unsafe_redirect(dash, tools, path):
     await login(dash, "lead1")
-    r = await dash.get("/api/v1/auth/continue", params={"rd": rd})
-    assert r.status_code == 400 and r.json()["error"]["code"] == "INVALID_REDIRECT"
+    r = await dash.get(C + path)
+    assert r.status_code in (400, 404)
+    if r.status_code == 400:
+        assert r.json()["error"]["code"] == "INVALID_REDIRECT"
+    assert "location" not in r.headers
 
 
 async def test_continue_disabled_without_hosts(api):
     await login(api, "lead1")
-    r = await api.get("/api/v1/auth/continue", params={"rd": TOOL})
+    r = await api.get(C + "c5-grafana-t060.example.dev/")
     assert r.status_code == 400
 
 
 async def test_continue_host_match_is_case_insensitive(dash, tools):
     await login(dash, "lead1")
-    rd = "https://c5-prom-t060.example.dev/query?g0.expr=up"
-    r = await dash.get("/api/v1/auth/continue", params={"rd": rd})
-    assert r.status_code == 302 and r.headers["location"] == rd
+    r = await dash.get(C + "c5-prom-t060.example.dev/graph")
+    assert r.status_code == 302 and r.headers["location"] == "https://c5-prom-t060.example.dev/graph"
 
 
-async def test_continue_keeps_raw_query_from_nginx(dash, tools):
-    """nginx gửi rd chưa encode: `&` trong query của công cụ vẫn thuộc rd."""
-    await login(dash, "lead1")
-    rd = "https://c5-grafana-t060.example.dev/d/x?var-service=frontend&from=now-1h"
-    r = await dash.get(f"/api/v1/auth/continue?rd={rd}")
-    assert r.status_code == 302 and r.headers["location"] == rd
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "d/x?var-service=frontend&from=now-1h",
+        "query?g0.expr=sum%28a%29+%2B+sum%28b%29&g0.tab=0",  # PromQL có "+" và "%2B": giữ nguyên byte
+        "query?g0.expr=rate%28x%5B5m%5D%29%26y",
+        "trace/abc123",
+        "",
+    ],
+)
+async def test_continue_keeps_tool_url_bytes(dash, tools, tail):
+    """URL công cụ nằm trong path, query gốc là query của request: không decode lần nào."""
+    await login(dash, "sre1")
+    r = await dash.get(C + "c5-grafana-t060.example.dev/" + tail)
+    assert r.status_code == 302 and r.headers["location"] == "https://c5-grafana-t060.example.dev/" + tail
 
 
-async def test_continue_raw_round_trip_through_login(dash, tools):
-    rd = "https://c5-prom-t060.example.dev/query?g0.expr=up&g0.tab=graph"
-    r = await dash.get(f"/api/v1/auth/continue?rd={rd}")
+async def test_continue_host_without_trailing_slash(dash, tools):
+    """Rewrite của Next bỏ "/" cuối: /continue/<host> vẫn về trang chủ công cụ."""
+    await login(dash, "sre1")
+    r = await dash.get(C + "c5-grafana-t060.example.dev")
+    assert r.status_code == 302 and r.headers["location"] == "https://c5-grafana-t060.example.dev"
+
+
+async def test_continue_round_trip_through_login(dash, tools):
+    tail = "query?g0.expr=sum%28a%29+%2B+sum%28b%29&g0.tab=0"
+    r = await dash.get(C + "c5-prom-t060.example.dev/" + tail)
     from urllib.parse import parse_qs, urlsplit
 
-    nxt = parse_qs(urlsplit(r.headers["location"]).query)["next"][0]  # form login mở lại URL này
+    nxt = parse_qs(urlsplit(r.headers["location"]).query)["next"][0]
     await login(dash, "sre1")
     r2 = await dash.get(nxt)
-    assert r2.status_code == 302 and r2.headers["location"] == rd
-
-
-async def test_continue_rd_must_be_first_param(dash, tools):
-    await login(dash, "lead1")
-    r = await dash.get("/api/v1/auth/continue?x=1&rd=https://c5-grafana-t060.example.dev/")
-    assert r.status_code == 400
+    assert r2.status_code == 302 and r2.headers["location"] == "https://c5-prom-t060.example.dev/" + tail

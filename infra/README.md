@@ -328,7 +328,7 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
 - Public tools, production only (G4-25): `c5-grafana-t060`, `c5-prom-t060`, `c5-jaeger-t060`, `c5-alert-t060`
   `.hieukd.dev` (Cloudflare proxy → host nginx TLS, `nginx/hieukd-tools.conf`), plus Online Boutique on
   `c5-ob-t060.hieukd.dev` (`ob.hieukd.dev` → 301). Each tool host does `auth_request` → `/api/v1/auth/me`; 401 →
-  `https://c5-app-t060.hieukd.dev/api/v1/auth/continue?rd=<url>` → login → back. The session cookie has
+  `https://c5-app-t060.hieukd.dev/api/v1/auth/continue/<host><uri>` → login → back. The session cookie has
   `Domain=hieukd.dev` (ConfigMap `aiops/aiops-public` from `public/hieukd/backend.env`, `make aiops-public`) and nginx
   strips it before proxying. Blocked: Prometheus `/api/v1/{write,otlp,admin}` + `/-/reload|quit`, Alertmanager and
   Jaeger non-GET. On doan-prod `infra/local.env` (gitignored, kept by `make push`) holds `PUBLIC_SITE = hieukd`, which

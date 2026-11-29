@@ -143,8 +143,10 @@
   - Không có đăng nhập nào ở Prometheus / Alertmanager nên chặn đường ghi ở nginx: remote-write (đang bật, bơm metric
     giả → incident giả), admin API, `/-/reload|quit`, silence Alertmanager (tắt alert → không có incident). Đăng nhập
     được không có nghĩa là được ghi.
-  - `GET /auth/continue?rd=` chỉ nhận https tới host trong `SESSION_REDIRECT_HOSTS` (chống open redirect); `rd` lấy
-    nguyên phần sau `rd=` vì nginx không URL-encode được `$request_uri`.
+  - `GET /auth/continue/<host><uri>` chỉ chuyển tới host trong `SESSION_REDIRECT_HOSTS` (chống open redirect). URL gốc
+    nằm trong path chứ không trong `?rd=`: nginx không URL-encode được `$request_uri`, còn rewrite `/api` của Next
+    viết lại query (đã thử: `rd=` bị encode lại, `&` tách thành tham số riêng, PromQL có `+` / `%2B` sẽ hỏng); query
+    gốc là query cấp cao nhất thì viết lại vẫn giữ nghĩa.
 - **29/11 — G4-12, prompt ReAct v2 + tool `search_knowledge` (nối investigator react vào `diagnose()` đã xong ở G4-02):**
   - Khoảng trống so với ticket: tool RAG của react là `search_runbook`, gọi thẳng `store.search` không lọc nguồn, nên
     câu "ReAct gọi lại đúng `search_knowledge` của G4-08" (mục G4-08 bên dưới) chưa đúng. Nay tool tên

@@ -178,8 +178,11 @@ def redirect_hosts(settings: Settings | None = None) -> frozenset[str]:
     return frozenset(h.strip().lower() for h in settings.session_redirect_hosts.split(",") if h.strip())
 
 
-def safe_redirect(rd: str | None, settings: Settings | None = None) -> str | None:
-    """`rd` nếu là URL https tới host trong SESSION_REDIRECT_HOSTS (không user:pass, không cổng lạ); ngược lại None."""
+def safe_redirect(rd: str | None, settings: Settings | None = None, exact_host: str | None = None) -> str | None:
+    """`rd` nếu là URL https tới host trong SESSION_REDIRECT_HOSTS (không user:pass, không cổng lạ); ngược lại None.
+
+    `exact_host`: phần host như người gọi đã tách (vd. đoạn path đầu tiên), phải trùng hostname parse được.
+    """
     if not rd or len(rd) > 2048 or any(c in rd for c in "\\\r\n\t"):
         return None
     try:
@@ -188,5 +191,7 @@ def safe_redirect(rd: str | None, settings: Settings | None = None) -> str | Non
     except ValueError:
         return None
     if u.scheme != "https" or u.username or u.password or port not in (None, 443) or not u.hostname:
+        return None
+    if exact_host is not None and exact_host.lower() != u.hostname.lower():
         return None
     return rd if u.hostname.lower() in redirect_hosts(settings) else None

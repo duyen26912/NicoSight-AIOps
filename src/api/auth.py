@@ -8,9 +8,9 @@ INVALID_CREDENTIALS (không nói rõ sai phần nào); chưa đăng nhập → 4
 from __future__ import annotations
 
 import logging
-from urllib.parse import unquote, urlencode
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Cookie, Depends, Query, Request, Response
+from fastapi import APIRouter, Cookie, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 
 from src.api.deps import current_user
@@ -56,35 +56,29 @@ def me(user: User = Depends(current_user)) -> User:
     return user
 
 
-def _raw_rd(query: str) -> str | None:
-    """`rd` = toàn bộ phần sau `rd=` (phải là tham số đầu tiên).
-
-    nginx không URL-encode được (`return 302 .../continue?rd=https://$host$request_uri`), nên `&` trong query của
-    công cụ (vd. `var-service=x&from=now-1h`) không được cắt thành tham số riêng. Bản đã encode (vòng qua /login)
-    giải mã một lần.
-    """
-    if not query.startswith("rd="):
-        return None
-    rd = query[3:]
-    return unquote(rd) if rd.lower().startswith("https%3a") else rd
+CONTINUE_PREFIX = "/api/v1/auth/continue/"
 
 
-@router.get("/continue", status_code=302, responses=error_responses(400))
+@router.get("/continue/{target:path}", status_code=302, responses=error_responses(400))
 def continue_to(
+    target: str,
     request: Request,
-    rd: str = Query(..., max_length=2048, description="URL https của công cụ; luôn là tham số cuối, không cần encode"),
     session: str | None = Cookie(default=None, alias=auth.SESSION_COOKIE),
 ) -> RedirectResponse:
     """G4-25: quay lại công cụ giám sát sau khi đăng nhập.
 
-    nginx của subdomain công cụ gặp 401 → chuyển trình duyệt về đây với `rd` = URL đang mở. Đã đăng nhập → 302 về
-    `rd`; chưa → 302 tới `/login?next=<chính URL này>` (form đăng nhập xong mở lại URL này). `rd` chỉ nhận https tới
-    host trong SESSION_REDIRECT_HOSTS, ngược lại 400 (không thành open redirect).
+    nginx của subdomain công cụ gặp 401 → `302 /api/v1/auth/continue/<host><request_uri>` (URL gốc nằm trong path,
+    query gốc là query của chính request này: nginx không URL-encode được, và rewrite /api của Next viết lại query
+    nhưng không đổi nghĩa). Đã đăng nhập → 302 `https://<host>/<path>?<query>`; chưa → `/login?next=<URL này>`.
+    `host` phải nằm trong SESSION_REDIRECT_HOSTS, ngược lại 400 (không thành open redirect).
     """
-    target = auth.safe_redirect(_raw_rd(request.url.query))
-    if target is None:
+    raw = request.scope.get("raw_path", b"").decode("latin-1")
+    rest = raw[len(CONTINUE_PREFIX) :] if raw.startswith(CONTINUE_PREFIX) else target
+    query = request.url.query
+    dest = auth.safe_redirect("https://" + rest + (f"?{query}" if query else ""), exact_host=rest.partition("/")[0])
+    if dest is None:
         raise ApiError(400, "INVALID_REDIRECT", "Đích chuyển hướng không được phép")
     if auth.verify_session(session) is not None:
-        return RedirectResponse(target, status_code=302)
-    back = "/api/v1/auth/continue?" + urlencode({"rd": target})
+        return RedirectResponse(dest, status_code=302)
+    back = CONTINUE_PREFIX + rest + (f"?{query}" if query else "")
     return RedirectResponse("/login?" + urlencode({"next": back}), status_code=302)
