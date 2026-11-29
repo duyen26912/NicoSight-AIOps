@@ -67,11 +67,10 @@ export function LoginForm({ next }: { next?: string }) {
 
   return (
     <div className="w-full">
-      <div className="flex -translate-y-4.5 flex-col items-center text-center">
+      <div className="flex -translate-y-[25px] flex-col items-center text-center">
         <h1 className="text-[32px] leading-tight font-bold text-balance text-[#111827]">Chào mừng trở lại!</h1>
-        <p className="mt-2 text-base leading-[1.65] font-normal text-[#6B7280]">
-          Đăng nhập để tiếp tục sử dụng hệ thống <br className="hidden sm:inline" />
-          giám sát và chẩn đoán sự cố.
+        <p className="mt-2 text-base leading-[1.65] font-normal text-balance text-[#6B7280]">
+          Đăng nhập hệ thống giám sát và chẩn đoán sự cố
         </p>
       </div>
 
@@ -81,7 +80,7 @@ export function LoginForm({ next }: { next?: string }) {
             {error}
           </div>
         )}
-        <div className="flex flex-col gap-1.5">
+        <div className="flex -translate-y-[15px] flex-col gap-1.5">
           <label htmlFor="username" className={LABEL}>
             Email / Tên đăng nhập
           </label>
@@ -104,11 +103,11 @@ export function LoginForm({ next }: { next?: string }) {
             />
           </div>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <label htmlFor="password" className={LABEL}>
+        <div className="flex -translate-y-[5px] flex-col gap-1.5">
+          <label htmlFor="password" className={`${LABEL} -translate-y-2.5`}>
             Mật khẩu
           </label>
-          <div className="relative">
+          <div className="relative -translate-y-2.5">
             <LockIcon className={FIELD_ICON} aria-hidden />
             <input
               id="password"
