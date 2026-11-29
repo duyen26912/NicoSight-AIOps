@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.7 | Ngày cập nhật | 27/11/2026 |
+| Phiên bản | v2.8 | Ngày cập nhật | 29/11/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -433,7 +433,7 @@ Các yêu cầu về độ chính xác, thời gian, chi phí và an toàn có s
 | **An toàn thao tác** | Agent chỉ có quyền đọc; Executor chỉ chạy trong namespace `boutique` bằng ServiceAccount riêng; allowlist MVP chỉ có restart và scale 1–3 replica (P1 thêm delete pod, trừ redis-cart); không thao tác lên `loadgenerator`, không scale `redis-cart`; AI không bao giờ tự duyệt; Policy viết bằng code, không dùng LLM |
 | **Dữ liệu** | Agent chỉ đọc bản export đã ẩn đáp án; kho RAG không chứa case Dev / Test; prompt không nhắc tên service hay fault type rút ra từ Dev; mọi tinh chỉnh chỉ làm trên 30 case Dev; Test chính chỉ chạy **1 lần** |
 | **Chi phí và model** | Hard cap 1 USD / incident; bản nộp khóa model gpt-6-luna |
-| **Bảo mật** | API key, kubeconfig để trong `.env`, không commit; mật khẩu hash bằng argon2; không expose Prometheus, Grafana, Jaeger ra ngoài |
+| **Bảo mật** | API key, kubeconfig để trong `.env`, không commit; mật khẩu hash bằng argon2; Prometheus, Grafana, Jaeger, Alertmanager không mở port mới; chỉ production cho xem qua nginx TLS trên subdomain riêng, sau cổng đăng nhập của dashboard (cookie session, `auth_request`), chặn mọi đường ghi (Prometheus remote-write / admin, silence Alertmanager) (G4-25) |
 | **Thời gian** | 5 tuần: CP1 ~27/11, freeze agent ~09/12, chạy Test ~10/12, CP2 ~11/12, Demo Day ~17–18/12 |
 
 
@@ -1033,4 +1033,5 @@ gantt
 | 26/11/2026 | 2.5 | F9: thêm trang Memory trên dashboard (xem lý do bị từ chối, runbook, sự cố Train) và thu hồi lý do bị từ chối (Team Lead, chỉ thêm, có audit); ghi rõ memory live không dùng cho replay; thêm 2 dòng endpoint `/knowledge/*` ở 8.3. Ticket G4-14 (backend), G4-15 (frontend). Không có dòng changelog cho v2.4 ở đầu tài liệu | Khuất Duy Hiếu |
 | 26/11/2026 | 2.6 | F4, F12.2, 8.3: thêm thao tác delete pod (P1, 1 pod / lần, không cho redis-cart) và trường `pod` của `POST /incidents/{id}/proposals`; cấm thao tác lên `loadgenerator` và scale `redis-cart` (trước đây policy chỉ kiểm tên). Ticket G4-16 | Khuất Duy Hiếu |
 | 27/11/2026 | 2.7 | 8.2: ghi chú hiện thực theo code. Bước 4 chạy investigator ReAct có giới hạn (mặc định từ 27/11, theo so sánh 30 case Dev), bản 1 lần gọi là đường lùi; bảng AgentState thay bằng trạng thái thật (`InvestigationContext` / `RunResult` / `RCAResult`). Ticket G4-02 | Đỗ Hoàng |
+| 29/11/2026 | 2.8 | Ràng buộc bảo mật (mục 10): công cụ giám sát không còn "không expose" tuyệt đối. Production cho xem Grafana / Prometheus / Jaeger / Alertmanager qua nginx TLS trên subdomain riêng, chỉ sau khi đăng nhập dashboard (cookie session domain cha + `auth_request`), chặn mọi đường ghi; không thêm SSO / IdP (vẫn Out of scope). Lý do: deeplink từ evidence (G4-23) phải mở được khi giám khảo xem qua domain public, không có Tailscale. Ticket G4-25 | Khuất Duy Hiếu |
 

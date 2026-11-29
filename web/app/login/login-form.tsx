@@ -39,7 +39,11 @@ export function LoginForm({ next }: { next?: string }) {
 
   // Đã có phiên hợp lệ (backend xác nhận qua /auth/me) → không cần đăng nhập lại.
   useEffect(() => {
-    if (user) router.replace(target);
+    if (!user) return;
+    // G4-25: next=/api/v1/auth/continue?rd=... (quay lại Grafana / Prometheus / Jaeger trên subdomain khác) là route
+    // backend, không phải trang Next → điều hướng cứng để trình duyệt theo 302 của backend.
+    if (target.startsWith("/api/")) window.location.assign(target);
+    else router.replace(target);
   }, [user, target, router]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {

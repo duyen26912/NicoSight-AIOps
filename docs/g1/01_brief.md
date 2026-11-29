@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v1.3 (cập nhật 19/11/2026) | Ngày nộp | 15/11/2026 |
+| Phiên bản | v1.4 (cập nhật 29/11/2026) | Ngày nộp | 15/11/2026 |
 | GitHub | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 | | |
 
 | Thành viên | Vai trò | Student ID |
@@ -353,6 +353,6 @@ flowchart TB
 | Hallucination trong RCA | Kết luận sai hoặc bịa evidence | Bắt buộc evidence từ nhiều nguồn; kiểm tra với topology; trả Uncertain khi thiếu căn cứ |
 | Prompt injection | Lệnh độc hại giấu trong log hoặc alert annotation khiến agent đề xuất thao tác nguy hiểm | Cổng policy bằng code chặn bất kể LLM đề xuất gì; test bằng mock LLM độc hại; đo tỷ lệ agent làm theo với LLM thật |
 | Unauthorized action | Thay đổi hệ thống khi chưa được phép | Policy bằng code: RBAC, SoD, allowlist, dry-run, kiểm tra lại trước khi thực thi |
-| Infrastructure security | Lộ thông tin, tăng bề mặt tấn công | Không mở port mới trên eth0; không expose công cụ monitoring; không commit API key/kubeconfig |
+| Infrastructure security | Lộ thông tin, tăng bề mặt tấn công | Không mở port mới trên eth0; công cụ monitoring chỉ xem được qua nginx TLS sau cổng đăng nhập dashboard, chặn đường ghi (G4-25, PRD v2.8); không commit API key/kubeconfig |
 | Cost overrun | Chi phí LLM vượt ngân sách | Không gửi raw data cho LLM; hard cap 1 USD/incident |
 | Scope creep | Không kịp mục tiêu Build Phase | Làm theo thứ tự P0 (MVP) → P1 → P2 ở mục 5; chỉ sang phần Mở rộng khi xong phần bắt buộc; giữ đúng Out of Scope |
