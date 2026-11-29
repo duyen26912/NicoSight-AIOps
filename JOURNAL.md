@@ -129,6 +129,40 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **29/11 — G4-25, mở công cụ giám sát trên domain production (đổi ràng buộc "không expose", PRD v2.8, brief v1.4):**
+  - Lý do: deeplink Prometheus / Grafana / Jaeger từ evidence (G4-23) chỉ mở được khi có Tailscale; giám khảo và
+    người xem demo vào qua `c5-app-t060.hieukd.dev` nên link chết. Chỉ production có domain; testing vẫn chỉ Tailscale.
+  - Cân nhắc IdP nhẹ (Authelia / oauth2-proxy + Dex): bỏ. SSO là Out of scope trong PRD, danh tính sẽ nằm hai nơi
+    (3 tài khoản cố định + SoD + audit theo username), sát freeze 09/12.
+  - Cân nhắc sub-path cùng domain (`/grafana`, `/prometheus`…): bỏ vì phải đổi `routePrefix` / `base_path` từng công
+    cụ, ảnh hưởng URL nội bộ của backend và NodePort Tailscale. Chọn **subdomain phẳng** `c5-<app>-t060.hieukd.dev`
+    (Universal SSL của Cloudflare chỉ phủ `*.hieukd.dev` một cấp) + **cookie session `Domain=hieukd.dev`** + nginx
+    `auth_request` → `/api/v1/auth/me`. Rủi ro cookie đi tới subdomain khác của hieukd.dev (minecraft, AdGuard,
+    trang cá nhân): cookie httpOnly, các host đó không phải web nhận cookie → chấp nhận; nginx xoá cookie trước khi
+    chuyển lên OB / công cụ.
+  - Không có đăng nhập nào ở Prometheus / Alertmanager nên chặn đường ghi ở nginx: remote-write (đang bật, bơm metric
+    giả → incident giả), admin API, `/-/reload|quit`, silence Alertmanager (tắt alert → không có incident). Đăng nhập
+    được không có nghĩa là được ghi.
+  - `GET /auth/continue/<host><uri>` chỉ chuyển tới host trong `SESSION_REDIRECT_HOSTS` (chống open redirect). URL gốc
+    nằm trong path chứ không trong `?rd=`: nginx không URL-encode được `$request_uri`, còn rewrite `/api` của Next
+    viết lại query (đã thử: `rd=` bị encode lại, `&` tách thành tham số riêng, PromQL có `+` / `%2B` sẽ hỏng); query
+    gốc là query cấp cao nhất thì viết lại vẫn giữ nghĩa.
+- **29/11 — G4-12, prompt ReAct v2 + tool `search_knowledge` (nối investigator react vào `diagnose()` đã xong ở G4-02):**
+  - Khoảng trống so với ticket: tool RAG của react là `search_runbook`, gọi thẳng `store.search` không lọc nguồn, nên
+    câu "ReAct gọi lại đúng `search_knowledge` của G4-08" (mục G4-08 bên dưới) chưa đúng. Nay tool tên
+    `search_knowledge(query, source?, k?)` gọi `rag.search_knowledge_sync`: cùng kiểm tra, cùng sổ tra cứu (Verifier),
+    cùng span retriever với bản async của investigator single. `source` ∈ runbook / train_incident / rejection (enum
+    trong schema + kiểm bằng code) để agent tra riêng từng nguồn (bài học G4-07). Bỏ tên `search_runbook`.
+  - Prompt `rca_react.md` v2 thêm mục "Tách loại lỗi": dấu hiệu ủng hộ / chống và tool nên gọi cho từng loại (cpu /
+    mem / disk / delay / loss / socket / pod_failure / code), rồi đối chiếu thẻ Train và runbook bằng `search_knowledge`.
+    Kiến thức SRE chung, không nêu service / loại lỗi học từ Dev; test chặn tên service trong các mục hướng dẫn.
+  - Config giữ `investigator = "react"` mặc định theo quyết định 27/11 (ticket viết trước đó ghi mặc định `single`).
+    Verifier, confidence theo luật, kiểm path, trần ngân sách vẫn ở `diagnose()`, không đổi.
+  - Smoke 3 case Dev (`gpt-6-luna`, **không RAG** vì Postgres local không chạy): 3/3 hợp lệ, 0 lỗi, p90 79 s, chi phí
+    median 0,004 USD; tool lỗi duy nhất là `search_knowledge: rag_disabled` (agent có gọi tool mới theo prompt). n = 3
+    và không RAG: chỉ kiểm chạy được, không phải số chất lượng. Chưa có trace Langfuse (máy chạy không có key).
+  - Chưa làm: chạy lại 30 case Dev có RAG + Langfuse cho prompt v2 trước freeze 09/12; kém v1 (service + fault 0.433)
+    thì quay lại prompt v1.
 - **28/11 — G4-21, dọn phần template AI20K còn sót** (so commit gốc `e668281` với `develop`: 74 file còn y nguyên
   template, 58 trong `docs/guide/`):
   - Đợt 1 (#117): xoá placeholder (`README_boilerplate.md`, `PROJECT_CONTEXT.md`), eval mẫu (`judge.py`,

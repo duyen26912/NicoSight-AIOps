@@ -1,4 +1,4 @@
-"""Investigator ReAct có giới hạn (G4-02.3): LLM tự gọi tool chỉ đọc + tra runbook, bản 1 lần gọi là đường lùi.
+"""Investigator ReAct có giới hạn (G4-02.3, G4-12): LLM tự gọi tool chỉ đọc + tra kho tri thức, bản 1 lần gọi là đường lùi.
 
 Cùng kiểu `Investigator` với `investigator.py` nên `diagnose()` không đổi: Verifier (`grounding.py`), confidence theo
 luật, kiểm path, chặn ngân sách / thời gian vẫn áp như nhau cho cả hai bản. Chọn bằng `DiagnoseConfig.investigator`.
@@ -18,7 +18,9 @@ Vòng lặp:
 - `max_iterations = 0` ≡ bản 1 lần gọi (gọi thẳng `make_llm_investigator`).
 
 `cost_usd`, `tokens`, `iterations` (số lời gọi LLM) và `ctx.tool_trace` do code đếm. `references` = ID LLM trích
-(từ khối tri thức lượt 0) + ID mọi tài liệu `search_runbook` đã trả; Verifier chỉ giữ ID có trong `ctx.retrievals`.
+(từ khối tri thức lượt 0) + ID mọi tài liệu tool `search_knowledge` đã trả; Verifier chỉ giữ ID có trong
+`ctx.retrievals`. Prompt `prompts/rca_react.md` (G4-12) hướng agent tìm dấu hiệu phân biệt loại lỗi rồi đối chiếu
+kho tri thức bằng `search_knowledge`.
 Langfuse: mỗi vòng một span `iteration-N` chứa generation của lời gọi LLM, mỗi tool một span `tool:<tên>` (nối vào
 trace của lần chẩn đoán, G3-14). Tool lạ / tool ghi bị từ chối trong code và ghi span level WARNING.
 """

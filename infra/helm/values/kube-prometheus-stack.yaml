@@ -109,7 +109,8 @@ grafana:
   persistence: { enabled: false }
   # G4-24: deeplink từ dashboard (evidence → dashboard aiops-service-detail) mở thẳng, không bắt đăng nhập.
   # Khách chỉ có quyền Viewer (xem, không sửa); admin vẫn đăng nhập như cũ. Grafana chỉ nghe NodePort
-  # loopback + Tailscale (EXPOSE=clusterip: không NodePort), không qua nginx public.
+  # loopback + Tailscale (EXPOSE=clusterip: không NodePort); production còn mở qua nginx nhưng sau cổng đăng nhập
+  # dashboard (G4-25, nginx/hieukd-tools.conf).
   grafana.ini:
     auth.anonymous:
       enabled: true

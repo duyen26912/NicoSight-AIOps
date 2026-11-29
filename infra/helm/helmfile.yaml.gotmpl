@@ -3,9 +3,12 @@
 #   EXPOSE=nodeport (mặc định, server của nhóm: NodePort chỉ nghe loopback + Tailscale)
 #         clusterip (k3s khác: không NodePort nào cho Prometheus / Alertmanager / Grafana)
 #   WITH_CHAOS=1 (mặc định) | 0: bỏ hẳn release chaos-mesh khỏi state (helmfile không đụng tới, KHÔNG gỡ).
+#   PUBLIC_SITE=<tên> (G4-25, chỉ production: infra/local.env): thêm values/public/<tên>/*.yaml (URL public của
+#         Grafana / Prometheus / Alertmanager sau nginx).
 # Không đặt gì → state giống hệt trước G4-19 (scripts/drift-check.sh kiểm trên cluster).
 {{- $expose := env "EXPOSE" | default "nodeport" }}
 {{- $withChaos := env "WITH_CHAOS" | default "1" }}
+{{- $publicSite := env "PUBLIC_SITE" | default "" }}
 repositories:
   - name: prometheus-community
     url: https://prometheus-community.github.io/helm-charts
@@ -32,6 +35,9 @@ releases:
       - values/kube-prometheus-stack.yaml
 {{- if eq $expose "clusterip" }}
       - values/expose-clusterip/kube-prometheus-stack.yaml
+{{- end }}
+{{- if $publicSite }}
+      - values/public/{{ $publicSite }}/kube-prometheus-stack.yaml
 {{- end }}
 
   - name: jaeger

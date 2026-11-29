@@ -207,3 +207,138 @@ def test_warn_locked_accounts(monkeypatch):
     s = get_settings()
     monkeypatch.setattr(s, "auth_sre2_password_hash", "")
     assert auth.warn_locked_accounts(s) == ["sre2"]
+
+
+# ---------------- G4-25: cookie domain cha + /auth/continue cho subdomain công cụ ----------------
+TOOL = "https://c5-grafana-t060.example.dev/d/aiops-service-detail?var-service=frontend"
+
+
+@pytest.fixture
+def tools(monkeypatch):
+    s = get_settings()
+    monkeypatch.setattr(s, "session_cookie_domain", "example.dev")
+    monkeypatch.setattr(s, "session_redirect_hosts", "c5-grafana-t060.example.dev, C5-PROM-T060.example.dev")
+
+
+@pytest.fixture
+async def dash():
+    """Client ở host dashboard thuộc domain cha (cookie Domain=example.dev mới được gửi lại)."""
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://c5-app-t060.example.dev") as ac:
+        yield ac
+
+
+async def test_no_domain_by_default(api):
+    r = await login(api, "sre1")
+    assert "domain=" not in r.headers["set-cookie"].lower()
+
+
+async def test_cookie_domain_set_and_old_host_cookie_removed(api, tools):
+    r = await login(api, "sre1")
+    cookies = [c.lower() for c in r.headers.get_list("set-cookie")]
+    new = [c for c in cookies if "domain=example.dev" in c]
+    old = [c for c in cookies if "domain=" not in c]
+    assert len(new) == 1 and "max-age=0" not in new[0] and "httponly" in new[0]
+    assert len(old) == 1 and "max-age=0" in old[0]  # cookie host-only cũ bị xoá
+
+
+async def test_logout_clears_both_cookies(api, tools):
+    await login(api, "sre1")
+    r = await api.post("/api/v1/auth/logout")
+    cookies = [c.lower() for c in r.headers.get_list("set-cookie")]
+    assert len(cookies) == 2 and all("max-age=0" in c for c in cookies)
+    assert any("domain=example.dev" in c for c in cookies)
+
+
+C = "/api/v1/auth/continue/"
+
+
+async def test_continue_redirects_to_tool_when_logged_in(dash, tools):
+    await login(dash, "lead1")
+    r = await dash.get(C + TOOL.removeprefix("https://"))
+    assert r.status_code == 302 and r.headers["location"] == TOOL
+
+
+async def test_continue_sends_to_login_when_logged_out(dash, tools):
+    r = await dash.get(C + TOOL.removeprefix("https://"))
+    assert r.status_code == 302
+    from urllib.parse import parse_qs, urlsplit
+
+    nxt = parse_qs(urlsplit(r.headers["location"]).query)["next"][0]
+    assert r.headers["location"].startswith("/login?next=")
+    assert nxt == C + TOOL.removeprefix("https://")  # form login mở lại URL này (đường dẫn tương đối, safeNext)
+
+
+async def test_continue_rejects_forged_cookie(dash, tools):
+    dash.cookies.set(auth.SESSION_COOKIE, "lead1.9999999999.forged", domain="example.dev")
+    r = await dash.get(C + "c5-grafana-t060.example.dev/")
+    assert r.status_code == 302 and r.headers["location"].startswith("/login?")
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "evil.example.com/",
+        "c5-grafana-t060.example.dev.evil.com/",
+        "user:pw@c5-grafana-t060.example.dev/",
+        "evil.com@c5-grafana-t060.example.dev/",
+        "c5-grafana-t060.example.dev:8443/",
+        "c5-grafana-t060.example.dev%2F@evil.com/",
+        "/evil.com/",
+        "example.dev/",  # domain cha không nằm trong danh sách
+        "",
+    ],
+)
+async def test_continue_rejects_unsafe_redirect(dash, tools, path):
+    await login(dash, "lead1")
+    r = await dash.get(C + path)
+    assert r.status_code in (400, 404)
+    if r.status_code == 400:
+        assert r.json()["error"]["code"] == "INVALID_REDIRECT"
+    assert "location" not in r.headers
+
+
+async def test_continue_disabled_without_hosts(api):
+    await login(api, "lead1")
+    r = await api.get(C + "c5-grafana-t060.example.dev/")
+    assert r.status_code == 400
+
+
+async def test_continue_host_match_is_case_insensitive(dash, tools):
+    await login(dash, "lead1")
+    r = await dash.get(C + "c5-prom-t060.example.dev/graph")
+    assert r.status_code == 302 and r.headers["location"] == "https://c5-prom-t060.example.dev/graph"
+
+
+@pytest.mark.parametrize(
+    "tail",
+    [
+        "d/x?var-service=frontend&from=now-1h",
+        "query?g0.expr=sum%28a%29+%2B+sum%28b%29&g0.tab=0",  # PromQL có "+" và "%2B": giữ nguyên byte
+        "query?g0.expr=rate%28x%5B5m%5D%29%26y",
+        "trace/abc123",
+        "",
+    ],
+)
+async def test_continue_keeps_tool_url_bytes(dash, tools, tail):
+    """URL công cụ nằm trong path, query gốc là query của request: không decode lần nào."""
+    await login(dash, "sre1")
+    r = await dash.get(C + "c5-grafana-t060.example.dev/" + tail)
+    assert r.status_code == 302 and r.headers["location"] == "https://c5-grafana-t060.example.dev/" + tail
+
+
+async def test_continue_host_without_trailing_slash(dash, tools):
+    """Rewrite của Next bỏ "/" cuối: /continue/<host> vẫn về trang chủ công cụ."""
+    await login(dash, "sre1")
+    r = await dash.get(C + "c5-grafana-t060.example.dev")
+    assert r.status_code == 302 and r.headers["location"] == "https://c5-grafana-t060.example.dev"
+
+
+async def test_continue_round_trip_through_login(dash, tools):
+    tail = "query?g0.expr=sum%28a%29+%2B+sum%28b%29&g0.tab=0"
+    r = await dash.get(C + "c5-prom-t060.example.dev/" + tail)
+    from urllib.parse import parse_qs, urlsplit
+
+    nxt = parse_qs(urlsplit(r.headers["location"]).query)["next"][0]
+    await login(dash, "sre1")
+    r2 = await dash.get(nxt)
+    assert r2.status_code == 302 and r2.headers["location"] == "https://c5-prom-t060.example.dev/" + tail
