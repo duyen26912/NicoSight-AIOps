@@ -129,6 +129,15 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **30/11 — G5-01, thông báo incident ra Slack (đổi scope, PRD v2.9, brief v1.5):**
+  - Lý do: dashboard realtime (F3) chỉ có ích khi đang mở; SRE / Team Lead cần biết ngay khi có incident, khi
+    chẩn đoán ra Uncertain và khi có đề xuất chờ duyệt (hết hạn sau 15 phút). Slack chuyển từ Ngoài phạm vi sang
+    Mở rộng E.7 (P2, sau MVP); Email vẫn ngoài phạm vi.
+  - Chốt: chỉ thông báo, **không có nút Approve / Reject** trong Slack (duyệt qua Slack sẽ đi vòng SoD / policy của
+    dashboard); channel riêng cho testing và production; gửi severity `warning` và `critical`; nội dung từ alert
+    được escape (chặn `<!channel>`, mention giả), chỉ gửi tóm tắt + link dashboard, không gửi log / evidence thô.
+  - Telegram: tạm chưa làm; code tách kênh để cắm sau. Không đụng agent / prompt nên không ảnh hưởng freeze 09/12
+    và Dev / Test.
 - **29/11 — G4-25, mở công cụ giám sát trên domain production (đổi ràng buộc "không expose", PRD v2.8, brief v1.4):**
   - Lý do: deeplink Prometheus / Grafana / Jaeger từ evidence (G4-23) chỉ mở được khi có Tailscale; giám khảo và
     người xem demo vào qua `c5-app-t060.hieukd.dev` nên link chết. Chỉ production có domain; testing vẫn chỉ Tailscale.

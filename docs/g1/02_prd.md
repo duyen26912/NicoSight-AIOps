@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.8 | Ngày cập nhật | 29/11/2026 |
+| Phiên bản | v2.9 | Ngày cập nhật | 30/11/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -225,6 +225,7 @@ sequenceDiagram
 | E.4 | Rollout undo | Thêm thao tác quay về phiên bản trước |
 | E.5 | Mức tự chủ theo từng hành động | Cấu hình hành động nào cần duyệt; vẫn phải qua Policy |
 | E.6 | SRE chấm điểm phần giải thích (1–5) | Đo chất lượng giải thích từ góc nhìn người
+| E.7 | Thông báo incident ra Slack | Chỉ thông báo, không có nút duyệt (duyệt vẫn chỉ qua dashboard + HITL); gửi khi tạo incident, chẩn đoán xong / Uncertain, chờ duyệt, kết thúc; severity `warning` trở lên; channel riêng cho testing và production; escape nội dung từ alert, chỉ gửi tóm tắt + link dashboard. Telegram để sau. Ticket G5-01 |
 
 <a id="muc-3-3"></a>
 
@@ -236,7 +237,7 @@ sequenceDiagram
 | Multi-cluster, public cloud | Dự án chỉ có 1 cluster k3s một node; chỉ mở 1 URL dashboard từ server k3s |
 | Predictive incident (dự đoán sự cố trước khi xảy ra) | Là một bài toán khác |
 | AI tự thay đổi hệ thống khi chưa được duyệt | Trái nguyên tắc an toàn của dự án |
-| Gửi alert qua Slack / Email | Thay bằng dashboard realtime |
+| Gửi alert qua Email | Thay bằng dashboard realtime (Slack chuyển sang mở rộng [E.7](#muc-3-2) từ v2.9) |
 | Thí nghiệm "pipeline cứng so với điều tra tự do" | Không đủ thời gian trong 5 tuần |
 
 <a id="muc-4"></a>
@@ -836,6 +837,7 @@ Mỗi sự kiện có dạng `{ "type": "...", "data": { ... }, "ts": "..." }`, 
 | Chaos Mesh | 7 kịch bản gây lỗi cho đo live và demo |
 | RCAEval | Dữ liệu benchmark, baseline, công cụ chấm |
 | PostgreSQL + pgvector · mock PagerDuty | Lưu trữ, RAG, memory; nhận sự kiện Events API v2 |
+| Slack Incoming Webhook (E.7) | Thông báo incident ra channel; chỉ gửi đi, không nhận lệnh |
 
 Tình trạng hiện tại của từng dịch vụ nằm ở bảng phụ thuộc, [mục 10.2](#muc-10-2).
 
@@ -1034,4 +1036,5 @@ gantt
 | 26/11/2026 | 2.6 | F4, F12.2, 8.3: thêm thao tác delete pod (P1, 1 pod / lần, không cho redis-cart) và trường `pod` của `POST /incidents/{id}/proposals`; cấm thao tác lên `loadgenerator` và scale `redis-cart` (trước đây policy chỉ kiểm tên). Ticket G4-16 | Khuất Duy Hiếu |
 | 27/11/2026 | 2.7 | 8.2: ghi chú hiện thực theo code. Bước 4 chạy investigator ReAct có giới hạn (mặc định từ 27/11, theo so sánh 30 case Dev), bản 1 lần gọi là đường lùi; bảng AgentState thay bằng trạng thái thật (`InvestigationContext` / `RunResult` / `RCAResult`). Ticket G4-02 | Đỗ Hoàng |
 | 29/11/2026 | 2.8 | Ràng buộc bảo mật (mục 10): công cụ giám sát không còn "không expose" tuyệt đối. Production cho xem Grafana / Prometheus / Jaeger / Alertmanager qua nginx TLS trên subdomain riêng, chỉ sau khi đăng nhập dashboard (cookie session domain cha + `auth_request`), chặn mọi đường ghi; không thêm SSO / IdP (vẫn Out of scope). Lý do: deeplink từ evidence (G4-23) phải mở được khi giám khảo xem qua domain public, không có Tailscale. Ticket G4-25 | Khuất Duy Hiếu |
+| 30/11/2026 | 2.9 | Phạm vi (3.2, 3.3, 8.4): chuyển thông báo Slack từ Ngoài phạm vi sang Mở rộng E.7 (P2, sau MVP). Chỉ thông báo, không duyệt từ Slack; channel riêng testing / production; severity `warning` trở lên. Email vẫn ngoài phạm vi, Telegram để sau. Lý do: SRE / Team Lead biết có incident và đề xuất chờ duyệt khi không mở dashboard. Ticket G5-01 | Khuất Duy Hiếu |
 

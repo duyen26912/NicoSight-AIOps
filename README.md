@@ -410,8 +410,9 @@ bash scripts/setup_hooks.sh          # Windows: powershell -File scripts/setup_h
 
 ## 12. Đóng góp và License
 
-Mỗi task một nhánh `feat/MVP-xx` từ `develop`, mở PR vào `develop` theo
-[template](.github/pull_request_template.md). Nội dung `docs/guide/` cần review của book-maintainers
+Mỗi task một nhánh `<loại>/<mã ticket>` từ `develop` (loại: `feat`, `fix`, `chore`, `docs`; vd. `feat/G4-23`,
+`docs/G5-01`), mở PR vào `develop` theo [template](.github/pull_request_template.md). Không tạo nhánh trùng tên
+với tiền tố (vd. nhánh `docs` chặn mọi nhánh `docs/...`). Nội dung `docs/guide/` cần review của book-maintainers
 ([CODEOWNERS](.github/CODEOWNERS)). Lỗ hổng bảo mật: xem [SECURITY.md](SECURITY.md).
 
 License: [MIT](LICENSE).
