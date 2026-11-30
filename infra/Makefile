@@ -18,6 +18,11 @@ export KUBECTL
 # Không đặt TARGET = server của nhóm (khuathieu-server, k3s-docker, doan-prod): mọi giá trị mặc định dưới đây
 # cho ra đúng manifest như trước G4-19 (make drift-check: kubectl diff trên cluster phải rỗng).
 # Cluster khác: make TARGET=<tên> up  -> đọc targets/<tên>.env (xem targets/customer.env.example).
+# G4-25: cấu hình riêng của server, không vào git (local.env, gitignore; `make push` không xoá). doan-prod:
+#   PUBLIC_SITE = hieukd     -> helm values/public/hieukd/ + ConfigMap aiops-public (make aiops-public)
+-include local.env
+PUBLIC_SITE ?=
+export PUBLIC_SITE
 TARGET ?=
 ifneq ($(TARGET),)
 include targets/$(TARGET).env
@@ -37,7 +42,7 @@ aiops-db-migrate:  ## migration as aiops_app; operator kubeconfig, not CD
 	bash ./scripts/aiops-db-migrate.sh "$(IMAGE)"
 
 .PHONY: render drift-check alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops aiops-secrets aiops-llm-secret aiops-auth-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-public aiops-secrets aiops-llm-secret aiops-auth-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops-db aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -92,8 +97,16 @@ else
 	$(KUBECTL) apply -k $(R)/dashboards/
 endif
 
-aiops: render
+aiops: render aiops-public
 	$(KUBECTL) apply -f $(R)/manifests/aiops/
+
+# G4-25: ConfigMap aiops/aiops-public (domain cookie, host công cụ) từ public/$(PUBLIC_SITE)/backend.env.
+# Không đặt PUBLIC_SITE: không làm gì (testing / bench: cookie host-only). Đổi nội dung -> restart backend.
+aiops-public:
+ifneq ($(PUBLIC_SITE),)
+	$(KUBECTL) -n aiops create configmap aiops-public --from-env-file=public/$(PUBLIC_SITE)/backend.env \
+	  --dry-run=client -o yaml | $(KUBECTL) apply -f -
+endif
 
 wait:
 ifeq ($(WITH_BOUTIQUE),1)
@@ -245,7 +258,7 @@ endif
 
 # ---- run from the laptop ----
 push:
-	rsync -az --delete --exclude out/ ./ $(HOST):$(REMOTE_DIR)/
+	rsync -az --delete --exclude out/ --exclude local.env ./ $(HOST):$(REMOTE_DIR)/
 
 remote-up: push
 	ssh $(HOST) 'make -C $(REMOTE_DIR) up'

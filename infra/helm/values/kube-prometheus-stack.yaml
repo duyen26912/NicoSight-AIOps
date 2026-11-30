@@ -107,6 +107,15 @@ grafana:
     type: NodePort
     nodePort: 30300
   persistence: { enabled: false }
+  # G4-24: deeplink từ dashboard (evidence → dashboard aiops-service-detail) mở thẳng, không bắt đăng nhập.
+  # Khách chỉ có quyền Viewer (xem, không sửa); admin vẫn đăng nhập như cũ. Grafana chỉ nghe NodePort
+  # loopback + Tailscale (EXPOSE=clusterip: không NodePort); production còn mở qua nginx nhưng sau cổng đăng nhập
+  # dashboard (G4-25, nginx/hieukd-tools.conf).
+  grafana.ini:
+    auth.anonymous:
+      enabled: true
+      org_name: Main Org.
+      org_role: Viewer
   # Idle ~420Mi (Grafana 13); rendering the aiops dashboards during an incident
   # spiked past 640Mi -> OOMKilled. GOMEMLIMIT makes the Go GC work harder before the cgroup limit.
   resources:

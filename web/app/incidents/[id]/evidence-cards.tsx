@@ -675,20 +675,20 @@ export function EvidenceGrid({ evidence, ruledOut = [] }: { evidence: Evidence[]
   const topology = bySource("topology");
   const rows = Math.max(1, ...MAIN_SOURCES.map((s) => bySource(s).length));
   // 3 cột BẰNG NHAU (repeat(3, minmax(0, 1fr)) = 33,33% mỗi cột, không cột nào giãn theo nội dung);
-  // overflow-x-hidden: panel tab có overflow-y-auto nên trình duyệt tự bật cả cuộn ngang — chặn hẳn ở đây.
+  // Theo bề rộng card Tabs (@container), không theo màn hình. overflow-x-hidden: chặn cuộn ngang do nội dung dài.
   return (
     <div className="space-y-5 overflow-x-hidden p-4">
       <p className="text-sm text-muted-foreground">
         Mỗi bằng chứng có ID để kiểm tra lại; bằng chứng không có thật trong dữ liệu đã bị loại (grounding check). Bấm vào một
         bằng chứng để xem chi tiết.
       </p>
-      <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-[repeat(3,minmax(0,1fr))]">
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 @2xl:grid-cols-[repeat(3,minmax(0,1fr))]">
         {MAIN_SOURCES.map((s) => (
           <EvidenceColumn key={s} source={s} items={bySource(s)} rows={rows} onOpen={setSelected} />
         ))}
       </div>
       {topology.length ? (
-        <div className="grid grid-cols-1 gap-x-4 gap-y-3 md:grid-cols-[repeat(3,minmax(0,1fr))]">
+        <div className="grid grid-cols-1 gap-x-4 gap-y-3 @2xl:grid-cols-[repeat(3,minmax(0,1fr))]">
           <EvidenceColumn source="topology" items={topology} rows={topology.length} onOpen={setSelected} />
         </div>
       ) : null}

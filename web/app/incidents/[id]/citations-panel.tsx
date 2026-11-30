@@ -1,0 +1,95 @@
+"use client";
+
+// Tab "Nguồn tham khảo" (G4-13, F9): tài liệu RAG mà kết luận dựa vào (rca.citations, G4-08), nhóm theo loại nguồn.
+// Tách khỏi tab "Bằng chứng": đây là tài liệu tham khảo, không phải quan sát về sự cố.
+import { ArrowUpRightIcon, BookOpenIcon, CircleXIcon, DatabaseIcon, LibraryIcon, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+
+import { SOURCE_LABEL } from "@/app/memory/display";
+import { MarkdownLite } from "@/components/markdown-lite";
+import { RunbookViewer } from "@/components/runbook-viewer";
+import { EmptyState } from "@/components/states/empty-state";
+import { Badge } from "@/components/ui/badge";
+import { Button, buttonVariants } from "@/components/ui/button";
+import type { Citation, IncidentDetail, KnowledgeSource } from "@/lib/types";
+
+import { citationHeading, groupCitations } from "./citations";
+import { SectionTitle } from "./evidence-cards";
+
+const SOURCE_ICON: Record<KnowledgeSource, LucideIcon> = {
+  runbook: BookOpenIcon,
+  train_incident: DatabaseIcon,
+  rejection: CircleXIcon,
+};
+
+function CitationCard({ citation, onOpenRunbook }: { citation: Citation; onOpenRunbook: (ref: string) => void }) {
+  const { title, section } = citationHeading(citation);
+  const Icon = SOURCE_ICON[citation.source];
+  return (
+    <li className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3">
+      <div className="flex items-start gap-2">
+        <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold wrap-break-word">{title}</p>
+          {section ? <p className="text-xs text-muted-foreground">Mục: {section}</p> : null}
+        </div>
+      </div>
+      {citation.excerpt ? (
+        <MarkdownLite source={citation.excerpt} className="space-y-2 rounded-md bg-muted/50 p-2.5 text-xs leading-5" />
+      ) : null}
+      <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
+        <Badge variant="outline" className="max-w-full font-mono" title={citation.location || undefined}>
+          <span className="truncate">{citation.ref}</span>
+        </Badge>
+        {citation.source === "runbook" ? (
+          <Button variant="outline" size="sm" onClick={() => onOpenRunbook(citation.ref)}>
+            <BookOpenIcon aria-hidden />
+            Mở runbook
+          </Button>
+        ) : citation.source === "rejection" ? (
+          <Link href="/memory" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Xem trong Kho tri thức
+            <ArrowUpRightIcon aria-hidden />
+          </Link>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+export function CitationsPanel({ incident }: { incident: IncidentDetail }) {
+  const [runbook, setRunbook] = useState<string | null>(null);
+  const groups = groupCitations(incident.rca?.citations);
+
+  if (!groups.length) {
+    return (
+      <div className="p-4">
+        <EmptyState icon={LibraryIcon}>
+          {incident.rca ? "Kết luận này không trích tài liệu tham khảo nào." : "Chưa có kết quả chẩn đoán."}
+        </EmptyState>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5 p-4">
+      <p className="text-xs text-muted-foreground">
+        Tài liệu agent đã tra được trong lượt chẩn đoán này. Đây là tài liệu tham khảo, không phải bằng chứng của sự cố.
+      </p>
+      {groups.map((g) => (
+        <section key={g.source}>
+          <SectionTitle>
+            {SOURCE_LABEL[g.source]} ({g.items.length})
+          </SectionTitle>
+          <ul className="grid gap-3 @3xl:grid-cols-2">
+            {g.items.map((c, i) => (
+              <CitationCard key={`${c.ref}-${i}`} citation={c} onOpenRunbook={setRunbook} />
+            ))}
+          </ul>
+        </section>
+      ))}
+      <RunbookViewer target={runbook} onClose={() => setRunbook(null)} onNavigate={setRunbook} />
+    </div>
+  );
+}

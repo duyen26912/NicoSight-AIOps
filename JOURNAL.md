@@ -129,6 +129,33 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **30/11 — G5-01, thông báo incident ra Slack (đổi scope, PRD v2.9, brief v1.5):**
+  - Lý do: dashboard realtime (F3) chỉ có ích khi đang mở; SRE / Team Lead cần biết ngay khi có incident, khi
+    chẩn đoán ra Uncertain và khi có đề xuất chờ duyệt (hết hạn sau 15 phút). Slack chuyển từ Ngoài phạm vi sang
+    Mở rộng E.7 (P2, sau MVP); Email vẫn ngoài phạm vi.
+  - Chốt: chỉ thông báo, **không có nút Approve / Reject** trong Slack (duyệt qua Slack sẽ đi vòng SoD / policy của
+    dashboard); channel riêng cho testing và production; gửi severity `warning` và `critical`; nội dung từ alert
+    được escape (chặn `<!channel>`, mention giả), chỉ gửi tóm tắt + link dashboard, không gửi log / evidence thô.
+  - Telegram: tạm chưa làm; code tách kênh để cắm sau. Không đụng agent / prompt nên không ảnh hưởng freeze 09/12
+    và Dev / Test.
+- **29/11 — G4-25, mở công cụ giám sát trên domain production (đổi ràng buộc "không expose", PRD v2.8, brief v1.4):**
+  - Lý do: deeplink Prometheus / Grafana / Jaeger từ evidence (G4-23) chỉ mở được khi có Tailscale; giám khảo và
+    người xem demo vào qua `c5-app-t060.hieukd.dev` nên link chết. Chỉ production có domain; testing vẫn chỉ Tailscale.
+  - Cân nhắc IdP nhẹ (Authelia / oauth2-proxy + Dex): bỏ. SSO là Out of scope trong PRD, danh tính sẽ nằm hai nơi
+    (3 tài khoản cố định + SoD + audit theo username), sát freeze 09/12.
+  - Cân nhắc sub-path cùng domain (`/grafana`, `/prometheus`…): bỏ vì phải đổi `routePrefix` / `base_path` từng công
+    cụ, ảnh hưởng URL nội bộ của backend và NodePort Tailscale. Chọn **subdomain phẳng** `c5-<app>-t060.hieukd.dev`
+    (Universal SSL của Cloudflare chỉ phủ `*.hieukd.dev` một cấp) + **cookie session `Domain=hieukd.dev`** + nginx
+    `auth_request` → `/api/v1/auth/me`. Rủi ro cookie đi tới subdomain khác của hieukd.dev (minecraft, AdGuard,
+    trang cá nhân): cookie httpOnly, các host đó không phải web nhận cookie → chấp nhận; nginx xoá cookie trước khi
+    chuyển lên OB / công cụ.
+  - Không có đăng nhập nào ở Prometheus / Alertmanager nên chặn đường ghi ở nginx: remote-write (đang bật, bơm metric
+    giả → incident giả), admin API, `/-/reload|quit`, silence Alertmanager (tắt alert → không có incident). Đăng nhập
+    được không có nghĩa là được ghi.
+  - `GET /auth/continue/<host><uri>` chỉ chuyển tới host trong `SESSION_REDIRECT_HOSTS` (chống open redirect). URL gốc
+    nằm trong path chứ không trong `?rd=`: nginx không URL-encode được `$request_uri`, còn rewrite `/api` của Next
+    viết lại query (đã thử: `rd=` bị encode lại, `&` tách thành tham số riêng, PromQL có `+` / `%2B` sẽ hỏng); query
+    gốc là query cấp cao nhất thì viết lại vẫn giữ nghĩa.
 - **29/11 — G4-23, deeplink công cụ giám sát mở đúng cụm, đúng dữ liệu (phần áp tay lên server: G4-24):**
   - Vì sao: URL Prometheus / Grafana / Jaeger / Alertmanager là `NEXT_PUBLIC_*` nướng lúc `next build`, CI không
     truyền nên mọi image (testing lẫn production) mở công cụ của cụm testing (IP Tailscale cứng). Build-arg không sửa

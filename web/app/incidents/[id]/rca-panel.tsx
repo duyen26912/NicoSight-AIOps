@@ -232,7 +232,7 @@ function RuledOutCards({ items }: { items: RCAResult["ruled_out"] }) {
     <section>
       <SectionTitle>Giả thuyết đã loại</SectionTitle>
       {items.length ? (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
           {items.map((r) => (
             <li key={r.service} className="flex flex-col gap-2 rounded-lg border bg-card p-3">
               <p className="flex items-center gap-2">
@@ -306,7 +306,7 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
 
   // Bố cục tab Phân tích AI:
   //   [kết luận AI] [đường lan truyền]                         — trên cùng, giữ nguyên
-  //   [TOP-5 NGHI PHẠM 75%] | [THÔNG TIN CHẨN ĐOÁN 25%]         — giữa (màn < lg: xếp dọc)
+  //   [TOP-5 NGHI PHẠM 75%] | [THÔNG TIN CHẨN ĐOÁN 25%]         — giữa (card Tabs < 56rem: xếp dọc)
   //   [GIẢ THUYẾT ĐÃ LOẠI — card ngang, 100%]                   — dưới cả hai cột
   return (
     <div className="space-y-5 p-4">
@@ -319,7 +319,9 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
       ) : null}
       <PropagationPath incident={incident} />
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+      {/* Theo bề rộng card Tabs (@container ở incident-detail.tsx), không theo màn hình: cột chính hẹp lại khi có cột
+          Đề xuất bên phải. */}
+      <div className="grid gap-5 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
         {rca.top5.length ? (
           <SuspectsTable suspects={rca.top5} root={rca.root_cause} />
         ) : (

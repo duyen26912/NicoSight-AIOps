@@ -23,6 +23,7 @@ Trạng thái proposal: `draft, pending, executing, executed, rejected, expired,
 | Endpoint | Ai gọi | Trả về | Trạng thái | Ticket |
 |---|---|---|---|---|
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | mọi người | `User` (cookie `itops_session` httpOnly) | chạy | MVP-05 |
+| `GET /auth/continue/{host}/{path}?{query gốc}` | trình duyệt, do nginx subdomain công cụ chuyển tới khi `auth_request` (`/auth/me`) trả 401 | 302 về `https://{host}/{path}?{query}` (đã đăng nhập) hoặc `/login?next=…`; host ngoài `SESSION_REDIRECT_HOSTS` → 400 `INVALID_REDIRECT` | chạy | G4-25 |
 | `POST /alerts/alertmanager` | Alertmanager, header `Authorization: Bearer <ALERTMANAGER_WEBHOOK_TOKEN>`; thiếu / sai → 401 `UNAUTHENTICATED` | `{ok, results[]}` | chạy | US01, G3-22 |
 | `POST /alerts/pagerduty` | mock PagerDuty, xác thực bằng `routing_key` (`PAGERDUTY_ROUTING_KEYS`) như Events API v2 | 202 | chạy | US01 |
 | `GET /incidents?status=&service=&severity=` | SRE, Lead | `Incident[]` | chạy | |
