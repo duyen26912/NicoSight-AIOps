@@ -1,8 +1,8 @@
 "use client";
 
-// Trang Tổng quan: tiêu đề + kỳ đang xem, 4 con số chính (nhãn · số · thay đổi so với kỳ trước), "Cần Team Lead xử lý",
+// Trang Tổng quan: lời chào theo tài khoản + kỳ đang xem, 4 con số chính (nhãn · số · thay đổi so với kỳ trước), "Cần Team Lead xử lý",
 // xu hướng sự cố (biểu đồ chính, 2/3 bề ngang) + phân bố trạng thái (biểu đồ tròn dải xanh), service bị ảnh hưởng + hoạt động.
-// Unslop (26/11/2026): bỏ lời chào, ô icon màu và sparkline ở KPI, số 0 đệm; điểm nhấn màu dồn vào biểu đồ.
+// Unslop (26/11/2026): bỏ ô icon màu và sparkline ở KPI, số 0 đệm; điểm nhấn màu dồn vào biểu đồ.
 // KPI cùng kiểu thẻ với trang Incidents (ô icon 40px nền nhạt góc phải); icon / màu = badge trạng thái tương ứng.
 // Bổ sung theo benchmark (26/11/2026): bấm KPI mở danh sách đã lọc (Grafana) · hạn duyệt từng đề xuất (SAP Fiori
 // Worklist) · thứ tự khối theo vai trò: Team Lead thấy "Cần xử lý" trước, SRE thấy "Cần phân loại" + "Đề xuất cần
@@ -23,6 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MetaItem, MetaLine, UpdateStatus } from "@/components/update-status";
+import { accountName } from "@/lib/account-name";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
@@ -98,7 +99,7 @@ export function Dashboard() {
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
-        title="Tổng quan"
+        title={user ? `Xin chào, ${accountName(user)}!` : "Tổng quan"}
         description={
           <MetaLine>
             <MetaItem icon={CalendarIcon}>{rangeLabel}</MetaItem>
