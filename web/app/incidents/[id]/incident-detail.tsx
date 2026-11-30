@@ -4,12 +4,13 @@
 // Đọc GET /api/v1/incidents/{id}: tải lại ngay khi WebSocket báo thay đổi; poll dự phòng 3 s (đang chạy) / 15 s (yên),
 // 30 s khi có WebSocket; dừng khi Pause (lib/live-updates.tsx). NEXT_PUBLIC_USE_MOCKS=1 → mock.
 //
-// Bố cục (mọi kích thước màn hình): trang cuộn dọc bình thường, các khu vực xếp dọc, rộng toàn trang.
-//   [Tiêu đề + badge + meta | làm mới + nút thao tác đề xuất (Gửi duyệt / Accept / Cancel) ở góc trên phải]
+// Bố cục: chỉ TRANG cuộn dọc — không khu vực nào cao cố định / cuộn bên trong (tránh "kẹt cuộn" và nội dung bị che).
+//   [Tiêu đề + badge + meta | làm mới]
 //   [4 KPI chẩn đoán]
-//   [Tabs: Phân tích AI, Alert, Evidence, Nguồn tham khảo, Timeline] — cao cố định (480px, desktop 560px); nội dung dài thì cuộn
-//                                                         bên trong, tab header luôn ở trên, nội dung không đổi kích thước card.
-//   [Đề xuất khắc phục 65% | Thông tin incident 35%] — cao theo nội dung; màn hẹp xếp một cột.
+//   Desktop (≥ xl):  [Tabs: Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · Dòng thời gian | Đề xuất khắc phục]
+//                    [  (cao theo nội dung)                                                     | Thông tin incident]
+//   Màn hẹp (< xl):  Đề xuất khắc phục → Tabs → Thông tin incident (một cột).
+// Nút Gửi duyệt / Duyệt / Từ chối nằm NGAY trong card Đề xuất, dưới lệnh đề xuất — quyết định và nội dung ở cùng một chỗ.
 import { ArrowLeftIcon, BellIcon, FileSearchIcon, HistoryIcon, LibraryIcon, RefreshCwIcon, SearchXIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect } from "react";
@@ -32,7 +33,7 @@ import { AlertsTable, EvidenceGrid, TimelineList } from "./evidence-cards";
 import { useIncidentDetail } from "./hooks";
 import { IncidentInfoCard } from "./incident-info";
 import { setMockActor } from "./mock-backend";
-import { ActionError, ProposalActions, ProposalSection, useProposalAction, type ProposalActionState } from "./proposal-panel";
+import { ProposalSection } from "./proposal-panel";
 import { RcaAnalysis, RcaStats } from "./rca-panel";
 
 /** Khung trang chi tiết. */
@@ -99,7 +100,6 @@ function Header({
   fetching,
   pollMs,
   onRefresh,
-  action,
 }: {
   incident: IncidentDetail;
   updatedAt: Date | null;
@@ -107,7 +107,6 @@ function Header({
   fetching: boolean;
   pollMs: number | null;
   onRefresh: () => void;
-  action: ProposalActionState;
 }) {
   const summary = incidentSummary(incident);
   return (
@@ -134,10 +133,6 @@ function Header({
         <Button variant="outline" size="icon-lg" className="bg-card" onClick={onRefresh} aria-label="Làm mới" disabled={loading}>
           <RefreshCwIcon aria-hidden />
         </Button>
-        {/* đích của nút "Duyệt" ở trang Tổng quan (#quyet-dinh); rỗng khi đề xuất không còn việc để làm */}
-        <div id="quyet-dinh" className="flex items-center gap-2 empty:hidden">
-          <ProposalActions incident={incident} action={action} />
-        </div>
       </div>
     </div>
   );
@@ -151,24 +146,22 @@ function TabCount({ n }: { n: number }) {
   );
 }
 
-/**
- * Khu vực Tabs: rộng toàn trang, CAO CỐ ĐỊNH (480px; desktop 560px) — nội dung không làm đổi kích thước card.
- * Header tab cố định phía trên (shrink-0); nội dung tab dài hơn thì cuộn dọc bên trong panel.
- */
-const TABS_HEIGHT = "h-120 lg:h-140"; // 480px · 560px
-
 /** Tab trigger: padding ngang rộng hơn (px-4 thay px-2) cho thoáng; chiều cao, khoảng cách, icon, font, trạng thái giữ nguyên. */
 const TAB_TRIGGER = "px-4";
 
+/**
+ * Khu vực Tabs: CAO THEO NỘI DUNG — không cuộn bên trong, trang cuộn bình thường nên nội dung bên dưới luôn tới được.
+ * `@container`: bố cục bên trong tab theo bề rộng card (cột chính hẹp hơn khi có cột Đề xuất bên phải), không theo màn hình.
+ */
 function DetailTabs({ incident, className }: { incident: IncidentDetail; className?: string }) {
   const evidence = incident.rca?.evidence ?? [];
   const citations = incident.rca?.citations ?? [];
-  const panel = "min-h-0 flex-1 overflow-y-auto";
+  const panel = "min-w-0";
   return (
-    <Card className={cn("gap-0 py-0", TABS_HEIGHT, className)}>
-      <Tabs defaultValue="analysis" className="min-h-0 flex-1 gap-0">
-        {/* Header tab cố định phía trên. overflow-y-hidden: overflow-x-auto kéo theo cuộn dọc vì nội dung cao hơn 1px
-            → trình duyệt hiện mũi tên cuộn ▲▼ thừa ở cuối hàng tab. Màn hẹp vẫn cuộn ngang được. */}
+    <Card className={cn("@container gap-0 py-0", className)}>
+      <Tabs defaultValue="analysis" className="gap-0">
+        {/* overflow-y-hidden: overflow-x-auto kéo theo cuộn dọc vì nội dung cao hơn 1px → trình duyệt hiện mũi tên cuộn
+            ▲▼ thừa ở cuối hàng tab. Màn hẹp vẫn cuộn ngang được. */}
         <div className="shrink-0 overflow-x-auto overflow-y-hidden border-b px-3">
           <TabsList variant="line" className="h-11 gap-2">
             <TabsTrigger value="analysis" className={TAB_TRIGGER}>
@@ -229,8 +222,6 @@ export function IncidentDetailView({ id }: { id: string }) {
     },
     [mutate, refresh],
   );
-  // Trạng thái bận / lỗi của nút thao tác ở header (Gửi duyệt / Accept / Cancel).
-  const proposalAction = useProposalAction(onProposalChange);
 
   if (!data) {
     if (loading) {
@@ -270,13 +261,7 @@ export function IncidentDetailView({ id }: { id: string }) {
         fetching={fetching}
         pollMs={pollMs}
         onRefresh={refresh}
-        action={proposalAction}
       />
-
-      {/* Lỗi Accept / Cancel đã hiện trong hộp thoại của nó; banner trang chỉ cho Gửi duyệt (nút ở header, không có hộp thoại). */}
-      {proposalAction.error && proposalAction.failed === "submit" ? (
-        <ActionError error={proposalAction.error} onDismiss={proposalAction.clearError} className="shrink-0" />
-      ) : null}
 
       {error ? (
         <ErrorBanner
@@ -292,12 +277,18 @@ export function IncidentDetailView({ id }: { id: string }) {
 
       <RcaStats incident={data} />
 
-      {/* Tabs rộng toàn trang, cao cố định. Bên dưới: Đề xuất khắc phục 65% | Thông tin incident 35%, căn thẳng phía
-          trên; gap-6 = spacing toàn trang. Màn hẹp (< lg) → một cột: Đề xuất trước, Thông tin incident sau. */}
-      <DetailTabs incident={data} />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)]">
-        <ProposalSection incident={data} onProposalChange={onProposalChange} onRefresh={refresh} />
-        <IncidentInfoCard incident={data} />
+      {/* Thứ tự DOM = thứ tự màn hẹp (một cột): Đề xuất → Tabs → Thông tin incident. Desktop (≥ xl): Tabs cột trái trải
+          2 hàng; cột phải (26rem) Đề xuất ở trên, Thông tin incident ngay dưới. Hàng 2 = 1fr → phần cao dư của Tabs dồn
+          vào hàng 2 (dưới Thông tin incident), Đề xuất và Thông tin incident luôn sát nhau. gap-6 = spacing toàn trang. */}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem] xl:grid-rows-[auto_1fr]">
+        <ProposalSection
+          incident={data}
+          onProposalChange={onProposalChange}
+          onRefresh={refresh}
+          className="xl:col-start-2 xl:row-start-1"
+        />
+        <DetailTabs incident={data} className="xl:col-start-1 xl:row-span-2 xl:row-start-1" />
+        <IncidentInfoCard incident={data} className="xl:col-start-2 xl:row-start-2" />
       </div>
     </main>
   );

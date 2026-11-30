@@ -82,7 +82,7 @@ export function CitationsPanel({ incident }: { incident: IncidentDetail }) {
           <SectionTitle>
             {SOURCE_LABEL[g.source]} ({g.items.length})
           </SectionTitle>
-          <ul className="grid gap-3 lg:grid-cols-2">
+          <ul className="grid gap-3 @3xl:grid-cols-2">
             {g.items.map((c, i) => (
               <CitationCard key={`${c.ref}-${i}`} citation={c} onOpenRunbook={setRunbook} />
             ))}
