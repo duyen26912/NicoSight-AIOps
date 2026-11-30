@@ -6,10 +6,10 @@
 // Phân quyền nằm ở BACKEND (src/hitl/policy.py). Nút sai vai trò vẫn hiện (kiểu phụ, có ghi chú) và vẫn gọi API để
 // backend chặn + ghi audit log — PRD F7: "SRE bấm Approve thì bị chặn và hiện lý do" (bước 3 kịch bản demo).
 //
-// Bố cục: nút hành động (Gửi duyệt / Accept / Cancel) nằm ở góc trên phải header trang (ProposalActions) — luôn thấy
-// được, kể cả trên mobile. Card đề xuất nằm dưới khu vực Tabs (cột trái 65%, cạnh Thông tin incident 35%), ba khu vực
-// ngăn bằng đường kẻ nhẹ: THAO TÁC (lệnh trong code block) · THÔNG TIN (namespace, người tạo, thời gian, lý do, kiểm
-// tra an toàn) · TIẾN TRÌNH (gửi duyệt, người duyệt, kết quả, đếm ngược, ghi chú vai trò, các bước thực thi).
+// Bố cục: card đề xuất ở cột phải (desktop) / ngay dưới KPI (màn hẹp) — thấy ngay không cần cuộn qua phần phân tích.
+// Mỗi đề xuất ba khu vực ngăn bằng đường kẻ nhẹ: THAO TÁC (lệnh trong code block + nút Gửi duyệt / Duyệt / Từ chối ngay
+// bên dưới — quyết định nằm cạnh thứ được quyết định) · THÔNG TIN (namespace, người tạo, thời gian, lý do, kiểm tra an
+// toàn) · TIẾN TRÌNH (gửi duyệt, người duyệt, kết quả, đếm ngược, ghi chú vai trò, các bước thực thi).
 //
 // Incident đã xử lý (mọi alert resolved) mà đề xuất còn nháp / hết hạn: không hiện Gửi duyệt nữa (backend cũng trả 409
 // INVALID_STATE "Incident đã đóng"), badge đổi thành "Không còn hiệu lực".
@@ -21,7 +21,6 @@ import {
   CircleXIcon,
   FilePlusIcon,
   InfoIcon,
-  ListChecksIcon,
   LoaderCircleIcon,
   MinusIcon,
   SendIcon,
@@ -46,7 +45,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -384,11 +383,10 @@ function Note({ children, tone = "info" }: { children: ReactNode; tone?: "info" 
   );
 }
 
-/** Khu đáy cột phải: chỉ hiện trạng thái / thông tin. Nút thao tác nằm ở header trang (ProposalActions). */
-/** `inline`: nút thao tác nằm ngay trong khối (khi có nhiều đề xuất chờ duyệt) thay vì ở góc trên phải header trang. */
-function DecisionArea({ p, incident, user, inline = false }: { p: Proposal; incident: IncidentDetail; user: User | null; inline?: boolean }) {
+/** Khu TIẾN TRÌNH: chỉ hiện trạng thái / thông tin. Nút thao tác nằm ngay dưới lệnh đề xuất (khu THAO TÁC). */
+function DecisionArea({ p, incident, user }: { p: Proposal; incident: IncidentDetail; user: User | null }) {
   const now = useNow();
-  const where = inline ? "ngay bên dưới" : "ở góc trên phải";
+  const where = "ngay dưới lệnh đề xuất";
   const isLead = user?.role === "lead";
   const isSre = user?.role === "sre";
 
@@ -480,7 +478,7 @@ function DecisionArea({ p, incident, user, inline = false }: { p: Proposal; inci
   return <ExecutionSteps p={p} />; // executing / executed / rolled_back / escalated
 }
 
-// ---------------- nút thao tác ở header trang ----------------
+// ---------------- nút thao tác (trong khối đề xuất) ----------------
 
 function RejectDialog({
   p,
@@ -776,24 +774,6 @@ function ProposalButtons({ p, incident, action }: { p: Proposal; incident: Incid
   return null;
 }
 
-/**
- * Nút ở góc trên phải header trang. Một đề xuất cần hành động → nút của nó. Nhiều đề xuất chờ duyệt → một nút dẫn
- * xuống card Đề xuất khắc phục, nơi mỗi đề xuất có khối riêng (đếm ngược, hộp thoại và trạng thái bận / lỗi riêng).
- */
-export function ProposalActions({ incident, action }: { incident: IncidentDetail; action: ProposalActionState }) {
-  const primary = primaryProposals(incident);
-  if (!primary.length) return null;
-  if (primary.length > 1) {
-    return (
-      <a href="#proposals" className={cn(buttonVariants({ variant: "default", size: "lg" }), "px-3")}>
-        <ListChecksIcon aria-hidden />
-        {primary.length} đề xuất chờ duyệt
-      </a>
-    );
-  }
-  return <ProposalButtons p={primary[0]} incident={incident} action={action} />;
-}
-
 // ---------------- chi tiết một đề xuất: THAO TÁC · THÔNG TIN · TIẾN TRÌNH ----------------
 
 /** Khu vực trong card, ngăn bằng đường kẻ nhẹ (divide-y ở card). */
@@ -806,8 +786,8 @@ function Zone({ title, hint, children, ...rest }: { title: string; hint?: ReactN
   );
 }
 
-/** 1. THAO TÁC — lệnh đề xuất trong code block; lệnh dài tự xuống dòng, không làm vỡ layout. */
-function ActionZone({ p }: { p: Proposal }) {
+/** 1. THAO TÁC — lệnh đề xuất trong code block; lệnh dài tự xuống dòng, không làm vỡ layout. `children`: nút quyết định. */
+function ActionZone({ p, children }: { p: Proposal; children?: ReactNode }) {
   return (
     <Zone
       title="Thao tác"
@@ -823,6 +803,7 @@ function ActionZone({ p }: { p: Proposal }) {
       <pre className="max-h-32 overflow-auto rounded-lg border bg-muted/50 px-3 py-2 font-mono text-sm font-semibold break-all whitespace-pre-wrap">
         <code>{describeAction(p)}</code>
       </pre>
+      {children}
     </Zone>
   );
 }
@@ -1051,9 +1032,10 @@ function RefetchAtExpiry({ expiresAt, onExpire }: { expiresAt: string | null; on
 }
 
 /**
- * Một đề xuất: THAO TÁC · (THÔNG TIN | TIẾN TRÌNH). Anchor #proposal-{id}. `inline` (nhiều đề xuất chờ duyệt): thêm
- * dòng tiêu đề riêng (ID, trạng thái, trùng / xung đột) và nút thao tác nằm trong khối, với trạng thái bận / lỗi riêng —
- * duyệt đề xuất này không đụng tới đề xuất kia.
+ * Một đề xuất: THAO TÁC (lệnh + nút quyết định) · (THÔNG TIN | TIẾN TRÌNH). Anchor #proposal-{id}; khối đầu tiên còn
+ * mang anchor #quyet-dinh (đích nút "Duyệt" ở trang Tổng quan). Mỗi khối có trạng thái bận / lỗi riêng — duyệt đề xuất
+ * này không đụng tới đề xuất kia. `inline` (nhiều đề xuất chờ duyệt): thêm dòng tiêu đề riêng (ID, trạng thái, trùng /
+ * xung đột) vì header card không còn chỉ nói về một đề xuất.
  */
 function ProposalBlock({
   p,
@@ -1061,12 +1043,14 @@ function ProposalBlock({
   user,
   onChange,
   inline,
+  decisionAnchor = false,
 }: {
   p: Proposal;
   incident: IncidentDetail;
   user: User | null;
   onChange: (p: Proposal) => void;
   inline: boolean;
+  decisionAnchor?: boolean;
 }) {
   const stale = isStaleDraft(p, incident);
   const action = useProposalAction(onChange);
@@ -1079,22 +1063,25 @@ function ProposalBlock({
           <ConflictBadges p={p} incident={incident} />
         </div>
       ) : null}
-      <ActionZone p={p} />
-      {/* THÔNG TIN | TIẾN TRÌNH cạnh nhau khi card đủ rộng (container ≥ 42rem); card hẹp thì xếp dọc. */}
+      <ActionZone p={p}>
+        {/* Nút quyết định ngay dưới lệnh; rỗng (ẩn) khi đề xuất không còn việc để làm. Cột hẹp: nút chia đều bề ngang. */}
+        <div
+          id={decisionAnchor ? "quyet-dinh" : undefined}
+          className={cn("mt-3 flex flex-wrap gap-2 empty:hidden [&>button]:flex-1", ANCHOR_OFFSET)}
+        >
+          <ProposalButtons p={p} incident={incident} action={action} />
+        </div>
+        {/* Lỗi Accept / Cancel đã hiện trong hộp thoại; ở đây chỉ lỗi Gửi duyệt (không có hộp thoại). */}
+        {action.error && action.failed === "submit" ? (
+          <ActionError error={action.error} onDismiss={action.clearError} className="mt-3" />
+        ) : null}
+      </ActionZone>
+      {/* THÔNG TIN | TIẾN TRÌNH cạnh nhau khi card đủ rộng (container ≥ 42rem); card hẹp (cột phải desktop) thì xếp dọc. */}
       <div className="grid divide-y @2xl:grid-cols-2 @2xl:divide-x @2xl:divide-y-0">
         <InfoZone p={p} />
         <Zone title="Tiến trình" hint={p.status === "pending" && !stale ? "Đang chờ quyết định" : undefined}>
           <ApprovalSummary p={p} stale={stale} />
-          <DecisionArea p={p} incident={incident} user={user} inline={inline} />
-          {inline ? (
-            <div className="mt-3 flex flex-wrap justify-end gap-2 empty:hidden">
-              <ProposalButtons p={p} incident={incident} action={action} />
-            </div>
-          ) : null}
-          {/* Lỗi Accept / Cancel đã hiện trong hộp thoại; ở đây chỉ lỗi Gửi duyệt (không có hộp thoại). */}
-          {inline && action.error && action.failed === "submit" ? (
-            <ActionError error={action.error} onDismiss={action.clearError} className="mt-3" />
-          ) : null}
+          <DecisionArea p={p} incident={incident} user={user} />
         </Zone>
       </div>
     </article>
@@ -1136,11 +1123,15 @@ export function ProposalSection({
   const rest = proposals.filter((p) => !primary.includes(p));
   const canCreate = incident.status !== "resolved" && !proposals.some(isActiveProposal);
 
-  // Deep link #proposal-{id} (từ worklist / Tổng quan): dữ liệu tải sau nên trình duyệt không tự cuộn — cuộn một lần.
+  // Deep link #proposal-{id} / #quyet-dinh (từ worklist / Tổng quan): dữ liệu tải sau nên trình duyệt không tự cuộn —
+  // cuộn một lần.
   const scrolled = useRef(false);
   useEffect(() => {
-    if (scrolled.current || !window.location.hash.startsWith("#proposal")) return;
-    const el = document.getElementById(decodeURIComponent(window.location.hash.slice(1)));
+    const hash = window.location.hash;
+    if (scrolled.current || !(hash.startsWith("#proposal") || hash === "#quyet-dinh")) return;
+    let el = document.getElementById(decodeURIComponent(hash.slice(1)));
+    // #quyet-dinh rỗng (đề xuất không còn việc để làm) bị ẩn → cuộn tới cả card đề xuất.
+    if (hash === "#quyet-dinh" && (!el || el.offsetParent === null)) el = document.getElementById("proposals");
     if (el) {
       scrolled.current = true;
       el.scrollIntoView({ block: "start" });
@@ -1187,8 +1178,16 @@ export function ProposalSection({
 
       <div className="min-w-0 divide-y">
         {primary.length ? (
-          primary.map((p) => (
-            <ProposalBlock key={p.id} p={p} incident={incident} user={user} onChange={onProposalChange} inline={multi} />
+          primary.map((p, i) => (
+            <ProposalBlock
+              key={p.id}
+              p={p}
+              incident={incident}
+              user={user}
+              onChange={onProposalChange}
+              inline={multi}
+              decisionAnchor={i === 0}
+            />
           ))
         ) : (
           <div className="p-4">
