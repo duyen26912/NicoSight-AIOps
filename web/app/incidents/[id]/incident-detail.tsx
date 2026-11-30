@@ -7,11 +7,11 @@
 // Bố cục: chỉ TRANG cuộn dọc — không khu vực nào cao cố định / cuộn bên trong (tránh "kẹt cuộn" và nội dung bị che).
 //   [Tiêu đề + badge + meta | làm mới]
 //   [4 KPI chẩn đoán]
-//   Desktop (≥ xl):  [Tabs: Phân tích AI · Alert · Bằng chứng · Dòng thời gian | Đề xuất khắc phục (kèm nút thao tác)]
-//                    [  (cao theo nội dung)                                   | Thông tin incident                 ]
+//   Desktop (≥ xl):  [Tabs: Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · Dòng thời gian | Đề xuất khắc phục]
+//                    [  (cao theo nội dung)                                                     | Thông tin incident]
 //   Màn hẹp (< xl):  Đề xuất khắc phục → Tabs → Thông tin incident (một cột).
 // Nút Gửi duyệt / Duyệt / Từ chối nằm NGAY trong card Đề xuất, dưới lệnh đề xuất — quyết định và nội dung ở cùng một chỗ.
-import { ArrowLeftIcon, BellIcon, FileSearchIcon, HistoryIcon, RefreshCwIcon, SearchXIcon, SparklesIcon } from "lucide-react";
+import { ArrowLeftIcon, BellIcon, FileSearchIcon, HistoryIcon, LibraryIcon, RefreshCwIcon, SearchXIcon, SparklesIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect } from "react";
 
@@ -28,6 +28,7 @@ import { MetaLine, UpdateStatus } from "@/components/update-status";
 import type { IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { CitationsPanel } from "./citations-panel";
 import { AlertsTable, EvidenceGrid, TimelineList } from "./evidence-cards";
 import { useIncidentDetail } from "./hooks";
 import { IncidentInfoCard } from "./incident-info";
@@ -154,6 +155,7 @@ const TAB_TRIGGER = "px-4";
  */
 function DetailTabs({ incident, className }: { incident: IncidentDetail; className?: string }) {
   const evidence = incident.rca?.evidence ?? [];
+  const citations = incident.rca?.citations ?? [];
   const panel = "min-w-0";
   return (
     <Card className={cn("@container gap-0 py-0", className)}>
@@ -174,6 +176,10 @@ function DetailTabs({ incident, className }: { incident: IncidentDetail; classNa
               <FileSearchIcon aria-hidden />
               Bằng chứng <TabCount n={evidence.length} />
             </TabsTrigger>
+            <TabsTrigger value="sources" className={TAB_TRIGGER}>
+              <LibraryIcon aria-hidden />
+              Nguồn tham khảo <TabCount n={citations.length} />
+            </TabsTrigger>
             <TabsTrigger value="timeline" className={TAB_TRIGGER}>
               <HistoryIcon aria-hidden />
               Dòng thời gian <TabCount n={incident.timeline.length} />
@@ -188,6 +194,9 @@ function DetailTabs({ incident, className }: { incident: IncidentDetail; classNa
         </TabsContent>
         <TabsContent value="evidence" className={panel}>
           <EvidenceGrid evidence={evidence} ruledOut={incident.rca?.ruled_out ?? []} />
+        </TabsContent>
+        <TabsContent value="sources" className={panel}>
+          <CitationsPanel incident={incident} />
         </TabsContent>
         <TabsContent value="timeline" className={panel}>
           <TimelineList incident={incident} />

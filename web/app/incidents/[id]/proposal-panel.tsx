@@ -19,6 +19,7 @@ import {
   CircleCheckIcon,
   CircleSlashIcon,
   CircleXIcon,
+  DatabaseIcon,
   FilePlusIcon,
   InfoIcon,
   LoaderCircleIcon,
@@ -535,8 +536,17 @@ function RejectDialog({
               placeholder="Vd. restart lúc cao điểm quá rủi ro, scale trước"
             />
             <p className="flex justify-between gap-3 text-xs text-muted-foreground">
-              <span>Bắt buộc, {MIN_REASON}–1000 ký tự. Lý do được lưu làm memory để agent tham khảo ở incident sau.</span>
+              <span>Bắt buộc, {MIN_REASON}–1000 ký tự.</span>
               <span className="shrink-0 tabular-nums">{reason.length}/1000</span>
+            </p>
+          </div>
+          {/* G4-10: lý do reject vào memory của agent — nói rõ trước khi Team Lead bấm xác nhận. */}
+          <div role="note" className="flex gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs leading-5">
+            <DatabaseIcon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+            <p>
+              <span className="font-semibold">Lý do này sẽ được lưu vào memory của agent</span>, kèm tên bạn, đề xuất và
+              incident. Những lần chẩn đoán sau trên cùng service sẽ tra lại để tránh đề xuất lặp lại. Team Lead có thể thu
+              hồi ở trang Kho tri thức.
             </p>
           </div>
           {error ? <ActionError error={error} /> : null}
