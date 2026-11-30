@@ -5,7 +5,7 @@
 // có WebSocket). Nút Live / Pause (LiveToggle) điều khiển việc tự cập nhật của mọi màn (lib/live-updates.tsx).
 // Trang /login không có khung. Chiều cao top bar = --app-header-height (globals.css) để trang con trừ ra khi cần
 // vừa khít một màn hình (chi tiết incident).
-import { BellIcon, ChevronRightIcon } from "lucide-react";
+import { AlignJustifyIcon, BellIcon, ChevronRightIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
@@ -16,9 +16,8 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { BrandMark } from "@/components/brand-logo";
 import { isOpenIncident } from "@/components/incident-display";
 import { LiveToggle } from "@/components/live-toggle";
-import { buttonVariants } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
-import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LOGIN_PATH } from "@/lib/auth";
 import { LiveUpdatesProvider } from "@/lib/live-updates";
@@ -74,6 +73,16 @@ export function AppShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Mobile: nút mở menu trượt từ trái. Desktop dùng nút thu gọn nằm trong sidebar nên ẩn nút này. */
+function MobileMenuButton() {
+  const { openMobile, toggleSidebar } = useSidebar();
+  return (
+    <Button variant="ghost" size="icon" className="-ml-2 size-10 md:hidden" onClick={toggleSidebar} aria-label="Mở menu" aria-expanded={openMobile}>
+      <AlignJustifyIcon className="size-5" aria-hidden />
+    </Button>
+  );
+}
+
 /** Phần khung có sidebar (tách riêng để hook dữ liệu không chạy ở trang đăng nhập). */
 function Chrome({ pathname, children }: { pathname: string; children: ReactNode }) {
   const { data } = useIncidents(15_000);
@@ -86,9 +95,8 @@ function Chrome({ pathname, children }: { pathname: string; children: ReactNode 
         <AppSidebar openIncidents={openIncidents} />
         <SidebarInset className="min-w-0">
           <header className="sticky top-0 z-30 flex h-(--app-header-height) shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur supports-backdrop-filter:bg-background/75 md:px-6">
-            <SidebarTrigger className="-ml-1.5" />
+            <MobileMenuButton />
             <BrandMark className="size-7 md:hidden" />
-            <Separator orientation="vertical" className="mx-1 hidden h-5 data-vertical:self-center md:block" />
             <Breadcrumb pathname={pathname} />
             <div className="ml-auto flex items-center gap-1.5">
               <LiveToggle />
