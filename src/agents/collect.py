@@ -220,6 +220,12 @@ def _is_anomalous(signal: str, base: float, recent: float, peak: float) -> bool:
 _MIN_ABS = {"latency_p99_seconds": 0.05, "cpu_cores": 0.05, "memory_bytes": 20 * 2**20}
 
 
+def _with_query(ref: dict, query: str | None) -> dict:
+    """Thêm PromQL đã chạy (`MetricSeries.query`, G4-23) vào ref cho deeplink Prometheus. Không có (replay) thì giữ
+    nguyên ref: evidence replay không đổi. `ref` không vào prompt (`EvidenceLedger.render` chỉ dùng `text`)."""
+    return {**ref, "query": query} if query else ref
+
+
 def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceSink, tool: str) -> None:
     for ms in sorted(series, key=lambda m: (m.service, m.signal)):
         cut = split.get(ms.service)
@@ -233,7 +239,7 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
             delta = max(0.0, recent[-1].value - base[0])
             if delta >= 1:
                 ledger.add("metrics", f"{ms.service} restart {delta:.0f} lần trong cửa sổ", service=ms.service,
-                           observed_at=recent[-1].ts, ref={"tool": tool, "signal": "restarts"})
+                           observed_at=recent[-1].ts, ref=_with_query({"tool": tool, "signal": "restarts"}, ms.query))
             continue
         if ms.signal not in _FMT:
             continue
@@ -249,7 +255,7 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
             f"đỉnh {fmt(peak.value)} lúc {peak.ts:%H:%M:%S}{tag}",
             service=ms.service,
             observed_at=peak.ts,
-            ref={"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()},
+            ref=_with_query({"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()}, ms.query),
         )
 
 
@@ -284,7 +290,8 @@ def _edge_latency_evidence(series: list[MetricSeries], split: dict[str, datetime
             f"hiện tại {ms_(last)}, đỉnh {ms_(peak.value)} lúc {peak.ts:%H:%M:%S} [bất thường]",
             service=server,
             observed_at=peak.ts,
-            ref={"tool": "service_graph.client_latency", "client": client, "server": server, "split_at": cut.isoformat()},
+            ref=_with_query({"tool": "service_graph.client_latency", "client": client, "server": server,
+                             "split_at": cut.isoformat()}, ms.query),
         )
 
 
@@ -338,7 +345,9 @@ def _edge_error_evidence(series: list[MetricSeries], split: dict[str, datetime],
             f"(khoảng {n_failed:.0f} lời gọi lỗi), đỉnh {peak_ratio:.1%} lúc {peak[0]:%H:%M:%S} [bất thường]",
             service=server,
             observed_at=peak[0],
-            ref={"tool": "service_graph.edge_errors", "client": client, "server": server, "split_at": cut.isoformat()},
+            ref=_with_query({"tool": "service_graph.edge_errors", "client": client, "server": server,
+                             "split_at": cut.isoformat()},
+                            f"{failed.query} / {req.query}" if failed.query and req.query else None),
         )
 
 

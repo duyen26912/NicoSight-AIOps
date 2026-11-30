@@ -43,14 +43,16 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
-  ALERTMANAGER_URL,
+  evidencePromQL,
   evidenceQuery,
   grafanaLink,
-  grafanaLogsLink,
   jaegerLink,
+  kubectlLogsCommand,
   prometheusLink,
+  type MonitoringUrls,
   type ToolLink,
 } from "@/lib/monitoring-links";
+import { useMonitoringUrls } from "@/lib/monitoring-settings";
 import type { Alert, Evidence, EvidenceSource, IncidentDetail, RuledOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -122,6 +124,7 @@ const HEAD = "text-xs text-muted-foreground";
 // ---------------- Tab Alert: bảng ----------------
 
 export function AlertsTable({ alerts }: { alerts: Alert[] }) {
+  const monitoring = useMonitoringUrls(); // URL Alertmanager lúc chạy (G4-23), null khi đang tải
   const sorted = [...alerts].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   if (!sorted.length) return <EmptyState icon={BellIcon}>Không có alert.</EmptyState>;
   return (
@@ -161,7 +164,7 @@ export function AlertsTable({ alerts }: { alerts: Alert[] }) {
                   <TableCell className="text-sm whitespace-nowrap tabular-nums">{formatDateTime(a.starts_at)}</TableCell>
                   <TableCell className="pr-3 text-center">
                     <a
-                      href={ALERTMANAGER_URL}
+                      href={monitoring?.urls.alertmanager}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={`Xem chi tiết alert ${a.name} trên Alertmanager (mở tab mới)`}
@@ -206,6 +209,7 @@ function refEntries(ref: Record<string, unknown>): [string, string][] {
  */
 function EvidenceCard({ ev, onOpen }: { ev: Evidence; onOpen: (ev: Evidence) => void }) {
   const meta = refEntries(ev.ref)
+    .filter(([k]) => k !== "query") // PromQL dài: xem trong drawer (Tham chiếu dữ liệu)
     .map(([k, v]) => `${k}=${v}`)
     .join(" · ");
   return (
@@ -283,7 +287,9 @@ function EvidenceColumn({
 //   ⓘ Thông tin Evidence — nhãn có icon · Nguồn (badge) · Service · Thời điểm · Mô tả (khối nền xám)
 //   🔗 Tham chiếu dữ liệu — khung nền nhạt: >_ Tool · Query (PromQL / log query / Trace ID) trong vùng code + Copy
 //   ↗ Mở công cụ giám sát — card công cụ đúng loại evidence: Metrics → Prometheus + Grafana ·
-//                          Logs → Grafana Explore (Loki) · Traces → Jaeger UI
+//                          Logs → lệnh kubectl logs + Copy (stack không có Loki; log đọc qua Kubernetes API) ·
+//                          Traces → Jaeger UI (cạnh gọi: tìm theo caller) + Prometheus nếu có PromQL service graph
+// URL công cụ lấy lúc chạy (lib/monitoring-settings, G4-23), không nướng lúc build.
 // CỠ CHỮ ĐỒNG NHẤT: mọi nội dung 14px (text-sm); tiêu đề mục 16px; tiêu đề drawer 18px.
 // Link chỉ dựng từ dữ liệu thật (lib/monitoring-links).
 
@@ -422,48 +428,49 @@ interface ToolSpec {
   link: ToolLink;
 }
 
-function toolsFor(ev: Evidence): ToolSpec[] {
+const PROMETHEUS_LOGO = "/brand/tools/prometheus.svg";
+
+function toolsFor(ev: Evidence, urls: MonitoringUrls): ToolSpec[] {
   if (ev.source === "metrics") {
     return [
       {
         name: "Prometheus",
         description: "Kiểm tra PromQL và dữ liệu metric gốc.",
-        logo: "/brand/tools/prometheus.svg",
+        logo: PROMETHEUS_LOGO,
         cta: "Mở Prometheus",
-        link: prometheusLink(ev),
+        link: prometheusLink(ev, urls),
       },
       {
         name: "Grafana",
         description: "Theo dõi biểu đồ và xu hướng metric.",
         logo: "/brand/tools/grafana.svg",
         cta: "Mở Grafana",
-        link: grafanaLink(ev),
-      },
-    ];
-  }
-  if (ev.source === "logs") {
-    return [
-      {
-        name: "Grafana",
-        description: "Xem log qua Explore (Loki).",
-        logo: "/brand/tools/grafana.svg",
-        cta: "Mở Grafana Explore",
-        link: grafanaLogsLink(ev),
+        link: grafanaLink(ev, urls),
       },
     ];
   }
   if (ev.source === "traces") {
+    const jaeger: ToolSpec = {
+      name: "Jaeger UI",
+      description: "Xem trace và span gốc của request.",
+      logo: "/brand/tools/jaeger.svg",
+      cta: "Mở Jaeger",
+      link: jaegerLink(ev, urls),
+    };
+    // Cạnh gọi từ service graph: số liệu gốc là metric Prometheus, mở được đúng PromQL đã chạy.
+    if (!evidencePromQL(ev)) return [jaeger];
     return [
+      jaeger,
       {
-        name: "Jaeger UI",
-        description: "Xem trace và span gốc của request.",
-        logo: "/brand/tools/jaeger.svg",
-        cta: "Mở Jaeger",
-        link: jaegerLink(ev),
+        name: "Prometheus",
+        description: "Kiểm tra PromQL service graph của cạnh gọi.",
+        logo: PROMETHEUS_LOGO,
+        cta: "Mở Prometheus",
+        link: prometheusLink(ev, urls),
       },
     ];
   }
-  return [];
+  return []; // Logs: không có công cụ web (xem LogsCommand)
 }
 
 /** Card công cụ: logo · tên · mô tả · ghi chú deeplink · nút rộng hết card (nền xanh nhạt, chữ xanh, ↗). */
@@ -530,15 +537,51 @@ function ToolCard({ tool, wide = false }: { tool: ToolSpec; wide?: boolean }) {
   );
 }
 
+/**
+ * Logs: stack không có Loki, log đọc qua Kubernetes API → không có công cụ web để mở. Dòng log lỗi đã có trong Mô tả;
+ * ở đây đưa lệnh `kubectl logs` đúng pod + khung giờ để SRE xem log gốc.
+ */
+function LogsCommand({ ev, namespace }: { ev: Evidence; namespace: string | null }) {
+  const command = kubectlLogsCommand(ev, namespace);
+  return (
+    <DrawerSection icon={TerminalIcon} title="Xem log gốc">
+      <p className="text-muted-foreground">
+        Hệ thống đọc log qua Kubernetes API (không có Loki). Dòng log lỗi tiêu biểu nằm ở phần Mô tả; chạy lệnh dưới đây
+        (cần quyền đọc log của namespace) để xem đầy đủ.
+      </p>
+      {command ? (
+        <div className="flex min-w-0 items-start gap-2 rounded-lg border bg-card px-2.5 py-1.5">
+          <pre className="max-h-32 min-w-0 flex-1 overflow-y-auto py-0.5 font-mono leading-relaxed break-all whitespace-pre-wrap text-foreground">
+            {command}
+          </pre>
+          <CopyQueryButton value={command} />
+        </div>
+      ) : (
+        <p className="text-warning">Bằng chứng không gắn pod / service hoặc chưa biết namespace, nên không dựng được lệnh.</p>
+      )}
+    </DrawerSection>
+  );
+}
+
 /** "Mở công cụ giám sát": chỉ công cụ đúng loại evidence; card bằng nhau (2 cột), màn hẹp xếp dọc. */
 function MonitoringTools({ ev }: { ev: Evidence }) {
-  const tools = toolsFor(ev);
+  const monitoring = useMonitoringUrls();
+  if (ev.source === "logs") return <LogsCommand ev={ev} namespace={monitoring?.namespace ?? null} />;
   const aside = (
     <span className="flex items-center gap-1 text-muted-foreground">
       Mở trong tab mới
       <ArrowUpRightIcon className="size-4" aria-hidden />
     </span>
   );
+  if (ev.source === "topology") return null;
+  if (!monitoring) {
+    return (
+      <DrawerSection icon={SquareArrowOutUpRightIcon} title="Mở công cụ giám sát">
+        <p className="text-muted-foreground">Đang tải địa chỉ công cụ giám sát…</p>
+      </DrawerSection>
+    );
+  }
+  const tools = toolsFor(ev, monitoring.urls);
   if (!tools.length) return null;
   return (
     <DrawerSection icon={SquareArrowOutUpRightIcon} title="Mở công cụ giám sát" aside={aside}>

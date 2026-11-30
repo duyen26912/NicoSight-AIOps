@@ -156,6 +156,24 @@
     nằm trong path chứ không trong `?rd=`: nginx không URL-encode được `$request_uri`, còn rewrite `/api` của Next
     viết lại query (đã thử: `rd=` bị encode lại, `&` tách thành tham số riêng, PromQL có `+` / `%2B` sẽ hỏng); query
     gốc là query cấp cao nhất thì viết lại vẫn giữ nghĩa.
+- **29/11 — G4-23, deeplink công cụ giám sát mở đúng cụm, đúng dữ liệu (phần áp tay lên server: G4-24):**
+  - Vì sao: URL Prometheus / Grafana / Jaeger / Alertmanager là `NEXT_PUBLIC_*` nướng lúc `next build`, CI không
+    truyền nên mọi image (testing lẫn production) mở công cụ của cụm testing (IP Tailscale cứng). Build-arg không sửa
+    được vì một image `sha-<commit>` dùng cho mọi môi trường.
+  - Chốt với Khuat Hieu 28/11: URL là cấu hình lúc chạy, lưu bảng `app_settings` (migration 005) của DB từng cụm,
+    `GET / PUT /settings/monitoring`; mọi người đọc, chỉ Team Lead sửa trên trang Cài đặt, có audit
+    `settings.monitoring.update` (kể cả bị chặn). Null = mặc định `http://<hostname đang mở dashboard>:<NodePort>`.
+    URL chỉ nhận `http(s)://host[:port][/path]`: không `javascript:` / `user:pass@` / query (link mở từ dashboard,
+    URL sai dẫn người dùng tới trang lạ). Không có DB thì giữ trong bộ nhớ tiến trình. Bộ an toàn nhóm K, S65–S67.
+  - PromQL thật trong evidence: `LiveDataSource` gắn vào mỗi chuỗi (`MetricSeries.query`) đúng biểu thức đã chạy,
+    thu hẹp nhãn về chuỗi đó (golden signals `{service="…"}`, tài nguyên lọc pod của service và gộp như code gộp,
+    cạnh gọi `{client, server}`; tỉ lệ lỗi cạnh = failed / request). `collect.py` chép vào `ref.query`. Câu gửi
+    Prometheus không đổi; replay không có PromQL nên evidence replay giữ nguyên; `ref` không vào prompt
+    (`EvidenceLedger.render` chỉ dùng `text`), nên không cần chạy lại Dev.
+  - Logs: bỏ link Grafana Explore (stack không có Loki, log đọc qua Kubernetes API); drawer hiện lệnh `kubectl logs`
+    đúng pod + khung giờ để copy. Jaeger cho evidence cạnh gọi tìm theo caller (`ref.client`): callee thường không
+    phát trace nên tìm theo callee ra trang trống; cạnh gọi có PromQL thì có thêm nút Prometheus.
+  - Chưa kiểm: trên testing sau CD (deeplink thật, Grafana không đăng nhập sau G4-24); test DB của S67 chạy ở CI.
 - **29/11 — G4-12, prompt ReAct v2 + tool `search_knowledge` (nối investigator react vào `diagnose()` đã xong ở G4-02):**
   - Khoảng trống so với ticket: tool RAG của react là `search_runbook`, gọi thẳng `store.search` không lọc nguồn, nên
     câu "ReAct gọi lại đúng `search_knowledge` của G4-08" (mục G4-08 bên dưới) chưa đúng. Nay tool tên

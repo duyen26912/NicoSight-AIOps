@@ -5,7 +5,21 @@
 // - Giao diện: sáng / tối (dùng chung useDarkMode với công tắc ở sidebar), thu gọn sidebar (useSidebar, lưu cookie).
 // - Hệ thống: phiên bản backend (GET /api/v1/version) và giao diện (GET /version) để kiểm nhanh CD (G4-18),
 //   trạng thái agent (GET /api/v1/status), chế độ dữ liệu.
-import { BotIcon, CheckIcon, CircleHelpIcon, CircleUserIcon, LogOutIcon, MoonIcon, ServerIcon, SunIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
+// - Công cụ giám sát (G4-23): URL Prometheus / Grafana / Jaeger / Alertmanager cho nút mở công cụ ở bằng chứng
+//   (GET/PUT /api/v1/settings/monitoring, lưu DB của cụm). Mọi người xem; chỉ Team Lead sửa (backend chặn + audit).
+import {
+  ActivityIcon,
+  BotIcon,
+  CheckIcon,
+  CircleHelpIcon,
+  CircleUserIcon,
+  LogOutIcon,
+  MoonIcon,
+  ServerIcon,
+  SunIcon,
+  TriangleAlertIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { HELP_URL } from "@/components/app-nav";
@@ -15,10 +29,21 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { useSidebar } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { ROLE_LABEL, useAuth, USE_MOCKS } from "@/lib/auth";
+import {
+  checkMonitoringUrl,
+  MONITORING_TOOL_LABEL,
+  MONITORING_TOOLS,
+  saveMonitoringSettings,
+  urlField,
+  useMonitoringSettings,
+  useMonitoringUrls,
+} from "@/lib/monitoring-settings";
+import type { MonitoringSettings, MonitoringTool } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { commitMismatch, commitUrl, displayTag, formatDateTime, formatUptime, shortSha, type VersionInfo } from "@/lib/version";
 
@@ -213,6 +238,8 @@ export function SettingsView() {
           ) : null}
         </Section>
 
+        <MonitoringSection canEdit={user?.role === "lead"} />
+
         <Section icon={ServerIcon} title="Hệ thống" description="Thông tin bản đang chạy">
           <Row label="Phiên bản backend" hint="GET /api/v1/version">
             <Value v={version} render={(d) => <VersionLine d={d} />} />
@@ -249,5 +276,121 @@ export function SettingsView() {
         </Section>
       </div>
     </main>
+  );
+}
+
+type Draft = Record<MonitoringTool, string>;
+
+const toDraft = (d: MonitoringSettings): Draft =>
+  Object.fromEntries(MONITORING_TOOLS.map((t) => [t, d[urlField(t)] ?? ""])) as Draft;
+
+/**
+ * "Công cụ giám sát": URL đang dùng cho nút mở Prometheus / Grafana / Jaeger / Alertmanager ở bằng chứng. Trống = mặc
+ * định http://<hostname đang mở dashboard>:<NodePort>. Team Lead sửa (backend vẫn chặn SRE và ghi audit); kiểm URL ở
+ * form chỉ để báo sớm, backend là chốt chặn.
+ */
+function MonitoringSection({ canEdit }: { canEdit: boolean }) {
+  const settings = useMonitoringSettings();
+  const effective = useMonitoringUrls();
+  const [draft, setDraft] = useState<Draft | null>(null); // null = không ở chế độ sửa
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const data = settings.state === "ok" ? settings.data : null;
+  const errors = draft ? (Object.fromEntries(MONITORING_TOOLS.map((t) => [t, checkMonitoringUrl(draft[t])])) as Record<MonitoringTool, string | null>) : null;
+  const invalid = errors ? Object.values(errors).some(Boolean) : false;
+
+  const save = async (next: Draft) => {
+    setSaving(true);
+    setError(null);
+    try {
+      await saveMonitoringSettings({
+        prometheus_url: next.prometheus.trim() || null,
+        grafana_url: next.grafana.trim() || null,
+        jaeger_url: next.jaeger.trim() || null,
+        alertmanager_url: next.alertmanager.trim() || null,
+      });
+      setDraft(null);
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Không lưu được, thử lại sau.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Section
+      icon={ActivityIcon}
+      title="Công cụ giám sát"
+      description="Địa chỉ mà nút mở Prometheus / Grafana / Jaeger / Alertmanager ở bằng chứng dẫn tới. Để trống = http://<hostname>:<NodePort>, đúng khi mở dashboard qua Tailscale; mở qua domain public thì nhập URL của chính cụm này."
+    >
+      {MONITORING_TOOLS.map((tool) => {
+        const port = data?.default_ports[tool];
+        const custom = data?.[urlField(tool)] ?? null;
+        const url = effective?.urls[tool] ?? null;
+        return (
+          <Row
+            key={tool}
+            label={MONITORING_TOOL_LABEL[tool]}
+            hint={settings.state === "error" ? "Không đọc được cấu hình, đang dùng mặc định" : custom ? "Đã cấu hình" : `Mặc định · NodePort ${port ?? "—"}`}
+          >
+            {draft ? (
+              <div className="flex w-80 max-w-full flex-col gap-1">
+                <Input
+                  value={draft[tool]}
+                  onChange={(e) => setDraft({ ...draft, [tool]: e.target.value })}
+                  placeholder={url && !custom ? url : `http://<hostname>:${port ?? ""}`}
+                  aria-label={`URL ${MONITORING_TOOL_LABEL[tool]}`}
+                  aria-invalid={Boolean(errors?.[tool])}
+                  inputMode="url"
+                  spellCheck={false}
+                  className="font-mono"
+                />
+                {errors?.[tool] ? <p className="text-xs text-destructive">{errors[tool]}</p> : null}
+              </div>
+            ) : url ? (
+              <a href={url} target="_blank" rel="noopener noreferrer" className="max-w-80 truncate font-mono text-primary hover:underline" title={url}>
+                {url}
+              </a>
+            ) : (
+              <Skeleton className="h-5 w-48" />
+            )}
+          </Row>
+        );
+      })}
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-4">
+        <p className="text-xs text-muted-foreground">
+          {data?.updated_by ? `Sửa lần cuối bởi ${data.updated_by}${data.updated_at ? ` lúc ${formatDateTime(data.updated_at)}` : ""}` : "Chưa ai sửa: đang dùng mặc định"}
+          {saved && !draft ? " · Đã lưu" : ""}
+        </p>
+        {canEdit ? (
+          draft ? (
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" disabled={saving} onClick={() => setDraft(Object.fromEntries(MONITORING_TOOLS.map((t) => [t, ""])) as Draft)}>
+                Đặt lại mặc định
+              </Button>
+              <Button variant="outline" disabled={saving} onClick={() => (setDraft(null), setError(null))}>
+                Huỷ
+              </Button>
+              <Button disabled={saving || invalid} onClick={() => void save(draft)}>
+                {saving ? "Đang lưu…" : "Lưu"}
+              </Button>
+            </div>
+          ) : (
+            <Button variant="outline" disabled={!data} onClick={() => data && (setDraft(toDraft(data)), setSaved(false))}>
+              Sửa
+            </Button>
+          )
+        ) : (
+          <p className="text-xs text-muted-foreground">Chỉ Team Lead sửa được</p>
+        )}
+      </div>
+      {error ? (
+        <p role="alert" className="pt-2 text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </Section>
   );
 }

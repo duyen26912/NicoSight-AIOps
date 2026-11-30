@@ -64,7 +64,8 @@ def _window(d: dict) -> TimeWindow:
 
 def _series(d: dict) -> MetricSeries:
     return MetricSeries(
-        service=d["service"], signal=d["signal"], samples=[Sample(ts=_dt(s["ts"]), value=s["value"]) for s in d["samples"]]
+        service=d["service"], signal=d["signal"], samples=[Sample(ts=_dt(s["ts"]), value=s["value"]) for s in d["samples"]],
+        query=d.get("query"),  # recording trước G4-23 không có
     )
 
 
