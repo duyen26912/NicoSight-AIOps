@@ -50,6 +50,19 @@
 -
 
 ### Quyết định
+- **30/11 — G4-11, chỉnh `fault_hint` bằng debate trên Train, rồi chạy Dev một lần:**
+  - Chỉnh gợi ý loại lỗi bằng hai session Claude Code tranh luận (A sửa code, B phản biện chỉ đọc), chấm bằng proxy
+    tất định trên 215 case **Train** (BARO top-1 + gợi ý, kèm toàn bộ pytest). Vòng debate không dùng Dev / Test.
+    Dev chỉ dùng trước đó một lần: đáp án lượt G3-17 để phân tích nguyên nhân (định hướng, không chọn tham số).
+    Proxy Train service + fault 0.451 → 0.553. Thay đổi (commit `adf4ece`): bỏ điều kiện disk / socket ≥ cpu,
+    `disk_min` 1.0, `socket_min` 0.8, luật latency trội → delay chỉ bật ở replay; hành vi live không đổi.
+  - Chưa đạt mốc `baro` Train 0.493 ở lượt Train agent (0.460, trước patch debate) nhưng vẫn chạy Dev: phần thiếu
+    nằm ở RE1-OB chỉ có metrics (agent bỏ kết luận), không có ở Dev / Test (RE2-OB). Đã thống nhất trước 26/11.
+  - **Một lượt Dev duy nhất sau khi sửa** (`dev-agent-20261130T050557`): service + fault 0.733, service 1.000, grounding 1.000,
+    uncertain 0/30, 0,030 USD. Git ghi `1d1abb9-dirty` (patch chưa commit lúc chạy); nội dung = `adf4ece`. Không
+    chỉnh gì sau lượt này. Chi tiết: `eval/results/report.md`, mục G4-11.
+  - `mem` trên Dev giảm 5/5 → 3/5 (đổi lấy cpu 0 → 5, socket 0 → 5): ghi nhận, không chỉnh trên Dev.
+  - Hướng sửa A (`grounding.py`: số nguồn bắt buộc theo nguồn có thật) vẫn chờ Hiếu duyệt; không cần cho Dev / Test.
 - **26/11 — G4-11, taxonomy loại lỗi trong prompt:**
   - Lịch sử prompt: `rca_mvp.md` sửa 26/11 (G4-11): taxonomy fault + cách dùng dòng gợi ý thống kê; căn cứ chỉ từ
     thẻ / số đo Train (G4-07, fit fault_hint trên Train RE2-SS), không từ Dev. Phần thêm nằm giữa
