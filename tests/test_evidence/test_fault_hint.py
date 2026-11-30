@@ -1,7 +1,7 @@
 """G4-11: gợi ý loại lỗi thống kê (`src/evidence/fault_hint.py`).
 
 Độ mạnh của nhóm = `log(tỉ lệ)` lớn nhất của các tín hiệu tăng đạt `raised()`; luật theo thứ tự disk → socket →
-mem → cpu → net (delay). Chuỗi giả, không đọc case thật.
+latency trội (delay, chỉ replay) → mem → cpu → net (delay). Chuỗi giả, không đọc case thật.
 """
 
 from __future__ import annotations
@@ -51,13 +51,25 @@ def test_disk_before_cpu():
     assert fault_hint({"disk": L(3.0), "cpu": L(2.5)}, P)[0] == "disk"
     # disk dưới ngưỡng (×1.5 < ×2) → không lấn cpu
     assert fault_hint({"disk": L(1.5), "cpu": L(1.2)}, P)[0] == "cpu"
-    # disk nhỏ hơn cpu → cpu
-    assert fault_hint({"disk": L(3.0), "cpu": L(5.0)}, P)[0] == "cpu"
+    # disk đạt ngưỡng thì thắng cả khi cpu mạnh hơn (stress đĩa tự kéo CPU lên)
+    assert fault_hint({"disk": L(3.0), "cpu": L(50.0)}, P)[0] == "disk"
 
 
 def test_socket_before_cpu():
     assert fault_hint({"socket": L(3.0), "cpu": L(2.0)}, P)[0] == "socket"
     assert fault_hint({"socket": L(1.3)}, P)[0] is None  # dưới socket_min, không nhóm nào khác
+    # socket đạt ngưỡng thì thắng cả khi cpu mạnh hơn; dưới ngưỡng thì cpu
+    assert fault_hint({"socket": L(2.5), "cpu": L(100.0)}, P)[0] == "socket"
+    assert fault_hint({"socket": L(1.5), "cpu": L(100.0)}, P)[0] == "cpu"
+
+
+def test_default_zero_base_disk_passes_disk_min():
+    # diskio nền 0 vượt ZERO_BASE_MIN tính ×3 > disk_min mặc định (×2.7) → disk, kể cả khi cpu ×50
+    assert fault_hint({"disk": L(3.0), "cpu": L(50.0)})[0] == "disk"
+    # diskio nền khác 0 chỉ ×2.1 chưa đủ ngưỡng: không lấn mem mạnh
+    assert fault_hint({"disk": L(2.1), "mem": L(9.5), "cpu": L(14.8)})[0] == "mem"
+    # socket ×2 (lỗi khác kéo theo) chưa đủ ngưỡng mặc định
+    assert fault_hint({"socket": L(2.0), "cpu": L(50.0)})[0] == "cpu"
 
 
 def test_latency_only_is_delay():
@@ -84,6 +96,48 @@ def test_argmax_mode():
 
 def test_default_is_rule_mode():
     assert DEFAULT.argmax is False
+
+
+def test_net_dominance_rule():
+    # latency trội hẳn cpu / mem (log tỉ lệ ≥ 1.5 lần) → delay; sát nhau → giữ luật cũ
+    assert fault_hint({"net": L(13.5), "cpu": L(1.6)})[0] == "delay"
+    assert fault_hint({"net": L(34.0), "mem": L(1.4), "socket": L(1.4)})[0] == "delay"
+    assert fault_hint({"net": L(9.2), "cpu": L(8.7)})[0] == "cpu"
+    assert fault_hint({"net": L(12.6), "mem": L(9.5), "cpu": L(14.8)})[0] == "mem"
+    # disk / socket đạt ngưỡng vẫn đứng trước
+    assert fault_hint({"net": L(100.0), "disk": L(3.0)})[0] == "disk"
+    # sàn ×5: CPU ×1.5 kèm latency ×4 (hàng đợi gần bão hòa) vẫn là cpu
+    assert fault_hint({"cpu": L(1.5), "net": L(2.0)})[0] == "cpu"
+    assert fault_hint({"cpu": L(1.5), "net": L(4.0)})[0] == "cpu"
+    assert fault_hint({"cpu": L(1.5), "net": L(6.0)})[0] == "delay"
+    # HintParams tự dựng không bật luật (net_over_res mặc định None)
+    assert fault_hint({"net": L(13.5), "cpu": L(1.6)}, P)[0] == "cpu"
+
+
+def test_net_dominance_off_for_live_signals():
+    # cùng chuỗi tăng: replay (`cpu`) → delay; live (`cpu_cores`) → cpu như trước
+    lat = _ms("latency_p99_seconds", 0.02, 50.0)
+    for sig, want in (("cpu", "delay"), ("cpu_cores", "cpu")):
+        ledger = EvidenceLedger()
+        hint_evidence([lat, _ms(sig, 2.0, 1.5)], {"svc": CUT}, ledger)
+        assert ledger.all()[0].ref["fault"] == want, sig
+
+
+def test_net_dominance_off_when_live_lacks_cpu_series():
+    # live chỉ còn memory_bytes + latency (không chuỗi cpu nào, vd. thiếu limit): không có tín hiệu chỉ-replay → luật tắt
+    ledger = EvidenceLedger()
+    hint_evidence([_ms("latency_p99_seconds", 0.02, 50.0), _ms("memory_bytes", 1e8, 1.5)], {"svc": CUT}, ledger)
+    assert ledger.all()[0].ref["fault"] == "mem"
+    # replay có chuỗi cpu không tăng: vẫn là replay → luật bật
+    ledger = EvidenceLedger()
+    hint_evidence([_ms("latency_p99_seconds", 0.02, 50.0), _ms("memory_bytes", 1e8, 1.5), _ms("cpu", 2.0, 1.0)],
+                  {"svc": CUT}, ledger)
+    assert ledger.all()[0].ref["fault"] == "delay"
+
+
+def test_default_disk_min_below_zero_base_strength():
+    # ngưỡng mặc định nằm hẳn dưới log 3, không dựa vào phép so bằng nhau giữa hai float
+    assert DEFAULT.disk_min < math.log(3.0) - 0.05
 
 
 # ---------------- group_strengths (chuỗi → độ mạnh nhóm) ----------------
