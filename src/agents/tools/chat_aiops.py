@@ -18,6 +18,7 @@ from src.models.incident import IncidentStatus, Severity
 INCIDENT_ID = re.compile(r"^inc-[a-z0-9]{1,40}$")
 _INC = Param("string", "ID incident, dạng inc-xxxxxxxxxx (xem list_incidents)", required=True)
 _STATUS = tuple(get_args(IncidentStatus))
+OPEN = "open"  # mọi trạng thái trừ resolved (incident còn nhận alert / còn việc phải làm)
 _SEVERITY = tuple(get_args(Severity))
 
 
@@ -39,7 +40,10 @@ def _one_line(text: str, limit: int = 200) -> str:
 # ---------------- incident ----------------
 def _list_incidents(ctx: ChatContext, status: str | None = None, service: str | None = None,
                     severity: str | None = None, limit: int = 10) -> str:
-    incs = ctx.incidents().list_incidents(status, service, severity)
+    if status == OPEN:
+        incs = [i for i in ctx.incidents().list_incidents(None, service, severity) if i.status != "resolved"]
+    else:
+        incs = ctx.incidents().list_incidents(status, service, severity)
     if not incs:
         return "Không có incident nào khớp bộ lọc."
     lines = [f"{len(incs)} incident (mới nhất trước), hiện {min(limit, len(incs))}:"]
@@ -113,7 +117,8 @@ def _get_postmortem(ctx: ChatContext, incident_id: str) -> str:
 
 register(ChatTool(
     "list_incidents", "Danh sách incident (mới nhất trước): trạng thái, severity, service có alert, root cause.",
-    {"status": Param("string", "Lọc theo trạng thái", enum=_STATUS),
+    {"status": Param("string", "Lọc theo trạng thái; `open` = mọi incident chưa resolved (đang mở)",
+                     enum=(OPEN, *_STATUS)),
      "service": Param("string", "Lọc theo service có alert hoặc root cause"),
      "severity": Param("string", "Lọc theo severity", enum=_SEVERITY),
      "limit": Param("integer", "Số incident tối đa", minimum=1, maximum=30)},

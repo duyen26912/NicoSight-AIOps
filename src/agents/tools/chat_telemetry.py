@@ -11,6 +11,7 @@ Hàng rào (test ở tests/test_agents/test_chat_telemetry.py và Track B nhóm 
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from datetime import UTC, datetime, timedelta
@@ -112,6 +113,40 @@ def _query_promql(ctx: ChatContext, query: str, minutes: int = 0, step: int | No
 
 
 # ---------------- log ----------------
+_TS_PREFIX = re.compile(r"^(\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})[.\d]*Z?)\s+")
+_LOG_KEYS = {
+    "time": ("time", "timestamp", "ts", "@timestamp"),
+    "level": ("severity", "level", "lvl"),
+    "message": ("message", "msg"),
+    "error": ("error", "err", "exception"),
+}
+LOG_BUDGET = 2300  # ký tự cho phần dòng log (giới hạn kết quả tool là 2.500)
+LOG_LINE_CHARS = 220
+
+
+def compact_log_line(line: str) -> str:
+    """Một dòng log → bản ngắn: giờ, mức, message, lỗi. Log JSON bỏ các trường thừa (request, headers, ...)."""
+    hhmmss = ""
+    m = _TS_PREFIX.match(line)
+    if m:
+        hhmmss, line = m.group(2), line[m.end():]
+    body = line.strip()
+    if body.startswith("{"):
+        try:
+            data = json.loads(body)
+        except ValueError:
+            data = None
+        if isinstance(data, dict):
+            pick = {k: next((data[n] for n in names if data.get(n) not in (None, "")), None)
+                    for k, names in _LOG_KEYS.items()}
+            parts = [str(pick["level"]).upper()] if pick["level"] else []
+            parts.append(str(pick["message"]) if pick["message"] is not None else "(không có message)")
+            if pick["error"]:
+                parts.append(f"error={pick['error']}")
+            body = " ".join(parts)
+    return _clip(redact_sensitive(f"{hhmmss} {body}".strip()), LOG_LINE_CHARS)
+
+
 def _fetch_logs(ctx: ChatContext, service: str, minutes: int = 15, contains: str | None = None,
                 container: str = "current", limit: int = 50) -> str:
     ctx.check_service(service)
@@ -128,9 +163,19 @@ def _fetch_logs(ctx: ChatContext, service: str, minutes: int = 15, contains: str
     if not picked:
         return f"Không có dòng log nào của {service} ({which}, {minutes} phút" + \
             (f", chứa '{_clip(contains, 60)}'" if contains else "") + ")."
-    head = f"{len(picked)} dòng log của {service} ({which}, {minutes} phút gần nhất" + \
-        (f", chứa '{_clip(contains, 60)}'" if contains else "") + "; đã che dữ liệu nhạy cảm):"
-    return head + "\n" + "\n".join(f"{ln.pod} | {_clip(redact_sensitive(ln.line))}" for ln in picked)
+    shown, used = [], 0
+    for ln in reversed(picked):  # ưu tiên dòng mới nhất khi vượt ngân sách ký tự
+        text = f"{ln.pod.removeprefix(service + '-')} | {compact_log_line(ln.line)}"
+        if shown and used + len(text) + 1 > LOG_BUDGET:
+            break
+        shown.append(text)
+        used += len(text) + 1
+    shown.reverse()
+    dropped = len(picked) - len(shown)
+    head = f"{len(shown)} dòng log của {service} ({which}, {minutes} phút gần nhất" + \
+        (f", chứa '{_clip(contains, 60)}'" if contains else "") + "; đã rút gọn và che dữ liệu nhạy cảm" + \
+        (f"; bỏ {dropped} dòng cũ hơn cho vừa giới hạn" if dropped else "") + "; pod ghi phần sau tên service):"
+    return head + "\n" + "\n".join(shown)
 
 
 # ---------------- K8s ----------------
@@ -210,9 +255,18 @@ def _get_deployment(ctx: ChatContext, service: str) -> str:
 register(ChatTool(
     "query_promql",
     "Chạy một truy vấn PromQL chỉ đọc trên Prometheus. minutes=0: giá trị hiện tại (instant); minutes>0: khoảng thời "
-    "gian gần nhất, trả min / max / giá trị cuối mỗi series. Metric hay dùng: traces_span_metrics_calls_total, "
-    "traces_span_metrics_duration_milliseconds_bucket, container_cpu_usage_seconds_total, "
-    "container_memory_working_set_bytes, kube_pod_container_status_restarts_total. Lọc theo namespace của app.",
+    "gian gần nhất, trả min / max / giá trị cuối mỗi series. Nhãn thật (đừng đoán nhãn khác):\n"
+    "  - Golden signals theo service, nhãn `service` (nên dùng trước): `aiops:service_request_rate:1m` (req/s), "
+    "`aiops:service_error_ratio:1m` (0..1), `aiops:service_latency_p99_seconds:2m` (giây); "
+    "vd. `aiops:service_request_rate:1m{service=\"frontend\"}`.\n"
+    "  - Cạnh gọi giữa service, nhãn `client`, `server`: `traces_service_graph_request_total`, "
+    "`traces_service_graph_request_failed_total`, `traces_service_graph_request_client_seconds_bucket`.\n"
+    "  - Span metrics, nhãn `service_name`, `span_kind` (SPAN_KIND_SERVER / SPAN_KIND_CLIENT), "
+    "`http_response_status_code`, KHÔNG có nhãn `namespace`: `traces_span_metrics_calls_total`, "
+    "`traces_span_metrics_duration_milliseconds_bucket`.\n"
+    "  - Container / pod, nhãn `namespace` (namespace của app), `pod`, `container`: "
+    "`container_cpu_usage_seconds_total`, `container_memory_working_set_bytes`, "
+    "`kube_pod_container_status_restarts_total`, `kube_pod_container_resource_limits`.",
     {"query": Param("string", f"Biểu thức PromQL (≤ {MAX_QUERY_CHARS} ký tự)", required=True),
      "minutes": Param("integer", "Nhìn lại bao nhiêu phút; 0 = instant", minimum=0, maximum=MAX_LOOKBACK_MIN),
      "step": Param("integer", "Bước (giây) cho range query", minimum=MIN_STEP_S, maximum=3600)},
