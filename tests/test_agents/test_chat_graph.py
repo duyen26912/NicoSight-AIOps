@@ -146,3 +146,8 @@ def test_routers():
     assert route_after_act({}) == "assess"
     assert route_after_assess({"stop_reason": "budget"}) == "finalize_with_partial"
     assert route_after_assess({}) == "reason"
+
+
+async def test_invisible_characters_are_stripped_from_answer():
+    out = await ask(make_test_graph(ScriptedChat([answer("Không có incident nào.‌​﻿")])), "?")
+    assert out["response"] == "Không có incident nào."
