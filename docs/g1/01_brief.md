@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v1.6 (cập nhật 01/12/2026) | Ngày nộp | 15/11/2026 |
+| Phiên bản | v1.7 (cập nhật 01/12/2026) | Ngày nộp | 15/11/2026 |
 | GitHub | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 | | |
 
 | Thành viên | Vai trò | Student ID |
@@ -142,6 +142,7 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 
 - **P1 (nên có):** blast radius cho mỗi đề xuất; self-consistency (chạy chẩn đoán 3 lần rồi bỏ phiếu); anomaly detection riêng; thao tác delete pod; ablation.
 - **Làm ngay (chốt 01/12):** trợ lý AI dạng chat trên dashboard, **chỉ đọc** (hỏi về incident, telemetry, runbook; không duyệt / thực thi qua chat), xong trước khi chốt agent.
+- **Làm ngay (chốt 01/12):** FinOps: ghi chi phí mỗi lượt gọi LLM và trang xem chi phí theo ngày / thành phần / incident / người hỏi chat so với ngân sách ngày (chỉ để theo dõi, không chặn chẩn đoán).
 - **P2 (có thì tốt):** ITBench-AA / OpenRCA; so sánh với HolmesGPT; sự kiện deploy giả lập; rollout undo; SRE chấm điểm phần giải thích; thông báo incident ra Slack (chỉ thông báo, duyệt vẫn qua dashboard).
 
 **Out of Scope**

@@ -8,6 +8,7 @@ giây; quá giờ trả lời một phần (200), không treo request. Pipeline 
 
 import asyncio
 import logging
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -16,7 +17,7 @@ from src.api.deps import current_user
 from src.config import get_settings
 from src.models.auth import User
 from src.models.schemas import ChatRequest, ChatResponse, ChatToolCall
-from src.services import tracing
+from src.services import llm_usage, tracing
 
 logger = logging.getLogger("ai20k.api")
 
@@ -49,7 +50,10 @@ def to_chat_response(result: dict, session_id: str) -> ChatResponse:
 async def chat(request: ChatRequest, user: User = Depends(current_user)) -> ChatResponse:
     """Hỏi trợ lý AI (chỉ đọc). Gửi lại `session_id` của câu trả lời trước để giữ ngữ cảnh hội thoại."""
     timeout = get_settings().chat_timeout_s
-    with tracing.diagnosis_trace(request.session_id, mode="chat", name="chat", as_type="agent",
+    # Sổ chi phí (G5-02): mọi lượt gọi model của câu hỏi này ghi component chat + session + người hỏi.
+    scope = llm_usage.usage_scope("chat", session_id=request.session_id, request_id=uuid4().hex,
+                                  username=user.username)
+    with scope, tracing.diagnosis_trace(request.session_id, mode="chat", name="chat", as_type="agent",
                                  metadata={"user": user.username, "role": user.role},
                                  input=request.message) as obs:
         try:

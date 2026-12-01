@@ -259,6 +259,84 @@ export interface PostMortem {
   saved_at: string | null;
 }
 
+// ---------- FinOps (G5-02, src/models/finops.py) ----------
+// GET /finops/summary?days=7 (SRE + Team Lead; days 1–31, gồm hôm nay). Chi phí LLM từ sổ llm_usage, USD do
+// backend tính từ token. "Ngày" theo giờ địa phương utc_offset_hours (mặc định +7). by_day đủ mọi ngày (0 nếu
+// không gọi). Phân vị nearest-rank. storage = "memory": backend không có Postgres, số mất khi restart.
+export type UsageComponent = "rca" | "chat" | "ingest" | "other";
+export type UsageKind = "llm" | "embedding";
+
+export interface UsageTotals {
+  cost_usd: number;
+  calls: number;
+  failed_calls: number; // lượt gọi lỗi (timeout, 5xx…)
+  input_tokens: number;
+  cached_input_tokens: number;
+  output_tokens: number;
+}
+
+export interface UsageGroup extends UsageTotals {
+  key: string; // tên thành phần / loại / model
+}
+
+export interface DayUsage {
+  date: string; // YYYY-MM-DD theo giờ địa phương
+  cost_usd: number;
+  calls: number;
+  by_component: Partial<Record<UsageComponent, number>>;
+}
+
+export interface Distribution {
+  count: number;
+  p50: number;
+  p90: number;
+  max: number;
+}
+
+export interface IncidentCost {
+  incident_id: string;
+  cost_usd: number;
+  calls: number;
+  runs: number; // số lần chẩn đoán
+  last_at: string;
+}
+
+export interface UserChatCost {
+  username: string;
+  cost_usd: number;
+  questions: number;
+  calls: number;
+}
+
+export interface BudgetStatus {
+  daily_budget_usd: number; // 0 = không đặt
+  today_cost_usd: number;
+  today_ratio: number | null;
+  over_budget: boolean;
+}
+
+export interface FinOpsSummary {
+  generated_at: string;
+  start: string;
+  end: string;
+  days: number;
+  utc_offset_hours: number;
+  currency: "USD";
+  storage: "postgres" | "memory";
+  totals: UsageTotals;
+  budget: BudgetStatus;
+  by_day: DayUsage[];
+  by_component: UsageGroup[];
+  by_kind: UsageGroup[];
+  by_model: UsageGroup[];
+  top_incidents: IncidentCost[]; // tối đa 10, component rca
+  chat_by_user: UserChatCost[];
+  per_incident_usd: Distribution;
+  per_chat_question_usd: Distribution;
+  llm_latency_ms: Distribution; // lượt gọi chat completion thành công
+  unrecorded_events: number;
+}
+
 // ---------- chaos ----------
 export type ScenarioId =
   | "payment-memory-leak" | "productcatalog-delay" | "cart-pod-kill" | "currency-cpu-stress"

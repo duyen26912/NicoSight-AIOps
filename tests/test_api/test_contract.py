@@ -16,6 +16,16 @@ from src.main import app
 from src.models.audit import AuditLog, verify_chain
 from src.models.auth import User
 from src.models.chaos import CHAOS_SCENARIOS, ChaosStatus
+from src.models.finops import (
+    BudgetStatus,
+    DayUsage,
+    Distribution,
+    FinOpsSummary,
+    IncidentCost,
+    UsageGroup,
+    UsageTotals,
+    UserChatCost,
+)
 from src.models.incident import Alert, Incident, IncidentDetail
 from src.models.knowledge import (
     KnowledgeSummary,
@@ -59,6 +69,7 @@ MVP_ENDPOINTS = {
     ("get", "/api/v1/chaos/scenarios"),
     ("post", "/api/v1/chaos"),
     ("post", "/api/v1/chaos/reset"),
+    ("get", "/api/v1/finops/summary"),
 }
 
 
@@ -166,6 +177,8 @@ def test_mocks_validate_against_models():
     assert {"incident.view", "proposal.approve", "executor.run"} <= {r.action for r in inc_log.items}
     draft, saved = PostMortem.model_validate(_load("postmortem.draft")), PostMortem.model_validate(_load("postmortem.saved"))
     assert (draft.status, draft.revision, saved.status, saved.revision) == ("draft", 0, "saved", 1)
+    finops = FinOpsSummary.model_validate(_load("finops.summary"))  # G5-02
+    assert len(finops.by_day) == finops.days == 7 and finops.top_incidents and finops.chat_by_user
 
     pending = IncidentDetail.model_validate(_load("incident.awaiting_approval"))
     assert pending.proposals[0].status == "pending" and pending.proposals[0].requester == "sre1"
@@ -206,6 +219,14 @@ TS_TO_MODEL = {
     "PostMortem": PostMortem,
     "PostMortemSections": PostMortemSections,
     "PostMortemUpdate": PostMortemUpdate,
+    "FinOpsSummary": FinOpsSummary,
+    "UsageTotals": UsageTotals,
+    "UsageGroup": UsageGroup,
+    "DayUsage": DayUsage,
+    "Distribution": Distribution,
+    "IncidentCost": IncidentCost,
+    "UserChatCost": UserChatCost,
+    "BudgetStatus": BudgetStatus,
 }
 
 
