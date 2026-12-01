@@ -32,14 +32,15 @@ MAX_LINE_CHARS = 300
 # ---------------- che dữ liệu nhạy cảm ----------------
 _SENSITIVE: list[tuple[re.Pattern[str], str]] = [
     # trường thẻ trong JSON / log key=value: credit_card_number, credit_card_cvv, expiration_year / month...
-    (re.compile(r"(?i)(\"?[\w.]*(?:card[_-]?number|cvv|cvc|expiration[_-]?(?:year|month)|exp[_-]?(?:year|month))"
-                r"\"?\s*[:=]\s*)(\"[^\"]*\"|[^\s,}]+)"), r"\1[masked]"),
+    # Cả dạng JSON lồng trong chuỗi đã escape (`\"credit_card_cvv\":672` trong message của paymentservice).
+    (re.compile(r"(?i)(\\?\"?[\w.]*(?:card[_-]?number|cvv|cvc|expiration[_-]?(?:year|month)|exp[_-]?(?:year|month))"
+                r"\\?\"?\s*[:=]\s*)(\\?\"[^\"\\]*\\?\"|[^\s,}\\]+)"), r"\1[masked]"),
     (re.compile(r"\b(?:\d[ -]?){12,18}\d\b"), "[masked-card]"),  # dãy 13–19 chữ số (số thẻ)
     (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[masked-email]"),
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [masked]"),
     (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+"), "[masked-jwt]"),
-    (re.compile(r"(?i)(\"?(?:password|passwd|secret|token|api[_-]?key|authorization)\"?\s*[:=]\s*)"
-                r"(\"[^\"]*\"|[^\s,}]+)"), r"\1[masked]"),
+    (re.compile(r"(?i)(\\?\"?(?:password|passwd|secret|token|api[_-]?key|authorization)\\?\"?\s*[:=]\s*)"
+                r"(\\?\"[^\"\\]*\\?\"|[^\s,}\\]+)"), r"\1[masked]"),
     (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"), "[masked-key]"),
 ]
 
@@ -113,7 +114,8 @@ def _query_promql(ctx: ChatContext, query: str, minutes: int = 0, step: int | No
 
 
 # ---------------- log ----------------
-_TS_PREFIX = re.compile(r"^(\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})[.\d]*Z?)\s+")
+# Timestamp K8s thêm vào đầu dòng (`timestamps=True`): UTC `…Z` hoặc có offset `…+07:00` tuỳ cụm.
+_TS_PREFIX = re.compile(r"^(\d{4}-\d{2}-\d{2}T(\d{2}:\d{2}:\d{2})[.\d]*(?:Z|[+-]\d{2}:?\d{2})?)\s+")
 _LOG_KEYS = {
     "time": ("time", "timestamp", "ts", "@timestamp"),
     "level": ("severity", "level", "lvl"),

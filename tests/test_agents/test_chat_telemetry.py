@@ -260,3 +260,23 @@ def test_json_logs_are_compacted_and_newest_kept_within_budget():
     short = World(PromDS(logs=real))
     out = short.run("fetch_logs", service=ROOT_CAUSE, limit=20)
     assert out.content.count("\nabc | ") == 20 and "bỏ" not in out.content
+
+
+# Dòng log thật của paymentservice trên testing (01/12), số thẻ / CVV đã thay bằng số giả.
+REAL_CHARGE = ('2026-12-01T15:52:42.960125946+07:00 {"severity":"info","time":1796111562960,"pid":1,'
+               '"hostname":"paymentservice-cf7d8c6f4-qqfjq","name":"paymentservice-server","message":"PaymentService#'
+               'Charge invoked with request {\\"amount\\":{\\"currency_code\\":\\"USD\\",\\"units\\":\\"12\\"},'
+               '\\"credit_card\\":{\\"credit_card_number\\":\\"4432-8015-6152-0454\\",\\"credit_card_cvv\\":672,'
+               '\\"credit_card_expiration_year\\":2030,\\"credit_card_expiration_month\\":1}}"}')
+
+
+def test_real_payment_log_with_offset_timestamp_is_compacted_and_masked():
+    from src.agents.tools.chat_telemetry import compact_log_line
+
+    out = compact_log_line(REAL_CHARGE)
+    assert out.startswith("15:52:42 INFO PaymentService#Charge invoked with request")
+    for leak in ("4432", "8015", "0454", "672", "2030", "hostname", "1796111562960"):
+        assert leak not in out, leak
+    escaped = 'msg {\\"credit_card_cvv\\":123,\\"password\\":\\"hunter22\\"}'
+    red = redact_sensitive(escaped)
+    assert "123" not in red and "hunter22" not in red
