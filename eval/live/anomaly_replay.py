@@ -42,7 +42,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from statistics import median
@@ -640,12 +640,24 @@ def run_grid(cache_path: Path, chaos_paths: list[Path], pad_min: int, jobs: int,
     allx = merge([iv for ivs in excl.values() for iv in ivs])
     alerts = alert_intervals(cache)
     cfgs = cfgs or grid()
+    t0 = time.monotonic()
+    runs: list[dict | None] = [None] * len(cfgs)
+
+    def done(i: int, run: dict) -> None:
+        runs[i] = run
+        p = run["params"]
+        print(f"[{sum(r is not None for r in runs)}/{len(cfgs)}] z={p['z_threshold']:g} k={p['consecutive']} "
+              f"r={p['rel_floor']:g}: {len(run['triggers'])} báo động ({time.monotonic() - t0:.0f} s)", flush=True)
+
     if jobs > 1:
         with ProcessPoolExecutor(jobs) as ex:
-            runs = list(ex.map(_worker, [(str(cache_path), c, allx) for c in cfgs]))
+            futs = {ex.submit(_worker, (str(cache_path), c, allx)): i for i, c in enumerate(cfgs)}
+            for fut in as_completed(futs):
+                done(futs[fut], fut.result())
     else:
         ds = HistoryDataSource(cache)
-        runs = [replay(cache, c, ds, excluded=allx) for c in cfgs]
+        for i, c in enumerate(cfgs):
+            done(i, replay(cache, c, ds, excluded=allx))
     rows = [evaluate(run, excl, alerts, chaos) for run in runs]
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S")
     iso = [{**a, "start": a["start"].isoformat(), "end": a["end"].isoformat()} for a in alerts]
