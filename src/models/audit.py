@@ -56,3 +56,19 @@ def verify_chain(records: list[AuditRecord]) -> int | None:
             return r.id
         prev = r.hash
     return None
+
+
+# ---------------- audit theo incident (US06, contract G5-03; G5-04 hiện thực GET /audit?incident_id=) ----------------
+ACTION_INCIDENT_VIEW = "incident.view"  # G5-04: ghi lần đầu mỗi user mở chi tiết incident (target = incident id)
+
+
+def concerns_incident(record: AuditRecord, incident_id: str, proposal_ids: set[str] | frozenset[str]) -> bool:
+    """Bản ghi thuộc incident: target là incident hoặc một proposal của nó, hoặc `detail.incident_id` là incident.
+
+    Một định nghĩa cho cả `GET /audit?incident_id=` (G5-04) và post-mortem (G5-03).
+    """
+    return (
+        record.target == incident_id
+        or (record.target is not None and record.target in proposal_ids)
+        or record.detail.get("incident_id") == incident_id
+    )

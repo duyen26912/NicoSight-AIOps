@@ -18,6 +18,7 @@ import hashlib
 import logging
 import math
 import re
+import time
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Literal, Protocol
@@ -75,11 +76,24 @@ class OpenAIEmbedder:
         )
 
     def embed(self, texts: Sequence[str]) -> EmbeddingBatch:
+        """Mỗi lô gửi đi là một dòng trong sổ chi phí `llm_usage` (G5-02), kể cả lô lỗi."""
+        from src.services import llm_usage
+
         vectors: list[list[float]] = []
         tokens = 0
         for start in range(0, len(texts), self.BATCH):
             chunk = list(texts[start : start + self.BATCH])
-            resp = self._client.embeddings.create(model=self.model, input=chunk)
+            t0 = time.monotonic()
+            try:
+                resp = self._client.embeddings.create(model=self.model, input=chunk)
+            except Exception as exc:
+                llm_usage.record(llm_usage.error_event("embedding", self.model, exc, latency_ms=llm_usage.elapsed_ms(t0)))
+                raise
+            used = resp.usage.prompt_tokens if resp.usage else 0
+            llm_usage.record(llm_usage.UsageEvent(
+                kind="embedding", model=self.model, ok=True, input_tokens=used, cost_usd=used * self._price / 1_000_000,
+                latency_ms=llm_usage.elapsed_ms(t0),
+            ))
             data = sorted(resp.data, key=lambda d: d.index)
             for item in data:
                 if len(item.embedding) != EMBEDDING_DIM:
@@ -87,7 +101,7 @@ class OpenAIEmbedder:
                         f"{self.model} trả {len(item.embedding)} chiều, DB cần {EMBEDDING_DIM} (migration mới nếu đổi model)"
                     )
                 vectors.append(list(item.embedding))
-            tokens += resp.usage.prompt_tokens if resp.usage else 0
+            tokens += used
         return EmbeddingBatch(vectors, self.model, tokens, tokens * self._price / 1_000_000)
 
 

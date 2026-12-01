@@ -9,16 +9,21 @@ Header `x-litellm-response-cost` vẫn được đọc nếu endpoint có trả 
 
 G4-02: `openai_chat(tools=...)` bật native tool calling (schema từ `tools/observability.py`); tool call model
 trả về nằm ở `LLMReply.tool_calls`. Không truyền `tools` thì hành vi y như bản 1 lần gọi.
+
+G5-02: mỗi lời gọi thật (thành công hoặc lỗi) được ghi vào sổ chi phí `llm_usage` (`src/services/llm_usage.py`);
+ghi sổ lỗi không làm hỏng lời gọi.
 """
 
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from typing import Any
 
 from src.config import Settings, get_settings
+from src.services import llm_usage
 
 
 @dataclass(frozen=True)
@@ -100,6 +105,16 @@ def openai_chat(
             extra["parallel_tool_calls"] = parallel_tool_calls
 
     async def chat(messages: list[dict[str, Any]]) -> LLMReply:
+        t0 = time.monotonic()
+        try:
+            reply = await _call(messages)
+        except Exception as exc:
+            await llm_usage.arecord(llm_usage.error_event("llm", s.model_rca, exc, latency_ms=llm_usage.elapsed_ms(t0)))
+            raise
+        await llm_usage.arecord(llm_usage.llm_event(reply, latency_ms=llm_usage.elapsed_ms(t0)))
+        return reply
+
+    async def _call(messages: list[dict[str, Any]]) -> LLMReply:
         raw = await client.chat.completions.with_raw_response.create(model=s.model_rca, messages=messages, **extra)
         resp = raw.parse()
         usage = resp.usage

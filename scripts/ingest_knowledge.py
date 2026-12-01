@@ -390,9 +390,13 @@ def main(argv: list[str] | None = None) -> int:
             print("Không có OPENAI_API_KEY: chỉ ghi nội dung, RAG tìm theo từ khoá", file=sys.stderr)
 
     from scripts.migrate_db import connect
+    from src.services import llm_usage
+    from src.services.db import close_pools, get_database
 
     try:
-        with connect(url) as conn:
+        # Sổ chi phí (G5-02): lượt embedding của lần nạp ghi component ingest vào chính DB đang nạp.
+        with llm_usage.use_ledger(llm_usage.PostgresLedger(get_database(url))), llm_usage.usage_scope("ingest"), \
+                connect(url) as conn:
             if conn.execute("SELECT current_user").fetchone()[0] != "aiops_app":
                 print("Ingest cần role aiops_app (DATABASE_URL_APP)", file=sys.stderr)
                 return 2
@@ -403,6 +407,8 @@ def main(argv: list[str] | None = None) -> int:
         # Không in URL / mật khẩu.
         print(f"Ingest lỗi ({type(exc).__name__})", file=sys.stderr)
         return 1
+    finally:
+        close_pools()
     print(_summary("runbooks", len(chunks), report))
     print(_summary("train_incidents", len(cards), train_report))
     return 0
