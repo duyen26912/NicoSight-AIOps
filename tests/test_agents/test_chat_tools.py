@@ -16,8 +16,9 @@ from tests.fixtures.fake_datasource import ROOT_CAUSE, FakeDataSource
 def make_ctx(ds=None, **settings) -> ct.ChatContext:
     ds = ds or FakeDataSource()
     end = ds.window().end
-    return ct.ChatContext(settings=Settings(_env_file=None, rag_enabled=False, **settings),
-                          datasource_factory=lambda: ds, clock=lambda: end)
+    settings.setdefault("rag_enabled", False)
+    return ct.ChatContext(settings=Settings(_env_file=None, **settings), datasource_factory=lambda: ds,
+                          clock=lambda: end, knowledge_factory=lambda: None)
 
 
 def test_registry_is_read_only_and_catalog_lists_every_tool():
@@ -114,3 +115,14 @@ def test_new_tool_plugs_in_with_validated_params():
 
 def test_tool_arg_error_type_is_shared():
     assert ct.ToolArgError is ToolArgError
+
+
+def test_search_knowledge_works_without_prometheus():
+    class Down(FakeDataSource):
+        def topology(self, window):
+            raise RuntimeError("prometheus down")
+
+    ds = Down()
+    res = ct.run_chat_tool(make_ctx(ds, rag_enabled=True), "search_knowledge", {"query": "OOMKilled memory tăng dần"})
+    assert res.ok and "rb-" in res.content  # runbook theo từ khoá khi chưa có kho pgvector
+    assert ds.calls == []

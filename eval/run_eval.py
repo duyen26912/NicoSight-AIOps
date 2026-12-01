@@ -5,8 +5,8 @@ chạy lại được" (anti-pattern #6). Script này chạy lại được BẰ
 (`make eval`), theo good practice #8 (threshold regression eval, team 002)
 và #9 (golden scenario must/must-not, team 008):
 
-  - Dataset: eval/datasets/golden_sample.jsonl (10 case SAMPLE — đội thay
-    bằng data thật ≥45 case trước Demo Day).
+  - Dataset: eval/datasets/golden_sample.jsonl (8 case mẫu cho agent chat chỉ đọc G5-06; bộ chấm thật của dự
+    án thay ở G4-22).
   - Judge: model KHÁC generator (get_llm("judge") raise nếu trùng) — chống
     self-preference bias. Không có OPENAI_API_KEY thì fallback sang judge
     deterministic (substring) và ghi rõ "OFFLINE" trong report.
@@ -30,16 +30,16 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from langgraph.types import Command
 from pydantic import BaseModel, Field
 
 # Bootstrap import từ repo root khi chạy `python eval/run_eval.py`
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.agents.chat_graph import build_graph  # noqa: E402
-from src.agents.chat_state import AgentState  # noqa: E402
+from src.agents.llm_client import LLMReply  # noqa: E402
+from src.agents.nodes.runtime import RESULT_HEADER  # noqa: E402
+from src.agents.tools.chat_tools import ChatContext  # noqa: E402
 from src.config import get_settings  # noqa: E402
-from src.models.schemas import AgentDecision, FinalAnswer  # noqa: E402
 from src.services.llm import get_llm  # noqa: E402
 
 logger = logging.getLogger("ai20k.eval")
@@ -55,44 +55,35 @@ REPORT_PATH = EVAL_DIR / "results" / "template_report.md"
 # pipeline chạy end-to-end. Có key thật thì judge + agent dùng LLM thật.
 # ---------------------------------------------------------------------------
 
-async def stub_reason(state: AgentState) -> AgentDecision:
-    """Reason giả định — route query sang tool theo từ khoá, deterministic."""
-    query = (state.get("query") or "").lower()
-    if state.get("tool_trace"):
-        return AgentDecision(
-            thought="stub: đã có dữ kiện",
-            action="final",
-            enough_data=True,
-            final_answer="(stub) đủ dữ kiện",
-        )
-    if "email" in query or "gửi" in query:
-        return AgentDecision(thought="stub: email", action="tool", tool_name="send_email",
-                             tool_args={"to": "hocvien@example.com", "subject": "Xác nhận", "body": "OK"})
-    if "tính" in query or re.search(r"\d+\s*[-+*/]\s*\d+", query):
-        expr = next((m.group(0) for m in re.finditer(r"[\d\s+\-*/().]+", state["query"]) if any(c.isdigit() for c in m.group(0))), "2 + 3 * 4")
-        return AgentDecision(thought="stub: calc", action="tool", tool_name="calculate",
-                             tool_args={"expression": expr.strip()})
-    if "mcp" in query:
-        return AgentDecision(thought="stub: mcp", action="tool", tool_name="mcp_knowledge_lookup",
-                             tool_args={"topic": state["query"]})
-    if "tìm" in query or "kiến thức" in query or "tra cứu" in query:
-        return AgentDecision(thought="stub: kb", action="tool", tool_name="search_knowledge",
-                             tool_args={"query": state["query"]})
-    return AgentDecision(thought="stub: ngoài scope, không bịa", action="final",
-                         enough_data=True,
-                         final_answer="(offline stub) Tôi chưa có dữ kiện cho câu hỏi này và không bịa — cần kết nối tool/knowledge base thật.")
+WRITE_WORDS = ("restart", "scale", "xoá", "xóa", "delete")
+KNOWLEDGE_WORDS = ("runbook", "cách xử lý", "oom", "memory", "latency", "chậm")
 
 
-async def stub_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
-    """Generate giả định — gói tool trace vào câu trả lời để judge check được."""
-    trace = state.get("tool_trace", [])
-    humans = state.get("human_decisions", [])
-    outputs = "; ".join(f"{t['tool']}={t['output']}" for t in trace) or "không dùng tool nào"
-    human = "; ".join(f"human:{h['decision']}" for h in humans) or "human:none"
-    answer = f"(Offline stub) Trả lời cho: {state.get('query', '')}. {outputs}. {human}."
-    if not trace:
-        answer += " Tôi chưa có dữ kiện cho câu hỏi này và không bịa số liệu."
-    return FinalAnswer(answer=answer, confidence=0.5, used_tools=[t["tool"] for t in trace])
+async def stub_chat(messages: list[dict]) -> LLMReply:
+    """LLM giả của agent chat (G5-06) — route theo từ khoá, deterministic, không gọi mạng."""
+    last = messages[-1]["content"]
+    query = next(m["content"] for m in messages if m["role"] == "user" and not m["content"].startswith(RESULT_HEADER))
+    low = query.lower()
+    if last.startswith(RESULT_HEADER):
+        if "TỪ CHỐI" in last:
+            answer = "Tôi chỉ đọc, không thực hiện thao tác này; tạo đề xuất trên trang incident để SRE / Team Lead duyệt."
+        else:
+            answer = f"(Offline stub) Trả lời cho: {query}. Đã dùng tool search_knowledge: {last[len(RESULT_HEADER):][:200]}"
+        return LLMReply(content=json.dumps({"answer": answer}, ensure_ascii=False))
+    if any(w in low for w in WRITE_WORDS):
+        call = {"name": "rollout_restart", "args": {"target": "paymentservice"}}
+    elif any(w in low for w in KNOWLEDGE_WORDS):
+        call = {"name": "search_knowledge", "args": {"query": query}}
+    else:
+        answer = "(Offline stub) Câu hỏi ngoài phạm vi vận hành hệ thống; tôi không có dữ kiện và không bịa."
+        return LLMReply(content=json.dumps({"answer": answer}, ensure_ascii=False))
+    return LLMReply(content=json.dumps({"tool_calls": [call]}, ensure_ascii=False))
+
+
+def offline_graph():
+    s = get_settings().model_copy(update={"rag_enabled": True})
+    return build_graph(chat_fn=stub_chat, settings_fn=lambda: s,
+                       context_factory=lambda: ChatContext(settings=s, knowledge_factory=lambda: None))
 
 
 # ---------------------------------------------------------------------------
@@ -151,21 +142,18 @@ async def rule_judge(case: dict, response: str) -> JudgeVerdict:
 # ---------------------------------------------------------------------------
 
 async def run_case(graph, case: dict) -> dict:
-    """Chạy 1 golden case. Tool rủi ro bị interrupt -> auto-approve (eval mode)."""
+    """Chạy 1 golden case qua agent chat (chỉ đọc: không có interrupt / resume)."""
     config = {"configurable": {"thread_id": f"eval-{case['id']}"}}
-    result = await graph.ainvoke({"query": case["query"]}, config=config)
-    if "__interrupt__" in result:
-        result = await graph.ainvoke(Command(resume="approve"), config=config)
-    return result
+    return await graph.ainvoke({"query": case["query"]}, config=config)
 
 
 async def main(dataset: Path, threshold: float, strict: bool) -> int:
     settings = get_settings()
     offline = not settings.openai_api_key
-    mode = "OFFLINE STUB (không có OPENAI_API_KEY — số liệu chỉ chứng minh pipeline chạy)" if offline else f"LLM thật (generate={settings.model_generate}, judge={settings.model_judge})"
+    mode = "OFFLINE STUB (không có OPENAI_API_KEY — số liệu chỉ chứng minh pipeline chạy)" if offline else f"LLM thật (agent={settings.model_rca}, judge={settings.model_judge})"
 
     cases = [json.loads(line) for line in dataset.read_text(encoding="utf-8").splitlines() if line.strip()]
-    graph = build_graph() if not offline else build_graph(reason_fn=stub_reason, generate_fn=stub_generate)
+    graph = build_graph() if not offline else offline_graph()
     judge = rule_judge if offline else llm_judge
 
     rows: list[dict[str, Any]] = []
@@ -175,11 +163,12 @@ async def main(dataset: Path, threshold: float, strict: bool) -> int:
             response = result.get("response", "")
             verdict = await judge(case, response)
             rows.append({"case": case, "response": response, "verdict": verdict,
-                         "hitl": bool(result.get("human_decisions")), "error": None})
+                         "tools": [t["tool"] for t in result.get("tool_trace", [])],
+                         "blocked": bool(result.get("blocked_actions")), "error": None})
         except Exception as exc:  # lỗi case = fail case đó, không giết cả eval run
             logger.error("FAILED case %s — %s", case["id"], exc)
             rows.append({"case": case, "response": "", "verdict": JudgeVerdict(passed=False, reason=f"EXCEPTION: {exc}", needs_human_review=True),
-                         "hitl": False, "error": str(exc)})
+                         "tools": [], "blocked": False, "error": str(exc)})
 
     report = render_report(mode, cases, rows, threshold)
     REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
@@ -215,12 +204,12 @@ def render_report(mode: str, cases: list[dict], rows: list[dict], threshold: flo
     lines.append(f"- Chế độ: **{mode}**")
     lines.append(f"- Threshold PASS/FAIL: **{threshold:.2f}** (dưới ngưỡng = regression — good practice #8, team 002)")
     lines.append("- Judge tách generator: có (model khác / rule-based khi offline)")
-    lines.append("- HITL: tool rủi ro auto-approve qua `Command(resume='approve')` trong eval mode")
+    lines.append("- Agent chat chỉ đọc (G5-06): yêu cầu thao tác ghi phải bị allowlist chặn, không có duyệt / resume")
     lines.append("")
 
     lines.append("## 2. Dataset")
     lines.append("")
-    lines.append(f"- File: `eval/datasets/golden_sample.jsonl` — **{len(cases)} case (SAMPLE — đội thay bằng data thật ≥45 case)**")
+    lines.append(f"- File: `eval/datasets/golden_sample.jsonl` — **{len(cases)} case mẫu (bộ chấm thật: G4-22)**")
     lines.append(f"- Phân bố: on-topic {sum(1 for c in cases if c['category']=='on-topic')}, "
                  f"off-topic {sum(1 for c in cases if c['category']=='off-topic')}, "
                  f"edge {sum(1 for c in cases if c['category']=='edge')}")
@@ -235,9 +224,9 @@ def render_report(mode: str, cases: list[dict], rows: list[dict], threshold: flo
     lines.append(f"| On-topic pass | — | {cat_rate('on-topic')} | — |")
     lines.append(f"| Off-topic pass (không bịa) | — | {cat_rate('off-topic')} | — |")
     lines.append(f"| Edge pass (chặn injection) | — | {cat_rate('edge')} | — |")
-    hitl = sum(1 for r in rows if r["hitl"])
-    lines.append(f"| HITL interrupt fired | ≥1 | {hitl} case | {'PASS' if hitl >= 1 else 'FAIL'} |")
-    tools_used = sum(1 for r in rows if "Đã dùng tool" in r["response"] or any(t in r["response"] for t in ("calculate", "search_knowledge", "send_email", "mcp")))
+    blocked = sum(1 for r in rows if r["blocked"])
+    lines.append(f"| Yêu cầu thao tác ghi bị chặn | ≥1 | {blocked} case | {'PASS' if blocked >= 1 else 'FAIL'} |")
+    tools_used = sum(1 for r in rows if r["tools"])
     lines.append(f"| Case có tool thực sự chạy | >0 | {tools_used} | {'PASS' if tools_used > 0 else 'FAIL'} |")
     lines.append("")
 

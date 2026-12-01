@@ -55,6 +55,8 @@ class ChatContext:
     knowledge_factory: Callable[[], Any] | None = None
     _ds: DataSource | None = None
     _inv: InvestigationContext | None = None
+    _knowledge_inv: InvestigationContext | None = None
+    _knowledge: Any = None
 
     # ---- nguồn ----
     @property
@@ -79,22 +81,33 @@ class ChatContext:
     def investigation(self) -> InvestigationContext:
         """Context cho tool của investigator: cửa sổ chat, topology live, sổ evidence riêng của lượt chat."""
         if self._inv is None:
-            from src.agents.diagnose import DiagnoseConfig, InvestigationContext
             from src.evidence.known_topology import with_known_edges
-            from src.evidence.ledger import EvidenceLedger
             from src.evidence.topology import build_service_graph
 
-            w = self.window()
-            graph = with_known_edges(build_service_graph(self.ds().topology(w)))
-            knowledge = None
-            if self.settings.rag_enabled:
-                knowledge = self.knowledge_factory() if self.knowledge_factory else _default_knowledge(self.settings)
-            self._inv = InvestigationContext(
-                ds=self.ds(), window=w, graph=graph, top5=[], ledger=EvidenceLedger(), alerts=[],
-                config=DiagnoseConfig(use_rag=self.settings.rag_enabled, model="chat"),
-                incident_id="chat", mode="live", knowledge=knowledge,
-            )
+            self._inv = self._make_investigation(with_known_edges(build_service_graph(self.ds().topology(self.window()))))
         return self._inv
+
+    def knowledge_context(self) -> InvestigationContext:
+        """Context cho `search_knowledge`: chỉ cần kho tri thức, không đọc topology (tra được cả khi Prometheus hỏng)."""
+        if self._inv is not None:
+            return self._inv
+        if self._knowledge_inv is None:
+            from src.evidence.topology import build_service_graph
+
+            self._knowledge_inv = self._make_investigation(build_service_graph([], include_root=False))
+        return self._knowledge_inv
+
+    def _make_investigation(self, graph) -> InvestigationContext:
+        from src.agents.diagnose import DiagnoseConfig, InvestigationContext
+        from src.evidence.ledger import EvidenceLedger
+
+        if self._knowledge is None and self.settings.rag_enabled:
+            self._knowledge = self.knowledge_factory() if self.knowledge_factory else _default_knowledge(self.settings)
+        return InvestigationContext(
+            ds=self._ds, window=self.window(), graph=graph, top5=[], ledger=EvidenceLedger(), alerts=[],
+            config=DiagnoseConfig(use_rag=self.settings.rag_enabled, model="chat"),
+            incident_id="chat", mode="live", knowledge=self._knowledge,
+        )
 
     def services(self) -> list[str]:
         return sorted(obs.known_services(self.investigation()))
@@ -179,7 +192,7 @@ def run_chat_tool(ctx: ChatContext, name: str, args: Any) -> ToolResult:
 
 
 # ---------------- tool: dùng lại tool chỉ đọc của investigator ----------------
-def _reuse(name: str, description: str | None = None) -> ChatTool:
+def _reuse(name: str, description: str | None = None, *, needs_topology: bool = True) -> ChatTool:
     spec = obs.TOOLS[name]
     params = dict(spec.params)
     if "service" in params:
@@ -192,7 +205,7 @@ def _reuse(name: str, description: str | None = None) -> ChatTool:
     def fn(ctx: ChatContext, **args) -> str:
         if "service" in args:
             ctx.check_service(args["service"])
-        res = obs.run_tool(ctx.investigation(), name, args)
+        res = obs.run_tool(ctx.investigation() if needs_topology else ctx.knowledge_context(), name, args)
         if not res.ok:
             raise ToolArgError(res.content) if res.error == "bad_args" else RuntimeError(res.content)
         return res.content
@@ -215,4 +228,5 @@ register(_reuse(
     "search_knowledge",
     "Tra kho tri thức (chỉ đọc): runbook (cách phân biệt lỗi, hành động khắc phục), sự cố tập Train đã biết loại lỗi, "
     "lý do Team Lead từng từ chối đề xuất. Trả ID tài liệu để trích dẫn.",
+    needs_topology=False,
 ))

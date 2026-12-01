@@ -1,75 +1,44 @@
-"""Node `reason` — LLM quyết định vòng này gọi tool hay đã trả lời được.
+"""Node `reason` — LLM (gpt-6-luna, giao thức JSON) quyết định vòng này gọi tool chỉ đọc nào hay đã trả lời được.
 
-Vì sao tồn tại: template cũ có analyze_node chỉ format chuỗi — tools
-KHÔNG BAO GIỜ được gọi (đúng lỗi e1-current-docs). Node này là bước
-reasoning thực của vòng ReAct: đầu ra là AgentDecision đã qua guardrail
-schema-first; tên tool bịa sẽ bị chặn tại đây, không phải ở runtime xa.
+Trần chi phí kiểm TRƯỚC mỗi lời gọi: đã chạm `CHAT_BUDGET_USD` thì không gọi nữa, chuyển sang trả lời một phần. Chi phí
+cộng từ `LLMReply.cost_usd` (backend tự tính theo usage), không do LLM khai.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
 
 from src.agents.chat_state import AgentState
-from src.agents.guardrails import guardrails
-from src.agents.tools import TOOL_REGISTRY
-from src.models.schemas import AgentDecision
-from src.services.llm import get_llm
+from src.agents.nodes.runtime import ChatRuntime, history_messages, parse_reply
 
 logger = logging.getLogger("ai20k.reason")
 
-ReasonFn = Callable[[AgentState], Awaitable[AgentDecision]]
 
-_REASON_PROMPT = """<role>Bạn là reasoning step của một AI agent kiểu ReAct.</role>
-<context>
-Query của user: {query}
-Kết quả các tool đã chạy (mới nhất cuối):
-{tool_trace}
-Đã dùng {iteration}/{max_iterations} vòng.
-Tool khả dụng: {tool_names}
-</context>
-<instructions>
-Quyết định MỘT trong hai:
-1. action="tool" — cần thêm dữ kiện: chọn 1 tool + args.
-2. action="final" — đủ dữ kiện: đưa final_answer.
-Đặt enough_data=true khi đã có đủ để trả lời.
-KHÔNG bịa tên tool ngoài danh sách. KHÔNG bịa dữ kiện không có trong tool trace.
-</instructions>
-<output_format>Đúng schema AgentDecision.</output_format>
-<verification>Tự đọc lại: tool_name có trong danh sách? final_answer không bịa?</verification>"""
-
-
-async def llm_reason(state: AgentState) -> AgentDecision:
-    """Default reason_fn — dùng model rẻ (classify tier) vì việc này là routing."""
-    llm = get_llm("classify").with_structured_output(AgentDecision)
-    trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
-    prompt = _REASON_PROMPT.format(
-        query=state.get("query", ""),
-        tool_trace=trace or "(chưa có)",
-        iteration=state.get("iteration_count", 0),
-        max_iterations=state.get("max_iterations", 8),
-        tool_names=", ".join(TOOL_REGISTRY),
-    )
-    return await llm.ainvoke(prompt)
-
-
-def make_reason_node(reason_fn: ReasonFn | None = None):
-    """Factory — cho test inject reason_fn giả định (không gọi API thật)."""
-    fn = reason_fn or llm_reason
-
+def make_reason_node(rt: ChatRuntime):
     async def reason_node(state: AgentState) -> dict:
-        raw_decision = await fn(state)
-        # Lớp guardrail 2: output của reason BẮT BUỘC qua schema — sai là
-        # raise tại đây (fail loudly), không sửa khéo cho qua.
-        decision = guardrails.validate_output(raw_decision, AgentDecision, source="reason")
-        if decision.action == "tool" and decision.tool_name not in TOOL_REGISTRY:
-            logger.error("FAILED reason — tool bịa %r ngoài registry", decision.tool_name)
-            raise ValueError(
-                f"AgentDecision chọn tool không tồn tại: {decision.tool_name!r}. "
-                f"Tool hợp lệ: {sorted(TOOL_REGISTRY)}"
-            )
-        logger.info("reason iter=%d action=%s tool=%s", state.get("iteration_count", 0), decision.action, decision.tool_name)
-        return {"last_decision": decision.model_dump(), "stage": "reason"}
+        s = rt.settings
+        cost = state.get("cost_usd", 0.0)
+        if cost >= s.chat_budget_usd:
+            return {"last_decision": {"action": "stop"}, "stop_reason": "budget", "stage": "reason"}
+        messages = [
+            {"role": "system", "content": rt.system_prompt(state.get("max_iterations", s.agent_max_iterations))},
+            *history_messages(state.get("history", []), s.chat_history_turns),
+            {"role": "user", "content": state.get("query", "")},
+            *state.get("messages", []),
+        ]
+        reply = await rt.chat()(messages)
+        decision = parse_reply(reply.content)
+        logger.info("chat reason iter=%d action=%s calls=%s cost=%.4f", state.get("iteration_count", 0),
+                    decision["action"], [c["name"] for c in decision["calls"]], cost + reply.cost_usd)
+        out = {
+            "last_decision": decision,
+            "messages": [*state.get("messages", []), {"role": "assistant", "content": reply.content}],
+            "cost_usd": cost + reply.cost_usd,
+            "llm_calls": state.get("llm_calls", 0) + 1,
+            "stage": "reason",
+        }
+        if decision["action"] == "bad_reply":
+            out["stop_reason"] = "bad_reply"
+        return out
 
     return reason_node
