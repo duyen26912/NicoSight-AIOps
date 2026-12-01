@@ -345,7 +345,12 @@ def test_storm_capped(caplog):
     assert len(results) == 5
     assert [a for _, a in calls] == ["trigger"] * 5
     assert len(pipeline.calls) == 1  # 1 created, còn lại grouped
-    assert any("5" in r.getMessage() for r in caplog.records)
+    [warning] = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert "10 cặp mới, chỉ mở 5 alert" in warning
+    deferred = warning.split("chu kỳ này: ", 1)[1].split(", ")
+    assert len(deferred) == 5 and all(d.endswith(":error_ratio") for d in deferred)
+    opened = {k.split(":")[0] for k, _ in calls}
+    assert opened.isdisjoint(d.split(":")[0] for d in deferred)
 
     clock.now += timedelta(seconds=30)  # phần dư vào chu kỳ sau
     assert len(mon.run_cycle()) == 5
@@ -369,6 +374,44 @@ def test_baseline_frozen_while_firing():
     assert fresh.run_cycle() == []
     # cửa sổ truy vấn của monitor đang firing phủ tới first_seen − baseline
     assert ds.calls[-2].start == F - timedelta(minutes=45)
+
+
+def test_fault_longer_than_lookback_stays_firing(caplog):
+    # Lệch kéo dài hơn 3h − baseline: cửa sổ kẹp end − 3h cắt mất baseline đóng băng [F − 45', F).
+    # Chu kỳ đó không có bằng chứng → giữ firing, không resolve nhầm.
+    ds = FakeDS(fault=error_fault(F))
+    mon, svc, _, clock = make(ds, F + timedelta(seconds=30), anomaly_resolve_cycles=1)
+    mon.run_cycle()
+    calls = spy_ingest(svc)
+
+    with caplog.at_level(logging.WARNING, logger="itops.anomaly"):
+        while clock.now < F + timedelta(hours=3, minutes=30):
+            clock.now += timedelta(minutes=10)
+            mon.run_cycle()
+
+    assert calls == []
+    assert anomaly_alerts(svc)[0].status == "firing"
+    assert ds.calls[-1].start == clock.now - timedelta(hours=3)  # vẫn giữ kẹp 3h
+    truncated = [r for r in caplog.records if "baseline" in r.getMessage() and "cartservice" in r.getMessage()]
+    assert len(truncated) == 1  # cảnh báo một lần mỗi cặp, không lặp mỗi chu kỳ
+
+
+def test_restore_old_alert_with_truncated_baseline_does_not_resolve():
+    old_start = F - timedelta(hours=4)
+    svc = IncidentService(window=timedelta(minutes=10))
+    svc.ingest(Alert(source="anomaly", dedup_key="cartservice:errors", service="cartservice", signal="errors",
+                     name="AnomalyErrorRatio", starts_at=old_start))
+    ds = FakeDS(fault=error_fault(old_start))
+    mon, svc, _, clock = make(ds, F, svc=svc, anomaly_resolve_cycles=1)
+    assert mon.restore() == 1
+    calls = spy_ingest(svc)
+
+    for _ in range(5):
+        assert mon.run_cycle() == []
+        clock.now += timedelta(seconds=30)
+
+    assert calls == []
+    assert anomaly_alerts(svc)[0].status == "firing"
 
 
 def test_datasource_error_skips_cycle(caplog):
@@ -399,3 +442,17 @@ def test_start_runs_restore_and_stop_joins_thread():
     finally:
         mon.stop()
     assert not mon._thread.is_alive()
+
+
+async def test_lifespan_survives_monitor_start_error(monkeypatch, capsys):
+    from fastapi import FastAPI
+
+    from src import main
+
+    def boom(settings):
+        raise RuntimeError("không dựng được datasource")
+
+    monkeypatch.setattr(main.anomaly_monitor, "maybe_start_monitor", boom)
+    async with main.lifespan(FastAPI()):
+        pass
+    assert "Anomaly detector: off (lỗi khởi động: không dựng được datasource)" in capsys.readouterr().out

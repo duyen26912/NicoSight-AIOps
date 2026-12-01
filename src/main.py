@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
@@ -12,6 +13,8 @@ from src.app_profile import get_profile
 from src.config import get_settings
 from src.services import anomaly_monitor, db, events, tracing
 from src.services import auth as auth_service
+
+logger = logging.getLogger("itops.main")
 
 
 @asynccontextmanager
@@ -31,7 +34,12 @@ async def lifespan(app: FastAPI):
     if bridge is not None:
         bridge.start()
     # G4-01: detector bất thường nền, chỉ khi ANOMALY_ENABLED=true và DATASOURCE_MODE=live (in lý do khi tắt)
-    monitor = anomaly_monitor.maybe_start_monitor(settings)
+    try:
+        monitor = anomaly_monitor.maybe_start_monitor(settings)
+    except Exception as e:  # detector là phụ: lỗi dựng không được chặn khởi động backend
+        logger.exception("Không khởi động được detector bất thường")
+        print(f"Anomaly detector: off (lỗi khởi động: {e})")
+        monitor = None
     yield
     print("Shutting down...")
     if monitor is not None:

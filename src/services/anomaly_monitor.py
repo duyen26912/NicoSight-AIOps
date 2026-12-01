@@ -13,6 +13,11 @@ như mọi nguồn alert khác. Nhờ vậy alert của detector gom chung incid
   cũ ở một chu kỳ không tính là bình thường (giữ nguyên bộ đếm): mất dữ liệu không phải bằng chứng đã hồi phục.
   Khác fit offline (`eval/bench/anomaly_fit.py` kết thúc một đợt ở bucket bình thường đầu tiên): live chờ đủ
   `resolve_cycles` để alert không bật / tắt liên tục quanh ngưỡng.
+- Cửa sổ truy vấn kẹp không sớm hơn `end − 3h`. Cặp firing có baseline đóng băng `[first_seen − baseline,
+  first_seen)` bắt đầu trước mép cửa sổ (sự cố dài hơn 3h − baseline, hoặc alert nạp lại có `starts_at` cũ) thì
+  baseline bị cắt: chu kỳ đó không tính là bằng chứng bình thường (giữ bộ đếm, như series thiếu), cảnh báo một lần
+  mỗi cặp. Hệ quả: alert như vậy không tự resolve nữa (baseline luôn bị cắt), chờ người resolve; chấp nhận giữ
+  firing hơn là resolve nhầm một sự cố dài.
 - Restart: `restore()` nạp lại alert anomaly đang firing từ `IncidentService` để chu kỳ sau resolve được.
 - Lỗi datasource / bất kỳ exception nào trong chu kỳ → log warning, bỏ chu kỳ; thread không chết.
 
@@ -58,6 +63,7 @@ Key = tuple[str, str]  # (service, tín hiệu datasource)
 class _Firing:
     first_seen: datetime
     normal_cycles: int = 0
+    warned_truncated: bool = False
 
 
 class AnomalyMonitor:
@@ -128,6 +134,7 @@ class AnomalyMonitor:
                 continue
             evaluated.append(anomaly.resample(s, self._interval))
         seen = {(s.service, s.signal) for s in evaluated}
+        truncated = {k for k, f in self._firing.items() if f.first_seen - baseline < start}
 
         ends = {k: f.first_seen for k, f in self._firing.items()}
         detections = anomaly.scan(evaluated, self._params, baseline_end=ends)
@@ -153,6 +160,15 @@ class AnomalyMonitor:
                 f.normal_cycles = 0
                 continue
             if key not in seen:  # không có dữ liệu chu kỳ này: không tính là bình thường
+                continue
+            if key in truncated:  # baseline đóng băng bị kẹp 3h cắt: không đủ căn cứ để nói đã hồi phục
+                if not f.warned_truncated:
+                    f.warned_truncated = True
+                    logger.warning(
+                        "Detector bất thường: %s:%s firing từ %s, baseline đóng băng nằm ngoài cửa sổ %s phút; "
+                        "giữ firing, không tự resolve",
+                        key[0], key[1], f.first_seen.isoformat(), int(MAX_LOOKBACK.total_seconds() // 60),
+                    )
                 continue
             f.normal_cycles += 1
             if f.normal_cycles >= self._resolve_cycles:
