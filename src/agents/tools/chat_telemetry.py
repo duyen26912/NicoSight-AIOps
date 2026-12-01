@@ -122,6 +122,7 @@ _LOG_KEYS = {
     "message": ("message", "msg"),
     "error": ("error", "err", "exception"),
 }
+_EMBEDDED_JSON = re.compile(r"\{.{40,}\}")  # object JSON dài nhúng trong message (vd. request của Charge)
 LOG_BUDGET = 2300  # ký tự cho phần dòng log (giới hạn kết quả tool là 2.500)
 LOG_LINE_CHARS = 220
 
@@ -142,7 +143,8 @@ def compact_log_line(line: str) -> str:
             pick = {k: next((data[n] for n in names if data.get(n) not in (None, "")), None)
                     for k, names in _LOG_KEYS.items()}
             parts = [str(pick["level"]).upper()] if pick["level"] else []
-            parts.append(str(pick["message"]) if pick["message"] is not None else "(không có message)")
+            msg = str(pick["message"]) if pick["message"] is not None else "(không có message)"
+            parts.append(_EMBEDDED_JSON.sub("{…}", msg))  # payload chi tiết không giúp chẩn đoán, chỉ tốn chỗ
             if pick["error"]:
                 parts.append(f"error={pick['error']}")
             body = " ".join(parts)
