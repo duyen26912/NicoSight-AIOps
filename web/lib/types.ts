@@ -39,7 +39,7 @@ export type Severity = "critical" | "error" | "warning" | "info";
 
 export interface Alert {
   id: string;
-  source: "alertmanager" | "pagerduty";
+  source: "alertmanager" | "pagerduty" | "anomaly"; // anomaly: detector nền G4-01
   dedup_key: string;
   status: "firing" | "resolved";
   acknowledged: boolean;

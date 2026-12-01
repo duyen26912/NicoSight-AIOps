@@ -14,7 +14,11 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const SOURCE_LABEL: Record<string, string> = { alertmanager: "Alertmanager", pagerduty: "PagerDuty" };
+const SOURCE_LABEL: Record<string, string> = {
+  alertmanager: "Alertmanager",
+  pagerduty: "PagerDuty",
+  anomaly: "Detector bất thường",
+};
 
 const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
 

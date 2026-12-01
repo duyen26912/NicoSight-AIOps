@@ -163,16 +163,21 @@ export function AlertsTable({ alerts }: { alerts: Alert[] }) {
                   <TableCell className="text-sm text-muted-foreground">{a.source}</TableCell>
                   <TableCell className="text-sm whitespace-nowrap tabular-nums">{formatDateTime(a.starts_at)}</TableCell>
                   <TableCell className="pr-3 text-center">
-                    <a
-                      href={monitoring?.urls.alertmanager}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      aria-label={`Xem chi tiết alert ${a.name} trên Alertmanager (mở tab mới)`}
-                      title="Xem chi tiết trên Alertmanager"
-                      className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "text-primary")}
-                    >
-                      <ExternalLinkIcon className="size-4" aria-hidden />
-                    </a>
+                    {/* Chỉ alert của Alertmanager mới có trên Alertmanager (PagerDuty / detector bất thường thì không) */}
+                    {a.source === "alertmanager" ? (
+                      <a
+                        href={monitoring?.urls.alertmanager}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Xem chi tiết alert ${a.name} trên Alertmanager (mở tab mới)`}
+                        title="Xem chi tiết trên Alertmanager"
+                        className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "text-primary")}
+                      >
+                        <ExternalLinkIcon className="size-4" aria-hidden />
+                      </a>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
