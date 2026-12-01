@@ -21,7 +21,6 @@ from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  #
 from src.models.auth import User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
-from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
 from src.models.knowledge import (  # noqa: E402
     KnowledgeSummary,
     RejectionMemoryItem,
@@ -30,7 +29,10 @@ from src.models.knowledge import (  # noqa: E402
     SourceStats,
     TrainBucket,
 )
+from src.models.postmortem import PostMortem, PostMortemSections, render_markdown  # noqa: E402
+from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
 from src.models.rca import Citation, Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
+from src.services.postmortem import build_sections  # noqa: E402
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
 T0 = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)  # mốc giả cố định để file sinh ra ổn định
@@ -233,6 +235,11 @@ def audit_log() -> AuditLog:
         (t(-2), "sre1", "chaos.inject", "payment-memory-leak", "ok", {"chaos_id": "ch_0f1e2d3c"}),
         (t(2.5), "sre1", "proposal.submit", "p_1a2b3c4d", "ok", {}),
     ]
+    return chain(rows)
+
+
+def chain(rows: list[tuple]) -> AuditLog:
+    """Dựng hash chain đúng cho các dòng (at, actor, action, target, outcome, detail); trả mới nhất trước."""
     records, prev = [], GENESIS_HASH
     for i, (at, actor, action, target, outcome, detail) in enumerate(rows, start=1):
         body = {"id": i, "at": at.isoformat().replace("+00:00", "Z"), "actor": actor, "action": action,
@@ -241,6 +248,46 @@ def audit_log() -> AuditLog:
         records.append(rec)
         prev = rec.hash
     return AuditLog(items=list(reversed(records)), chain_ok=True)
+
+
+# ---------------- US06: audit theo incident (contract G5-04) + post-mortem (G5-03) ----------------
+def incident_audit_rows() -> list[tuple]:
+    """Audit của incident đã xử lý (`incident.resolved`): đúng action / target mà backend ghi thật."""
+    inc, pid = "inc-9a0b1c2d3e", "p_9c0d1e2f"
+    return [
+        (t(-56), "agent", "proposal.create", pid, "ok",
+         {"incident_id": inc, "action": "rollout_restart", "target": "cartservice", "replicas": None, "pod": None,
+          "dry_run_ok": True}),
+        (t(-55.5), "sre2", "incident.view", inc, "ok", {"role": "sre"}),
+        (t(-55), "sre2", "proposal.submit", pid, "ok", {"incident_id": inc, "role": "sre"}),
+        (t(-54.8), "lead1", "incident.view", inc, "ok", {"role": "lead"}),
+        (t(-54.5), "sre2", "proposal.approve", pid, "blocked",
+         {"code": "ROLE_FORBIDDEN", "message": "Cần vai trò lead", "role": "sre"}),
+        (t(-54), "lead1", "proposal.approve", pid, "ok",
+         {"incident_id": inc, "recheck": {"policy": "pass", "dry_run": "pass"}, "role": "lead"}),
+        (t(-53), "system", "executor.run", pid, "ok", {"incident_id": inc, "action": "rollout_restart",
+                                                       "target": "cartservice", "status": "executed"}),
+    ]
+
+
+def incident_audit() -> AuditLog:
+    """`GET /audit?incident_id=inc-9a0b1c2d3e` (mock: chuỗi riêng; log thật thì id lấy từ log chung, không liên tục)."""
+    return chain(incident_audit_rows())
+
+
+def postmortems() -> tuple[PostMortem, PostMortem]:
+    inc = incident_resolved()
+    sections = build_sections(inc, incident_audit().items)
+    draft = PostMortem(incident_id=inc.id, status="draft", revision=0, sections=sections,
+                       markdown=render_markdown(inc.id, sections), generated_at=t(-49))
+    edited = PostMortemSections(**{
+        **sections.model_dump(),
+        "outcome": sections.outcome + "\n\n**Ghi chú của SRE:** cartservice chạy lại bình thường sau restart; "
+                                      "theo dõi thêm 1 giờ không thấy lỗi lặp lại.",
+    })
+    saved = PostMortem(incident_id=inc.id, status="saved", revision=1, sections=edited,
+                       markdown=render_markdown(inc.id, edited), generated_at=t(-49), saved_by="sre2", saved_at=t(-40))
+    return draft, saved
 
 
 def chaos_status() -> ChaosStatus:
@@ -336,6 +383,10 @@ def build() -> dict[str, object]:
     out["chaos.scenarios"] = [dump(s) for s in CHAOS_SCENARIOS]
     out["chaos.status"] = dump(chaos_status())
     out["audit"] = dump(audit_log())
+    out["audit.incident.resolved"] = dump(incident_audit())
+    draft, saved = postmortems()
+    out["postmortem.draft"] = dump(draft)
+    out["postmortem.saved"] = dump(saved)
     out["knowledge.summary"] = dump(knowledge_summary())
     out["knowledge.rejections"] = dump(knowledge_rejections())
     runbooks, runbook = knowledge_runbooks()
@@ -358,6 +409,8 @@ def build() -> dict[str, object]:
             ("ALREADY_RETRACTED", "Lý do reject này đã được thu hồi"),
             ("KNOWLEDGE_LEAK", "Lý do thu hồi nhắc case đề đánh giá hoặc inject_time, không được lưu"),
             ("KNOWLEDGE_UNAVAILABLE", "Chưa cấu hình cơ sở dữ liệu nên chưa có kho tri thức"),
+            ("INCIDENT_NOT_ENDED", "Incident đang ở trạng thái awaiting_approval, chỉ có post-mortem khi đã kết thúc"),
+            ("POSTMORTEM_CONFLICT", "Post-mortem đã được lưu ở revision 2 (đang sửa từ 1); tải lại rồi sửa tiếp"),
         ]
     }
     return out

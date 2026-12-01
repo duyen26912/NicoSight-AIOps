@@ -2,9 +2,10 @@
 // Dùng để dựng UI khi backend chưa có endpoint (đang trả 501), vd. bật bằng NEXT_PUBLIC_USE_MOCKS=1.
 import type {
   AuditLog, ChaosScenario, ChaosStatus, Incident, IncidentDetail, User, ApiErrorBody, ErrorCode,
-  KnowledgeSummary, RejectionPage, RunbookDetail, RunbookSummary,
+  KnowledgeSummary, PostMortem, RejectionPage, RunbookDetail, RunbookSummary,
 } from "../types";
 
+import auditIncidentResolved from "./audit.incident.resolved.json";
 import audit from "./audit.json";
 import chaosScenarios from "./chaos.scenarios.json";
 import chaosStatus from "./chaos.status.json";
@@ -20,6 +21,8 @@ import knowledgeRunbooks from "./knowledge.runbooks.json";
 import knowledgeSummary from "./knowledge.summary.json";
 import lead1 from "./me.lead1.json";
 import sre1 from "./me.sre1.json";
+import postmortemDraft from "./postmortem.draft.json";
+import postmortemSaved from "./postmortem.saved.json";
 
 const details = [awaitingApproval, draftProposal, uncertain, resolved] as unknown as IncidentDetail[];
 
@@ -31,6 +34,10 @@ export const mocks = {
   chaosScenarios: chaosScenarios as unknown as ChaosScenario[],
   chaosStatus: chaosStatus as unknown as ChaosStatus,
   audit: audit as unknown as AuditLog,
+  /** GET /audit?incident_id= (G5-04): audit của incident đã xử lý, gồm incident.view và lần approve bị chặn. */
+  auditByIncident: { "inc-9a0b1c2d3e": auditIncidentResolved } as unknown as Record<string, AuditLog>,
+  /** GET /incidents/inc-9a0b1c2d3e/postmortem (G5-03): bản nháp tự sinh (revision 0) và bản SRE đã lưu (revision 1). */
+  postmortem: { draft: postmortemDraft as unknown as PostMortem, saved: postmortemSaved as unknown as PostMortem },
   errors: errors as unknown as Record<ErrorCode, ApiErrorBody>,
   /** Trang Memory (G4-14 / G4-15): 3 lý do reject (2 còn hiệu lực, 1 đã thu hồi), 7 runbook, chi tiết rb-02. */
   knowledge: {
