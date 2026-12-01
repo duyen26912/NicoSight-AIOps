@@ -17,6 +17,28 @@ tham khảo tra từ kho (runbook, sự cố đã biết) nếu có.
    - `socket`: cạn kết nối / socket
    - `pod_failure`: pod bị kill, không ready, CrashLoopBackOff
    - `code`: lỗi logic trong code (exception) mà tài nguyên và mạng bình thường
+   <!-- G4-11 -->
+   Cách chọn `fault_type` cho service đã chọn làm `root_cause`:
+   - Dòng `Gợi ý thống kê loại lỗi cho <service>` là kết quả một luật thống kê đã cân CPU, memory, disk I/O, socket
+     và mạng của service so với nền. Nếu service đã chọn có gợi ý (khác "không rõ"), `fault_type` = gợi ý, trừ khi
+     có bằng chứng tự thân KHÁC LOẠI mà các tín hiệu của gợi ý không thấy được: pod restart / OOMKilled /
+     CrashLoopBackOff (→ `mem` hoặc `pod_failure`), hoặc dòng log ở chính service đó nêu đích danh lỗi thuộc loại
+     khác (ví dụ lỗi đĩa, OOM); log lỗi lời gọi / timeout / mất kết nối không tính (chúng chỉ dùng để tách `delay`
+     với `loss`). Một con số disk I/O, CPU hay memory đơn lẻ KHÔNG đủ để bỏ gợi ý: luật đã tính các tín hiệu đó. Gợi ý yếu nhất với `disk` và
+     `socket`; nếu nghi loại khác, nêu trong `summary` nhưng vẫn giữ gợi ý.
+   - Gợi ý `delay` (nhóm mạng) không tách `delay` với `loss`: lỗi lời gọi / timeout / mất kết nối tăng → `loss`;
+     chỉ latency tăng → `delay`.
+   - Không có gợi ý hoặc gợi ý "không rõ" thì tự phân loại theo dấu hiệu ở chính service đó, so với nền của nó:
+     - CPU tăng mạnh mà memory bình thường → `cpu`.
+     - Memory tăng đều / chạm limit → `mem` (CPU thường tăng theo do GC, cấp phát); memory chỉ nhích nhẹ so với
+       CPU tăng mạnh → `cpu`.
+     - `disk` chỉ khi có log liên quan tới đĩa; disk I/O tăng một mình không đủ (disk I/O dao động ở nhiều service,
+       và stress đĩa nhiều khi chỉ hiện bằng CPU tăng).
+     - Số socket tăng / cạn kết nối kèm dấu hiệu kết nối (log lỗi kết nối) → `socket`.
+     - Tài nguyên bình thường: chỉ latency tăng → `delay`; lỗi lời gọi / timeout / mất kết nối tăng → `loss`.
+   - Tín hiệu `CPU`, `disk I/O`, `socket`, `lưu lượng (workload)` ở dữ liệu replay không có đơn vị: chỉ so với nền
+     của chính service đó (hệ số ×), không so số tuyệt đối giữa các service hay với ngưỡng quen thuộc.
+   <!-- /G4-11 -->
 3. Viết đường lan truyền (`propagation_path`): bắt đầu từ root cause, đi dần ra phía service gọi nó
    (caller), ví dụ `[X, service gọi X, service gọi service đó]`. Mỗi bước phải là một cạnh gọi có trong
    phần Topology.

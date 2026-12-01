@@ -78,6 +78,9 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 
 | Split | Phương thức | Bộ | n | lỗi | AC@1 service | AC@3 service | Avg@5 service | AC@1 service+fault | Avg@5 service+fault | git |
 |---|---|---|---|---|---|---|---|---|---|---|
+| train | agent | re1-ob | 125 | 0 | 0.736 [0.66, 0.81] | 0.888 [0.83, 0.94] | 0.856 | 0.440 [0.35, 0.53] | 0.440 | 1d1abb9a |
+| train | agent | re2-ss | 90 | 0 | 0.933 [0.88, 0.98] | 0.989 [0.97, 1.00] | 0.976 | 0.489 [0.39, 0.59] | 0.489 | 1d1abb9a |
+| train | agent | gộp | 215 | 0 | 0.819 [0.77, 0.87] | 0.930 [0.89, 0.96] | 0.906 | 0.460 [0.39, 0.53] | 0.460 | 1d1abb9a |
 | train | baro | re1-ob | 125 | 0 | 0.536 [0.45, 0.62] | 0.840 [0.78, 0.90] | 0.797 | 0.480 [0.39, 0.57] | 0.669 | 278a9d1 |
 | train | baro | re2-ss | 90 | 0 | 0.833 [0.76, 0.91] | 0.978 [0.94, 1.00] | 0.947 | 0.511 [0.41, 0.61] | 0.582 | 278a9d1 |
 | train | baro | gộp | 215 | 0 | 0.660 [0.60, 0.72] | 0.898 [0.86, 0.93] | 0.860 | 0.493 [0.43, 0.56] | 0.633 | 278a9d1 |
@@ -87,7 +90,7 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 | train | mmbaro | re1-ob | 125 | 0 | 0.712 [0.63, 0.79] | 0.928 [0.88, 0.97] | 0.888 | 0.576 [0.49, 0.66] | 0.779 | 278a9d1 |
 | train | mmbaro | re2-ss | 90 | 0 | 0.067 [0.02, 0.12] | 0.956 [0.91, 0.99] | 0.762 | 0.067 [0.02, 0.12] | 0.489 | 278a9d1 |
 | train | mmbaro | gộp | 215 | 0 | 0.442 [0.38, 0.51] | 0.940 [0.91, 0.97] | 0.835 | 0.363 [0.30, 0.43] | 0.658 | 278a9d1 |
-| dev | agent | re2-ob | 30 | 0 | 0.933 [0.83, 1.00] | 1.000 [1.00, 1.00] | 0.987 | 0.433 [0.27, 0.60] | 0.433 | 97561da |
+| dev | agent | re2-ob | 30 | 0 | 1.000 [1.00, 1.00] | 1.000 [1.00, 1.00] | 1.000 | 0.733 [0.57, 0.87] | 0.733 | 1d1abb9-dirty |
 | dev | agent-norag | re2-ob | 30 | 0 | 0.967 [0.90, 1.00] | 1.000 [1.00, 1.00] | 0.993 | 0.233 [0.10, 0.40] | 0.233 | 90de963-dirty |
 | dev | baro | re2-ob | 30 | 0 | 0.867 [0.73, 0.97] | 0.967 [0.90, 1.00] | 0.960 | 0.533 [0.37, 0.70] | 0.600 | 278a9d1 |
 | dev | baro-rcaeval | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.760 | 0.100 [0.00, 0.23] | 0.393 | 278a9d1 |
@@ -99,7 +102,8 @@ Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` c
 
 | Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| dev | agent | 30 | 30/30 | 1/30 | 1.000 | 0.967 | 22/30 | 0.001 / 0.001 / 0.039 | 18.403 / 20.361 | 0.625 (0.625) | 0.000 (0.000) | 0.000 (0.000) | 97561da |
+| train | agent | 215 | 212/215 | 59/215 | 1.000 | 0.736 | — | 0.001 / 0.001 / 0.165 | 9.145 / 11.801 | 0.000 (0.000) | 0.000 (0.000) | 0.000 (0.000) | 1d1abb9a |
+| dev | agent | 30 | 30/30 | 0/30 | 1.000 | 1.000 | — | 0.001 / 0.001 / 0.030 | 13.395 / 16.465 | 0.125 (0.125) | 0.000 (0.000) | 0.000 (0.000) | 1d1abb9-dirty |
 | dev | agent-norag | 30 | 30/30 | 7/30 | 1.000 | 0.767 | 0/30 | 0.001 / 0.001 / 0.030 | 14.643 / 23.398 | 0.250 (0.250) | 0.000 (0.000) | 0.000 (0.000) | 90de963-dirty |
 <!-- bench:end -->
 
@@ -191,6 +195,79 @@ Cách đọc:
   tay khác định dạng ("memory tăng rất mạnh, latency tăng") trả về thẻ `cpu`. Nên tìm riêng runbook và thẻ Train.
 - Chi phí: nhúng 215 thẻ 33.587 token = 0,00067 USD (một lần, init container); mỗi truy vấn < 0,000001 USD.
 <!-- G4-07:END -->
+
+<!-- G4-11:BEGIN -->
+## G4-11: AC@1 service + fault của investigator single (viết tay, 30/11)
+
+**Kết quả Dev (lượt duy nhất sau khi sửa):** AC@1 service + fault **0.733** [0.57, 0.87], đạt tiêu chí ≥ 0.533
+(bằng `baro`); AC@1 service 1.000 và grounding 1.000, không giảm. Lượt `dev-agent-20261130T050557`, `gpt-6-luna`,
+1 lần / case, 0,030 USD. Git ghi `1d1abb9-dirty` vì lúc chạy, patch `fault_hint.py` chưa commit. Theo người chạy,
+cây làm việc khi đó chỉ khác `1d1abb9` ở `src/evidence/fault_hint.py` và `tests/test_evidence/test_fault_hint.py`
+(không đổi prompt hay `collect.py`); patch được commit nguyên văn thành `adf4ece` sau lượt chạy, không sửa thêm
+(`git diff --stat 1d1abb9 adf4ece` chỉ chạm hai file đó).
+
+**Đọc cùng bảng bench tự sinh (sau khi merge develop 01/12):** dòng `dev / agent` là lượt này (mới nhất của
+method `agent`), tức investigator **single**, kho RAG trống (0 citation), trên nền trước G4-02.2 / G4-08 / G4-21. Mặc
+định hiện tại của develop là **react + RAG**: chưa có lượt Dev nào đo react + RAG cùng sửa của G4-11. Các lượt
+`agent` trước (single / react có RAG, service + fault 0.367–0.433, chưa có sửa G4-11) xem mục G4-02 và G4-08.
+
+Dev đã được dùng hai lần trong G4-11: đáp án của lượt G3-17 (24/11) để phân tích nguyên nhân lỗi (định hướng sửa,
+không chọn tham số), và lượt này để lấy số cuối. Không chạy Dev nào khác.
+
+| Dev RE2-OB (30 case) | G3-17 `b45b47f` (24/11) | G4-11 `adf4ece` (30/11) |
+|---|---|---|
+| AC@1 service + fault | 0.300 [0.13, 0.47] | **0.733** [0.57, 0.87] |
+| AC@1 service | 0.967 | 1.000 |
+| Output hợp lệ / uncertain | 29/30 / 10 | 30/30 / 0 |
+| Grounding / path hợp lệ | 1.000 / 0.724 | 1.000 / 1.000 |
+| Chi phí tổng, thời gian p50 | 0,028 USD, 22,0 s | 0,030 USD, 13,4 s |
+| McNemar AC@1 service vs `baro` | p = 0.375 | p = 0.125 (agent hơn 4 case, thua 0) |
+
+Đúng loại lỗi theo từng loại (5 case mỗi loại), G3-17 → G4-11: cpu 0 → 5, delay 3 → 5, disk 0 → 2, loss 1 → 2,
+**mem 5 → 3**, socket 0 → 5. `mem` giảm vì G3-17 đoán `mem` cho 13/30 case (trúng hết mem thật nhờ đoán thừa); gợi ý
+mới tách mem khỏi cpu chặt hơn. RAG không đóng góp: 0 case có trích dẫn (G4-08 chưa nối vào investigator).
+
+### Nguyên nhân và cách sửa
+
+- **Phân tích 21 case Dev sai của G3-17** (`eval/bench/fault_analysis.py`, trên đúng sổ evidence LLM đã thấy, chỉ để
+  hiểu lỗi, không để chọn tham số): 6 thiếu tín hiệu trong evidence, 4 tín hiệu không phân biệt được, 10 uncertain,
+  1 output không hợp lệ. Mọi case chỉ có `error_ratio, latency, memory, request_rate` trong evidence.
+- **Nguyên nhân chính:** ở replay, `cpu`, `diskio`, `socket`, `workload` giữ tên gốc của RCAEval, còn
+  `collect._series_evidence` chỉ nhận tên tín hiệu live, nên ba loại lỗi cpu / disk / socket không bao giờ có bằng chứng.
+- **Sửa tầng tất định trước:** đưa tín hiệu replay vào evidence, đánh dấu bằng `level()` như thẻ Train (`diskio` nền 0
+  chỉ đánh dấu khi ≥ 1e5); thêm dòng gợi ý loại lỗi thống kê `src/evidence/fault_hint.py` cho mỗi nghi phạm, mốc =
+  `alert_time` như thẻ Train; prompt thêm taxonomy chung và "theo gợi ý trừ khi có bằng chứng tự thân khác loại".
+- **Tham số chỉ dùng Train.**
+  - Trước debate (`456ab94`): fit lưới trên RE2-SS (`eval/bench/fit_fault_hint.py`), gợi ý đúng loại ở service gốc
+    52/90 RE2-SS, 86/125 RE1-OB (argmax: 46/90, 78/125).
+  - Debate tự động (một agent sửa, một agent phản biện chỉ đọc), chấm bằng proxy tất định trên cả 215 case Train
+    (BARO top-1 cho service + gợi ý cho loại lỗi, kèm toàn bộ pytest). Thay đổi (`adf4ece`): bỏ điều kiện
+    disk / socket ≥ cpu (stress đĩa / socket kéo CPU ×10–×380), `disk_min` 1.0, `socket_min` 0.8, luật "latency
+    tăng ≥ ×5 và trội CPU / RAM → delay" chỉ bật ở replay. Proxy service + fault của **phần tất định** 0.451 → 0.553
+    (số proxy, không phải lượt agent có LLM), không case nào từ đúng thành sai.
+
+### Lượt agent trên Train (chỉ đáp án Train)
+
+| Lượt | Code | service | service + fault | uncertain | chi phí |
+|---|---|---|---|---|---|
+| `train-agent-20261126T111912` | `1962e7a` | 0.819 | 0.451 | 46 | 0,168 USD |
+| `train-agent-20261126T133333` | `1d1abb9` | 0.819 | 0.460 (RE1-OB 0.440, RE2-SS 0.489) | 59 | 0,165 USD |
+
+Cả hai chưa đạt mốc `baro` Train (0.493) và chạy trước patch debate (chưa có lượt Train agent sau `adf4ece`).
+Ở lượt 2, LLM theo gợi ý 150/151 case đúng service: điểm loại lỗi của agent thực chất là điểm của luật. Phần
+thiếu chủ yếu do bỏ kết luận ở RE1-OB (chỉ có metrics, quy tắc cần ≥ 2 nguồn): cho case uncertain lấy hạng 1 + gợi
+ý thì đạt 0.544 (mô phỏng không gọi LLM). Dev / Test là RE2-OB có trace và log nên không gặp vấn đề này.
+
+### Giới hạn
+
+- 30 case, mỗi loại lỗi 5: CI rộng; số Test (60 case RE2-OB, ~10/12) có thể thấp hơn.
+- Ngưỡng được quét trên cả 215 case Train, nhưng tín hiệu disk I/O / socket chỉ có ở RE2-SS, nên ngưỡng disk /
+  socket thực chất dựa trên 15 case mỗi loại; vùng ổn định của `socket_min` hẹp (0.75–0.85).
+- Luật latency trội và tín hiệu disk / socket chỉ có ở replay: live (đợt W4) không hưởng phần này.
+- Tập generalization (RE2-TT, RE3-OB) chưa đo; ngưỡng fit trên Sock Shop có thể không đúng với TrainTicket.
+- Luật latency trội có thể gợi ý nhầm `delay` cho lỗi CPU ở service có nền CPU cao (ρ₀ ≥ 0.7); Train không có case
+  như vậy (mọi lỗi cpu ở service gốc tăng CPU ≥ ×8).
+<!-- G4-11:END -->
 
 ---
 

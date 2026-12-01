@@ -129,6 +129,26 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **30/11 — G4-11, chỉnh `fault_hint` bằng debate trên Train, rồi chạy Dev một lần:**
+  - Chỉnh gợi ý loại lỗi bằng hai session Claude Code tranh luận (A sửa code, B phản biện chỉ đọc), chấm bằng proxy
+    tất định trên 215 case **Train** (BARO top-1 + gợi ý, kèm toàn bộ pytest). Vòng debate không dùng Dev / Test.
+    Dev chỉ dùng trước đó một lần: đáp án lượt G3-17 để phân tích nguyên nhân (định hướng, không chọn tham số).
+    Proxy Train service + fault 0.451 → 0.553. Thay đổi (commit `adf4ece`): bỏ điều kiện disk / socket ≥ cpu,
+    `disk_min` 1.0, `socket_min` 0.8, luật latency trội → delay chỉ bật ở replay; hành vi live không đổi.
+  - Chưa đạt mốc `baro` Train 0.493 ở lượt Train agent (0.460, trước patch debate) nhưng vẫn chạy Dev: phần thiếu
+    nằm ở RE1-OB chỉ có metrics (agent bỏ kết luận), không có ở Dev / Test (RE2-OB). Đã thống nhất trước 26/11.
+  - **Một lượt Dev duy nhất sau khi sửa** (`dev-agent-20261130T050557`): service + fault 0.733, service 1.000, grounding 1.000,
+    uncertain 0/30, 0,030 USD. Git ghi `1d1abb9-dirty` (patch chưa commit lúc chạy); nội dung = `adf4ece`. Không
+    chỉnh gì sau lượt này. Chi tiết: `eval/results/report.md`, mục G4-11.
+  - `mem` trên Dev giảm 5/5 → 3/5 (đổi lấy cpu 0 → 5, socket 0 → 5): ghi nhận, không chỉnh trên Dev.
+  - Hướng sửa A (`grounding.py`: số nguồn bắt buộc theo nguồn có thật) vẫn chờ Hiếu duyệt; không cần cho Dev / Test.
+  - **01/12 — merge develop (15c2b90) vào `feat/G4-11`:** đưa sửa G4-11 vào cấu trúc `read_*` của G4-02.2
+    (`read_golden_signals` / `read_resources` thêm tham số tuỳ chọn `keep`, hàm mới `read_fault_hint` +
+    `fault_hint_cuts`; tool react gọi như cũ không đổi). `scripts/build_train_cards.py` lấy bản develop (dùng
+    `src/evidence/signature.py` của G4-08); `deviation.py` của G4-11 giữ lại, test khẳng định hai module đo cùng
+    thước, chờ Hiếu quyết gộp. **Sinh lại `tests/fixtures/collect_golden.json`** (test refactor G4-02.2): cố ý, mỗi
+    kịch bản chỉ thêm 5 dòng "Gợi ý thống kê loại lỗi" ở cuối sổ + `counts.fault_hint`; ID dòng cũ và chuỗi lời gọi
+    DataSource giữ nguyên (không đọc nguồn lần hai).
 - **30/11 — G5-01, thông báo incident ra Slack (đổi scope, PRD v2.9, brief v1.5):**
   - Lý do: dashboard realtime (F3) chỉ có ích khi đang mở; SRE / Team Lead cần biết ngay khi có incident, khi
     chẩn đoán ra Uncertain và khi có đề xuất chờ duyệt (hết hạn sau 15 phút). Slack chuyển từ Ngoài phạm vi sang
@@ -365,6 +385,17 @@
     0.300); service 0.933 / 0.967 (RAG mất `re2-ob-0061`); uncertain 3 / 7; path 0.900 / 0.767; 20/30 case có
     citation, 0 bị Verifier bỏ; chi phí p50 0,0013 USD. Vẫn dưới `baro` ở service + fault (0.533); cpu / disk 0/5.
     Chi tiết `eval/results/report.md`, mục G4-08. Giữ RAG bật mặc định.
+- **26/11 — G4-11, taxonomy loại lỗi trong prompt:**
+  - Lịch sử prompt: `rca_mvp.md` sửa 26/11 (G4-11): taxonomy fault + cách dùng dòng gợi ý thống kê; căn cứ chỉ từ
+    thẻ / số đo Train (G4-07, fit fault_hint trên Train RE2-SS), không từ Dev. Phần thêm nằm giữa
+    `<!-- G4-11 -->` … `<!-- /G4-11 -->`; test chặn rò rỉ id case / tên tập / tên service mới trong khối đó.
+  - Hai câu "CPU tăng theo memory leak" và "stress đĩa nhiều khi chỉ hiện bằng CPU" lấy từ thống kê thẻ Train
+    (G4-07); "gợi ý yếu nhất với disk / socket" lấy từ fit trên Train (đúng 52/90, disk 3/15, socket 0/15; prompt
+    không ghi số hay tên tập).
+  - Chặt hơn quy ước 22/11 ("mọi chỉnh prompt / config chỉ dựa trên Dev"): ở G4-11 tham số được fit và chọn trên
+    Train, Dev chỉ chạy **một lần** để lấy số cuối, không dùng để chỉnh tiếp.
+  - Sửa thêm sau lượt Train agent (chỉ dùng đáp án Train): LLM bỏ gợi ý ở 15/161 case và sai cả 15 (chủ yếu
+    delay→disk); prompt buộc theo gợi ý trừ khi có bằng chứng tự thân khác loại.
 - **26/11 — G4-07, thẻ sự cố tập Train cho RAG:**
   - Thẻ sinh **bằng code, không LLM** (`scripts/build_train_cards.py`) từ đề mù Train qua `ReplayDataSource` + đáp án
     Train, commit vào `knowledge/train_incidents/cards.jsonl` (215 thẻ) để init container `ingest-knowledge` nạp như
