@@ -274,9 +274,20 @@ def test_real_payment_log_with_offset_timestamp_is_compacted_and_masked():
     from src.agents.tools.chat_telemetry import compact_log_line
 
     out = compact_log_line(REAL_CHARGE)
-    assert out.startswith("15:52:42 INFO PaymentService#Charge invoked with request")
+    assert out == "15:52:42 INFO PaymentService#Charge invoked with request {…}"
     for leak in ("4432", "8015", "0454", "672", "2030", "hostname", "1796111562960"):
         assert leak not in out, leak
     escaped = 'msg {\\"credit_card_cvv\\":123,\\"password\\":\\"hunter22\\"}'
     red = redact_sensitive(escaped)
     assert "123" not in red and "hunter22" not in red
+
+
+def test_twenty_real_payment_lines_fit():
+    lines = []
+    for i in range(10):
+        lines.append(LogLine(ROOT_CAUSE, f"{ROOT_CAUSE}-cf7d8c6f4-qqfjq", REAL_CHARGE.replace("15:52:42", f"15:52:{i:02d}")))
+        lines.append(LogLine(ROOT_CAUSE, f"{ROOT_CAUSE}-cf7d8c6f4-qqfjq",
+                             f'2026-12-01T15:52:{i:02d}.5+07:00 {{"severity":"info","time":1,"pid":1,"name":"x",'
+                             f'"message":"Transaction processed: visa ending 7521 Amount: CAD1363.273001315"}}'))
+    out = World(PromDS(logs=lines)).run("fetch_logs", service=ROOT_CAUSE, limit=20).content
+    assert out.startswith("20 dòng log") and "bỏ" not in out
