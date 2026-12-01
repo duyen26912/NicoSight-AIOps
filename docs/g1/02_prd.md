@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.9 | Ngày cập nhật | 30/11/2026 |
+| Phiên bản | v2.10 | Ngày cập nhật | 01/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -202,6 +202,7 @@ sequenceDiagram
 | [F8](#f8) | Post-mortem tự sinh và lịch sử incident | Có timeline, root cause, cách xử lý; SRE sửa được trước khi lưu |
 | [F9](#f9) | RAG và memory | Kho RAG không chứa case Dev / Test; kết luận ghi rõ tài liệu đã tham khảo |
 | [F10](#f10) | Nút inject sự cố cho giám khảo | 1 trong 7 kịch bản; tự xóa sau 10 phút; tối đa 1 lần / 5 phút mỗi tài khoản |
+| [F12](#f12).1 | Phát hiện bất thường nền (anomaly detection) | Robust z-score (median / MAD) trên 3 golden signals, ≥ k chu kỳ liên tiếp; chỉ Live, bật / tắt bằng config; alert đi qua cùng đường gom incident với [F1](#f1). Từ v2.10 |
 | D1 | Chạy benchmark RCAEval | Có kết quả trên tập Test chính, so sánh với các baseline ([mục 9](#muc-9)) |
 | D2 | Đo ~10 sự cố live | Có số detection time, diagnosis time, chi phí, false positive ([mục 9](#muc-9)) |
 | D3 | README, video ~3 phút, báo cáo, slide | Đủ tài liệu nộp trước Demo Day |
@@ -215,7 +216,6 @@ sequenceDiagram
 |---|---|---|
 | [F5](#f5)+ | Blast radius | Cho biết service và số pod bị ảnh hưởng trước khi duyệt |
 | [F11](#f11) | Self-consistency | Chạy chẩn đoán 3 lần rồi bỏ phiếu; confidence theo số lần trùng kết quả |
-| [F12](#f12).1 | Anomaly detection riêng | z-score, change-point; bổ sung cho lớp thống kê |
 | [F12](#f12).2 | Thêm thao tác delete pod | 1 pod / lần, không áp dụng cho redis-cart |
 | [F12](#f12).3 | Ablation | Bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng |
 | [F12](#f12).4 | Regression test trên Dev | Chạy lại 30 case Dev mỗi khi đổi prompt hoặc config |
@@ -405,7 +405,9 @@ Chạy chẩn đoán 3 lần song song, gộp 3 bảng xếp hạng bằng cách
 
 ### F12. Các mục khác
 
-Anomaly detection riêng (z-score, change-point); thêm thao tác delete pod (1 pod / lần, không áp dụng cho redis-cart; backend chọn pod lúc tạo đề xuất nếu không chỉ định, executor kiểm pod thuộc đúng Deployment và xoá theo UID, không có rollback: pod thay thế không Ready trong 3 phút thì escalate); ablation (bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng); chạy lại 30 case Dev mỗi khi đổi prompt hoặc config (regression test).
+**F12.1 — Phát hiện bất thường nền (P0 từ v2.10, trước là mở rộng):** vòng nền chạy mỗi 30 giây, chỉ ở chế độ Live, bật / tắt bằng config (`ANOMALY_ENABLED`, mặc định tắt). Mỗi service tính robust z-score = (x − median) / (1,4826 · MAD) so với cửa sổ baseline trên 3 golden signals (request rate, tỉ lệ lỗi, latency p99); vượt ngưỡng z trong ≥ k chu kỳ liên tiếp thì tạo alert `source=anomaly` và đưa vào cùng đường gom incident của [F1](#f1) (không đụng phần chẩn đoán); về bình thường đủ số chu kỳ thì resolve. Không dùng change-point. Tham số (z, k, độ dài baseline) fit trên Train, chọn trên Dev; cấu hình hiện tại (z = 4,0, k = 2, baseline 45 phút, chu kỳ 30 giây, resolve sau 4 chu kỳ) là **tạm thời**, chờ kết quả fit. Đo ~10 sự cố live báo tách riêng hai đường phát hiện (rule Prometheus và anomaly): detection time median < 2 phút, FN ≤ 1/10, FP ≤ 1 / 8 giờ.
+
+Các mục mở rộng: thêm thao tác delete pod (1 pod / lần, không áp dụng cho redis-cart; backend chọn pod lúc tạo đề xuất nếu không chỉ định, executor kiểm pod thuộc đúng Deployment và xoá theo UID, không có rollback: pod thay thế không Ready trong 3 phút thì escalate); ablation (bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng); chạy lại 30 case Dev mỗi khi đổi prompt hoặc config (regression test).
 
 <a id="muc-5"></a>
 
@@ -1037,4 +1039,5 @@ gantt
 | 27/11/2026 | 2.7 | 8.2: ghi chú hiện thực theo code. Bước 4 chạy investigator ReAct có giới hạn (mặc định từ 27/11, theo so sánh 30 case Dev), bản 1 lần gọi là đường lùi; bảng AgentState thay bằng trạng thái thật (`InvestigationContext` / `RunResult` / `RCAResult`). Ticket G4-02 | Đỗ Hoàng |
 | 29/11/2026 | 2.8 | Ràng buộc bảo mật (mục 10): công cụ giám sát không còn "không expose" tuyệt đối. Production cho xem Grafana / Prometheus / Jaeger / Alertmanager qua nginx TLS trên subdomain riêng, chỉ sau khi đăng nhập dashboard (cookie session domain cha + `auth_request`), chặn mọi đường ghi; không thêm SSO / IdP (vẫn Out of scope). Lý do: deeplink từ evidence (G4-23) phải mở được khi giám khảo xem qua domain public, không có Tailscale. Ticket G4-25 | Khuất Duy Hiếu |
 | 30/11/2026 | 2.9 | Phạm vi (3.2, 3.3, 8.4): chuyển thông báo Slack từ Ngoài phạm vi sang Mở rộng E.7 (P2, sau MVP). Chỉ thông báo, không duyệt từ Slack; channel riêng testing / production; severity `warning` trở lên. Email vẫn ngoài phạm vi, Telegram để sau. Lý do: SRE / Team Lead biết có incident và đề xuất chờ duyệt khi không mở dashboard. Ticket G5-01 | Khuất Duy Hiếu |
+| 01/12/2026 | 2.10 | Phạm vi (3.1, 3.2, F12): chuyển F12.1 anomaly detection từ Mở rộng lên MVP (P0). Robust z-score (median / MAD) trên 3 golden signals, ≥ k chu kỳ, chỉ Live, bật / tắt bằng config; bỏ change-point; cấu hình tạm thời chờ fit Train / Dev. Lý do: (1) đợt ~10 sự cố live W4 (04–10/12) phải đo trên bản cuối, W5 cấm chỉnh agent; (2) đo FP ≤ 1 / 8 giờ cần chạy qua đêm 03–04/12 trên staging; (3) tiêu chí "Cơ bản" của đề yêu cầu agent phát hiện bất thường, hiện chỉ dựa rule ngưỡng Prometheus; (4) độc lập với RAG và ReAct, chỉ tạo alert qua `ingest`, không đụng `diagnose()`. Mốc dừng 04/12: chưa ổn định thì tắt bằng config. Ticket [G4-01](https://app.clickup.com/t/z8rp3fm90n) | Nguyễn Đức Huân |
 

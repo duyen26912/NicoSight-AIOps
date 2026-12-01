@@ -129,6 +129,19 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **01/12 — G4-01, anomaly detection nền lên P0 (F12.1, đổi scope, PRD v2.10, brief v1.6):**
+  - Lý do: đợt ~10 sự cố live (W4, 04–10/12) phải đo trên bản cuối (W5 cấm chỉnh agent); đo FP ≤ 1 / 8 giờ cần
+    chạy qua đêm 03–04/12 trên staging; tiêu chí "Cơ bản" của đề yêu cầu agent phát hiện bất thường, hiện chỉ có
+    rule ngưỡng Prometheus; detector độc lập với RAG / ReAct, chỉ tạo alert qua `ingest`, không đụng `diagnose()`.
+  - Phạm vi: robust z-score (median / MAD) trên 3 golden signals (request rate, tỉ lệ lỗi, latency p99), ≥ k chu kỳ
+    liên tiếp; chỉ Live (`DATASOURCE_MODE=live`), bật / tắt bằng `ANOMALY_ENABLED` (mặc định tắt); alert
+    `source=anomaly` vào `IncidentService.ingest`. **Không làm change-point.**
+  - Cấu hình **tạm thời** (chưa chạy fit `eval/bench/anomaly_fit.py` trên Train / Dev, sẽ chạy trên k3s-docker):
+    z = 4,0, k = 2, baseline 45 phút, chu kỳ 30 giây, resolve sau 4 chu kỳ bình thường. Có kết quả fit thì cập nhật
+    lại ở đây.
+  - Mốc dừng 04/12: nếu đến hết 04/12 detector chưa ổn định trên staging (FP > 1 / 8 giờ hoặc làm tách incident) thì
+    đặt `ANOMALY_ENABLED=false`, giữ phát hiện bằng rule Prometheus, ghi số đo đã có; đợt live W4 vẫn đúng lịch.
+    Báo cáo Track C tách riêng hai đường rule và anomaly.
 - **30/11 — G5-01, thông báo incident ra Slack (đổi scope, PRD v2.9, brief v1.5):**
   - Lý do: dashboard realtime (F3) chỉ có ích khi đang mở; SRE / Team Lead cần biết ngay khi có incident, khi
     chẩn đoán ra Uncertain và khi có đề xuất chờ duyệt (hết hạn sau 15 phút). Slack chuyển từ Ngoài phạm vi sang

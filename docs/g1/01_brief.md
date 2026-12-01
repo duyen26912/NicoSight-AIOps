@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v1.5 (cập nhật 30/11/2026) | Ngày nộp | 15/11/2026 |
+| Phiên bản | v1.6 (cập nhật 01/12/2026) | Ngày nộp | 15/11/2026 |
 | GitHub | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 | | |
 
 | Thành viên | Vai trò | Student ID |
@@ -131,6 +131,7 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 **MVP (P0) - phần bắt buộc**
 
 - Nhận alert từ Alertmanager và mock PagerDuty, gom các alert liên quan thành 1 incident.
+- Phát hiện bất thường nền (từ 01/12): robust z-score (median / MAD) trên 3 golden signals, vượt ngưỡng ≥ k chu kỳ liên tiếp thì tạo alert, đi qua cùng đường gom incident; chỉ chạy ở Live, bật / tắt bằng config; không dùng change-point. Cấu hình hiện tại tạm thời, chờ fit trên Train / chọn trên Dev.
 - Agent tìm root cause: chọn 5 service đáng ngờ nhất rồi điều tra bằng read-only tools. Kết quả có evidence và confidence; nếu thiếu căn cứ thì báo Uncertain.
 - **Cổng HITL:** đề xuất khắc phục kèm dry-run và rollback; chỉ Team Lead được duyệt, người duyệt khác người gửi (SoD), chỉ hành động trong allowlist; thực thi trên k3s sau khi duyệt; audit log không sửa được.
 - Dashboard realtime cho 2 vai SRE và Team Lead; post-mortem tự sinh.
@@ -140,7 +141,7 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 
 **Mở rộng - theo thứ tự ưu tiên**
 
-- **P1 (nên có):** blast radius cho mỗi đề xuất; self-consistency (chạy chẩn đoán 3 lần rồi bỏ phiếu); anomaly detection riêng; thao tác delete pod; ablation.
+- **P1 (nên có):** blast radius cho mỗi đề xuất; self-consistency (chạy chẩn đoán 3 lần rồi bỏ phiếu); thao tác delete pod; ablation.
 - **P2 (có thì tốt):** ITBench-AA / OpenRCA; so sánh với HolmesGPT; sự kiện deploy giả lập; rollout undo; SRE chấm điểm phần giải thích; thông báo incident ra Slack (chỉ thông báo, duyệt vẫn qua dashboard).
 
 **Out of Scope**
