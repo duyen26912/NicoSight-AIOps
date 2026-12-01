@@ -23,9 +23,10 @@ class Settings(BaseSettings):
     git_sha: str = "unknown"
     git_commit_date: str = ""
 
-    # OpenAI API key: dùng chung cho agent RCA, embedding RAG và agent chat của template. Rỗng = stub, không gọi mạng.
+    # OpenAI API key: dùng chung cho agent RCA, agent chat, embedding RAG. Rỗng = stub, không gọi mạng.
     openai_api_key: str = ""
-    # Agent chat của template (trang "AI Agent", POST /chat; src/services/llm.py, chat_graph.py). Agent RCA không dùng.
+    # Cascade model của template (src/services/llm.py): hiện chỉ judge của eval/run_eval.py dùng. Agent chat (G5-06)
+    # và agent RCA đều chạy model_rca (gpt-6-luna) qua src/agents/llm_client.py.
     model_classify: str = "gpt-4o-mini"  # cheap: classify / route / quyết định tool
     model_generate: str = "gpt-4o"  # strong: sinh câu trả lời cuối
     model_judge: str = "gpt-4o-mini"  # judge: khác model_generate mặc định
@@ -64,8 +65,17 @@ class Settings(BaseSettings):
     langfuse_base_url: str = "https://jp.cloud.langfuse.com"
     langfuse_tracing_environment: str = "development"
 
-    # Số vòng ReAct tối đa của agent chat template (chat_graph.py). Agent RCA dùng DiagnoseConfig.max_iterations.
-    agent_max_iterations: int = Field(default=8, ge=1, le=50)
+    # Agent chat chỉ đọc (G5-06, PRD E.8; chat_graph.py, trang "Trợ lý AI"). Agent RCA dùng DiagnoseConfig.
+    agent_max_iterations: int = Field(default=6, ge=1, le=20)  # số vòng gọi tool tối đa mỗi câu hỏi
+    chat_budget_usd: float = Field(default=0.05, ge=0)  # trần chi phí LLM mỗi câu hỏi; chạm trần → trả lời một phần
+    chat_timeout_s: float = Field(default=90.0, gt=0)  # thời gian tối đa mỗi câu hỏi
+    chat_window_minutes: int = Field(default=60, ge=5, le=360)  # cửa sổ telemetry mặc định của tool chat
+    chat_history_turns: int = Field(default=6, ge=0, le=20)  # số lượt hỏi / đáp trước đưa lại cho LLM
+
+    # FinOps (G5-02, PRD E.9): sổ chi phí `llm_usage`, `GET /finops/summary`. Ngân sách ngày chỉ để so sánh trên
+    # dashboard, không chặn RCA (RCA giữ trần 1 USD / incident). "Ngày" tính theo giờ địa phương UTC+offset.
+    llm_daily_budget_usd: float = Field(default=2.0, ge=0)
+    finops_utc_offset_hours: int = Field(default=7, ge=-12, le=14)
 
     # Database (G3-09): PostgreSQL 16 + pgvector, postgresql://<role>@<host>:5432/aiops. Rỗng = không dùng DB.
     # Backend chạy bằng role aiops_runtime (k3s: Secret aiops-db; local: docker compose, make db-up).

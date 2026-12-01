@@ -158,6 +158,29 @@
     được escape (chặn `<!channel>`, mention giả), chỉ gửi tóm tắt + link dashboard, không gửi log / evidence thô.
   - Telegram: tạm chưa làm; code tách kênh để cắm sau. Không đụng agent / prompt nên không ảnh hưởng freeze 09/12
     và Dev / Test.
+- **01/12 — G5-02, FinOps: sổ chi phí LLM `llm_usage` (thêm scope, PRD v2.12 E.9):**
+  - Hiện trạng: chi phí chỉ nằm trong `RCAResult.cost_usd` và trên Langfuse Cloud; chi phí chat (G5-06) không được lưu
+    ở đâu trong DB, nên không trả lời được "hôm nay tốn bao nhiêu", "ai hỏi chat nhiều", cũng không làm được trần chat
+    theo ngày.
+  - Chốt: một bảng `llm_usage` (migration 007, chỉ thêm, `aiops_runtime` chỉ INSERT / SELECT), ghi ở **hai chỗ duy nhất**
+    gọi model thật (`openai_chat`, `OpenAIEmbedder.embed`); ngữ cảnh (rca / chat / ingest, incident, câu hỏi, người
+    hỏi) truyền bằng contextvar `usage_scope`, không sửa chữ ký hàm của agent. Ghi sổ lỗi chỉ log + đếm, không làm hỏng
+    lời gọi LLM.
+  - Không đọc API Langfuse: phụ thuộc dịch vụ ngoài, CI không chạy được. Không có Postgres thì sổ trong bộ nhớ.
+  - Ngân sách ngày `LLM_DAILY_BUDGET_USD` chỉ để so sánh trên dashboard, **không chặn RCA** (RCA vẫn trần 1 USD /
+    incident, vượt → Uncertain): chặn chẩn đoán vì hết ngân sách ngày sẽ làm mất incident đúng lúc cần.
+  - Không đổi prompt / cấu hình / logic xếp hạng RCA nên không ảnh hưởng Dev / Test.
+- **01/12 — G4-04 / G5-06, trợ lý AI dạng chat chỉ đọc (đổi scope, PRD v2.11 E.8, brief v1.6):**
+  - Hiện trạng: trang "Trợ lý AI" (`/agent`) đã có giao diện, nhưng `POST /chat` vẫn là graph demo của template: tool
+    giả (`search_knowledge` mock, `calculate`, `mcp_knowledge_lookup`), `send_email` giả + duyệt qua `/chat/resume`,
+    model `gpt-4o` / `gpt-4o-mini`, prompt trong Python. Không trả lời được câu gợi ý nào của chính trang đó.
+  - Chốt: **chỉ đọc hoàn toàn**. Bỏ `send_email`, `/chat/resume`, nút duyệt; node `human_review` của graph chat chỉ
+    ghi nhận và chặn yêu cầu ghi. Thêm một đường duyệt ngoài dashboard thì Track B phải bảo vệ thêm một cửa, nên không
+    làm. Không đưa `kubectl` thô: tool cố định namespace theo app profile, vì RBAC `rca-reader` đọc được toàn cluster.
+  - Chạy `gpt-6-luna` với giao thức JSON như investigator (luna từ chối native tool calling khi bật reasoning); prompt
+    `prompts/chat_agent.md`; tối đa 6 vòng tool, trần 0,05 USD (kiểm trước mỗi lời gọi), timeout 90 giây.
+  - Không ảnh hưởng Dev / Test: graph chat tách khỏi pipeline chẩn đoán, chỉ gọi lại tool đọc của investigator, không
+    sửa prompt / cấu hình RCA. `make eval` (agent chat template) đổi sang 8 case của chat chỉ đọc; bộ chấm thật ở G4-22.
 - **29/11 — G4-25, mở công cụ giám sát trên domain production (đổi ràng buộc "không expose", PRD v2.8, brief v1.4):**
   - Lý do: deeplink Prometheus / Grafana / Jaeger từ evidence (G4-23) chỉ mở được khi có Tailscale; giám khảo và
     người xem demo vào qua `c5-app-t060.hieukd.dev` nên link chết. Chỉ production có domain; testing vẫn chỉ Tailscale.
