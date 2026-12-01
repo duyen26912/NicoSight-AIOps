@@ -18,6 +18,8 @@ như mọi nguồn alert khác. Nhờ vậy alert của detector gom chung incid
   baseline bị cắt: chu kỳ đó không tính là bằng chứng bình thường (giữ bộ đếm, như series thiếu), cảnh báo một lần
   mỗi cặp. Hệ quả: alert như vậy không tự resolve nữa (baseline luôn bị cắt), chờ người resolve; chấp nhận giữ
   firing hơn là resolve nhầm một sự cố dài.
+- Service biến mất hẳn (không còn series nào) thì monitor không báo: thiếu dữ liệu không phải bất thường;
+  trường hợp này để rule Prometheus `ServiceTrafficDrop` lo.
 - Restart: `restore()` nạp lại alert anomaly đang firing từ `IncidentService` để chu kỳ sau resolve được.
 - Lỗi datasource / bất kỳ exception nào trong chu kỳ → log warning, bỏ chu kỳ; thread không chết.
 

@@ -266,7 +266,7 @@ def latest_results(out: Path) -> dict[str, dict]:
     latest: dict[str, tuple[tuple, dict]] = {}
     for f in out.glob("anomaly-fit-*.json"):
         r = json.loads(f.read_text(encoding="utf-8"))
-        if r.get("limit") is not None:
+        if r.get("limit") is not None or not r.get("probe"):  # --limit, hoặc không case nào chạy được
             continue
         rank = (r["created"], f.stat().st_mtime_ns, f.name)
         if r["split"] not in latest or rank > latest[r["split"]][0]:
@@ -341,11 +341,11 @@ def run(split: str, configs: list[dict], *, answers: dict[str, dict], blind: Pat
               "signals_by_dataset": {ds: sorted({s for p in probes.values() if p["dataset"] == ds
                                                  for s in p["signals"]})
                                      for ds in sorted({p["dataset"] for p in probes.values()})}}
-    if split == "train":
+    if probes and split == "train":  # không case nào chạy được: không xếp hạng / chọn trên kết quả rỗng
         rows = rank_train(rows)
         result["top3"] = top_configs(rows)
         result["fp_ok_any"] = any(_fp_ok(r) for r in rows)
-    else:
+    elif probes:
         result["selected"] = select_dev(rows) if rows else None
     result["configs"] = rows
     out.mkdir(parents=True, exist_ok=True)
@@ -439,6 +439,10 @@ def main(argv: list[str] | None = None) -> int:
     answers = splits.load_answers(args.answers, ids)
     path = run(args.split, configs, answers=answers, blind=args.blind, out=args.out, limit=args.limit)
     result = json.loads(path.read_text(encoding="utf-8"))
+    if not result["probe"]:
+        print(f"LỖI: không case nào chạy được ({len(result['errors'])}/{result['n_cases']} case lỗi, xem `errors` "
+              f"trong {path.name}); không ghi top3 / không cập nhật report.", file=sys.stderr)
+        return 1
     if result["errors"]:
         print(f"CẢNH BÁO: {len(result['errors'])}/{result['n_cases']} case lỗi (không tính), xem `errors` trong "
               f"{path.name}", file=sys.stderr)

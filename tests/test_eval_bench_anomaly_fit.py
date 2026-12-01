@@ -239,3 +239,29 @@ def test_run_counts_alarm_in_last_bucket_before_horizon(tmp_path):
     assert res["errors"] == {}
     case_r = res["configs"][0]["cases"]["re2-ob-0001"]
     assert case_r["detected"] is True and case_r["latency_s"] == pytest.approx(291)
+
+
+def test_cli_all_cases_error_exits_nonzero_without_top3_or_report(tmp_path, capsys):
+    """Mọi case lỗi: không có top3, không thay khối report, Dev sau đó không dùng kết quả rỗng này."""
+    blind, answers = tmp_path / "blind", tmp_path / "answers"  # blind rỗng: mọi case lỗi khi nạp
+    ids = ["re1-ob-0001", "re1-ob-0002"]
+    answers.mkdir()
+    (answers / "re1-ob.jsonl").write_text("".join(
+        json.dumps({"case_id": c, "dataset": "re1-ob", "service": "carts", "fault": "delay", "repetition": 1}) + "\n"
+        for c in ids))
+    split_file = tmp_path / "rcaeval.json"
+    split_file.write_text(json.dumps({"splits": {"train": [ids[0]], "dev": [ids[1]], "test": [], "generalization": []}}))
+    out, report = tmp_path / "res", tmp_path / "report.md"
+    report.write_text("# R\n", encoding="utf-8")
+    common = ["--splits", str(split_file), "--answers", str(answers), "--blind", str(blind), "--out", str(out),
+              "--report", str(report)]
+
+    assert anomaly_fit.main(["--split", "train", *common]) != 0
+    assert "không case nào chạy được" in capsys.readouterr().err
+    assert report.read_text(encoding="utf-8") == "# R\n"
+    for f in out.glob("anomaly-fit-train-*.json"):
+        assert "top3" not in json.loads(f.read_text(encoding="utf-8"))
+    assert "train" not in anomaly_fit.latest_results(out)
+    with pytest.raises(SystemExit) as exc:
+        anomaly_fit.main(["--split", "dev", *common])
+    assert exc.value.code == 2

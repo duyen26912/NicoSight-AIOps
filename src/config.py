@@ -149,7 +149,7 @@ class Settings(BaseSettings):
     # offline (eval/bench/anomaly_fit.py). resolve_cycles: số chu kỳ bình thường liên tiếp trước khi resolve.
     anomaly_enabled: bool = False
     anomaly_interval_seconds: int = Field(default=30, ge=10, le=300)
-    anomaly_z_threshold: float = 4.0
+    anomaly_z_threshold: float = Field(default=4.0, ge=1.0, le=20.0)
     anomaly_consecutive: int = Field(default=2, ge=1, le=10)
     anomaly_baseline_minutes: int = Field(default=45, ge=5, le=180)
     anomaly_resolve_cycles: int = Field(default=4, ge=1, le=60)
