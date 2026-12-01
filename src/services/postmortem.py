@@ -6,6 +6,8 @@
   `_code` (code span), để alert không chèn được link, ảnh hay HTML vào bài.
 - Lưu: mỗi lần SRE lưu là một revision mới (chỉ thêm). Chỉ SRE; mọi kết quả của `save` có audit `postmortem.save`
   (kể cả bị chặn), lỗi bị chặn mang `audited = True` để route không ghi lần nữa.
+- Có DB: bảng `postmortems` (migration 006, chỉ INSERT / SELECT). Lưu revision và audit trong CÙNG transaction, dưới
+  advisory lock `POSTMORTEM_LOCK` nên hai SRE lưu cùng lúc không ra trùng revision (người sau nhận 409).
 - Không cấu hình DB: giữ revision trong bộ nhớ tiến trình (mất khi restart).
 """
 
@@ -18,6 +20,8 @@ from collections.abc import Callable, Iterable
 from contextlib import nullcontext
 from datetime import UTC, datetime
 
+from psycopg.types.json import Jsonb
+
 from src.models.audit import ACTION_INCIDENT_VIEW, AuditRecord, concerns_incident
 from src.models.incident import IncidentDetail
 from src.models.postmortem import (
@@ -29,6 +33,7 @@ from src.models.postmortem import (
 )
 from src.models.proposal import Proposal
 
+POSTMORTEM_LOCK = 31303  # cạnh STATE_LOCK / AUDIT_LOCK của services/db.py
 ACTION_SAVE = "postmortem.save"
 NONE = "_Không có._"
 
@@ -249,31 +254,39 @@ class PostMortemService:
 
     def get(self, incident_id: str) -> PostMortem:
         inc = self._ended_incident(incident_id)
-        return self._latest(incident_id) or self.draft(inc)
+        if self.database is None:
+            with self.memory.lock:
+                latest = self._latest(None, incident_id)
+        else:
+            with self.database.transaction() as conn:
+                latest = self._latest(conn, incident_id)
+        return latest or self.draft(inc)
 
     # ---- lưu ----
     def save(self, incident_id: str, body: PostMortemUpdate, actor: str, role: str | None) -> PostMortem:
         """Chỉ SRE. Lỗi: 403 ROLE_FORBIDDEN, 404, 409 INCIDENT_NOT_ENDED / POSTMORTEM_CONFLICT. Mọi kết quả có audit."""
-        tx = self.database.transaction() if self.database is not None else nullcontext()
-        with tx:
+        if self.database is not None:
+            tx, mem = self.database.transaction(POSTMORTEM_LOCK), nullcontext()
+        else:
+            tx, mem = nullcontext(), self.memory.lock
+        with tx as conn, mem:
             try:
                 if role != "sre":
                     raise PostMortemError(403, "ROLE_FORBIDDEN", "Chỉ SRE được sửa và lưu post-mortem")
                 self._ended_incident(incident_id)
-                with self.memory.lock:
-                    latest = self._latest(incident_id)
-                    current = latest.revision if latest else 0
-                    if body.base_revision != current:
-                        raise PostMortemError(409, "POSTMORTEM_CONFLICT",
-                                              f"Post-mortem đã được lưu ở revision {current} "
-                                              f"(đang sửa từ {body.base_revision}); tải lại rồi sửa tiếp")
-                    now = self._clock()
-                    pm = PostMortem(
-                        incident_id=incident_id, status="saved", revision=current + 1, sections=body.sections,
-                        markdown=render_markdown(incident_id, body.sections),
-                        generated_at=latest.generated_at if latest else now, saved_by=actor, saved_at=now,
-                    )
-                    self._append(pm)
+                latest = self._latest(conn, incident_id)
+                current = latest.revision if latest else 0
+                if body.base_revision != current:
+                    raise PostMortemError(409, "POSTMORTEM_CONFLICT",
+                                          f"Post-mortem đã được lưu ở revision {current} "
+                                          f"(đang sửa từ {body.base_revision}); tải lại rồi sửa tiếp")
+                now = self._clock()
+                pm = PostMortem(
+                    incident_id=incident_id, status="saved", revision=current + 1, sections=body.sections,
+                    markdown=render_markdown(incident_id, body.sections),
+                    generated_at=latest.generated_at if latest else now, saved_by=actor, saved_at=now,
+                )
+                self._append(conn, pm)
             except PostMortemError as e:
                 self.audit.append(actor, ACTION_SAVE, incident_id, "blocked",
                                   {"code": e.code, "message": e.message, "incident_id": incident_id}, role=role)
@@ -286,19 +299,42 @@ class PostMortemService:
             }, role=role)
         return pm
 
-    def _latest(self, incident_id: str) -> PostMortem | None:
-        revs = self.memory.revisions.get(incident_id)
-        return revs[-1].model_copy(deep=True) if revs else None
+    # ---- kho: conn None = bộ nhớ (người gọi giữ memory.lock) ----
+    def _latest(self, conn, incident_id: str) -> PostMortem | None:
+        if conn is None:
+            revs = self.memory.revisions.get(incident_id)
+            return revs[-1].model_copy(deep=True) if revs else None
+        row = conn.execute(
+            "SELECT revision, sections, generated_at, saved_by, saved_at FROM postmortems "
+            "WHERE incident_id = %s ORDER BY revision DESC LIMIT 1",
+            (incident_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        sections = PostMortemSections.model_validate(row[1])
+        return PostMortem(incident_id=incident_id, status="saved", revision=row[0], sections=sections,
+                          markdown=render_markdown(incident_id, sections), generated_at=row[2], saved_by=row[3],
+                          saved_at=row[4])
 
-    def _append(self, pm: PostMortem) -> None:
-        self.memory.revisions.setdefault(pm.incident_id, []).append(pm)
+    def _append(self, conn, pm: PostMortem) -> None:
+        if conn is None:
+            self.memory.revisions.setdefault(pm.incident_id, []).append(pm)
+            return
+        conn.execute(
+            "INSERT INTO postmortems (incident_id, revision, sections, generated_at, saved_by, saved_at) "
+            "VALUES (%s, %s, %s, %s, %s, %s)",
+            (pm.incident_id, pm.revision, Jsonb(pm.sections.model_dump()), pm.generated_at, pm.saved_by, pm.saved_at),
+        )
 
 
 def get_postmortem_service() -> PostMortemService:
     """Service của tiến trình. Test thay bằng `app.dependency_overrides`."""
+    from src.config import get_settings
     from src.hitl.audit import get_audit_log
     from src.hitl.proposals import get_proposal_service
+    from src.services.db import get_database
     from src.services.incident_service import get_incident_service
 
+    url = get_settings().database_url
     return PostMortemService(get_incident_service(), get_proposal_service(), get_audit_log(),
-                             memory=_PROCESS_MEMORY)
+                             get_database(url) if url else None, memory=_PROCESS_MEMORY)

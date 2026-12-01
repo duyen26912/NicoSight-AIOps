@@ -3,6 +3,8 @@ hoặc `base_revision` cũ; mọi lần gọi PUT có đúng 1 bản ghi audit `
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -160,5 +162,6 @@ async def test_external_text_cannot_inject_markdown(env, clients):
     body = (await clients["sre1"].get(url(inc))).json()
     md = body["markdown"]
     assert "evil.example" in body["sections"]["timeline"]  # chữ vẫn còn, chỉ bị escape
-    assert "](http" not in md and "<script>" not in md and "![" not in md
+    assert "](http" not in md and "![" not in md
+    assert not re.search(r"(?<!\\)<", md)
     assert "\n# tiêu đề" not in md
