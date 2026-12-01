@@ -138,6 +138,18 @@
     được escape (chặn `<!channel>`, mention giả), chỉ gửi tóm tắt + link dashboard, không gửi log / evidence thô.
   - Telegram: tạm chưa làm; code tách kênh để cắm sau. Không đụng agent / prompt nên không ảnh hưởng freeze 09/12
     và Dev / Test.
+- **01/12 — G5-02, FinOps: sổ chi phí LLM `llm_usage` (thêm scope, PRD v2.12 E.9):**
+  - Hiện trạng: chi phí chỉ nằm trong `RCAResult.cost_usd` và trên Langfuse Cloud; chi phí chat (G5-06) không được lưu
+    ở đâu trong DB, nên không trả lời được "hôm nay tốn bao nhiêu", "ai hỏi chat nhiều", cũng không làm được trần chat
+    theo ngày.
+  - Chốt: một bảng `llm_usage` (migration 007, chỉ thêm, `aiops_runtime` chỉ INSERT / SELECT), ghi ở **hai chỗ duy nhất**
+    gọi model thật (`openai_chat`, `OpenAIEmbedder.embed`); ngữ cảnh (rca / chat / ingest, incident, câu hỏi, người
+    hỏi) truyền bằng contextvar `usage_scope`, không sửa chữ ký hàm của agent. Ghi sổ lỗi chỉ log + đếm, không làm hỏng
+    lời gọi LLM.
+  - Không đọc API Langfuse: phụ thuộc dịch vụ ngoài, CI không chạy được. Không có Postgres thì sổ trong bộ nhớ.
+  - Ngân sách ngày `LLM_DAILY_BUDGET_USD` chỉ để so sánh trên dashboard, **không chặn RCA** (RCA vẫn trần 1 USD /
+    incident, vượt → Uncertain): chặn chẩn đoán vì hết ngân sách ngày sẽ làm mất incident đúng lúc cần.
+  - Không đổi prompt / cấu hình / logic xếp hạng RCA nên không ảnh hưởng Dev / Test.
 - **01/12 — G4-04 / G5-06, trợ lý AI dạng chat chỉ đọc (đổi scope, PRD v2.11 E.8, brief v1.6):**
   - Hiện trạng: trang "Trợ lý AI" (`/agent`) đã có giao diện, nhưng `POST /chat` vẫn là graph demo của template: tool
     giả (`search_knowledge` mock, `calculate`, `mcp_knowledge_lookup`), `send_email` giả + duyệt qua `/chat/resume`,

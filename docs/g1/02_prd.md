@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.11 | Ngày cập nhật | 01/12/2026 |
+| Phiên bản | v2.12 | Ngày cập nhật | 01/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -227,6 +227,7 @@ sequenceDiagram
 | E.6 | SRE chấm điểm phần giải thích (1–5) | Đo chất lượng giải thích từ góc nhìn người
 | E.7 | Thông báo incident ra Slack | Chỉ thông báo, không có nút duyệt (duyệt vẫn chỉ qua dashboard + HITL); gửi khi tạo incident, chẩn đoán xong / Uncertain, chờ duyệt, kết thúc; severity `warning` trở lên; channel riêng cho testing và production; escape nội dung từ alert, chỉ gửi tóm tắt + link dashboard. Telegram để sau. Ticket G5-01 |
 | E.8 | Trợ lý AI (chat) chỉ đọc | Trang "Trợ lý AI" của dashboard (`POST /chat`, SRE và Team Lead): hỏi về incident, alert, RCA, telemetry và tri thức vận hành. Agent ReAct trên `gpt-6-luna` chỉ gọi tool **chỉ đọc** trong allowlist (incident / alert / post-mortem, golden signals, PromQL có giới hạn, log đã che dữ liệu nhạy cảm, K8s events / deployment trong namespace của app, RAG đúng 3 nguồn); không có `kubectl` thô, Secret / ConfigMap, namespace khác, trạng thái chaos hay tool ghi; không duyệt / thực thi qua chat (thay đổi hệ thống chỉ qua đề xuất + HITL). Mỗi câu hỏi tối đa 6 vòng tool, trần 0,05 USD, timeout 90 giây; Langfuse trace. Làm ngay từ 01/12, xong trước agent freeze. Ticket G4-04, G5-06, G5-07, G5-08 |
+| E.9 | FinOps: quản trị chi phí LLM | Mỗi lượt gọi model thật (chat completion, embedding) ghi một dòng vào sổ `llm_usage` (Postgres, chỉ thêm): thành phần (`rca` / `chat` / `ingest` / `other`), incident hoặc câu chat, người hỏi, model, token, chi phí USD do backend tính, thời gian, thành công / lỗi. Ghi sổ lỗi không làm hỏng chẩn đoán / chat. Trang FinOps (SRE và Team Lead, `GET /finops/summary`): chi tiêu theo ngày so với ngân sách ngày `LLM_DAILY_BUDGET_USD` (chỉ để so sánh, không chặn RCA: RCA giữ trần 1 USD / incident), theo thành phần / model, top incident, chat theo người hỏi, p50 / p90 chi phí mỗi incident và mỗi câu chat, p50 / p90 thời gian gọi LLM. Cùng sổ là nguồn cho trần chi phí chat theo ngày (G5-15) và mục Cost & Performance của báo cáo (G5-14). Ticket G5-02, G5-10 |
 
 <a id="muc-3-3"></a>
 
@@ -729,6 +730,7 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain; `?incident_id=` chỉ lấy bản ghi của một incident (ai đã xem, gửi duyệt, duyệt, thực thi) |
 | `GET /knowledge/summary` · `GET /knowledge/rejections` · `GET /knowledge/runbooks[/{id}]` | SRE, Team Lead | Xem kho tri thức / memory (v2.5, [F9](#f9)): số bản ghi theo nguồn, số thẻ sự cố Train theo bộ × loại lỗi (`train_breakdown`), lý do bị từ chối (lọc, số lần được trích), nội dung runbook |
 | `POST /knowledge/rejections/{id}/retract` | Team Lead | Thu hồi một lý do bị từ chối, lý do thu hồi bắt buộc, có audit; chỉ thêm, agent bỏ qua lý do đã thu hồi (v2.5) |
+| `GET /finops/summary` | SRE, Team Lead | Chi phí LLM ([E.9](#muc-3-2)): theo ngày so với ngân sách, theo thành phần / model, top incident, chat theo người hỏi, phân vị chi phí và thời gian; `?days=` 1–31 (mặc định 7) |
 | `POST /chaos` · `POST /chaos/reset` | Người dùng / Team Lead | Inject 1 trong 7 kịch bản; reset môi trường (chỉ Team Lead) |
 | `WS /ws` | Dashboard | Đẩy sự kiện realtime: incident, RCA, đề xuất, audit |
 
@@ -815,6 +817,24 @@ Chỉ có cho incident đã kết thúc (`resolved`, `failed`, `rejected`, `expi
 #### `GET /audit?incident_id={id}`
 
 Cùng dạng `GET /audit`, chỉ gồm bản ghi có `target` là incident hoặc đề xuất `p_…` của nó, hoặc `detail.incident_id` là incident. Có thêm action `incident.view`: ghi lần đầu mỗi người mở chi tiết incident, để biết ai đã xem. `chain_ok` vẫn tính trên toàn bộ log.
+
+#### `GET /finops/summary?days=7`
+
+Quyền: SRE, Team Lead. Tổng hợp sổ `llm_usage` trong `days` ngày gần nhất, tính cả hôm nay; "ngày" theo giờ địa phương `FINOPS_UTC_OFFSET_HOURS` (mặc định +7). Response `200` (rút gọn):
+
+```json
+{ "days": 7, "storage": "postgres", "totals": { "cost_usd": 0.0208, "calls": 33, "failed_calls": 1, "input_tokens": 162567, "output_tokens": 9560 },
+  "budget": { "daily_budget_usd": 2.0, "today_cost_usd": 0.009, "today_ratio": 0.0045, "over_budget": false },
+  "by_day": [ { "date": "2026-11-26", "cost_usd": 0.009, "calls": 10, "by_component": { "chat": 0.009 } } ],
+  "by_component": [ { "key": "rca", "cost_usd": 0.0111, "calls": 22 } ], "by_kind": [], "by_model": [],
+  "top_incidents": [ { "incident_id": "inc-9a0b1c2d3e", "cost_usd": 0.0045, "calls": 8, "runs": 2 } ],
+  "chat_by_user": [ { "username": "sre1", "cost_usd": 0.0045, "questions": 2, "calls": 5 } ],
+  "per_incident_usd": { "count": 3, "p50": 0.0036, "p90": 0.0045, "max": 0.0045 },
+  "per_chat_question_usd": { "count": 4, "p50": 0.0018, "p90": 0.0036, "max": 0.0036 },
+  "llm_latency_ms": { "count": 28, "p50": 6500, "p90": 8000, "max": 8500 } }
+```
+
+`by_day` đủ mọi ngày trong khoảng (0 nếu không gọi). Phân vị nearest-rank. `storage = "memory"`: backend không có Postgres, số chỉ của process hiện tại. Lỗi: `401` · `422` (`days` ngoài 1–31).
 
 #### `POST /proposals/{id}/submit`
 
@@ -1061,4 +1081,5 @@ gantt
 | 30/11/2026 | 2.9 | Phạm vi (3.2, 3.3, 8.4): chuyển thông báo Slack từ Ngoài phạm vi sang Mở rộng E.7 (P2, sau MVP). Chỉ thông báo, không duyệt từ Slack; channel riêng testing / production; severity `warning` trở lên. Email vẫn ngoài phạm vi, Telegram để sau. Lý do: SRE / Team Lead biết có incident và đề xuất chờ duyệt khi không mở dashboard. Ticket G5-01 | Khuất Duy Hiếu |
 | 01/12/2026 | 2.10 | API (8.3): chi tiết `GET` · `PUT /incidents/{id}/postmortem` (4 phần Markdown, revision chỉ thêm, `base_revision` chống ghi đè, 409 `INCIDENT_NOT_ENDED` / `POSTMORTEM_CONFLICT`, audit `postmortem.save`) và `GET /audit?incident_id=` kèm action `incident.view` (ai đã xem). Lý do: chốt contract US06 (F8) để backend và dashboard làm song song. Ticket G5-03, G5-04 | Khuất Duy Hiếu |
 | 01/12/2026 | 2.11 | Phạm vi (3.2): thêm Mở rộng E.8 "Trợ lý AI (chat) chỉ đọc" thay agent chat demo của template (tool giả, `send_email` + duyệt qua chat). Chat chỉ đọc hoàn toàn: allowlist tool trong code, namespace cố định theo app profile, không `kubectl` thô, không duyệt / thực thi; trần 6 vòng tool, 0,05 USD, 90 giây mỗi câu hỏi. Lý do: SRE / Team Lead hỏi nhanh về incident và telemetry trên dashboard; trang có sẵn nhưng backend là demo. Ticket G4-04, G5-06 | Khuất Duy Hiếu |
+| 01/12/2026 | 2.12 | Phạm vi (3.2) và API (8.3): thêm Mở rộng E.9 FinOps và `GET /finops/summary`. Mỗi lượt gọi model thật ghi vào sổ `llm_usage` (chỉ thêm); ngân sách ngày chỉ để so sánh, không chặn RCA. Lý do: chi phí chỉ nằm rải rác trong kết quả RCA và Langfuse, chi phí chat không được lưu; cần một nguồn số cho trang FinOps, trần chi phí chat theo ngày (G5-15) và báo cáo Cost & Performance (G5-14). Ticket G5-02 | Khuất Duy Hiếu |
 

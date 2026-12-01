@@ -1,0 +1,207 @@
+{
+  "generated_at": "2026-11-26T03:30:00Z",
+  "start": "2026-11-20T00:00:00+07:00",
+  "end": "2026-11-26T03:30:00Z",
+  "days": 7,
+  "utc_offset_hours": 7,
+  "currency": "USD",
+  "storage": "postgres",
+  "totals": {
+    "cost_usd": 0.020803,
+    "calls": 33,
+    "failed_calls": 1,
+    "input_tokens": 162567,
+    "cached_input_tokens": 0,
+    "output_tokens": 9560
+  },
+  "budget": {
+    "daily_budget_usd": 2.0,
+    "today_cost_usd": 0.009,
+    "today_ratio": 0.0045,
+    "over_budget": false
+  },
+  "by_day": [
+    {
+      "date": "2026-11-20",
+      "cost_usd": 0.003701,
+      "calls": 7,
+      "by_component": {
+        "ingest": 0.0007,
+        "rca": 0.003001
+      }
+    },
+    {
+      "date": "2026-11-21",
+      "cost_usd": 0.0,
+      "calls": 0,
+      "by_component": {}
+    },
+    {
+      "date": "2026-11-22",
+      "cost_usd": 0.004501,
+      "calls": 8,
+      "by_component": {
+        "rca": 0.004501
+      }
+    },
+    {
+      "date": "2026-11-23",
+      "cost_usd": 0.0,
+      "calls": 0,
+      "by_component": {}
+    },
+    {
+      "date": "2026-11-24",
+      "cost_usd": 0.0,
+      "calls": 0,
+      "by_component": {}
+    },
+    {
+      "date": "2026-11-25",
+      "cost_usd": 0.003601,
+      "calls": 8,
+      "by_component": {
+        "rca": 0.003601
+      }
+    },
+    {
+      "date": "2026-11-26",
+      "cost_usd": 0.009,
+      "calls": 10,
+      "by_component": {
+        "chat": 0.009
+      }
+    }
+  ],
+  "by_component": [
+    {
+      "cost_usd": 0.011103,
+      "calls": 22,
+      "failed_calls": 1,
+      "input_tokens": 76980,
+      "cached_input_tokens": 0,
+      "output_tokens": 6960,
+      "key": "rca"
+    },
+    {
+      "cost_usd": 0.009,
+      "calls": 10,
+      "failed_calls": 0,
+      "input_tokens": 52000,
+      "cached_input_tokens": 0,
+      "output_tokens": 2600,
+      "key": "chat"
+    },
+    {
+      "cost_usd": 0.0007,
+      "calls": 1,
+      "failed_calls": 0,
+      "input_tokens": 33587,
+      "cached_input_tokens": 0,
+      "output_tokens": 0,
+      "key": "ingest"
+    }
+  ],
+  "by_kind": [
+    {
+      "cost_usd": 0.0201,
+      "calls": 29,
+      "failed_calls": 1,
+      "input_tokens": 128800,
+      "cached_input_tokens": 0,
+      "output_tokens": 9560,
+      "key": "llm"
+    },
+    {
+      "cost_usd": 0.000703,
+      "calls": 4,
+      "failed_calls": 0,
+      "input_tokens": 33767,
+      "cached_input_tokens": 0,
+      "output_tokens": 0,
+      "key": "embedding"
+    }
+  ],
+  "by_model": [
+    {
+      "cost_usd": 0.0201,
+      "calls": 29,
+      "failed_calls": 1,
+      "input_tokens": 128800,
+      "cached_input_tokens": 0,
+      "output_tokens": 9560,
+      "key": "gpt-6-luna"
+    },
+    {
+      "cost_usd": 0.000703,
+      "calls": 4,
+      "failed_calls": 0,
+      "input_tokens": 33767,
+      "cached_input_tokens": 0,
+      "output_tokens": 0,
+      "key": "text-embedding-3-small"
+    }
+  ],
+  "top_incidents": [
+    {
+      "incident_id": "inc-9a0b1c2d3e",
+      "cost_usd": 0.004501,
+      "calls": 8,
+      "runs": 2,
+      "last_at": "2026-11-22T02:32:00Z"
+    },
+    {
+      "incident_id": "inc-2b4c6d8e0f",
+      "cost_usd": 0.003601,
+      "calls": 8,
+      "runs": 1,
+      "last_at": "2026-11-25T02:07:00Z"
+    },
+    {
+      "incident_id": "inc-7f3a9c21d0",
+      "cost_usd": 0.003001,
+      "calls": 6,
+      "runs": 1,
+      "last_at": "2026-11-20T02:04:00Z"
+    }
+  ],
+  "chat_by_user": [
+    {
+      "username": "sre1",
+      "cost_usd": 0.0045,
+      "questions": 2,
+      "calls": 5
+    },
+    {
+      "username": "lead1",
+      "cost_usd": 0.0036,
+      "questions": 1,
+      "calls": 4
+    },
+    {
+      "username": "sre2",
+      "cost_usd": 0.0009,
+      "questions": 1,
+      "calls": 1
+    }
+  ],
+  "per_incident_usd": {
+    "count": 3,
+    "p50": 0.003601,
+    "p90": 0.004501,
+    "max": 0.004501
+  },
+  "per_chat_question_usd": {
+    "count": 4,
+    "p50": 0.0018,
+    "p90": 0.0036,
+    "max": 0.0036
+  },
+  "llm_latency_ms": {
+    "count": 28,
+    "p50": 6500.0,
+    "p90": 8000.0,
+    "max": 8500.0
+  },
+  "unrecorded_events": 0
+}

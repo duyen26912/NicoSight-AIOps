@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  # noqa: E402
 from src.models.auth import User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
+from src.models.finops import FinOpsSummary  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
 from src.models.knowledge import (  # noqa: E402
     KnowledgeSummary,
@@ -32,6 +33,7 @@ from src.models.knowledge import (  # noqa: E402
 from src.models.postmortem import PostMortem, PostMortemSections, render_markdown  # noqa: E402
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
 from src.models.rca import Citation, Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
+from src.services.llm_usage import UsageEvent, summarize  # noqa: E402
 from src.services.postmortem import build_sections  # noqa: E402
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
@@ -387,6 +389,7 @@ def build() -> dict[str, object]:
     draft, saved = postmortems()
     out["postmortem.draft"] = dump(draft)
     out["postmortem.saved"] = dump(saved)
+    out["finops.summary"] = dump(finops_summary())
     out["knowledge.summary"] = dump(knowledge_summary())
     out["knowledge.rejections"] = dump(knowledge_rejections())
     runbooks, runbook = knowledge_runbooks()
@@ -414,6 +417,40 @@ def build() -> dict[str, object]:
         ]
     }
     return out
+
+
+def finops_summary() -> FinOpsSummary:
+    """7 ngày (G5-02): chẩn đoán 3 incident (1 chạy lại), embedding tìm runbook, 4 câu chat của 2 người, 1 lượt timeout."""
+    from src.config import Settings
+
+    now = t(60 * 24 * 6 + 90)  # 26/11 03:30 UTC = 10:30 giờ VN, ngày thứ 7 tính từ 20/11
+    luna, emb = "gpt-6-luna", "text-embedding-3-small"
+
+    def ev(minutes: float, cost: float, component: str, *, kind="llm", model=luna, ok=True, tin=0, tout=0, ms=None,
+           **ctx) -> UsageEvent:
+        return UsageEvent(kind=kind, model=model, ok=ok, component=component, at=t(minutes), cost_usd=cost,
+                          input_tokens=tin, output_tokens=tout, latency_ms=ms, error=None if ok else "TimeoutError",
+                          **ctx)
+
+    events = []
+    for day, inc, rounds in ((0, "inc-7f3a9c21d0", 5), (2, "inc-9a0b1c2d3e", 4), (5, "inc-2b4c6d8e0f", 6)):
+        base = day * 60 * 24
+        for r in range(rounds):
+            events.append(ev(base + r, 0.0006, "rca", tin=4200, tout=380, ms=6000 + 500 * r, incident_id=inc,
+                             request_id=f"{inc}:1"))
+        events.append(ev(base + 0.5, 0.000001, "rca", kind="embedding", model=emb, tin=60, ms=180, incident_id=inc,
+                         request_id=f"{inc}:1"))
+    events += [ev(60 * 24 * 2 + 30 + r, 0.0007, "rca", tin=4600, tout=420, ms=7000, incident_id="inc-9a0b1c2d3e",
+                  request_id="inc-9a0b1c2d3e:2") for r in range(3)]  # SRE chạy lại chẩn đoán
+    events.append(ev(60 * 24 * 5 + 7, 0.0, "rca", ok=False, ms=120000, incident_id="inc-2b4c6d8e0f",
+                     request_id="inc-2b4c6d8e0f:1"))
+    for i, (user, q, calls) in enumerate((("sre1", "q1", 3), ("sre1", "q2", 2), ("lead1", "q3", 4), ("sre2", "q4", 1))):
+        for c in range(calls):
+            events.append(ev(60 * 24 * 6 + 10 * i + c, 0.0009, "chat", tin=5200, tout=260, ms=3500 + 400 * c,
+                             session_id=f"s-{user}", request_id=q, username=user))
+    events.append(ev(-60, 0.0007, "ingest", kind="embedding", model=emb, tin=33587, ms=2400))  # init container
+    return summarize(events, now=now, days=7, settings=Settings(_env_file=None, llm_daily_budget_usd=2.0,
+                                                                finops_utc_offset_hours=7), storage="postgres")
 
 
 def render(data: object) -> str:
