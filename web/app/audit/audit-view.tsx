@@ -84,7 +84,7 @@ export function AuditView() {
           <>
             <span className="block">Lịch sử thao tác đăng nhập, đề xuất, duyệt, thực thi và chaos</span>
             <MetaLine className="mt-1">
-              <UpdateStatus pollMs={pollMs} realtime={false} updatedAt={updatedAt} fetching={fetching && !loading} />
+              <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
             </MetaLine>
           </>
         }

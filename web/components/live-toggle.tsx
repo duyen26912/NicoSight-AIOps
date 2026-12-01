@@ -30,12 +30,12 @@ export function LiveToggle() {
   const { live, setLive } = useLiveUpdates();
   const connected = useRealtimeConnected();
   const hint = !live
-    ? "Đang tạm dừng: không tự cập nhật. Bấm để bật lại."
+    ? "Đã tạm dừng: không tự cập nhật. Bấm để bật lại."
     : connected
-      ? "Realtime qua WebSocket, poll dự phòng 30 giây. Bấm để tạm dừng."
+      ? "Đang cập nhật qua WebSocket, dự phòng mỗi 30s. Bấm để tạm dừng."
       : USE_MOCKS
-        ? "Chế độ mock: tự làm mới theo chu kỳ. Bấm để tạm dừng."
-        : "Chưa kết nối WebSocket: đang tự làm mới theo chu kỳ. Bấm để tạm dừng.";
+        ? "Chế độ mock: đang cập nhật theo chu kỳ. Bấm để tạm dừng."
+        : "Chưa kết nối WebSocket: đang cập nhật theo chu kỳ. Bấm để tạm dừng.";
 
   return (
     <Tooltip>
@@ -54,13 +54,13 @@ export function LiveToggle() {
         {live ? (
           <>
             <LiveDot />
-            <span className="hidden sm:inline">Trực tiếp</span>
+            <span className="hidden sm:inline">Cập nhật</span>
             <PauseIcon className="size-3.5" aria-hidden />
           </>
         ) : (
           <>
             <LiveDot />
-            <span className="hidden sm:inline">Đã tạm dừng</span>
+            <span className="hidden sm:inline">Tạm dừng</span>
             <PlayIcon className="size-3.5" aria-hidden />
           </>
         )}

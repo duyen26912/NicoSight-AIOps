@@ -86,14 +86,14 @@ export function usePollInterval(baseMs: number, { realtime = true }: { realtime?
   return realtime && connected ? Math.max(baseMs, FALLBACK_POLL_MS) : baseMs;
 }
 
-/** Dòng mô tả cách trang đang tự cập nhật, cho PageHeader / header chi tiết. */
-export function useUpdateModeLabel(pollMs: number | null, { realtime = true }: { realtime?: boolean } = {}): string {
-  const connected = useRealtimeConnected();
-  // Mock: chấm trạng thái (xám khi Pause) đã cho biết đang tạm dừng → không lặp lại bằng chữ.
-  if (USE_MOCKS) return "Dữ liệu mẫu (mock)";
-  if (pollMs === null) return "Đã tạm dừng cập nhật";
-  if (realtime && connected) return `Realtime, dự phòng mỗi ${pollMs / 1000} giây`;
-  return `Tự làm mới mỗi ${pollMs / 1000} giây`;
+/**
+ * Dòng trạng thái cập nhật cho PageHeader / header chi tiết, giống nhau ở mọi trang. `pollMs` là chu kỳ thực tế
+ * (từ usePollInterval); WebSocket hay poll thường phân biệt bằng màu chấm (LiveDot).
+ */
+export function updateModeLabel(pollMs: number | null, mock: boolean): string {
+  if (pollMs === null) return "Đã tạm dừng";
+  if (mock) return "Dữ liệu mẫu (mock)";
+  return `Đang cập nhật, mỗi ${pollMs / 1000}s`;
 }
 
 /**
