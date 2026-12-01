@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from src.agents.chat_state import AgentState
 from src.agents.guardrails import GuardrailViolation, guardrails
@@ -19,6 +20,14 @@ logger = logging.getLogger("ai20k.finalize")
 
 FORCE_FINAL = ("Đã hết lượt gọi tool cho câu hỏi này. Trả lời NGAY bằng {\"answer\": \"...\"} từ dữ kiện đã có, "
                "nói rõ phần nào chưa kiểm tra được. Không gọi tool.")
+# Ký tự vô hình / điều khiển model đôi khi sinh ở cuối câu (zero-width, BOM, bidi): bỏ trước khi trả người dùng.
+_INVISIBLE = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def clean_answer(text: str) -> str:
+    return _INVISIBLE.sub("", text).strip()
+
+
 STOP_NOTE = {
     "max_iterations": "đã dùng hết {n} lượt gọi tool",
     "budget": "đã chạm trần chi phí {budget} USD cho một câu hỏi",
@@ -65,6 +74,7 @@ def make_finalize_node(rt: ChatRuntime, *, partial: bool):
                          "(một service, một khung giờ) hoặc xem trực tiếp trên dashboard."
             else:
                 answer += f"\n\n_[Trả lời một phần: {note}.]_"
+        answer = clean_answer(answer)
         try:
             guardrails.check_output_text(answer)
         except GuardrailViolation as exc:
