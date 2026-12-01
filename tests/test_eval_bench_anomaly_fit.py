@@ -1,0 +1,211 @@
+"""G4-01: eval/bench/anomaly_fit.py — đo FP / phát hiện của detector trên một case, chọn tham số, chặn tập giữ kín."""
+
+import json
+import sys
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "eval/bench"))
+import anomaly_fit  # noqa: E402
+
+from src.datasources.base import MetricSeries, Sample  # noqa: E402
+from src.evidence.anomaly import AnomalyParams  # noqa: E402
+
+T0 = datetime(2025, 1, 15, 10, 0, tzinfo=UTC)
+STEP = 30
+INJECT = T0 + timedelta(seconds=STEP * 40)  # 40 bucket (20 phút) trước inject, inject trùng đầu bucket
+OFFLINE = dict(baseline_minutes=24 * 60)
+
+
+def _series(service: str, values: list[float], signal: str = "latency_p99_seconds") -> MetricSeries:
+    return MetricSeries(service, signal, [Sample(T0 + timedelta(seconds=STEP * i), v) for i, v in enumerate(values)])
+
+
+def _base(n: int = 60) -> list[float]:
+    return [0.10 if i % 2 else 0.11 for i in range(n)]  # 60 bucket = 20 phút trước + 10 phút sau inject
+
+
+def _spike_before(values: list[float]) -> list[float]:
+    values = list(values)
+    values[20] = values[21] = 1.0  # 2 bucket liền, trước inject
+    return values
+
+
+def _step_after(values: list[float]) -> list[float]:
+    return [v if i < 40 else 1.0 for i, v in enumerate(values)]
+
+
+def test_evaluate_case_counts_fp_before_inject():
+    series = [_series("svc-a", _spike_before(_base())), _series("svc-b", _base())]
+    r = anomaly_fit.evaluate_case(series, INJECT, AnomalyParams(consecutive=2, **OFFLINE))
+    assert r.fp_alarms == 1
+    assert r.detected is False and r.latency_s is None
+    # điểm đánh giá trước inject: bucket 11..39 (≥ 10 điểm baseline, báo xong trước inject) = 29 × 30 s
+    assert r.normal_hours == pytest.approx(29 * STEP / 3600)
+
+
+@pytest.mark.parametrize("k", [2, 3])
+def test_evaluate_case_detects_after_inject(k):
+    series = [_series("svc-a", _step_after(_base())), _series("svc-b", _base())]
+    r = anomaly_fit.evaluate_case(series, INJECT, AnomalyParams(consecutive=k, **OFFLINE), root_service="svc-a")
+    assert r.fp_alarms == 0
+    assert r.detected is True
+    assert abs(r.latency_s - STEP * k) <= STEP
+    assert r.alarmed_services == ["svc-a"]
+    assert r.root_alarmed is True
+    other = anomaly_fit.evaluate_case(series, INJECT, AnomalyParams(consecutive=k, **OFFLINE), root_service="svc-b")
+    assert other.detected is True and other.root_alarmed is False
+
+
+def test_evaluate_case_service_alarmed_before_inject_not_counted():
+    series = [_series("svc-a", _step_after(_spike_before(_base()))), _series("svc-b", _base())]
+    r = anomaly_fit.evaluate_case(series, INJECT, AnomalyParams(consecutive=2, **OFFLINE), root_service="svc-a")
+    assert r.fp_alarms == 1
+    assert r.detected is False
+    assert r.latency_s is None
+    assert r.root_alarmed is False
+
+
+def test_evaluate_case_ignores_alarm_after_horizon():
+    values = [v if i < 55 else 1.0 for i, v in enumerate(_base(70))]  # đổi bậc ở inject + 7,5 phút
+    r = anomaly_fit.evaluate_case([_series("svc-a", values)], INJECT, AnomalyParams(**OFFLINE))
+    assert r.detected is False and r.fp_alarms == 0
+
+
+def test_evaluate_case_resamples_1s_series():
+    """Chuỗi 1 s / mẫu (như metrics RCAEval) được gom 30 s trước khi trượt detect."""
+    n = 60 * STEP
+    values = [(0.10 if (i // STEP) % 2 else 0.11) if i < 40 * STEP else 1.0 for i in range(n)]
+    s = MetricSeries("svc-a", "latency_p99_seconds", [Sample(T0 + timedelta(seconds=i), v) for i, v in enumerate(values)])
+    r = anomaly_fit.evaluate_case([s], INJECT, AnomalyParams(**OFFLINE), root_service="svc-a")
+    assert r.detected is True and abs(r.latency_s - 2 * STEP) <= STEP
+
+
+@pytest.mark.parametrize("split", ["test", "generalization"])
+def test_cli_refuses_test_split(split):
+    with pytest.raises(SystemExit) as exc:
+        anomaly_fit.main(["--split", split])
+    assert exc.value.code == 2
+
+
+def _agg(z, k, fp, det, lat):
+    return {"params": {"z_threshold": z, "consecutive": k}, "fp_per_hour": fp, "detection_rate": det,
+            "latency_median_s": lat}
+
+
+def test_rank_train_puts_fp_ok_first_then_detection_then_latency():
+    rows = [_agg(3, 2, 0.5, 1.0, 30), _agg(4, 2, 0.1, 0.6, 90), _agg(5, 2, 0.0, 0.6, 60), _agg(6, 3, 0.0, 0.4, 30)]
+    ranked = anomaly_fit.rank_train(rows)
+    assert [(r["params"]["z_threshold"]) for r in ranked] == [5, 4, 6, 3]
+    assert anomaly_fit.top_configs(ranked) == [
+        {"z_threshold": 5, "consecutive": 2}, {"z_threshold": 4, "consecutive": 2}, {"z_threshold": 6, "consecutive": 3}]
+
+
+def test_rank_train_without_fp_ok_prefers_lowest_fp():
+    ranked = anomaly_fit.rank_train([_agg(3, 2, 0.9, 1.0, 30), _agg(6, 2, 0.3, 0.2, 30), _agg(5, 2, 0.5, 0.5, 30)])
+    assert [r["params"]["z_threshold"] for r in ranked] == [6, 5, 3]
+
+
+def test_select_dev_highest_detection_ties_lower_fp_then_higher_z():
+    rows = [_agg(3, 2, 0.1, 0.8, 30), _agg(4, 2, 0.05, 0.8, 30), _agg(5, 2, 0.05, 0.8, 60), _agg(6, 2, 0.0, 0.5, 30)]
+    choice = anomaly_fit.select_dev(rows)
+    assert choice["params"] == {"z_threshold": 5, "consecutive": 2}
+    assert choice["risk"] is None
+
+
+def test_select_dev_without_fp_ok_picks_lowest_fp_with_risk():
+    choice = anomaly_fit.select_dev([_agg(3, 2, 0.9, 1.0, 30), _agg(6, 2, 0.3, 0.2, 30)])
+    assert choice["params"] == {"z_threshold": 6, "consecutive": 2}
+    assert choice["risk"]
+
+
+def test_aggregate_fp_per_hour_detection_and_latency():
+    cr = anomaly_fit.CaseResult
+    results = [cr(1, 0.5, True, 30.0, ["a"], True), cr(0, 0.5, False, None, [], False),
+               cr(1, 1.0, True, 90.0, ["b"], False)]
+    agg = anomaly_fit.aggregate(results)
+    assert agg["n"] == 3
+    assert agg["fp_per_hour"] == pytest.approx(1.0)
+    assert agg["detection_rate"] == pytest.approx(2 / 3)
+    assert agg["latency_median_s"] == pytest.approx(60.0)
+    assert agg["root_alarm_rate"] == pytest.approx(1 / 3)
+
+
+def test_update_report_replaces_block_and_keeps_outside(tmp_path):
+    report = tmp_path / "report.md"
+    before, after = "# R\n\n<!-- bench:start -->\nx\n<!-- bench:end -->\n\n", "\n\n---\nđuôi giữ nguyên\n"
+    report.write_text(before + f"{anomaly_fit.START}\ncũ\n{anomaly_fit.END}" + after, encoding="utf-8", newline="\n")
+    anomaly_fit.update_report(report, "bảng mới")
+    text = report.read_text(encoding="utf-8")
+    assert text == before + f"{anomaly_fit.START}\nbảng mới\n{anomaly_fit.END}" + after
+
+
+def test_update_report_appends_block_when_missing(tmp_path):
+    report = tmp_path / "report.md"
+    report.write_text("# R\nphần cũ\n", encoding="utf-8", newline="\n")
+    anomaly_fit.update_report(report, "bảng")
+    assert report.read_text(encoding="utf-8") == f"# R\nphần cũ\n\n{anomaly_fit.START}\nbảng\n{anomaly_fit.END}\n"
+
+
+def test_render_table_states_offline_fp_is_reference_only():
+    result = {"split": "train", "git": "abc", "created": "20261201T000000", "limit": None,
+              "configs": [{**_agg(4, 2, 0.1, 0.8, 60), "n": 2, "normal_hours": 1.0, "root_alarm_rate": 0.5,
+                           "by_dataset": {}, "by_signal": {}}],
+              "top3": [{"z_threshold": 4, "consecutive": 2}]}
+    table = anomaly_fit.render_table({"train": result})
+    assert "FP offline chỉ để tham khảo" in table and "CP5b" in table
+    assert "| train | 4 | 2 |" in table
+
+
+def _write_case(blind: Path, case_id: str, inject_s: int) -> None:
+    case = blind / "re1-ob" / "cases" / case_id
+    case.mkdir(parents=True)
+    (case / "task.json").write_text(json.dumps({"case_id": case_id, "dataset": "re1-ob", "alert_time": inject_s}))
+    rows = ["time,carts_latency-90,orders_latency-90,carts_cpu"]
+    for i in range(-20 * 60, 10 * 60):
+        bucket = (i // STEP) % 2
+        carts = 1.0 if i >= 0 else 0.10 + 0.01 * bucket
+        rows.append(f"{inject_s + i},{carts},{0.20 + 0.01 * bucket},5")
+    (case / "metrics.csv").write_text("\n".join(rows) + "\n")
+
+
+def test_cli_train_then_dev_end_to_end(tmp_path, capsys):
+    blind, answers = tmp_path / "blind", tmp_path / "answers"
+    inject_s = int(INJECT.timestamp())
+    ids = ["re1-ob-0001", "re1-ob-0002"]
+    for cid in ids:
+        _write_case(blind, cid, inject_s)
+    answers.mkdir()
+    (answers / "re1-ob.jsonl").write_text("".join(
+        json.dumps({"case_id": c, "dataset": "re1-ob", "service": "carts", "fault": "delay", "repetition": 1}) + "\n"
+        for c in ids))
+    split_file = tmp_path / "rcaeval.json"
+    split_file.write_text(json.dumps({"splits": {"train": [ids[0]], "dev": [ids[1]], "test": [], "generalization": []}}))
+    out, report = tmp_path / "res", tmp_path / "report.md"
+    report.write_text("# R\n", encoding="utf-8")
+    common = ["--splits", str(split_file), "--answers", str(answers), "--blind", str(blind), "--out", str(out),
+              "--report", str(report)]
+
+    assert anomaly_fit.main(["--split", "train", *common]) == 0
+    (train_file,) = out.glob("anomaly-fit-train-*.json")
+    train = json.loads(train_file.read_text(encoding="utf-8"))
+    assert len(train["configs"]) == 10 and len(train["top3"]) == 3
+    assert train["probe"]["re1-ob-0001"]["signals"] == ["latency_p99_seconds"]
+    assert train["probe"]["re1-ob-0001"]["pre_inject_minutes"] == pytest.approx(20.0, abs=0.1)
+    assert all(c["detection_rate"] == 1.0 for c in train["configs"])
+    printed = capsys.readouterr().out
+    assert "trước inject" in printed and "latency" in printed
+
+    assert anomaly_fit.main(["--split", "dev", *common, "--configs", str(train_file)]) == 0
+    (dev_file,) = out.glob("anomaly-fit-dev-*.json")
+    dev = json.loads(dev_file.read_text(encoding="utf-8"))
+    assert len(dev["configs"]) == 3 and dev["selected"]["params"] in train["top3"]
+    text = report.read_text(encoding="utf-8")
+    assert text.startswith("# R\n") and anomaly_fit.START in text and "| dev |" in text
+
+    # không ghi đè: chạy lại cùng giây vẫn ra file mới
+    assert anomaly_fit.main(["--split", "train", "--limit", "1", *common]) == 0
+    assert len(list(out.glob("anomaly-fit-train-*.json"))) == 2
