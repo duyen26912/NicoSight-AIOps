@@ -10,14 +10,17 @@ Ra (không bao giờ ghi đè): `eval/results/anomaly-fit-<split>-<UTC ts>.json`
 bảng trong `eval/results/report.md` giữa `<!-- G4-01:BEGIN -->` / `<!-- G4-01:END -->` (ngoài mốc không đổi).
 
 Cách đo (quyết định của ticket):
-- Đọc case bằng `ReplayDataSource.load(before=24 h, after=horizon)` rồi `ds.metrics(ds.window())`: `window()` kẹp vào
+- Đọc case bằng `ReplayDataSource.load(before=24 h, after=horizon + 30 s)` rồi `ds.metrics(ds.window())`: `window()` kẹp vào
   khoảng có dữ liệu, tránh bucket 0 giả của `request_rate` (replay điền 0 từ `window.start`). Mỗi chuỗi được
   `anomaly.resample` về 30 s trước khi trượt `detect` tại từng bucket.
 - `baseline_minutes` KHÔNG fit offline: đoạn trước inject của RCAEval ngắn (~10 phút), nên offline dùng mọi dữ liệu có
   trước điểm đánh giá (`baseline_minutes` = 24 h), tối thiểu `min_baseline_points`; live giữ 45 phút theo ticket.
   Lưới chỉ gồm `z_threshold` ∈ {3, 3.5, 4, 5, 6} × `consecutive` ∈ {2, 3}.
 - Một "báo động" = lần đầu (service, signal) chuyển sang firing (cùng dedup với live); hết firing rồi firing lại là
-  báo động mới. Thời điểm báo = đầu bucket cuối + 30 s (lúc bucket đó đủ dữ liệu).
+  báo động mới. Thời điểm báo = đầu bucket cuối + 30 s (lúc bucket đó đủ dữ liệu). Như live, khi đang firing baseline
+  đóng băng: `detect(..., baseline_end=first_seen)` với `first_seen` của lần firing hiện tại, nên sự cố kéo dài không
+  bị baseline nuốt dần rồi hết firing / firing lại. Hết firing ngay khi `detect` trả None (live cần vài chu kỳ bình
+  thường mới resolve; offline giữ quy tắc đơn giản này).
 - Báo lúc ≤ inject: mỗi báo động = 1 FP; `normal_hours` = số mốc (hợp mọi chuỗi) có điểm đánh giá đủ baseline và báo
   xong trước inject × 30 s. Báo trong (inject, inject + horizon]: `detected` chỉ khi có báo động trên service KHÔNG
   báo động trước inject; `latency_s` = báo động đầu như thế − inject; `root_alarmed` = root service (đáp án, chỉ dùng
@@ -69,6 +72,9 @@ TOP_N = 3
 STEP_S = 30
 HORIZON = timedelta(minutes=5)
 OFFLINE_BEFORE = timedelta(hours=24)  # nạp rộng về trước: dùng mọi dữ liệu có trước inject
+# nạp dư một bước sau horizon: `resample` bỏ bucket cuối cụt, nên bucket kết thúc đúng inject + horizon cần dữ liệu
+# phủ tới hết nó; báo động sau inject + horizon vẫn bị cắt trong `_scan_case`.
+OFFLINE_AFTER = HORIZON + timedelta(seconds=STEP_S)
 OFFLINE_BASELINE_MINUTES = 24 * 60
 LATENCY = "latency_p99_seconds"
 FP_NOTE = ("FP offline chỉ để tham khảo (ít giờ bình thường; latency p90 1 s/mẫu khác p99 `:2m` ở live); "
@@ -113,17 +119,20 @@ def _scan_case(series: list[MetricSeries], inject: datetime, params: AnomalyPara
     for raw in series:
         rs = anomaly.resample(raw, step_s)
         samples = rs.samples
-        firing = False
+        first_seen: datetime | None = None  # khác None = đang firing; baseline đóng băng ở đây như live
         for i, s in enumerate(samples):
             at = s.ts + step
             if at > inject + horizon:
                 break
             if at <= inject and _evaluable(samples, i, params):
                 normal.setdefault(rs.signal, set()).add(s.ts)
-            det = anomaly.detect(MetricSeries(rs.service, rs.signal, samples[: i + 1]), params)
-            if det is not None and not firing:
+            det = anomaly.detect(MetricSeries(rs.service, rs.signal, samples[: i + 1]), params,
+                                 baseline_end=first_seen)
+            if det is not None and first_seen is None:
                 alarms.append(_Alarm(at, rs.service, rs.signal))
-            firing = det is not None
+                first_seen = det.first_seen
+            elif det is None:
+                first_seen = None
     return alarms, normal
 
 
@@ -299,7 +308,7 @@ def run(split: str, configs: list[dict], *, answers: dict[str, dict], blind: Pat
     for n, cid in enumerate(ids, 1):
         ans = answers[cid]
         try:
-            ds = ReplayDataSource.load(splits.case_dir(ans, blind), before=OFFLINE_BEFORE, after=HORIZON)
+            ds = ReplayDataSource.load(splits.case_dir(ans, blind), before=OFFLINE_BEFORE, after=OFFLINE_AFTER)
             series = ds.metrics(ds.window())
             inject = ds.alert_time
             probe = {"dataset": ans["dataset"], **_probe(series, inject, _params(configs[0]))}

@@ -84,6 +84,14 @@ def test_evaluate_case_resamples_1s_series():
     assert r.detected is True and abs(r.latency_s - 2 * STEP) <= STEP
 
 
+def test_evaluate_case_freezes_baseline_while_firing():
+    """Lệch bậc kéo dài trước inject (rồi lệch thêm) = 1 báo động: như live, baseline đóng băng ở `first_seen` khi
+    đang firing, không nuốt dần các bucket bất thường rồi hết firing / firing lại (mỗi lần là thêm 1 FP)."""
+    values = [0.10 if i % 2 else 0.11 for i in range(12)] + [1.0] * 22 + [2.0] * 6 + _base(20)
+    r = anomaly_fit.evaluate_case([_series("svc-a", values)], INJECT, AnomalyParams(consecutive=2, **OFFLINE))
+    assert r.fp_alarms == 1
+
+
 @pytest.mark.parametrize("split", ["test", "generalization"])
 def test_cli_refuses_test_split(split):
     with pytest.raises(SystemExit) as exc:
@@ -209,3 +217,25 @@ def test_cli_train_then_dev_end_to_end(tmp_path, capsys):
     # không ghi đè: chạy lại cùng giây vẫn ra file mới
     assert anomaly_fit.main(["--split", "train", "--limit", "1", *common]) == 0
     assert len(list(out.glob("anomaly-fit-train-*.json"))) == 2
+
+
+def test_run_counts_alarm_in_last_bucket_before_horizon(tmp_path):
+    """Bucket 30 s cuối kết thúc ≤ inject + horizon vẫn được tính: nạp dư một bước sau horizon để `resample` không bỏ
+    nó vì cụt. Ở đây bucket trace 20 s (metrics 20 s / mẫu), bucket 30 s neo ở đầu cửa sổ (inject − 1239 s): bucket
+    [inject + 261, inject + 291) chỉ đủ dữ liệu khi nạp quá inject + 5 phút."""
+    blind, inject_s = tmp_path / "blind", int(INJECT.timestamp())
+    case = blind / "re2-ob" / "cases" / "re2-ob-0001"
+    case.mkdir(parents=True)
+    (case / "task.json").write_text(json.dumps({"case_id": "re2-ob-0001", "dataset": "re2-ob", "alert_time": inject_s}))
+    start = inject_s - 1239
+    (case / "metrics.csv").write_text("time,carts_latency-90\n" + "".join(
+        f"{t},0.1\n" for t in range(start, inject_s + 600, 20)))
+    (case / "traces.csv").write_text("time,traceID,spanID,serviceName,statusCode\n" + "".join(
+        f"{t},t{t},s{t},carts,{500 if t >= inject_s + 261 else 200}\n" for t in range(start, inject_s + 600, 5)))
+    answers = {"re2-ob-0001": {"case_id": "re2-ob-0001", "dataset": "re2-ob", "service": "carts"}}
+    path = anomaly_fit.run("train", [{"z_threshold": 4.0, "consecutive": 1}], answers=answers, blind=blind,
+                           out=tmp_path / "res")
+    res = json.loads(path.read_text(encoding="utf-8"))
+    assert res["errors"] == {}
+    case_r = res["configs"][0]["cases"]["re2-ob-0001"]
+    assert case_r["detected"] is True and case_r["latency_s"] == pytest.approx(291)
