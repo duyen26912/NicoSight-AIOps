@@ -290,3 +290,80 @@ def test_latency_min_delta_no_effect_on_other_signals(values, signal):
     old = detect(s, AnomalyParams(z_threshold=2.0))
     assert old is not None
     assert detect(s, AnomalyParams(z_threshold=2.0, latency_min_delta=0.2)) == old
+
+
+# ---------------- sàn request lỗi / phút (scan) ----------------
+
+FLOOR = AnomalyParams(min_failed_per_min=2.0)
+
+
+def _err_case(err_tail: float, rps: float, n: int = 60, service: str = "paymentservice"):
+    """error_ratio 0 rồi `err_tail` ở 2 điểm cuối; request_rate hằng `rps` (req/s) cùng mốc."""
+    er = _series([0.0] * (n - 2) + [err_tail] * 2, "error_ratio", service=service)
+    rr = _series([rps] * n, "request_rate", service=service)
+    return er, rr
+
+
+def test_failed_floor_default_zero():
+    assert AnomalyParams().min_failed_per_min == 0.0
+
+
+def test_failed_floor_blocks_single_failed_request_blip():
+    er, rr = _err_case(1 / 12, 0.2)  # 12 req/phút, 1 lỗi → 1 lỗi/phút < 2
+    assert [d.signal for d in scan([er, rr], PARAMS)] == ["error_ratio"]
+    stats: dict[str, int] = {}
+    assert scan([er, rr], FLOOR, stats=stats) == []
+    assert stats == {"failed_floor_dropped": 1}
+
+
+def test_failed_floor_keeps_many_failed_requests():
+    er, rr = _err_case(0.5, 1.0)  # 60 req/phút, 30 lỗi/phút
+    assert [d.signal for d in scan([er, rr], FLOOR)] == ["error_ratio"]
+
+
+def test_failed_floor_needs_every_eval_point():
+    er = _series([0.0] * 58 + [0.5, 1 / 12], "error_ratio", service="paymentservice")
+    rr = _series([1.0] * 58 + [1.0, 0.2], "request_rate", service="paymentservice")  # điểm cuối 1 lỗi/phút
+    assert scan([er, rr], PARAMS) and scan([er, rr], FLOOR) == []
+
+
+def test_failed_floor_missing_request_rate_keeps_detection():
+    er, rr = _err_case(1 / 12, 0.2)
+    stats: dict[str, int] = {}
+    assert [d.signal for d in scan([er], FLOOR, stats=stats)] == ["error_ratio"]
+    rr.samples = rr.samples[:-1]  # thiếu đúng mốc đánh giá cuối
+    assert [d.signal for d in scan([er, rr], FLOOR, stats=stats)] == ["error_ratio"]
+    assert stats == {"failed_floor_no_rate": 2}
+
+
+def test_failed_floor_uses_same_service_rate():
+    er, _ = _err_case(1 / 12, 0.2, service="paymentservice")
+    busy = _series([10.0] * 60, "request_rate", service="frontend")  # service khác, nhiều traffic: không dùng
+    assert scan([er, busy], FLOOR, stats={}) != []  # thiếu rate của chính payment → giữ
+    _, rr = _err_case(1 / 12, 0.2, service="paymentservice")
+    assert scan([er, rr, busy], FLOOR) == []
+
+
+def test_failed_floor_does_not_touch_latency_or_request_rate():
+    lat = _series([0.1] * 58 + [2.0, 2.0], "latency_p99_seconds")
+    rr = _series([10.0] * 58 + [0.5, 0.5], "request_rate")
+    want = [(d.service, d.signal) for d in scan([lat, rr], PARAMS)]
+    assert len(want) == 2 and [(d.service, d.signal) for d in scan([lat, rr], AnomalyParams(min_failed_per_min=50))] == want
+
+
+@pytest.mark.parametrize("tail", [1 / 12, 0.5])
+def test_failed_floor_zero_reproduces_old_results(tail):
+    er, rr = _err_case(tail, 0.2)
+    assert scan([er, rr], AnomalyParams(min_failed_per_min=0.0)) == scan([er, rr], PARAMS)
+
+
+def test_failed_floor_matches_rate_offset_half_step():
+    """error_ratio bắt đầu muộn 15 s (điểm NaN đầu bị bỏ) → bucket lệch request_rate nửa bước: vẫn khớp."""
+    er, rr = _err_case(1 / 12, 0.2)
+    er.samples = [Sample(x.ts + timedelta(seconds=15), x.value) for x in er.samples]
+    stats: dict[str, int] = {}
+    assert scan([er, rr], FLOOR, stats=stats) == [] and stats == {"failed_floor_dropped": 1}
+    er.samples = [Sample(x.ts + timedelta(seconds=30), x.value) for x in er.samples]  # lệch 45 s: quá nửa bước
+    stats = {}
+    assert [d.signal for d in scan([er, rr], FLOOR, stats=stats)] == ["error_ratio"]
+    assert stats == {"failed_floor_no_rate": 1}

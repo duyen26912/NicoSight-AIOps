@@ -8,7 +8,7 @@ Hai bước, đều CHỈ ĐỌC:
 
     # 1) trên node testing (k3s-docker), stdlib only: tải lịch sử về file cache
     python3 eval/live/anomaly_replay.py fetch --out /tmp/replay-cache.json.gz [--prom http://127.0.0.1:30090]
-    # 2) ở máy có venv của repo: chạy lại vòng live trên cache, lưới z × k × rel_floor
+    # 2) ở máy có venv của repo: chạy lại vòng live trên cache, lưới z × k × rel_floor × sàn request lỗi (--grid-*)
     python eval/live/anomaly_replay.py replay --cache replay-cache.json.gz [--chaos events.jsonl ...] [--jobs 8]
 
 `fetch` lấy, cho toàn bộ retention (mặc định 3 ngày), bước 15 s như live: 3 recording rule `aiops:*`
@@ -69,6 +69,7 @@ RESTART_QUERY = f'increase(kube_pod_container_status_restarts_total{{namespace="
 GRID_Z = (3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 15.0, 20.0)  # Settings.anomaly_z_threshold le=20
 GRID_K = (2, 3)
 GRID_R = (0.0, 0.5, 1.0, 2.0)
+GRID_FLOOR = (0.0,)  # AnomalyParams.min_failed_per_min (request lỗi / phút cho error_ratio)
 INTERVAL_S = 30
 BASELINE_MIN = 45
 RESOLVE_CYCLES = 4
@@ -387,14 +388,16 @@ def _replay(cache: dict, cfg: dict, ds: HistoryDataSource | None, excluded: list
     ds = ds or HistoryDataSource(cache)
     settings = SimpleNamespace(anomaly_z_threshold=cfg["z_threshold"], anomaly_consecutive=cfg["consecutive"],
                                anomaly_baseline_minutes=BASELINE_MIN, anomaly_interval_seconds=INTERVAL_S,
-                               anomaly_resolve_cycles=RESOLVE_CYCLES, anomaly_max_alerts_per_cycle=MAX_ALERTS)
+                               anomaly_resolve_cycles=RESOLVE_CYCLES, anomaly_max_alerts_per_cycle=MAX_ALERTS,
+                               anomaly_min_failed_per_min=cfg.get("min_failed_per_min", 0.0))
     now = [datetime.min.replace(tzinfo=UTC)]
     rec = _Recorder()
     mon = AnomalyMonitor(ds, rec, SimpleNamespace(on_incident_created=lambda _id: None), settings,
                          clock=lambda: now[0])
     # rel_floor không có trong Settings: gán thẳng tham số (cùng thuật toán, xem docstring module).
     mon._params = AnomalyParams(z_threshold=cfg["z_threshold"], consecutive=cfg["consecutive"],
-                                baseline_minutes=BASELINE_MIN, rel_floor=cfg["rel_floor"])
+                                baseline_minutes=BASELINE_MIN, rel_floor=cfg["rel_floor"],
+                                min_failed_per_min=cfg.get("min_failed_per_min", 0.0))
     first, last = ds.span()
     step = timedelta(seconds=INTERVAL_S)
     baseline = timedelta(minutes=BASELINE_MIN)
@@ -464,7 +467,8 @@ def _replay(cache: dict, cfg: dict, ds: HistoryDataSource | None, excluded: list
                 mon._firing.pop(key, None)
                 close(key, "exclusion_end")
         t += step
-    return {"params": cfg, "triggers": triggers, "cycles": cycles, "warmup_hours": warmup * INTERVAL_S / 3600}
+    return {"params": cfg, "triggers": triggers, "cycles": cycles, "warmup_hours": warmup * INTERVAL_S / 3600,
+            "floor_stats": dict(mon.floor_stats)}
 
 
 def evaluate(run: dict, excl: dict[str, list], alerts: list[dict], chaos: list[dict]) -> dict:
@@ -526,15 +530,31 @@ def evaluate(run: dict, excl: dict[str, list], alerts: list[dict], chaos: list[d
         "fp_per_hour_ci95": [lo / hours, hi / hours] if hours else None,
         "fp_no_rule_per_hour": len(fp) / hours if hours else None,
         "triggers": len(run["triggers"]),
+        "floor_stats": run.get("floor_stats", {}),
         "by_signal": {s: sum(1 for tr in fp + fp_rule if tr["signal"] == s) for s in ("errors", "latency", "traffic")},
+        "by_signal_fp_per_hour": {s: _rate(sum(1 for tr in fp + fp_rule if tr["signal"] == s), hours)
+                                  for s in ("errors", "latency", "traffic")},
         "chaos_detection": (len(found) / len(det)) if det else None,
         "chaos_latency_median_s": median([d["anomaly_target_s"] for d in found]) if found else None,
         "chaos": det, "unmatched": unmatched, "fp_events": fp + fp_rule,
     }
 
 
-def grid() -> list[dict]:
-    return [{"z_threshold": z, "consecutive": k, "rel_floor": r} for z in GRID_Z for k in GRID_K for r in GRID_R]
+def _rate(n: int, hours: float) -> dict | None:
+    """FP/h kèm CI95 Poisson; None khi không có giờ yên tĩnh."""
+    if not hours:
+        return None
+    lo, hi = poisson_ci95(n)
+    return {"n": n, "per_hour": n / hours, "ci95": [lo / hours, hi / hours]}
+
+
+def grid(zs=GRID_Z, ks=GRID_K, rs=GRID_R, floors=GRID_FLOOR) -> list[dict]:
+    return [{"z_threshold": z, "consecutive": k, "rel_floor": r, "min_failed_per_min": f}
+            for z in zs for k in ks for r in rs for f in floors]
+
+
+def _floats(text: str) -> tuple[float, ...]:
+    return tuple(float(x) for x in text.split(",") if x.strip())
 
 
 _CACHE: dict | None = None
@@ -573,14 +593,15 @@ def render(result: dict) -> str:
         "tĩnh nếu không khai báo thêm; (M3) detection chỉ tính báo động trên đúng service `target` của chaos (lỗi mạng "
         "tới redis-cart hiện ở cartservice bị tính là trượt; cột JSON `anomaly_any_s` có số cho mọi service).",
         "",
-        "| z | k | rel_floor | giờ yên tĩnh | FP | FP/giờ | CI95 | FP trùng rule | FP errors / latency / traffic "
-        "| cặp kẹt (giờ) | detection chaos | latency chaos (s) |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "| z | k | rel_floor | sàn lỗi/phút | giờ yên tĩnh | FP | FP/giờ | CI95 | FP trùng rule "
+        "| FP errors / latency / traffic | cặp kẹt (giờ) | detection chaos | latency chaos (s) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in result["configs"]:
         p, ci = r["params"], r["fp_per_hour_ci95"] or [None, None]
         bs = r["by_signal"]
-        lines.append(f"| {p['z_threshold']:g} | {p['consecutive']} | {p['rel_floor']:g} | {f(r['quiet_hours'], 1)} | "
+        lines.append(f"| {p['z_threshold']:g} | {p['consecutive']} | {p['rel_floor']:g} | "
+                     f"{p.get('min_failed_per_min', 0.0):g} | {f(r['quiet_hours'], 1)} | "
                      f"{r['fp']} | {f(r['fp_per_hour'])} | {f(ci[0])}–{f(ci[1])} | {r['fp_with_rule']} | "
                      f"{bs['errors']} / {bs['latency']} / {bs['traffic']} | {r['stuck_pairs']} "
                      f"({f(r['stuck_pair_hours'], 1)}) | {f(r['chaos_detection'])} | "
@@ -605,12 +626,16 @@ def main(argv: list[str] | None = None) -> int:
     f.add_argument("--prom", default=PROM)
     f.add_argument("--out", type=Path, required=True)
     f.add_argument("--hours", type=float, help="số giờ gần nhất (mặc định: toàn bộ retention)")
-    r = sub.add_parser("replay", help="chạy lại monitor trên cache, lưới z × k × rel_floor")
+    r = sub.add_parser("replay", help="chạy lại monitor trên cache, lưới z × k × rel_floor × sàn request lỗi (--grid-*)")
     r.add_argument("--cache", type=Path, required=True)
     r.add_argument("--chaos", type=Path, nargs="*", default=[])
     r.add_argument("--pad-min", type=int, default=15, help="phút loại thêm sau chaos / tạo pod / restart")
     r.add_argument("--jobs", type=int, default=1)
     r.add_argument("--out", type=Path, default=RESULTS)
+    r.add_argument("--grid-z", type=_floats, default=GRID_Z, help="vd 4,6,8")
+    r.add_argument("--grid-k", type=lambda x: tuple(int(v) for v in x.split(",") if v.strip()), default=GRID_K)
+    r.add_argument("--grid-r", type=_floats, default=GRID_R, help="rel_floor")
+    r.add_argument("--grid-floor", type=_floats, default=GRID_FLOOR, help="min_failed_per_min")
     args = ap.parse_args(argv)
 
     if args.cmd == "fetch":
@@ -626,7 +651,8 @@ def main(argv: list[str] | None = None) -> int:
 
     sys.path.insert(0, str(ROOT))
     t0 = time.monotonic()
-    path, result = run_grid(args.cache, args.chaos, args.pad_min, args.jobs, args.out)
+    cfgs = grid(args.grid_z, args.grid_k, args.grid_r, args.grid_floor)
+    path, result = run_grid(args.cache, args.chaos, args.pad_min, args.jobs, args.out, cfgs=cfgs)
     print(render(result))
     print(f"kết quả: {path} ({time.monotonic() - t0:.0f} s)")
     return 0
@@ -647,7 +673,7 @@ def run_grid(cache_path: Path, chaos_paths: list[Path], pad_min: int, jobs: int,
         runs[i] = run
         p = run["params"]
         print(f"[{sum(r is not None for r in runs)}/{len(cfgs)}] z={p['z_threshold']:g} k={p['consecutive']} "
-              f"r={p['rel_floor']:g}: {len(run['triggers'])} báo động ({time.monotonic() - t0:.0f} s)", flush=True)
+              f"r={p['rel_floor']:g} sàn={p.get('min_failed_per_min', 0.0):g}: {len(run['triggers'])} báo động ({time.monotonic() - t0:.0f} s)", flush=True)
 
     if jobs > 1:
         with ProcessPoolExecutor(jobs) as ex:

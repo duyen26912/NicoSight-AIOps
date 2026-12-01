@@ -154,6 +154,8 @@ class Settings(BaseSettings):
     anomaly_baseline_minutes: int = Field(default=45, ge=5, le=180)
     anomaly_resolve_cycles: int = Field(default=4, ge=1, le=60)
     anomaly_max_alerts_per_cycle: int = Field(default=5, ge=1, le=50)
+    # sàn request lỗi / phút cho error_ratio (evidence/anomaly.scan); 0 = tắt, giữ hành vi cũ
+    anomaly_min_failed_per_min: float = Field(default=0.0, ge=0.0, le=1000.0)
 
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)

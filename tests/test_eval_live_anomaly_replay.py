@@ -341,3 +341,44 @@ def test_run_grid_process_pool(tmp_path):
     assert all(r["chaos_detection"] == 1.0 for r in result["configs"])
     assert out.exists() and out.with_suffix(".md").exists()
     assert anomaly.mean is __import__("statistics").mean
+
+
+def _err_blips(hours: float = 3) -> list[dict]:
+    """paymentservice: 12 req/phút; 1 request lỗi (error_ratio 1/12) ở phút 90–93 và 30 lỗi/phút ở phút 150–153."""
+    er = _flat("paymentservice", "error_ratio", 0.0, spikes={90: 1 / 12, 150: 0.5}, hours=hours)
+    for p in er["values"]:
+        p[1] = round(p[1], 6) if p[1] >= 0.05 else 0.0
+    rr = _flat("paymentservice", "request_rate", 0.2, spikes={150: 1.0}, hours=hours)
+    return [er, rr]
+
+
+def test_failed_floor_in_replay_drops_single_request_blip():
+    cache = _cache(_err_blips())
+    base = ar.replay(cache, CFG)
+    floor = ar.replay(cache, {**CFG, "min_failed_per_min": 2.0})
+    errs = lambda run: [round((ar._ts(t["at"]) - T0).total_seconds() / 60) for t in run["triggers"]  # noqa: E731
+                        if t["signal"] == "errors"]
+    assert len(errs(base)) == 2 and len(errs(floor)) == 1 and errs(floor)[0] >= 150
+
+
+def test_grid_and_cli_parsing():
+    g = ar.grid((4.0, 6.0), (2,), (0.0,), (0.0, 2.0))
+    assert len(g) == 4 and g[1] == {"z_threshold": 4.0, "consecutive": 2, "rel_floor": 0.0, "min_failed_per_min": 2.0}
+    assert ar._floats("4, 6,8") == (4.0, 6.0, 8.0)
+
+
+def test_by_signal_rate_with_ci():
+    run = ar.replay(_cache(_err_blips()), CFG)
+    row = ar.evaluate(run, {"chaos": []}, [], [])
+    e = row["by_signal_fp_per_hour"]["errors"]
+    assert e["n"] == 2 and e["ci95"][0] < e["per_hour"] < e["ci95"][1]
+    assert row["by_signal_fp_per_hour"]["latency"]["n"] == 0
+
+
+def test_failed_floor_in_replay_with_error_series_starting_late():
+    """Như live: error_ratio = NaN khi request_rate = 0 nên mẫu đầu bị bỏ, chuỗi bắt đầu muộn 15 s."""
+    er, rr = _err_blips()
+    er["values"] = er["values"][1:]
+    run = ar.replay(_cache([er, rr]), {**CFG, "min_failed_per_min": 2.0})
+    assert len([t for t in run["triggers"] if t["signal"] == "errors"]) == 1
+    assert run["floor_stats"].get("failed_floor_dropped", 0) >= 1 and "failed_floor_no_rate" not in run["floor_stats"]

@@ -456,3 +456,9 @@ async def test_lifespan_survives_monitor_start_error(monkeypatch, capsys):
     async with main.lifespan(FastAPI()):
         pass
     assert "Anomaly detector: off (lỗi khởi động: không dựng được datasource)" in capsys.readouterr().out
+
+
+def test_min_failed_per_min_setting_reaches_params():
+    assert settings().anomaly_min_failed_per_min == 0.0
+    mon, *_ = make(None, F, anomaly_min_failed_per_min=3)
+    assert mon._params.min_failed_per_min == 3.0

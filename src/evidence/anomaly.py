@@ -29,10 +29,18 @@ Quy tắc `detect`:
   None thì thay `min_delta` của luật (scale_floor giữ nguyên); None (mặc định) = giá trị trong
   `SIGNAL_RULES`. Kết hợp với sàn tương đối: min_delta hiệu lực = max(min_delta đó, r).
 - Tín hiệu không có trong `SIGNAL_RULES` → None.
+
+Sàn số request lỗi (`AnomalyParams.min_failed_per_min`, áp ở `scan`, không ở `detect`): một detection
+`error_ratio` chỉ giữ khi MỌI điểm đánh giá có error_ratio × request_rate × 60 ≥ sàn (request lỗi / phút), với
+request_rate của cùng service ở cùng mốc (cả hai là rate 1m, resample cùng bước). Ở service ít traffic, 1 request
+lỗi trên ~12 request / phút đã là error_ratio 0,083 (≫ min_delta 0,01) mà không phải sự cố. Thiếu chuỗi hoặc thiếu
+điểm request_rate ở mốc đánh giá → giữ detection như cũ (không đủ căn cứ để bỏ), đếm vào `stats`. Sàn 0 (mặc định)
+→ đúng hành vi cũ. `eval/bench/anomaly_fit.py` gọi `detect` từng chuỗi nên KHÔNG áp sàn này.
 """
 
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
@@ -43,6 +51,8 @@ from typing import Literal
 from src.datasources.base import MetricSeries, Sample
 
 Direction = Literal["up", "down", "both"]
+
+logger = logging.getLogger("itops.anomaly")
 
 MAD_TO_SIGMA = 1.4826  # 1 / Φ⁻¹(3/4): đưa MAD về thang σ của phân phối chuẩn
 
@@ -77,6 +87,7 @@ class AnomalyParams:
     min_baseline_points: int = 10
     rel_floor: float = 0.0  # sàn tương đối × |median baseline|, chỉ tín hiệu `SignalRule.relative`
     latency_min_delta: float | None = None  # None → min_delta của SIGNAL_RULES; chỉ `tunable_min_delta`
+    min_failed_per_min: float = 0.0  # sàn request lỗi / phút cho error_ratio, áp ở `scan`; 0 = tắt
 
 
 @dataclass(frozen=True)
@@ -185,8 +196,49 @@ def scan(
     params: AnomalyParams,
     *,
     baseline_end: dict[tuple[str, str], datetime] | None = None,
+    stats: dict[str, int] | None = None,
 ) -> list[Detection]:
-    """`detect` trên từng chuỗi; `baseline_end` tra theo (service, signal). Sắp theo |z| giảm dần."""
+    """`detect` trên từng chuỗi; `baseline_end` tra theo (service, signal). Sắp theo |z| giảm dần.
+
+    `params.min_failed_per_min` > 0: bỏ detection `error_ratio` dưới sàn request lỗi (docstring module). `stats`
+    (nếu có) được cộng `failed_floor_dropped` (bị sàn bỏ) và `failed_floor_no_rate` (giữ vì thiếu request_rate)."""
+    series = list(series)
     ends = baseline_end or {}
-    found = [d for s in series if (d := detect(s, params, baseline_end=ends.get((s.service, s.signal)))) is not None]
-    return sorted(found, key=lambda d: abs(d.z), reverse=True)
+    pairs = [(s, d) for s in series if (d := detect(s, params, baseline_end=ends.get((s.service, s.signal)))) is not None]
+    if params.min_failed_per_min > 0:
+        pairs = _failed_floor(pairs, series, params, stats if stats is not None else {})
+    return sorted((d for _, d in pairs), key=lambda d: abs(d.z), reverse=True)
+
+
+def _nearest(samples: list[Sample], ts: datetime) -> Sample | None:
+    """Mẫu gần `ts` nhất trong ±nửa bước (bước = median khoảng cách mẫu). `resample` neo bucket ở mẫu đầu của TỪNG
+    chuỗi, nên error_ratio (bỏ điểm NaN khi request_rate = 0) có thể lệch request_rate một bước Prometheus (15 s)."""
+    if not samples:
+        return None
+    diffs = sorted((b.ts - a.ts) for a, b in zip(samples, samples[1:]) if b.ts > a.ts)
+    half = (diffs[len(diffs) // 2] if diffs else timedelta(seconds=30)) / 2
+    best = min(samples, key=lambda x: (abs(x.ts - ts), x.ts))
+    return best if abs(best.ts - ts) <= half else None
+
+
+def _failed_floor(pairs: list[tuple[MetricSeries, Detection]], series: list[MetricSeries], params: AnomalyParams,
+                  stats: dict[str, int]) -> list[tuple[MetricSeries, Detection]]:
+    """Số request lỗi / phút ≈ mean(error_ratio) × mean(request_rate) × 60 của cùng bucket 30 s (xấp xỉ khi giá trị
+    đổi trong bucket)."""
+    rates = {s.service: sorted(s.samples, key=lambda x: x.ts) for s in series if s.signal == "request_rate"}
+    kept = []
+    for s, d in pairs:
+        if d.signal != "error_ratio":
+            kept.append((s, d))
+            continue
+        evals = sorted(s.samples, key=lambda x: x.ts)[-params.consecutive:]
+        near = [_nearest(rates.get(d.service, []), e.ts) for e in evals]
+        if any(r is None or not math.isfinite(r.value) for r in near):
+            stats["failed_floor_no_rate"] = stats.get("failed_floor_no_rate", 0) + 1
+            logger.debug("Sàn request lỗi: thiếu request_rate của %s ở mốc đánh giá, giữ detection", d.service)
+            kept.append((s, d))
+        elif all(e.value * r.value * 60 >= params.min_failed_per_min for e, r in zip(evals, near, strict=True)):
+            kept.append((s, d))
+        else:
+            stats["failed_floor_dropped"] = stats.get("failed_floor_dropped", 0) + 1
+    return kept

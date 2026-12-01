@@ -85,11 +85,14 @@ class AnomalyMonitor:
             z_threshold=settings.anomaly_z_threshold,
             consecutive=settings.anomaly_consecutive,
             baseline_minutes=settings.anomaly_baseline_minutes,
+            min_failed_per_min=settings.anomaly_min_failed_per_min,
         )
         self._interval = settings.anomaly_interval_seconds
         self._resolve_cycles = settings.anomaly_resolve_cycles
         self._max_alerts = settings.anomaly_max_alerts_per_cycle
         self._firing: dict[Key, _Firing] = {}
+        # Cộng dồn `scan(stats=...)`: failed_floor_dropped / failed_floor_no_rate (sàn request lỗi của error_ratio)
+        self.floor_stats: dict[str, int] = {}
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
 
@@ -139,7 +142,13 @@ class AnomalyMonitor:
         truncated = {k for k, f in self._firing.items() if f.first_seen - baseline < start}
 
         ends = {k: f.first_seen for k, f in self._firing.items()}
-        detections = anomaly.scan(evaluated, self._params, baseline_end=ends)
+        stats: dict[str, int] = {}
+        detections = anomaly.scan(evaluated, self._params, baseline_end=ends, stats=stats)
+        for k, v in stats.items():
+            self.floor_stats[k] = self.floor_stats.get(k, 0) + v
+        if stats.get("failed_floor_no_rate"):
+            logger.info("Detector bất thường: sàn request lỗi không áp được cho %d detection (thiếu request_rate)",
+                        stats["failed_floor_no_rate"])
         abnormal = {(d.service, d.signal) for d in detections}
 
         results: list[IngestResult] = []
