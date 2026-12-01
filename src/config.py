@@ -72,6 +72,11 @@ class Settings(BaseSettings):
     chat_window_minutes: int = Field(default=60, ge=5, le=360)  # cửa sổ telemetry mặc định của tool chat
     chat_history_turns: int = Field(default=6, ge=0, le=20)  # số lượt hỏi / đáp trước đưa lại cho LLM
 
+    # FinOps (G5-02, PRD E.9): sổ chi phí `llm_usage`, `GET /finops/summary`. Ngân sách ngày chỉ để so sánh trên
+    # dashboard, không chặn RCA (RCA giữ trần 1 USD / incident). "Ngày" tính theo giờ địa phương UTC+offset.
+    llm_daily_budget_usd: float = Field(default=2.0, ge=0)
+    finops_utc_offset_hours: int = Field(default=7, ge=-12, le=14)
+
     # Database (G3-09): PostgreSQL 16 + pgvector, postgresql://<role>@<host>:5432/aiops. Rỗng = không dùng DB.
     # Backend chạy bằng role aiops_runtime (k3s: Secret aiops-db; local: docker compose, make db-up).
     database_url: str = ""
