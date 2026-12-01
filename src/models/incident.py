@@ -1,6 +1,7 @@
 """Alert, Incident, TimelineEvent.
 
-Mọi nguồn alert (Alertmanager, PagerDuty Events API v2) được chuẩn hóa về `Alert`
+Mọi nguồn alert (Alertmanager, PagerDuty Events API v2, và detector bất thường nền
+`services/anomaly_monitor.py` của G4-01, source `anomaly`) được chuẩn hóa về `Alert`
 trước khi vào `services/incident_service.py`, nên phần gom incident không cần biết
 alert đến từ đâu.
 
@@ -25,7 +26,7 @@ from pydantic import BaseModel, Field
 from src.models.proposal import Proposal
 from src.models.rca import Confidence, RCAResult
 
-AlertSource = Literal["alertmanager", "pagerduty"]
+AlertSource = Literal["alertmanager", "pagerduty", "anomaly"]
 AlertStatus = Literal["firing", "resolved"]
 Severity = Literal["critical", "error", "warning", "info"]
 IncidentStatus = Literal[
@@ -43,7 +44,7 @@ class Alert(BaseModel):
 
     id: str = Field(default_factory=lambda: uuid4().hex)
     source: AlertSource
-    dedup_key: str = Field(..., description="Alertmanager: fingerprint; PagerDuty: dedup_key")
+    dedup_key: str = Field(..., description="Alertmanager: fingerprint; PagerDuty: dedup_key; anomaly: <service>:<signal>")
     status: AlertStatus = "firing"
     acknowledged: bool = False
     service: str | None = Field(default=None, description="Service bị ảnh hưởng (tên Deployment trong namespace của app)")

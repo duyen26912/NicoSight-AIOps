@@ -10,8 +10,8 @@ from src.api.errors import install_error_handlers
 from src.api.routes import router
 from src.app_profile import get_profile
 from src.config import get_settings
+from src.services import anomaly_monitor, db, events, tracing
 from src.services import auth as auth_service
-from src.services import db, events, tracing
 
 
 @asynccontextmanager
@@ -30,8 +30,12 @@ async def lifespan(app: FastAPI):
     bridge = events.PostgresEventBridge(settings.database_url, events.get_event_hub()) if settings.database_url else None
     if bridge is not None:
         bridge.start()
+    # G4-01: detector bất thường nền, chỉ khi ANOMALY_ENABLED=true và DATASOURCE_MODE=live (in lý do khi tắt)
+    monitor = anomaly_monitor.maybe_start_monitor(settings)
     yield
     print("Shutting down...")
+    if monitor is not None:
+        monitor.stop()
     if bridge is not None:
         bridge.close()
     tracing.flush()  # G3-14: đẩy nốt trace chẩn đoán còn trong hàng đợi

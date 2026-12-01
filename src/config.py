@@ -143,6 +143,18 @@ class Settings(BaseSettings):
     # eval/live/regress.py. Rỗng = không ghi. Bật trong đợt benchmark (vd. data/recordings).
     recordings_dir: str = ""
 
+    # ---- G4-01: detector bất thường ----
+    # Vòng nền robust z-score (services/anomaly_monitor.py, evidence/anomaly.py) mở alert source=anomaly qua
+    # IncidentService.ingest. Chỉ chạy khi DATASOURCE_MODE=live. z / k / baseline là giá trị tạm, chờ kết quả fit
+    # offline (eval/bench/anomaly_fit.py). resolve_cycles: số chu kỳ bình thường liên tiếp trước khi resolve.
+    anomaly_enabled: bool = False
+    anomaly_interval_seconds: int = Field(default=30, ge=10, le=300)
+    anomaly_z_threshold: float = 4.0
+    anomaly_consecutive: int = Field(default=2, ge=1, le=10)
+    anomaly_baseline_minutes: int = Field(default=45, ge=5, le=180)
+    anomaly_resolve_cycles: int = Field(default=4, ge=1, le=60)
+    anomaly_max_alerts_per_cycle: int = Field(default=5, ge=1, le=50)
+
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)
     topology_cache_seconds: int = Field(default=60, ge=0)
