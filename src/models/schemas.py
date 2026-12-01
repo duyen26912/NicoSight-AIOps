@@ -20,10 +20,22 @@ class ChatRequest(BaseModel):
     )
 
 
+class ChatToolCall(BaseModel):
+    """Một lần agent chat gọi tool chỉ đọc (G5-06), đếm bằng code."""
+
+    name: str
+    args: dict = Field(default_factory=dict)
+    ok: bool
+    error: str | None = Field(default=None, description="unknown_tool | write_forbidden | bad_args | source_error")
+
+
 class ChatResponse(BaseModel):
-    response: str = Field(..., description="Phản hồi từ agent")
-    analysis: str = Field(default="", description="Phân tích nội bộ (tool trace tóm tắt)")
-    session_id: str = Field(default="", description="Thread ID để gửi lại khi resume / chat tiếp")
+    response: str = Field(..., description="Câu trả lời (Markdown; dashboard render không cho HTML thô)")
+    analysis: str = Field(default="", description="Tóm tắt một dòng các tool đã gọi")
+    session_id: str = Field(default="", description="Thread ID để gửi lại ở câu hỏi tiếp theo (giữ ngữ cảnh)")
+    tool_calls: list[ChatToolCall] = Field(default_factory=list, description="Tool đã gọi, theo thứ tự (G5-06)")
+    partial: bool = Field(default=False, description="Trả lời một phần: hết vòng tool / chạm trần chi phí / timeout")
+    cost_usd: float = Field(default=0.0, ge=0, description="Chi phí LLM của câu hỏi này")
 
 
 class AgentDecision(BaseModel):

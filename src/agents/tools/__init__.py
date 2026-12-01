@@ -1,26 +1,10 @@
-"""Tool registry — MỘT chỗ duy nhất liệt kê tool agent được dùng.
+"""Tool của agent — hai allowlist CHỈ ĐỌC, một tập tên thao tác ghi bị cấm.
 
-Vì sao tồn tại: reason node cần biết tool hợp lệ để validate quyết định
-của LLM (LLM bịa tên tool → fail loudly thay vì KeyError ở xa chỗ lỗi).
-Tool rủi ro đánh dấu qua RISKY_TOOL_NAMES để graph route HITL.
+- `observability.TOOLS`: tool của investigator ReAct (pipeline chẩn đoán, G4-02).
+- `chat_tools.CHAT_TOOLS`: tool của agent chat (G5-06 / G5-07), dùng lại tool của investigator + tool riêng.
+- `RISKY_TOOL_NAMES`: thao tác thay đổi hệ thống; chỉ chạy qua HITL (`src/hitl/`), mọi allowlist đều từ chối.
 """
 
-from src.agents.tools.knowledge import calculate, search_knowledge
-from src.agents.tools.mcp_tool import mcp_knowledge_lookup
-from src.agents.tools.risky_tools import RISKY_TOOL_NAMES, send_email
+from src.agents.tools.risky_tools import RISKY_TOOL_NAMES
 
-TOOL_REGISTRY: dict = {
-    "search_knowledge": search_knowledge,
-    "calculate": calculate,
-    "mcp_knowledge_lookup": mcp_knowledge_lookup,
-    "send_email": send_email,
-}
-
-__all__ = [
-    "TOOL_REGISTRY",
-    "RISKY_TOOL_NAMES",
-    "search_knowledge",
-    "calculate",
-    "mcp_knowledge_lookup",
-    "send_email",
-]
+__all__ = ["RISKY_TOOL_NAMES"]

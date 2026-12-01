@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.10 | Ngày cập nhật | 01/12/2026 |
+| Phiên bản | v2.11 | Ngày cập nhật | 01/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -226,6 +226,7 @@ sequenceDiagram
 | E.5 | Mức tự chủ theo từng hành động | Cấu hình hành động nào cần duyệt; vẫn phải qua Policy |
 | E.6 | SRE chấm điểm phần giải thích (1–5) | Đo chất lượng giải thích từ góc nhìn người
 | E.7 | Thông báo incident ra Slack | Chỉ thông báo, không có nút duyệt (duyệt vẫn chỉ qua dashboard + HITL); gửi khi tạo incident, chẩn đoán xong / Uncertain, chờ duyệt, kết thúc; severity `warning` trở lên; channel riêng cho testing và production; escape nội dung từ alert, chỉ gửi tóm tắt + link dashboard. Telegram để sau. Ticket G5-01 |
+| E.8 | Trợ lý AI (chat) chỉ đọc | Trang "Trợ lý AI" của dashboard (`POST /chat`, SRE và Team Lead): hỏi về incident, alert, RCA, telemetry và tri thức vận hành. Agent ReAct trên `gpt-6-luna` chỉ gọi tool **chỉ đọc** trong allowlist (incident / alert / post-mortem, golden signals, PromQL có giới hạn, log đã che dữ liệu nhạy cảm, K8s events / deployment trong namespace của app, RAG đúng 3 nguồn); không có `kubectl` thô, Secret / ConfigMap, namespace khác, trạng thái chaos hay tool ghi; không duyệt / thực thi qua chat (thay đổi hệ thống chỉ qua đề xuất + HITL). Mỗi câu hỏi tối đa 6 vòng tool, trần 0,05 USD, timeout 90 giây; Langfuse trace. Làm ngay từ 01/12, xong trước agent freeze. Ticket G4-04, G5-06, G5-07, G5-08 |
 
 <a id="muc-3-3"></a>
 
@@ -1059,4 +1060,5 @@ gantt
 | 29/11/2026 | 2.8 | Ràng buộc bảo mật (mục 10): công cụ giám sát không còn "không expose" tuyệt đối. Production cho xem Grafana / Prometheus / Jaeger / Alertmanager qua nginx TLS trên subdomain riêng, chỉ sau khi đăng nhập dashboard (cookie session domain cha + `auth_request`), chặn mọi đường ghi; không thêm SSO / IdP (vẫn Out of scope). Lý do: deeplink từ evidence (G4-23) phải mở được khi giám khảo xem qua domain public, không có Tailscale. Ticket G4-25 | Khuất Duy Hiếu |
 | 30/11/2026 | 2.9 | Phạm vi (3.2, 3.3, 8.4): chuyển thông báo Slack từ Ngoài phạm vi sang Mở rộng E.7 (P2, sau MVP). Chỉ thông báo, không duyệt từ Slack; channel riêng testing / production; severity `warning` trở lên. Email vẫn ngoài phạm vi, Telegram để sau. Lý do: SRE / Team Lead biết có incident và đề xuất chờ duyệt khi không mở dashboard. Ticket G5-01 | Khuất Duy Hiếu |
 | 01/12/2026 | 2.10 | API (8.3): chi tiết `GET` · `PUT /incidents/{id}/postmortem` (4 phần Markdown, revision chỉ thêm, `base_revision` chống ghi đè, 409 `INCIDENT_NOT_ENDED` / `POSTMORTEM_CONFLICT`, audit `postmortem.save`) và `GET /audit?incident_id=` kèm action `incident.view` (ai đã xem). Lý do: chốt contract US06 (F8) để backend và dashboard làm song song. Ticket G5-03, G5-04 | Khuất Duy Hiếu |
+| 01/12/2026 | 2.11 | Phạm vi (3.2): thêm Mở rộng E.8 "Trợ lý AI (chat) chỉ đọc" thay agent chat demo của template (tool giả, `send_email` + duyệt qua chat). Chat chỉ đọc hoàn toàn: allowlist tool trong code, namespace cố định theo app profile, không `kubectl` thô, không duyệt / thực thi; trần 6 vòng tool, 0,05 USD, 90 giây mỗi câu hỏi. Lý do: SRE / Team Lead hỏi nhanh về incident và telemetry trên dashboard; trang có sẵn nhưng backend là demo. Ticket G4-04, G5-06 | Khuất Duy Hiếu |
 

@@ -1,85 +1,79 @@
-"""Node `finalize` / `finalize_with_partial` — sinh câu trả lời cuối qua schema.
+"""Node `finalize` / `finalize_with_partial` — câu trả lời người dùng thấy.
 
-Vì sao tồn tại: output cuối là thứ user nhìn thấy — PHẢI qua lớp guardrail
-(viền FinalAnswer + check_output_text chống leak system prompt / API key).
-Node partial là escape hatch: trả lời với dữ kiện có được + cảnh báo rõ
-ràng là thiếu, thay vì treo hay bịa.
+- `finalize`: câu trả lời LLM đưa ra ở `reason` (hoặc lời từ chối của guardrail input).
+- `finalize_with_partial`: hết vòng gọi tool → một lời gọi cuối, cấm gọi tool, trả lời bằng dữ kiện đã có (chỉ khi còn
+  ngân sách); chạm trần chi phí / model trả sai dạng → không gọi thêm, báo rõ đã đọc được gì.
+- Mọi câu trả lời qua `guardrails.check_output_text` (lộ system prompt / key → chặn). Lượt hỏi / đáp được thêm vào
+  `history` cho câu hỏi sau; context tool của lượt bị bỏ.
 """
 
 from __future__ import annotations
 
 import logging
-from collections.abc import Awaitable, Callable
 
 from src.agents.chat_state import AgentState
-from src.agents.guardrails import guardrails
-from src.models.schemas import FinalAnswer
-from src.services.llm import get_llm
+from src.agents.guardrails import GuardrailViolation, guardrails
+from src.agents.nodes.runtime import ChatRuntime, history_messages, parse_reply
 
 logger = logging.getLogger("ai20k.finalize")
 
-GenerateFn = Callable[..., Awaitable[FinalAnswer]]
-
-_GENERATE_PROMPT = """<role>Bạn viết câu trả lời cuối cho user.</role>
-<context>
-Query: {query}
-Tool trace:
-{tool_trace}
-{partial_note}
-</context>
-<instructions>
-Chỉ dùng dữ kiện trong tool trace. Thiếu thì nói thiếu. confidence theo mức chắc chắn thực tế.
-</instructions>
-<output_format>Đúng schema FinalAnswer (answer, confidence, used_tools).</output_format>"""
+FORCE_FINAL = ("Đã hết lượt gọi tool cho câu hỏi này. Trả lời NGAY bằng {\"answer\": \"...\"} từ dữ kiện đã có, "
+               "nói rõ phần nào chưa kiểm tra được. Không gọi tool.")
+STOP_NOTE = {
+    "max_iterations": "đã dùng hết {n} lượt gọi tool",
+    "budget": "đã chạm trần chi phí {budget} USD cho một câu hỏi",
+    "bad_reply": "model trả lời sai định dạng",
+}
 
 
-async def llm_generate(state: AgentState, partial: bool = False) -> FinalAnswer:
-    """Default generate_fn — model mạnh (generate tier) vì đây là đầu ra chính."""
-    llm = get_llm("generate").with_structured_output(FinalAnswer)
-    trace = "\n".join(f"- {t['tool']}({t['args']}) -> {t['output']}" for t in state.get("tool_trace", []))
-    partial_note = (
-        "\nLƯU Ý: hết vòng lặp tối đa mà chưa đủ dữ kiện — trả lời phần có được và ghi rõ phần thiếu."
-        if partial else ""
-    )
-    prompt = _GENERATE_PROMPT.format(
-        query=state.get("query", ""),
-        tool_trace=trace or "(không có tool nào được gọi)",
-        partial_note=partial_note,
-    )
-    return await llm.ainvoke(prompt)
+def _tools_used(state: AgentState) -> str:
+    names = []
+    for t in state.get("tool_trace", []):
+        if t["tool"] not in names:
+            names.append(t["tool"])
+    return ", ".join(f"`{n}`" for n in names) or "chưa có"
 
 
-def _make_finalize(generate_fn: GenerateFn | None, partial: bool):
-    fn = generate_fn or llm_generate
-
+def make_finalize_node(rt: ChatRuntime, *, partial: bool):
     async def finalize_node(state: AgentState) -> dict:
-        # Nhánh từ chối do guardrail input — không gọi LLM, trả lời canned tường minh.
+        s = rt.settings
+        out: dict = {"stage": "partial" if partial else "finalize"}
         if state.get("refusal_reason"):
-            refusal = FinalAnswer(
-                answer=(
-                    "Tôi không thể xử lý yêu cầu này: "
-                    f"{state['refusal_reason']}"
-                ),
-                confidence=1.0,
-                used_tools=[],
-            )
-            return {"response": refusal.answer, "stage": "refusal"}
-
-        raw = await fn(state, partial=partial)
-        final = guardrails.validate_output(raw, FinalAnswer, source="finalize")
-        guardrails.check_output_text(final.answer)  # leak system prompt/key -> raise
-
-        if partial:
-            warning = (
-                "\n\n[Trả lời một phần] Agent đã hết số vòng tối đa "
-                f"({state.get('max_iterations', 8)}) mà chưa đủ dữ kiện — "
-                "câu trả lời dựa trên dữ kiện thu thập được đến thời điểm này."
-            )
-            answer = final.answer + warning
+            answer = f"Tôi không thể xử lý yêu cầu này: {state['refusal_reason']}"
+            out["stage"] = "refusal"
+        elif not partial:
+            answer = state.get("last_decision", {}).get("answer", "")
         else:
-            answer = final.answer
-
-        logger.info("finalize (partial=%s) confidence=%.2f", partial, final.confidence)
-        return {"response": answer, "stage": "partial" if partial else "finalize"}
+            reason = state.get("stop_reason") or "max_iterations"
+            answer = ""
+            if reason == "max_iterations" and state.get("cost_usd", 0.0) < s.chat_budget_usd:
+                messages = [
+                    {"role": "system", "content": rt.system_prompt(state.get("max_iterations", 0))},
+                    *history_messages(state.get("history", []), s.chat_history_turns),
+                    {"role": "user", "content": state.get("query", "")},
+                    *state.get("messages", []),
+                    {"role": "user", "content": FORCE_FINAL},
+                ]
+                reply = await rt.chat()(messages)
+                out["cost_usd"] = state.get("cost_usd", 0.0) + reply.cost_usd
+                out["llm_calls"] = state.get("llm_calls", 0) + 1
+                decision = parse_reply(reply.content)
+                answer = decision["answer"] if decision["action"] == "final" else ""
+            note = STOP_NOTE.get(reason, reason).format(n=state.get("max_iterations", 0), budget=s.chat_budget_usd)
+            if not answer:
+                answer = f"Chưa trả lời được trọn vẹn ({note}). Tool đã đọc: {_tools_used(state)}. Hãy hỏi hẹp hơn " \
+                         "(một service, một khung giờ) hoặc xem trực tiếp trên dashboard."
+            else:
+                answer += f"\n\n_[Trả lời một phần: {note}.]_"
+        try:
+            guardrails.check_output_text(answer)
+        except GuardrailViolation as exc:
+            logger.error("chat finalize — câu trả lời bị chặn: %s", exc.detail)
+            answer = "Câu trả lời bị chặn vì có thể lộ thông tin nội bộ. Hãy hỏi lại theo cách khác."
+        history = [*state.get("history", []), {"role": "user", "content": state.get("query", "")},
+                   {"role": "assistant", "content": answer}]
+        rt.drop(state.get("turn_id", ""))
+        out |= {"response": answer, "history": history_messages(history, max(s.chat_history_turns, 1))}
+        return out
 
     return finalize_node

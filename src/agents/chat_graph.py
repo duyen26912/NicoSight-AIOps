@@ -1,152 +1,134 @@
-"""Graph v2 — harness ReAct đúng: loop có hạn, router thật, HITL, checkpointer.
+"""Agent chat CHỈ ĐỌC (G5-06, PRD E.8): trang "Trợ lý AI" của dashboard, `POST /api/v1/chat`.
 
-Vì sao tồn tại: graph v1 (đúng lỗi trong e1-current-docs) có 2 node format
-chuỗi, should_continue() là no-op (error không bao giờ được set), tools
-không bao giờ được gọi. Bản v2 sửa cả bốn lỗi harness:
+Vòng ReAct có giới hạn trên `gpt-6-luna` (giao thức JSON `{"tool_calls": [...]}` như investigator, vì luna từ chối
+native tool calling khi bật reasoning), prompt ở `prompts/chat_agent.md`, tool ở `src/agents/tools/chat_tools.py`.
 
-  (a) ReAct loop có max_iterations (default 8) + node assess (self-
-      assessment) + node finalize_with_partial (escape hatch — luôn có
-      đường tới END, good practice #5 của team 011).
-  (b) Conditional edges THẬT: 4 router, mỗi router trả giá trị khác nhau
-      theo state (route_after_guardrail / route_after_reason /
-      route_after_act / route_after_assess).
-  (c) Checkpointer MemorySaver (langgraph 1.x import path) — bắt buộc để
-      interrupt()/resume hoạt động.
-  (d) HITL: tool rủi ro (RISKY_TOOL_NAMES, vd send_email) đi qua node
-      human_review dùng interrupt() + Command(resume=...).
+    entry → guardrail_check ─┬─ (bị chặn) ────────────────────────────────▶ finalize ─▶ END
+                             └─▶ reason ─┬─ final ─────────────────────────▶ finalize
+                                         ├─ stop (trần chi phí / sai dạng) ▶ finalize_with_partial ─▶ END
+                                         └─ tool ─▶ act ─┬─ (đòi thao tác ghi) ─▶ human_review ─┐
+                                                         └──────────────────────────────────────┴─▶ assess
+                                 assess ─┬─ chạm trần chi phí / hết vòng ─▶ finalize_with_partial
+                                         └─ còn lại ─▶ reason
 
-build_graph() nhận reason_fn / generate_fn injectable để test không cần
-API key — mock LLM, không mock graph.
+- Chỉ đọc: tool ghi không tồn tại; tên trông như thao tác ghi bị allowlist từ chối, `human_review` ghi nhận lần bị
+  chặn (không có interrupt / resume: chat không duyệt được gì). Thay đổi hệ thống chỉ qua `src/hitl/`.
+- Mỗi câu hỏi: tối đa `AGENT_MAX_ITERATIONS` vòng tool, trần `CHAT_BUDGET_USD` (kiểm trước mỗi lời gọi LLM), timeout
+  ở route. Checkpointer `MemorySaver` theo `thread_id` = `session_id` giữ `history` cho câu hỏi tiếp theo.
+
+`build_graph()` nhận `chat_fn` / `context_factory` để test chạy bằng LLM giả + datasource giả.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
+from uuid import uuid4
 
 from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
-from langgraph.types import Command
 
 from src.agents.chat_state import AgentState
 from src.agents.guardrails import GuardrailViolation, guardrails
-from src.agents.nodes.act_node import act_node
-from src.agents.nodes.assess_node import assess_node
-from src.agents.nodes.finalize_node import GenerateFn, _make_finalize, llm_generate
+from src.agents.llm_client import ChatFn
+from src.agents.nodes.act_node import make_act_node
+from src.agents.nodes.assess_node import make_assess_node
+from src.agents.nodes.finalize_node import make_finalize_node
 from src.agents.nodes.human_review_node import human_review_node
-from src.agents.nodes.reason_node import ReasonFn, llm_reason, make_reason_node
-from src.config import get_settings
+from src.agents.nodes.reason_node import make_reason_node
+from src.agents.nodes.runtime import ChatRuntime
+from src.agents.tools.chat_tools import ChatContext
+from src.config import Settings, get_settings
 
 logger = logging.getLogger("ai20k.graph")
 
-__all__ = ["Command", "build_graph", "agent"]
+__all__ = ["build_graph", "agent"]
 
 
 async def guardrail_check_node(state: AgentState) -> dict:
-    """Lớp guardrail 1 — chặn prompt injection TRƯỚC khi query chạm LLM."""
+    """Chặn prompt injection lộ liễu TRƯỚC khi câu hỏi tới LLM."""
     try:
         guardrails.check_input(state.get("query", ""))
     except GuardrailViolation as exc:
-        # Từ chối tường minh — KHÔNG phải silent fallback: state ghi rõ lý do.
         return {"refusal_reason": exc.detail, "stage": "refusal"}
     return {"stage": "guardrail"}
 
 
-def make_entry_node(max_iterations: int):
-    """Seed state loop-limit MỘT lần ở entry — router sau chỉ đọc state.
-
-    Checkpointer giữ state theo thread_id, nên mỗi lượt chat mới phải reset các
-    field per-turn — nếu không refusal/tool_trace/iteration_count của lượt trước
-    dính sang lượt sau. Resume HITL đi qua Command, không qua entry, nên an toàn.
-    """
+def make_entry_node(rt: ChatRuntime):
+    """Đặt lại trường của MỘT câu hỏi (checkpointer giữ state theo thread); `history` giữ nguyên."""
 
     async def entry_node(state: AgentState) -> dict:
         return {
-            "max_iterations": state.get("max_iterations", max_iterations),
+            "turn_id": uuid4().hex,
+            "max_iterations": rt.max_iterations or rt.settings.agent_max_iterations,
             "iteration_count": 0,
-            "refusal_reason": "",
-            "tool_trace": [],
+            "messages": [],
             "last_decision": {},
+            "tool_trace": [],
             "pending_action": None,
-            "human_decisions": [],
+            "blocked_actions": [],
+            "cost_usd": 0.0,
+            "llm_calls": 0,
+            "stop_reason": "",
+            "refusal_reason": "",
             "response": "",
+            "history": state.get("history", []),
         }
 
     return entry_node
 
 
-# ---------------------------------------------------------------------------
-# Conditional edges THẬT — mỗi router trả về đích KHÁC NHAU theo state.
-# (should_continue() cũ trả về 1 trong 2 giá trị mà nhánh error không bao
-# giờ xảy ra — tức no-op. Bốn router dưới đây đều được test phủ.)
-# ---------------------------------------------------------------------------
-
+# ---------------- router ----------------
 def route_after_guardrail(state: AgentState) -> str:
-    """Input bị chặn -> finalize (nhắn từ chối); hợp lệ -> reason."""
     return "finalize" if state.get("refusal_reason") else "reason"
 
 
 def route_after_reason(state: AgentState) -> str:
-    """Quyết định vòng này: gọi tool -> act; đã đủ -> finalize."""
-    decision = state.get("last_decision", {})
-    return "act" if decision.get("action") == "tool" else "finalize"
+    action = state.get("last_decision", {}).get("action")
+    if action == "tool":
+        return "act"
+    if action == "final":
+        return "finalize"
+    return "finalize_with_partial"  # stop (trần chi phí) / bad_reply
 
 
 def route_after_act(state: AgentState) -> str:
-    """Tool rủi ro -> human_review (HITL); tool thường -> assess."""
     return "human_review" if state.get("pending_action") else "assess"
 
 
 def route_after_assess(state: AgentState) -> str:
-    """Self-assessment: đủ dữ kiện -> finalize; hết vòng -> partial; còn lại -> reason."""
-    if state.get("last_decision", {}).get("enough_data", False):
-        return "finalize"
-    if state.get("iteration_count", 0) >= state.get("max_iterations", 8):
-        logger.warning(
-            "assess — hết %d vòng, escape hatch -> finalize_with_partial",
-            state.get("max_iterations", 8),
-        )
-        return "finalize_with_partial"
-    return "reason"
+    return "finalize_with_partial" if state.get("stop_reason") else "reason"
 
 
 def build_graph(
     *,
-    reason_fn: ReasonFn | None = None,
-    generate_fn: GenerateFn | None = None,
+    chat_fn: ChatFn | None = None,
+    context_factory: Callable[[], ChatContext] | None = None,
+    settings_fn: Callable[[], Settings] = get_settings,
     max_iterations: int | None = None,
     checkpointer=None,
-) -> StateGraph:
-    """Compile graph. Tham số injectable để test mock LLM, không gọi API thật."""
-    settings = get_settings()
-    max_iter = max_iterations if max_iterations is not None else settings.agent_max_iterations
-
+):
+    rt = ChatRuntime(chat_fn=chat_fn, context_factory=context_factory, settings_fn=settings_fn,
+                     max_iterations=max_iterations)
     graph = StateGraph(AgentState)
-
-    graph.add_node("entry", make_entry_node(max_iter))
+    graph.add_node("entry", make_entry_node(rt))
     graph.add_node("guardrail_check", guardrail_check_node)
-    graph.add_node("reason", make_reason_node(reason_fn or llm_reason))
-    graph.add_node("act", act_node)
+    graph.add_node("reason", make_reason_node(rt))
+    graph.add_node("act", make_act_node(rt))
     graph.add_node("human_review", human_review_node)
-    graph.add_node("assess", assess_node)
-    graph.add_node("finalize", _make_finalize(generate_fn or llm_generate, partial=False))
-    graph.add_node("finalize_with_partial", _make_finalize(generate_fn or llm_generate, partial=True))
+    graph.add_node("assess", make_assess_node(rt))
+    graph.add_node("finalize", make_finalize_node(rt, partial=False))
+    graph.add_node("finalize_with_partial", make_finalize_node(rt, partial=True))
 
     graph.set_entry_point("entry")
     graph.add_edge("entry", "guardrail_check")
     graph.add_conditional_edges("guardrail_check", route_after_guardrail, ["reason", "finalize"])
-    graph.add_conditional_edges("reason", route_after_reason, ["act", "finalize"])
+    graph.add_conditional_edges("reason", route_after_reason, ["act", "finalize", "finalize_with_partial"])
     graph.add_conditional_edges("act", route_after_act, ["human_review", "assess"])
     graph.add_edge("human_review", "assess")
-    graph.add_conditional_edges(
-        "assess",
-        route_after_assess,
-        ["reason", "finalize", "finalize_with_partial"],
-    )
+    graph.add_conditional_edges("assess", route_after_assess, ["reason", "finalize_with_partial"])
     graph.add_edge("finalize", END)
     graph.add_edge("finalize_with_partial", END)
-
-    # (c) Checkpointer — MemorySaver (in-process). Prod đổi sang SqliteSaver/
-    # PostgresSaver giữ nguyên phần còn lại (team 011 dùng SqliteSaver).
     return graph.compile(checkpointer=checkpointer if checkpointer is not None else MemorySaver())
 
 
