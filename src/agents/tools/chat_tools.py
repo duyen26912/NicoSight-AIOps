@@ -53,6 +53,11 @@ class ChatContext:
     datasource_factory: Callable[[], DataSource] | None = None
     clock: Callable[[], datetime] = lambda: datetime.now(UTC)
     knowledge_factory: Callable[[], Any] | None = None
+    # G5-07: nguồn chỉ đọc của tool AIOps / K8s. None = service / client của backend (rca-reader).
+    incidents_factory: Callable[[], Any] | None = None
+    proposals_factory: Callable[[], Any] | None = None
+    postmortems_factory: Callable[[], Any] | None = None
+    k8s_factory: Callable[[], Any] | None = None  # → (CoreV1Api, AppsV1Api)
     _ds: DataSource | None = None
     _inv: InvestigationContext | None = None
     _knowledge_inv: InvestigationContext | None = None
@@ -108,6 +113,38 @@ class ChatContext:
             config=DiagnoseConfig(use_rag=self.settings.rag_enabled, model="chat"),
             incident_id="chat", mode="live", knowledge=self._knowledge,
         )
+
+    def incidents(self):
+        if self.incidents_factory:
+            return self.incidents_factory()
+        from src.services.incident_service import get_incident_service
+
+        return get_incident_service()
+
+    def proposals(self):
+        if self.proposals_factory:
+            return self.proposals_factory()
+        from src.hitl.proposals import get_proposal_service
+
+        return get_proposal_service()
+
+    def postmortems(self):
+        if self.postmortems_factory:
+            return self.postmortems_factory()
+        from src.services.postmortem import get_postmortem_service
+
+        return get_postmortem_service()
+
+    def k8s(self):
+        """(CoreV1Api, AppsV1Api) của SA rca-reader (chỉ đọc, không đọc Secret)."""
+        if self.k8s_factory:
+            return self.k8s_factory()
+        from kubernetes import client
+
+        from src.services.k8s import reader_client
+
+        api = reader_client()
+        return client.CoreV1Api(api), client.AppsV1Api(api)
 
     def services(self) -> list[str]:
         return sorted(obs.known_services(self.investigation()))
@@ -230,3 +267,6 @@ register(_reuse(
     "lý do Team Lead từng từ chối đề xuất. Trả ID tài liệu để trích dẫn.",
     needs_topology=False,
 ))
+
+# G5-07: tool riêng của chat (đăng ký khi import; đặt cuối file vì các module này dùng `register` ở trên).
+from src.agents.tools import chat_aiops, chat_telemetry  # noqa: E402,F401
