@@ -458,7 +458,34 @@ async def test_lifespan_survives_monitor_start_error(monkeypatch, capsys):
     assert "Anomaly detector: off (lỗi khởi động: không dựng được datasource)" in capsys.readouterr().out
 
 
+def test_live_defaults_are_config_a(monkeypatch):
+    """Mặc định chốt 01/12 (cấu hình A): Settings là nguồn sự thật của live, giá trị ghim tường minh."""
+    import os
+
+    for k in [k for k in os.environ if k.upper().startswith("ANOMALY_")]:
+        monkeypatch.delenv(k)
+    s = Settings(_env_file=None)
+    assert (s.anomaly_enabled, s.anomaly_z_threshold, s.anomaly_consecutive, s.anomaly_min_failed_per_min) == (
+        False, 15.0, 2, 2.0)
+    assert (s.anomaly_baseline_minutes, s.anomaly_interval_seconds, s.anomaly_resolve_cycles) == (45, 30, 4)
+    mon, *_ = make(None, F)
+    p = mon._params
+    assert (p.z_threshold, p.consecutive, p.min_failed_per_min, p.baseline_minutes) == (15.0, 2, 2.0, 45)
+    assert (p.rel_floor, p.latency_min_delta) == (0.0, None)  # không có setting: no-op
+
+
 def test_min_failed_per_min_setting_reaches_params():
-    assert settings().anomaly_min_failed_per_min == 0.0
     mon, *_ = make(None, F, anomaly_min_failed_per_min=3)
     assert mon._params.min_failed_per_min == 3.0
+
+
+def test_startup_log_prints_z_k_floor(monkeypatch, capsys):
+    from src.services import diagnosis_pipeline, incident_service
+
+    monkeypatch.setattr(diagnosis_pipeline, "_live_datasource", lambda: None)
+    monkeypatch.setattr(diagnosis_pipeline, "get_diagnosis_pipeline", lambda: FakePipeline())
+    monkeypatch.setattr(incident_service, "get_incident_service", lambda: IncidentService(window=timedelta(minutes=10)))
+    monkeypatch.setattr(AnomalyMonitor, "start", lambda self: None)
+    assert anomaly_monitor.maybe_start_monitor(settings()) is not None
+    out = capsys.readouterr().out
+    assert "Anomaly detector: on (mỗi 30s, z≥15, k=2, sàn 2 request lỗi/phút, baseline 45 phút)" in out

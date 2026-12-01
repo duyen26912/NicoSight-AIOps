@@ -273,7 +273,8 @@ def maybe_start_monitor(settings: Settings) -> AnomalyMonitor | None:
     monitor = AnomalyMonitor(_live_datasource(), get_incident_service(), get_diagnosis_pipeline(), settings)
     monitor.start()
     print(
-        f"Anomaly detector: on (mỗi {settings.anomaly_interval_seconds}s, z≥{settings.anomaly_z_threshold}, "
-        f"k={settings.anomaly_consecutive}, baseline {settings.anomaly_baseline_minutes} phút)"
+        f"Anomaly detector: on (mỗi {settings.anomaly_interval_seconds}s, z≥{settings.anomaly_z_threshold:g}, "
+        f"k={settings.anomaly_consecutive}, sàn {settings.anomaly_min_failed_per_min:g} request lỗi/phút, "
+        f"baseline {settings.anomaly_baseline_minutes} phút)"
     )
     return monitor

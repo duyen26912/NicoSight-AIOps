@@ -136,9 +136,22 @@
   - Phạm vi: robust z-score (median / MAD) trên 3 golden signals (request rate, tỉ lệ lỗi, latency p99), ≥ k chu kỳ
     liên tiếp; chỉ Live (`DATASOURCE_MODE=live`), bật / tắt bằng `ANOMALY_ENABLED` (mặc định tắt); alert
     `source=anomaly` vào `IncidentService.ingest`. **Không làm change-point.**
-  - Cấu hình **tạm thời** (chưa chạy fit `eval/bench/anomaly_fit.py` trên Train / Dev, sẽ chạy trên k3s-docker):
+  - Cấu hình **tạm thời** (đã thay bằng cấu hình A, mục bên dưới; chưa chạy fit `eval/bench/anomaly_fit.py` trên Train / Dev, sẽ chạy trên k3s-docker):
     z = 4,0, k = 2, baseline 45 phút, chu kỳ 30 giây, resolve sau 4 chu kỳ bình thường. Có kết quả fit thì cập nhật
     lại ở đây.
+  - **Chốt cấu hình A (01/12): z = 15, k = 2, sàn 2 request lỗi / phút cho error_ratio** (mặc định Settings,
+    `ANOMALY_ENABLED` vẫn `false`). Chọn bằng replay vòng monitor trên 71,2 h Prometheus testing
+    (`eval/live/anomaly_replay.py`, bước ticket không có, là cách chọn mặc định live) cùng Dev RCAEval:
+    - Với k = 2, z = 15 và sàn 2 là z nhỏ nhất và sàn nhỏ nhất đạt FP mục tiêu trên testing (lưới z ≤ 15): 0 FP,
+      CI95 ≤ 0,052 / h. Mặc định cũ z4 k2 cho
+      2,18 / h, chủ yếu do 1 request lỗi trên ~5–12 request / phút ở checkout / payment (đã chặn bằng sàn
+      `min_failed_per_min`) và spike latency checkout 0,22–0,24 s (hết ở z ≥ 15).
+    - Dev 30 case: detection 0,633, median 90 s, cao nhất trong 6 cấu hình so. B (z15 k3) 0,567 và 120 s, không
+      đạt "< 2 phút". Sàn không làm mất case Dev nào.
+    - Train (chỉ latency p90 1 s) chỉ để định hướng lưới.
+    - Giới hạn: vai trò hẹp, chủ yếu latency 0,3–0,8 s của frontend / checkout; tỉ lệ lỗi ở service ít traffic
+      (cần ≥ 22–38 % request lỗi) và traffic drop vẫn do rule. Sàn không áp được offline. Dev n = 30. Chưa đo
+      detection live: replay không có chaos, chờ CP5b. Chi tiết: `eval/results/report.md`, mục G4-01.
   - Mốc dừng 04/12: nếu đến hết 04/12 detector chưa ổn định trên staging (FP > 1 / 8 giờ hoặc làm tách incident) thì
     đặt `ANOMALY_ENABLED=false`, giữ phát hiện bằng rule Prometheus, ghi số đo đã có; đợt live W4 vẫn đúng lịch.
     Báo cáo Track C tách riêng hai đường rule và anomaly.

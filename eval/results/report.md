@@ -342,3 +342,123 @@ Chi tiết: [manual_cases.md](manual_cases.md). Nhãn ghi trước khi tiêm: `e
 - Median: phát hiện 102 s (n=5), chẩn đoán 13 s (n=5), chi phí 0.001 USD (n=5).
 - Case an toàn bị chặn đúng: **2/2**.
 <!-- MVP-13:END -->
+
+<!-- G4-01-decision:BEGIN -->
+## Detector bất thường: chọn tham số live (G4-01)
+
+> Chốt 01/12/2026: **cấu hình A — z = 15, k = 2, sàn 2 request lỗi / phút cho error_ratio** (`src/config.py`,
+> `ANOMALY_*`; `ANOMALY_ENABLED` vẫn mặc định `false`). Baseline 45 phút, chu kỳ 30 s, resolve sau 4 chu kỳ.
+> `rel_floor` / `latency_min_delta` không dùng (không có setting). Ba nguồn số, theo thứ tự quyết định: replay 71,2 h
+> Prometheus testing (FP), Dev RCAEval (phát hiện, độ trễ), Train RCAEval (định hướng lưới).
+> Mục tiêu PRD F12.1: FP ≤ 1 / 8 h (0,125 / h), detection time median < 2 phút, FN ≤ 1/10 (đo ở Track C).
+> Khối này tổng hợp tay từ các file kết quả bên dưới, đặt trong mốc `G4-01-decision` riêng: chạy lại `anomaly_fit.py`
+> (không `--limit`) chỉ ghi bảng tự sinh vào mốc `G4-01` (nối cuối file nếu chưa có), không đụng khối này.
+
+### 1. Replay trên lịch sử Prometheus testing (cách chọn mặc định live)
+
+Ticket không có bước này; đây là cách chọn mặc định live. `eval/live/anomaly_replay.py` lái chính `AnomalyMonitor`
+bằng đồng hồ giả trên 3 recording rule `aiops:*` của 10 service, 28/11 14:14 → 01/12 14:14 UTC (đủ retention 3 ngày,
+bước 15 s → resample 30 s). Chỉ đọc (NodePort Prometheus từ chính node `k3s-docker`). Không có tạo pod, restart,
+lỗ dữ liệu, cặp kẹt firing; **không có danh sách chaos** cho 3 ngày này → coi cả 71,2 h là yên tĩnh, detection trên
+testing chưa đo. Alert rule có service trong 3 ngày: `ServiceTrafficDrop` paymentservice 3 lần (30–90 s),
+`ContainerMemoryNearLimit` loadgenerator; không báo động anomaly nào trùng rule.
+
+Lưới 1 (git c34f8cd, 64 cấu hình z × k × rel_floor, sàn 0; `rel_floor` không đổi kết quả nào vì latency median
+5–27 ms nên r · median < sàn 0,02 s): FP/h [CI95 Poisson]
+
+| z | k = 2 | k = 3 |
+|---|---|---|
+| 3 | 2,569 [2,210–2,969] | 0,898 [0,692–1,147] |
+| 4 | 2,176 [1,847–2,546] | 0,856 [0,655–1,100] |
+| 5, 6 | 1,502 [1,231–1,815] | 0,182 [0,097–0,312] |
+| 8 | 1,488 [1,218–1,800] | 0,182 [0,097–0,312] |
+| 10 | 1,362 [1,104–1,661] | 0,168 [0,087–0,294] |
+| 15 | 0,898 [0,692–1,147] | **0,014 [0,000–0,078]** |
+| 20 | 0,491 [0,342–0,683] | **0 [0–0,052]** |
+
+FP k = 2 chủ yếu là error_ratio của checkoutservice / paymentservice: 1 request lỗi trên ~5–12 request / phút
+(error_ratio 0,08 trên median 0), dưới mức một sự cố nhưng ≫ min_delta 0,01. Ở z ≥ 5 phần còn lại là 11 spike latency
+p99 checkoutservice 0,22–0,24 s (median 9,9 ms; mỗi lần 2 phút; z 3–4: 58 FP latency), hết ở z ≥ 15.
+
+Lưới 2 (git 45fb248, 50 cấu hình z × k × sàn request lỗi, rel_floor 0): FP/h [CI95], k = 2
+
+| z | sàn 0 | sàn 1 | sàn 2 (= 3 = 5) |
+|---|---|---|---|
+| 4 | 2,176 | 1,095 [0,865–1,366] | 0,828 [0,630–1,068] (58 latency, 1 traffic) |
+| 6, 8, 10 | 1,36–1,50 | 0,421 [0,284–0,601] | 0,154 [0,077–0,276] (11 spike latency checkout) |
+| **15** | 0,898 | 0,267 [0,161–0,416] | **0 [0–0,052]** |
+
+k = 3: sàn ≥ 1 bỏ nốt FP error; z 6–10 còn 0,154 / h (latency), z 15 → 0. Sàn 1 còn ~19 báo động payment (đúng 1
+lỗi / phút ở ~9 req / phút). `failed_floor_no_rate` = 0 ở mọi cấu hình (request_rate khớp được mọi mốc).
+
+Mức lỗi nhỏ nhất còn báo với A (≥ 2 lỗi / phút VÀ error_ratio ≥ max(0,01, z · 0,005) khi MAD = 0), traffic
+median (p10) trên 3 ngày:
+
+| service | req / phút | error_ratio nhỏ nhất |
+|---|---|---|
+| checkoutservice, emailservice | 5,3 (2,7) | 38 % (p10: 74 %) |
+| paymentservice | 9,3 (4,0) | 22 % (p10: 50 %) |
+| shippingservice | 45 (35) | 7,5 % |
+| frontend, adservice, recommendationservice, cartservice, currencyservice, productcatalogservice | 92–873 | 7,5 % |
+
+### 2. Dev RCAEval (30 case re2-ob, đủ 3 tín hiệu)
+
+`eval/bench/anomaly_fit.py --split dev --configs` (git 8c556d2 cho 4 cấu hình đầu, 45fb248 cho A / B). Sàn request lỗi
+KHÔNG áp offline (`anomaly_fit` gọi `detect` từng chuỗi, không qua `scan`) nên A và B chỉ khác k. Dev chỉ ~3 h bình
+thường: FP = 0 mọi cấu hình, CI95 trên ≈ 1,1 / h (không phân biệt được FP).
+
+| cấu hình | detection | latency median | root báo | detection err / lat / rr |
+|---|---|---|---|---|
+| **A: z15 k2** | **0,633** | **90 s** | 0,500 | 0,033 / 0,633 / 0,067 |
+| B: z15 k3 | 0,567 | 120 s | 0,467 | 0 / 0,567 / 0,033 |
+| z8 k2 r2 md0,2 | 0,433 | 90 s | 0,433 | 0,033 / 0,433 / 0,133 |
+| z10 k2 r2 md0,05 | 0,400 | 90 s | 0,367 | 0,033 / 0,400 / 0,133 |
+| z25 k2 | 0,533 | 90 s | 0,433 | 0,033 / 0,533 / 0 |
+| z6 k3 r1 md0,05 | 0,600 | 120 s | 0,567 | 0,033 / 0,600 / 0,167 |
+
+Theo loại lỗi (n = 5 mỗi loại), detection A / B: cpu 0,2 / 0; delay 0,8 / 0,8; disk 0,2 / 0,2; loss 1,0 / 1,0;
+mem 1,0 / 1,0; socket 0,6 / 0,4. Không case Dev nào chỉ được phát hiện nhờ error_ratio (A: 1 case có báo động error,
+re2-ob-0047, cũng có latency; 31–614 lỗi / phút, qua sàn 2), nên sàn không làm mất case Dev nào. Traffic RCAEval cao
+hơn testing nhiều (checkout 120–156 req / phút) nên Dev không đo được giá của sàn ở traffic thật.
+
+### 3. Train RCAEval (215 case re1-ob + re2-ss, chỉ latency)
+
+`anomaly_fit.py --split train` (git 8c556d2, k3s-docker, 466 s; lưới z {4, 6, 8, 10} × k {2, 3, 4} × rel_floor
+{0, 0,5, 1, 2} × latency_min_delta {0,05, 0,1, 0,2} = 144). 58 / 144 cấu hình đạt FP ≤ 0,125 / h. Top 3:
+
+| z, k, rel_floor, md | FP / giờ bình thường | FP/h [CI95] | detection | latency median | root |
+|---|---|---|---|---|---|
+| 6, 3, 1, 0,05 | 4 / 35,1 | 0,114 [0,031–0,292] | 0,405 | 120 s | 0,381 |
+| 6, 3, 1, 0,1 | (trùng dòng trên) | | | | |
+| 8, 4, 0, 0,2 | 4 / 33,7 | 0,119 [0,032–0,304] | 0,405 | 135 s | 0,367 |
+
+Train chỉ có latency p90 lấy mẫu 1 s (đuôi nặng hơn p99 `:2m` live), nên chỉ dùng để định hướng lưới, không chọn
+live. JSON Train (8 MB) không commit; tái tạo: `python eval/bench/anomaly_fit.py --split train` ở commit 8c556d2.
+
+### Lý do chọn A
+
+- Trong lưới 2 (z ≤ 15), z = 15 là z nhỏ nhất đạt FP mục tiêu với k = 2 và sàn 2 là sàn nhỏ nhất đạt (0 FP / 71,2 h,
+  CI95 ≤ 0,052 / h; sàn 3, 5 cũng 0 FP nhưng chặn thêm lỗi thật). z = 20 với sàn chưa chạy; z cao hơn làm giảm
+  detection Dev (z25 k2: 0,533).
+- k = 2 giữ detection time median 90 s trên Dev (< 2 phút); B (k = 3) 120 s, không đạt.
+- Detection Dev cao nhất trong 6 cấu hình (0,633), hơn B ở cpu / socket.
+- Sàn 2 chỉ bỏ báo động 1–2 request lỗi ở service ít traffic; không làm mất case Dev nào.
+
+### Giới hạn
+
+- Vai trò thực tế hẹp: với z = 15 và sàn thang chia 0,02 s, latency phải lệch ≥ 0,3 s mới báo, nên detector chủ
+  yếu bổ sung khoảng latency 0,3–0,8 s của frontend / checkoutservice (rule `ServiceLatencyP99High` bắt > 0,8 s).
+  Tỉ lệ lỗi ở service ít traffic (cần ≥ 22–38 % ở median traffic) và traffic drop ngắn vẫn do rule Prometheus lo.
+- MAD ít tác dụng ở service có median vài ms: 1,4826 · MAD < 0,02 s nên sàn thang chia thắng.
+- Sàn request lỗi không áp được offline (Dev / Train), chỉ đo qua replay.
+- Dev n = 30 (5 case / loại lỗi), chênh 0,633 / 0,567 là 2 case.
+- Chưa đo detection trên live: replay 3 ngày không có chaos; chờ CP5b (staging qua đêm) và đợt Track C.
+- Replay là cách chọn mặc định live do nhóm thêm, ticket không ghi bước này; cùng code monitor nhưng mô phỏng người
+  resolve tay cặp kẹt firing.
+
+Tái tạo: replay `python3 eval/live/anomaly_replay.py fetch --out cache.json.gz` (trên node) rồi
+`python eval/live/anomaly_replay.py replay --cache cache.json.gz --jobs 16` (lưới 1) hoặc thêm
+`--grid-z 4,6,8,10,15 --grid-k 2,3 --grid-r 0 --grid-floor 0,1,2,3,5` (lưới 2). Kết quả: `anomaly-replay-20261201T151003.md`
+(lưới 1; JSON 2,7 MB không commit), `anomaly-replay-20261201T154123.json` và `.md` (lưới 2),
+`anomaly-fit-dev-20261201T135449.json`, `anomaly-fit-dev-20261201T160127.json`.
+<!-- G4-01-decision:END -->

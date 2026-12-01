@@ -145,17 +145,22 @@ class Settings(BaseSettings):
 
     # ---- G4-01: detector bất thường ----
     # Vòng nền robust z-score (services/anomaly_monitor.py, evidence/anomaly.py) mở alert source=anomaly qua
-    # IncidentService.ingest. Chỉ chạy khi DATASOURCE_MODE=live. z / k / baseline là giá trị tạm, chờ kết quả fit
-    # offline (eval/bench/anomaly_fit.py). resolve_cycles: số chu kỳ bình thường liên tiếp trước khi resolve.
+    # IncidentService.ingest. Chỉ chạy khi DATASOURCE_MODE=live. Đây là NGUỒN SỰ THẬT tham số live (monitor dựng
+    # AnomalyParams từ các trường này; mặc định của AnomalyParams chỉ là mặc định thuật toán cho test / eval).
+    # Mặc định chốt 01/12 (cấu hình A): z = 15, k = 2, sàn 2 request lỗi / phút, chọn bằng replay 71,2 h Prometheus
+    # testing (eval/live/anomaly_replay.py: 0 FP, CI95 ≤ 0,052/h) + Dev RCAEval (phát hiện 0,633, median 90 s);
+    # số liệu và giới hạn ở eval/results/report.md, mục G4-01. rel_floor / latency_min_delta không có setting (no-op).
+    # resolve_cycles: số chu kỳ bình thường liên tiếp trước khi resolve.
     anomaly_enabled: bool = False
     anomaly_interval_seconds: int = Field(default=30, ge=10, le=300)
-    anomaly_z_threshold: float = Field(default=4.0, ge=1.0, le=20.0)
+    anomaly_z_threshold: float = Field(default=15.0, ge=1.0, le=20.0)
     anomaly_consecutive: int = Field(default=2, ge=1, le=10)
     anomaly_baseline_minutes: int = Field(default=45, ge=5, le=180)
     anomaly_resolve_cycles: int = Field(default=4, ge=1, le=60)
     anomaly_max_alerts_per_cycle: int = Field(default=5, ge=1, le=50)
-    # sàn request lỗi / phút cho error_ratio (evidence/anomaly.scan); 0 = tắt, giữ hành vi cũ
-    anomaly_min_failed_per_min: float = Field(default=0.0, ge=0.0, le=1000.0)
+    # sàn request lỗi / phút cho error_ratio (evidence/anomaly.scan): bỏ báo động do 1 request lỗi ở service ít
+    # traffic (checkout / payment ~5–9 req/phút trên testing). 0 = tắt.
+    anomaly_min_failed_per_min: float = Field(default=2.0, ge=0.0, le=1000.0)
 
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)

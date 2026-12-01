@@ -81,6 +81,9 @@ SIGNAL_RULES: dict[str, SignalRule] = {
 
 @dataclass(frozen=True)
 class AnomalyParams:
+    """Tham số thuật toán. Mặc định ở đây chỉ là mặc định THUẬT TOÁN (test / eval); live KHÔNG dùng chúng mà dựng
+    từ `Settings.anomaly_*` (`src/config.py`, nguồn sự thật: z = 15, k = 2, sàn 2 request lỗi / phút từ 01/12)."""
+
     z_threshold: float = 4.0
     consecutive: int = 2  # số chu kỳ (mẫu sau resample) liên tiếp phải vượt ngưỡng
     baseline_minutes: int = 45
