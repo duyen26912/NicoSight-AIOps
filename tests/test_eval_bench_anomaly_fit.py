@@ -165,7 +165,61 @@ def test_render_table_states_offline_fp_is_reference_only():
               "top3": [{"z_threshold": 4, "consecutive": 2}]}
     table = anomaly_fit.render_table({"train": result})
     assert "FP offline chỉ để tham khảo" in table and "CP5b" in table
-    assert "| train | 4 | 2 |" in table
+    assert "| train | 4 | 2 | 0 |" in table  # cấu hình cũ không có rel_floor → 0
+
+
+def test_grid_is_z_by_k_by_rel_floor():
+    g = anomaly_fit.grid()
+    assert len(g) == 36
+    assert {c["z_threshold"] for c in g} == {4.0, 6.0, 8.0, 10.0}
+    assert {c["consecutive"] for c in g} == {2, 3, 4}
+    assert {c["rel_floor"] for c in g} == {0.0, 0.1, 0.2}
+    assert len({(c["z_threshold"], c["consecutive"], c["rel_floor"]) for c in g}) == 36
+
+
+def test_params_threads_rel_floor():
+    p = anomaly_fit._params({"z_threshold": 6, "consecutive": 3, "rel_floor": 0.2})
+    assert p == AnomalyParams(z_threshold=6.0, consecutive=3, rel_floor=0.2, **OFFLINE)
+    assert anomaly_fit._params({"z_threshold": 6, "consecutive": 3}).rel_floor == 0.0  # cấu hình cũ
+
+
+def test_load_configs_rel_floor_round_trip_and_old_default(tmp_path):
+    new = tmp_path / "train.json"
+    new.write_text(json.dumps({"top3": [{"z_threshold": 8, "consecutive": 2, "rel_floor": 0.1}]}), encoding="utf-8")
+    assert anomaly_fit.load_configs(new) == [{"z_threshold": 8.0, "consecutive": 2, "rel_floor": 0.1}]
+    old = tmp_path / "old.json"
+    old.write_text(json.dumps([{"z_threshold": 4, "consecutive": 2}]), encoding="utf-8")
+    assert anomaly_fit.load_configs(old) == [{"z_threshold": 4.0, "consecutive": 2, "rel_floor": 0.0}]
+
+
+def _aggr(z, k, r, fp, det, lat):
+    row = _agg(z, k, fp, det, lat)
+    row["params"]["rel_floor"] = r
+    return row
+
+
+def test_rank_and_select_tie_break_prefers_larger_rel_floor_last():
+    rows = [_aggr(6, 2, 0.0, 0.0, 0.5, 30), _aggr(6, 2, 0.2, 0.0, 0.5, 30), _aggr(6, 2, 0.1, 0.0, 0.5, 30)]
+    assert [r["params"]["rel_floor"] for r in anomaly_fit.rank_train(rows)] == [0.2, 0.1, 0.0]
+    assert anomaly_fit.select_dev(rows)["params"]["rel_floor"] == 0.2
+    bad = [_aggr(6, 2, 0.0, 1.0, 0.5, 30), _aggr(6, 2, 0.2, 1.0, 0.5, 30)]
+    assert anomaly_fit.select_dev(bad)["params"]["rel_floor"] == 0.2
+    # rel_floor chỉ phá hòa: z cao hơn vẫn thắng trước
+    rows = [_aggr(8, 2, 0.0, 0.0, 0.5, 30), _aggr(6, 2, 0.2, 0.0, 0.5, 30)]
+    assert anomaly_fit.rank_train(rows)[0]["params"]["z_threshold"] == 8
+    assert anomaly_fit.select_dev(rows)["params"]["z_threshold"] == 8
+
+
+def test_render_table_shows_rel_floor_in_rows_top3_and_selected():
+    cfg = {**_aggr(8, 3, 0.2, 0.1, 0.8, 60), "n": 2, "normal_hours": 1.0, "root_alarm_rate": 0.5,
+           "by_dataset": {}, "by_signal": {}}
+    train = {"git": "abc", "configs": [cfg], "top3": [{"z_threshold": 8, "consecutive": 3, "rel_floor": 0.2}]}
+    dev = {"git": "abc", "configs": [cfg],
+           "selected": {"params": {"z_threshold": 8, "consecutive": 3, "rel_floor": 0.2}, "risk": None}}
+    table = anomaly_fit.render_table({"train": train, "dev": dev})
+    assert "| train | 8 | 3 | 0.2 |" in table and "| dev | 8 | 3 | 0.2 |" in table
+    assert "z = 8, k = 3, rel_floor = 0.2" in table
+    assert "Chọn trên Dev: z = 8, k = 3, rel_floor = 0.2" in table
 
 
 def _write_case(blind: Path, case_id: str, inject_s: int) -> None:
@@ -200,17 +254,19 @@ def test_cli_train_then_dev_end_to_end(tmp_path, capsys):
     assert anomaly_fit.main(["--split", "train", *common]) == 0
     (train_file,) = out.glob("anomaly-fit-train-*.json")
     train = json.loads(train_file.read_text(encoding="utf-8"))
-    assert len(train["configs"]) == 10 and len(train["top3"]) == 3
+    assert len(train["configs"]) == 36 and len(train["top3"]) == 3
+    assert all("rel_floor" in c for c in train["top3"])
     assert train["probe"]["re1-ob-0001"]["signals"] == ["latency_p99_seconds"]
     assert train["probe"]["re1-ob-0001"]["pre_inject_minutes"] == pytest.approx(20.0, abs=0.1)
     assert all(c["detection_rate"] == 1.0 for c in train["configs"])
     printed = capsys.readouterr().out
-    assert "trước inject" in printed and "latency" in printed
+    assert "trước inject" in printed and "latency" in printed and "rel_floor = 0.2" in printed
 
     assert anomaly_fit.main(["--split", "dev", *common, "--configs", str(train_file)]) == 0
     (dev_file,) = out.glob("anomaly-fit-dev-*.json")
     dev = json.loads(dev_file.read_text(encoding="utf-8"))
     assert len(dev["configs"]) == 3 and dev["selected"]["params"] in train["top3"]
+    assert [c["params"] for c in dev["configs"]] == train["top3"]  # rel_floor đi qua --configs
     text = report.read_text(encoding="utf-8")
     assert text.startswith("# R\n") and anomaly_fit.START in text and "| dev |" in text
 

@@ -1,6 +1,6 @@
 """G4-01: quét tham số detector bất thường (`src/evidence/anomaly.py`) trên Train, chọn trên Dev (offline, RCAEval).
 
-    python eval/bench/anomaly_fit.py --split train [--limit N]           # lưới z × k, xếp hạng, ghi top 3
+    python eval/bench/anomaly_fit.py --split train [--limit N]           # lưới z × k × rel_floor, xếp hạng, ghi top 3
     python eval/bench/anomaly_fit.py --split dev [--configs <file train .json | list cấu hình .json>]
 
 Tập giữ kín (test, generalization) bị từ chối, mã thoát 2. Dev không có `--configs` → lấy top 3 của lần chạy Train
@@ -15,7 +15,9 @@ Cách đo (quyết định của ticket):
   `anomaly.resample` về 30 s trước khi trượt `detect` tại từng bucket.
 - `baseline_minutes` KHÔNG fit offline: đoạn trước inject của RCAEval ngắn (~10 phút), nên offline dùng mọi dữ liệu có
   trước điểm đánh giá (`baseline_minutes` = 24 h), tối thiểu `min_baseline_points`; live giữ 45 phút theo ticket.
-  Lưới chỉ gồm `z_threshold` ∈ {3, 3.5, 4, 5, 6} × `consecutive` ∈ {2, 3}.
+  Lưới gồm `z_threshold` ∈ {4, 6, 8, 10} × `consecutive` ∈ {2, 3, 4} × `rel_floor` ∈ {0, 0.1, 0.2} (36 cấu hình;
+  `rel_floor` = sàn tương đối của latency, xem docstring `src/evidence/anomaly.py`). Cấu hình cũ không có `rel_floor`
+  (file `--configs`, kết quả Train trước đây) được đọc là `rel_floor` = 0.
 - Một "báo động" = lần đầu (service, signal) chuyển sang firing (cùng dedup với live); hết firing rồi firing lại là
   báo động mới. Thời điểm báo = đầu bucket cuối + 30 s (lúc bucket đó đủ dữ liệu). Như live, khi đang firing baseline
   đóng băng: `detect(..., baseline_end=first_seen)` với `first_seen` của lần firing hiện tại, nên sự cố kéo dài không
@@ -28,8 +30,10 @@ Cách đo (quyết định của ticket):
 - FP offline chỉ để tham khảo (ít giờ bình thường; latency p90 1 s/mẫu khác p99 `:2m` ở live); tiêu chí FP thật là
   CP5b.
 - Chọn: Train xếp (FP/giờ ≤ 0,125 trước; nếu không đạt thì FP thấp trước), rồi detection rate giảm, latency median
-  tăng, z cao hơn; ≤ 3 cấu hình chạy Dev. Dev: trong các cấu hình FP/giờ ≤ 0,125 chọn detection rate cao nhất (hòa →
-  FP thấp hơn, rồi z cao hơn); không cấu hình nào đạt → FP thấp nhất, ghi rủi ro.
+  tăng, z cao hơn, cuối cùng `rel_floor` lớn hơn; ≤ 3 cấu hình chạy Dev. Dev: trong các cấu hình FP/giờ ≤ 0,125 chọn
+  detection rate cao nhất (hòa → FP thấp hơn, rồi z cao hơn, rồi `rel_floor` lớn hơn); không cấu hình nào đạt → FP
+  thấp nhất, ghi rủi ro. `rel_floor` lớn hơn chỉ phá hòa sau cùng (bảo thủ hơn về FP khi mọi số đo như nhau); hòa
+  hết thì giữ thứ tự lưới (sort ổn định).
 - Báo theo bộ (`re1-ob`, `re2-ss`, `re2-ob`) và theo tín hiệu có mặt (Train không có traces → chỉ latency).
 - In thêm cho CP2a mỗi case: độ dài đoạn trước inject, số phút có điểm đánh giá (= đoạn trước inject −
   `min_baseline_points` · 30 s), tín hiệu có mặt, median / max của latency (để đoán đơn vị s hay ms).
@@ -65,8 +69,9 @@ RESULTS = ROOT / "eval/results"
 REPORT = RESULTS / "report.md"
 START, END = "<!-- G4-01:BEGIN -->", "<!-- G4-01:END -->"
 HELD_OUT = ("test", "generalization")
-GRID_Z = (3.0, 3.5, 4.0, 5.0, 6.0)
-GRID_K = (2, 3)
+GRID_Z = (4.0, 6.0, 8.0, 10.0)
+GRID_K = (2, 3, 4)
+GRID_REL = (0.0, 0.1, 0.2)
 FP_PER_HOUR_MAX = 0.125
 TOP_N = 3
 STEP_S = 30
@@ -195,12 +200,18 @@ def _num(x: float | None, missing: float) -> float:
     return missing if x is None else x
 
 
+def _rel(cfg: dict) -> float:
+    """`rel_floor` của cấu hình; cấu hình cũ (trước khi có sàn tương đối) → 0."""
+    return float(cfg.get("rel_floor", 0.0))
+
+
 def rank_train(rows: list[dict]) -> list[dict]:
-    """FP/giờ ≤ 0,125 trước (không đạt: FP thấp trước), detection rate giảm, latency median tăng, z cao hơn."""
+    """FP/giờ ≤ 0,125 trước (không đạt: FP thấp trước), detection rate giảm, latency median tăng, z cao hơn,
+    `rel_floor` lớn hơn."""
     def key(r: dict):
         ok = _fp_ok(r)
         return (not ok, 0.0 if ok else _num(r["fp_per_hour"], math.inf), -_num(r["detection_rate"], 0.0),
-                _num(r["latency_median_s"], math.inf), -r["params"]["z_threshold"])
+                _num(r["latency_median_s"], math.inf), -r["params"]["z_threshold"], -_rel(r["params"]))
     return sorted(rows, key=key)
 
 
@@ -209,14 +220,15 @@ def top_configs(ranked: list[dict], n: int = TOP_N) -> list[dict]:
 
 
 def select_dev(rows: list[dict]) -> dict:
-    """Detection rate Dev cao nhất trong các cấu hình FP/giờ ≤ 0,125 (hòa → FP thấp hơn, rồi z cao hơn); không có
-    cấu hình đạt → FP thấp nhất, kèm `risk`."""
+    """Detection rate Dev cao nhất trong các cấu hình FP/giờ ≤ 0,125 (hòa → FP thấp hơn, rồi z cao hơn, rồi
+    `rel_floor` lớn hơn); không có cấu hình đạt → FP thấp nhất, kèm `risk`."""
     ok = [r for r in rows if _fp_ok(r)]
     if ok:
-        best = max(ok, key=lambda r: (_num(r["detection_rate"], 0.0), -r["fp_per_hour"], r["params"]["z_threshold"]))
+        best = max(ok, key=lambda r: (_num(r["detection_rate"], 0.0), -r["fp_per_hour"], r["params"]["z_threshold"],
+                                      _rel(r["params"])))
         return {"params": dict(best["params"]), "risk": None}
     best = min(rows, key=lambda r: (_num(r["fp_per_hour"], math.inf), -_num(r["detection_rate"], 0.0),
-                                    -r["params"]["z_threshold"]))
+                                    -r["params"]["z_threshold"], -_rel(r["params"])))
     return {"params": dict(best["params"]),
             "risk": f"không cấu hình nào FP/giờ ≤ {FP_PER_HOUR_MAX} trên Dev: chọn FP thấp nhất"}
 
@@ -246,19 +258,20 @@ def _unique(out: Path, stem: str) -> Path:
 
 
 def grid() -> list[dict]:
-    return [{"z_threshold": z, "consecutive": k} for z in GRID_Z for k in GRID_K]
+    return [{"z_threshold": z, "consecutive": k, "rel_floor": r} for z in GRID_Z for k in GRID_K for r in GRID_REL]
 
 
 def _params(cfg: dict) -> AnomalyParams:
     return AnomalyParams(z_threshold=float(cfg["z_threshold"]), consecutive=int(cfg["consecutive"]),
-                         baseline_minutes=OFFLINE_BASELINE_MINUTES)
+                         baseline_minutes=OFFLINE_BASELINE_MINUTES, rel_floor=_rel(cfg))
 
 
 def load_configs(path: Path) -> list[dict]:
-    """File kết quả Train (lấy `top3`) hoặc list [{z_threshold, consecutive}, ...]."""
+    """File kết quả Train (lấy `top3`) hoặc list [{z_threshold, consecutive[, rel_floor]}, ...]; thiếu rel_floor → 0."""
     data = json.loads(path.read_text(encoding="utf-8"))
     items = data["top3"] if isinstance(data, dict) else data
-    return [{"z_threshold": float(c["z_threshold"]), "consecutive": int(c["consecutive"])} for c in items]
+    return [{"z_threshold": float(c["z_threshold"]), "consecutive": int(c["consecutive"]), "rel_floor": _rel(c)}
+            for c in items]
 
 
 def latest_results(out: Path) -> dict[str, dict]:
@@ -356,9 +369,13 @@ def run(split: str, configs: list[dict], *, answers: dict[str, dict], blind: Pat
 
 def _row(split: str, cfg: dict, name: str, a: dict, git: str) -> str:
     p = cfg["params"]
-    return (f"| {split} | {p['z_threshold']:g} | {p['consecutive']} | {name} | {a['n']} | {_fmt(a['fp_per_hour'])} | "
+    return (f"| {split} | {p['z_threshold']:g} | {p['consecutive']} | {_rel(p):g} | {name} | {a['n']} | {_fmt(a['fp_per_hour'])} | "
             f"{_fmt(a['normal_hours'], 2)} | {_fmt(a['detection_rate'])} | {_fmt(a['latency_median_s'], 0)} | "
             f"{_fmt(a['root_alarm_rate'])} | {git} |")
+
+
+def _cfg_str(p: dict) -> str:
+    return f"z = {p['z_threshold']:g}, k = {p['consecutive']}, rel_floor = {_rel(p):g}"
 
 
 def render_table(results: dict[str, dict]) -> str:
@@ -366,12 +383,14 @@ def render_table(results: dict[str, dict]) -> str:
         "## Detector bất thường: fit offline Train → Dev (G4-01)",
         "",
         "> Sinh bởi `eval/bench/anomaly_fit.py`. Robust z-score median/MAD trên chuỗi resample 30 s; offline baseline = "
-        "mọi dữ liệu trước điểm đánh giá (live: 45 phút). Lưới z ∈ {3, 3.5, 4, 5, 6} × k ∈ {2, 3}; horizon 5 phút.",
+        "mọi dữ liệu trước điểm đánh giá (live: 45 phút). Lưới z ∈ {4, 6, 8, 10} × k ∈ {2, 3, 4} × rel_floor ∈ "
+        "{0, 0.1, 0.2} (sàn tương đối của latency); horizon 5 phút.",
         f"> {FP_NOTE}",
         "> Phát hiện = báo động trên service không báo trước inject; latency = báo động đầu như thế − inject.",
         "",
-        "| Split | z | k | Bộ | n | FP/giờ | giờ bình thường | detection | latency median (s) | root báo | git |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Split | z | k | rel_floor | Bộ | n | FP/giờ | giờ bình thường | detection | latency median (s) | root báo "
+        "| git |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for split in ("train", "dev"):
         r = results.get(split)
@@ -387,12 +406,12 @@ def render_table(results: dict[str, dict]) -> str:
     lines.append("")
     if tr:
         lines.append(f"- Top {TOP_N} Train → Dev: " + ", ".join(
-            f"z = {c['z_threshold']:g}, k = {c['consecutive']}" for c in tr.get("top3", [])))
+            _cfg_str(c) for c in tr.get("top3", [])))
         if not tr.get("fp_ok_any", True):
             lines.append(f"- Rủi ro: không cấu hình nào FP/giờ ≤ {FP_PER_HOUR_MAX} trên Train.")
     if dv and dv.get("selected"):
         s = dv["selected"]
-        lines.append(f"- Chọn trên Dev: z = {s['params']['z_threshold']:g}, k = {s['params']['consecutive']}"
+        lines.append(f"- Chọn trên Dev: {_cfg_str(s['params'])}"
                      + (f". Rủi ro: {s['risk']}." if s.get("risk") else "."))
     return "\n".join(lines)
 
@@ -448,7 +467,7 @@ def main(argv: list[str] | None = None) -> int:
               f"{path.name}", file=sys.stderr)
     print(f"tín hiệu theo bộ: {result['signals_by_dataset']}")
     for cfg in result["configs"]:
-        print(f"z = {cfg['params']['z_threshold']:g}, k = {cfg['params']['consecutive']}: "
+        print(f"{_cfg_str(cfg['params'])}: "
               f"FP/giờ {_fmt(cfg['fp_per_hour'])}, detection {_fmt(cfg['detection_rate'])}, "
               f"latency median {_fmt(cfg['latency_median_s'], 0)} s, root báo {_fmt(cfg['root_alarm_rate'])}")
     if args.split == "train":

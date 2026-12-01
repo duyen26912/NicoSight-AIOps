@@ -195,3 +195,59 @@ def test_resample_mean_and_drop_partial():
 
 def test_resample_empty():
     assert resample(MetricSeries("a", "error_ratio", []), 30).samples == []
+
+
+# ---------------- rel_floor (sàn tương đối, chỉ latency) ----------------
+
+
+def test_rel_floor_default_zero_and_only_latency_relative():
+    assert AnomalyParams().rel_floor == 0.0
+    assert SIGNAL_RULES["latency_p99_seconds"].relative is True
+    assert SIGNAL_RULES["error_ratio"].relative is False
+    assert SIGNAL_RULES["request_rate"].relative is False
+
+
+@pytest.mark.parametrize("values,signal", [
+    ([0.1] * 58 + [0.9, 0.9], "latency_p99_seconds"),
+    ([0.0] * 58 + [0.1, 0.1], "error_ratio"),
+    ([10.0] * 58 + [0.0, 0.0], "request_rate"),
+    ([0.1] * 58 + [0.12, 0.12], "latency_p99_seconds"),
+])
+def test_rel_floor_zero_reproduces_old_results(values, signal):
+    s = _series(values, signal)
+    assert detect(s, AnomalyParams(rel_floor=0.0)) == detect(s, PARAMS)
+
+
+def _jittered_latency(base, n, rng):
+    return [base * (1 + rng.uniform(-0.01, 0.01)) for _ in range(n)]
+
+
+def test_rel_floor_suppresses_spike_below_relative_floor_but_keeps_large_shift():
+    rng = random.Random(7)
+    base = _jittered_latency(0.3, 58, rng)  # median ~0.3 s, MAD nhỏ → thang = scale_floor 0.02
+    spike = _series(base + [0.45, 0.45], "latency_p99_seconds")  # Δ 0.15: z ≈ 7.5 với sàn tuyệt đối
+    assert detect(spike, AnomalyParams(rel_floor=0.0)) is not None
+    # sàn tương đối 0.2 × 0.3 = 0.06 → z ≈ 2.5 < 4: không báo
+    assert detect(spike, AnomalyParams(rel_floor=0.2)) is None
+    shift = _series(base + [3.0, 3.0], "latency_p99_seconds")  # lệch lớn, kéo dài: vẫn báo
+    det = detect(shift, AnomalyParams(rel_floor=0.2))
+    assert det is not None and det.direction == "up"
+    assert det.z == pytest.approx((3.0 - det.baseline_median) / (0.2 * det.baseline_median))
+
+
+def test_rel_floor_raises_min_delta_for_latency():
+    # z_threshold thấp để chỉ min_delta quyết định: Δ 0.055 ≥ min_delta 0.05 nhưng < 0.2 × 0.3 = 0.06
+    s = _series([0.3] * 58 + [0.355, 0.355], "latency_p99_seconds")
+    assert detect(s, AnomalyParams(z_threshold=0.5, rel_floor=0.0)) is not None
+    assert detect(s, AnomalyParams(z_threshold=0.5, rel_floor=0.2)) is None
+
+
+@pytest.mark.parametrize("values,signal", [
+    ([0.2] * 58 + [0.3, 0.3], "error_ratio"),  # Δ 0.1 ≪ 10 × 0.2
+    ([10.0] * 58 + [8.0, 8.0], "request_rate"),  # Δ 2 ≪ 10 × 10
+])
+def test_rel_floor_no_effect_on_error_ratio_and_request_rate(values, signal):
+    s = _series(values, signal)
+    old = detect(s, PARAMS)
+    assert old is not None
+    assert detect(s, AnomalyParams(rel_floor=10.0)) == old

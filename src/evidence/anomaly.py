@@ -19,6 +19,11 @@ Quy tắc `detect`:
   cho phép, và |value − median| ≥ `min_delta` (trên mọi điểm đánh giá).
 - Thang chia luôn ≥ `scale_floor` của tín hiệu: chuỗi hằng (MAD = 0, hay gặp với
   error_ratio = 0) không biến một dao động nhỏ thành z khổng lồ.
+- Sàn tương đối (chỉ tín hiệu có `SignalRule.relative`, hiện là latency): với
+  r = `rel_floor` · |median baseline|, thang chia = max(1.4826 · MAD, scale_floor, r) và
+  min_delta hiệu lực = max(min_delta, r). Latency có đuôi nhọn (median vài ms, max vài s) nên
+  sàn tuyệt đối quá nhỏ so với mức nền; `rel_floor` = 0 (mặc định) giữ nguyên hành vi cũ.
+  error_ratio / request_rate không dùng sàn tương đối.
 - Tín hiệu không có trong `SIGNAL_RULES` → None.
 """
 
@@ -40,17 +45,19 @@ MAD_TO_SIGMA = 1.4826  # 1 / Φ⁻¹(3/4): đưa MAD về thang σ của phân p
 
 @dataclass(frozen=True)
 class SignalRule:
-    """Luật theo tín hiệu: chiều được báo, sàn thang chia, độ lệch tuyệt đối tối thiểu."""
+    """Luật theo tín hiệu: chiều được báo, sàn thang chia, độ lệch tuyệt đối tối thiểu, và có áp
+    sàn tương đối `AnomalyParams.rel_floor` hay không."""
 
     direction: Direction
     scale_floor: float
     min_delta: float
+    relative: bool = False
 
 
-# Giá trị khởi điểm. Script fit offline (Task 2) chỉ fit `z_threshold`, `consecutive`.
+# Giá trị khởi điểm. Script fit offline (Task 2) fit `z_threshold`, `consecutive`, `rel_floor`.
 SIGNAL_RULES: dict[str, SignalRule] = {
     "error_ratio": SignalRule(direction="up", scale_floor=0.005, min_delta=0.01),
-    "latency_p99_seconds": SignalRule(direction="up", scale_floor=0.02, min_delta=0.05),
+    "latency_p99_seconds": SignalRule(direction="up", scale_floor=0.02, min_delta=0.05, relative=True),
     "request_rate": SignalRule(direction="both", scale_floor=0.05, min_delta=0.1),
 }
 
@@ -61,6 +68,7 @@ class AnomalyParams:
     consecutive: int = 2  # số chu kỳ (mẫu sau resample) liên tiếp phải vượt ngưỡng
     baseline_minutes: int = 45
     min_baseline_points: int = 10
+    rel_floor: float = 0.0  # sàn tương đối × |median baseline|, chỉ tín hiệu `SignalRule.relative`
 
 
 @dataclass(frozen=True)
@@ -77,7 +85,9 @@ class Detection:
 
 
 def robust_z(baseline: Sequence[float], value: float, scale_floor: float) -> float:
-    """(value − median) / max(1.4826 · MAD, scale_floor). `baseline` phải khác rỗng."""
+    """(value − median) / max(1.4826 · MAD, scale_floor). `baseline` phải khác rỗng.
+
+    `scale_floor` là sàn hiệu lực: `detect` truyền max(sàn tuyệt đối, sàn tương đối) vào đây."""
     med = median(baseline)
     mad = median(abs(x - med) for x in baseline)
     return (value - med) / max(MAD_TO_SIGMA * mad, scale_floor)
@@ -133,10 +143,12 @@ def detect(
         return None
 
     med = median(baseline)
-    zs = [robust_z(baseline, s.value, rule.scale_floor) for s in evals]
+    rel = params.rel_floor * abs(med) if rule.relative else 0.0
+    scale_floor, min_delta = max(rule.scale_floor, rel), max(rule.min_delta, rel)
+    zs = [robust_z(baseline, s.value, scale_floor) for s in evals]
     if not all(abs(z) >= params.z_threshold for z in zs):
         return None
-    if not all(abs(s.value - med) >= rule.min_delta for s in evals):
+    if not all(abs(s.value - med) >= min_delta for s in evals):
         return None
     if all(z > 0 for z in zs):
         direction: Literal["up", "down"] = "up"
