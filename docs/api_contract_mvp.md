@@ -23,6 +23,7 @@ Trạng thái proposal: `draft, pending, executing, executed, rejected, expired,
 | Endpoint | Ai gọi | Trả về | Trạng thái | Ticket |
 |---|---|---|---|---|
 | `POST /auth/login` · `POST /auth/logout` · `GET /auth/me` | mọi người | `User` (cookie `itops_session` httpOnly) | chạy | MVP-05 |
+| `GET /auth/continue/{host}/{path}?{query gốc}` | trình duyệt, do nginx subdomain công cụ chuyển tới khi `auth_request` (`/auth/me`) trả 401 | 302 về `https://{host}/{path}?{query}` (đã đăng nhập) hoặc `/login?next=…`; host ngoài `SESSION_REDIRECT_HOSTS` → 400 `INVALID_REDIRECT` | chạy | G4-25 |
 | `POST /alerts/alertmanager` | Alertmanager, header `Authorization: Bearer <ALERTMANAGER_WEBHOOK_TOKEN>`; thiếu / sai → 401 `UNAUTHENTICATED` | `{ok, results[]}` | chạy | US01, G3-22 |
 | `POST /alerts/pagerduty` | mock PagerDuty, xác thực bằng `routing_key` (`PAGERDUTY_ROUTING_KEYS`) như Events API v2 | 202 | chạy | US01 |
 | `GET /incidents?status=&service=&severity=` | SRE, Lead | `Incident[]` | chạy | |
@@ -36,6 +37,7 @@ Trạng thái proposal: `draft, pending, executing, executed, rejected, expired,
 | `GET /audit?limit=` | SRE, Lead | `AuditLog` (`chain_ok`, `broken_at`) | chạy | MVP-06 |
 | `GET /chaos/scenarios` | mọi người | `ChaosScenario[]` (7) | chạy | |
 | `GET /chaos` · `POST /chaos {scenario}` · `POST /chaos/reset` | mọi người / Lead | `ChaosStatus` · 202 `ChaosRun` | chạy (cần đăng nhập) | MVP-09 |
+| `GET /settings/monitoring` · `PUT /settings/monitoring {prometheus_url, grafana_url, jaeger_url, alertmanager_url}` | SRE, Lead / Lead (audit `settings.monitoring.update`) | `MonitoringSettings` (URL null = `http://<hostname>:<NodePort>`, `default_ports`, `app_namespace`); URL không phải http(s), có `user:pass@`, query / fragment → 422 | chạy | G4-23 |
 
 **Đăng nhập (MVP-05):** route cần đăng nhập trả `401 UNAUTHENTICATED` khi thiếu / sai / hết hạn cookie;
 sai vai trò trả `403 ROLE_FORBIDDEN` (`require_role` ở `src/api/deps.py`). Quyền đã gắn sẵn trên route

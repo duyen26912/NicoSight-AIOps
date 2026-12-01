@@ -1,20 +1,25 @@
 "use client";
 
 // Form đăng nhập 3 tài khoản cố định (MVP-05). Backend: POST /api/v1/auth/login đặt cookie httpOnly.
-import { Loader2Icon, LockIcon } from "lucide-react";
+import { EyeIcon, EyeOffIcon, Loader2Icon, LockIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { ApiError } from "@/lib/api";
-import { safeNext, useAuth, USE_MOCKS } from "@/lib/auth";
+import { safeNext, useAuth } from "@/lib/auth";
+
+const MISSING_FIELDS = "Nhập tên đăng nhập và mật khẩu.";
+
+const LABEL = "text-[15px] font-semibold text-[#111827]";
+const INPUT =
+  "h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-10 text-[15px] text-[#111827] outline-none transition-colors placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#3B82F6] focus:ring-3 focus:ring-[#3B82F6]/20 aria-invalid:border-destructive";
+const FIELD_ICON = "pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-[#6B7280]";
+const FOCUS_RING = "outline-none focus-visible:ring-3 focus-visible:ring-[#3B82F6]/40";
 
 function errorText(e: unknown): string {
   if (e instanceof ApiError) {
     if (e.code === "INVALID_CREDENTIALS") return "Sai tên đăng nhập hoặc mật khẩu.";
-    if (e.code === "VALIDATION_ERROR") return "Nhập tên đăng nhập và mật khẩu.";
+    if (e.code === "VALIDATION_ERROR") return MISSING_FIELDS;
     if (e.status >= 500) return "Backend đang lỗi hoặc chưa chạy. Thử lại sau.";
     return e.message;
   }
@@ -26,17 +31,27 @@ export function LoginForm({ next }: { next?: string }) {
   const { user, login } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [showForgot, setShowForgot] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const target = safeNext(next);
 
   // Đã có phiên hợp lệ (backend xác nhận qua /auth/me) → không cần đăng nhập lại.
   useEffect(() => {
-    if (user) router.replace(target);
+    if (!user) return;
+    // G4-25: next=/api/v1/auth/continue?rd=... (quay lại Grafana / Prometheus / Jaeger trên subdomain khác) là route
+    // backend, không phải trang Next → điều hướng cứng để trình duyệt theo 302 của backend.
+    if (target.startsWith("/api/")) window.location.assign(target);
+    else router.replace(target);
   }, [user, target, router]);
 
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!username.trim() || !password) {
+      setError(MISSING_FIELDS);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -51,68 +66,100 @@ export function LoginForm({ next }: { next?: string }) {
   }
 
   return (
-    <Card className="w-full max-w-sm">
-      <CardHeader>
-        <div className="mb-2 flex size-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
-          <LockIcon className="size-5" />
-        </div>
-        <CardTitle className="text-lg">Đăng nhập ITOPS-03</CardTitle>
-        <CardDescription>Dashboard xử lý sự cố cho SRE và Team Lead.</CardDescription>
-      </CardHeader>
-      <form onSubmit={onSubmit} noValidate>
-        <CardContent className="flex flex-col gap-4">
-          {error && (
-            <div
-              role="alert"
-              className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-            >
-              {error}
-            </div>
-          )}
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="username" className="text-sm font-medium">
-              Tên đăng nhập
-            </label>
-            <Input
+    <div className="w-full">
+      <div className="flex -translate-y-[25px] flex-col items-center text-center">
+        <h1 className="text-[32px] leading-tight font-bold text-balance text-[#111827]">Chào mừng trở lại!</h1>
+        <p className="mt-2 text-base leading-[1.65] font-normal text-balance text-[#6B7280]">
+          Đăng nhập hệ thống giám sát và chẩn đoán sự cố
+        </p>
+      </div>
+
+      <form onSubmit={onSubmit} noValidate className="mt-4 flex flex-col gap-3">
+        {error && (
+          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+        <div className="flex -translate-y-[15px] flex-col gap-1.5">
+          <label htmlFor="username" className={LABEL}>
+            Email / Tên đăng nhập
+          </label>
+          <div className="relative">
+            <UserIcon className={FIELD_ICON} aria-hidden />
+            <input
               id="username"
               name="username"
+              type="text"
               autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
               autoFocus
               required
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="sre1"
+              placeholder="Nhập email hoặc tên đăng nhập"
               aria-invalid={error ? true : undefined}
+              className={`${INPUT} pr-3`}
             />
           </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="password" className="text-sm font-medium">
-              Mật khẩu
-            </label>
-            <Input
+        </div>
+        <div className="flex -translate-y-[5px] flex-col gap-1.5">
+          <label htmlFor="password" className={`${LABEL} -translate-y-2.5`}>
+            Mật khẩu
+          </label>
+          <div className="relative -translate-y-2.5">
+            <LockIcon className={FIELD_ICON} aria-hidden />
+            <input
               id="password"
               name="password"
-              type="password"
+              type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              placeholder="Nhập mật khẩu"
               aria-invalid={error ? true : undefined}
+              className={`${INPUT} pr-11`}
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+              aria-controls="password"
+              className={`absolute top-1/2 right-1 flex size-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-[#6B7280] hover:text-[#111827] ${FOCUS_RING}`}
+            >
+              {showPassword ? <EyeOffIcon className="size-4.5" aria-hidden /> : <EyeIcon className="size-4.5" aria-hidden />}
+            </button>
           </div>
-        </CardContent>
-        <CardFooter className="mt-4 flex flex-col items-stretch gap-3 border-t bg-muted/50 py-4">
-          <Button type="submit" size="lg" disabled={busy || !username.trim() || !password}>
-            {busy && <Loader2Icon className="animate-spin" />}
-            {busy ? "Đang đăng nhập…" : "Đăng nhập"}
-          </Button>
-          <p className="text-xs text-muted-foreground">
-            Tài khoản: <span className="font-mono">sre1</span>, <span className="font-mono">sre2</span> (SRE) ·{" "}
-            <span className="font-mono">lead1</span> (Team Lead).
-            {USE_MOCKS && " Đang dùng mock: mật khẩu bất kỳ."}
-          </p>
-        </CardFooter>
+          {/* Backend chưa có luồng tự đặt lại mật khẩu: chỉ hiện hướng dẫn. */}
+          <button
+            type="button"
+            onClick={() => setShowForgot((v) => !v)}
+            aria-expanded={showForgot}
+            className={`cursor-pointer self-end rounded-sm text-sm font-semibold text-[#3B82F6] hover:underline ${FOCUS_RING}`}
+          >
+            Quên mật khẩu?
+          </button>
+          {showForgot && (
+            <p role="status" className="rounded-lg bg-[#EFF6FF] px-3 py-2 text-sm text-[#111827]">
+              Liên hệ quản trị viên hệ thống để được cấp lại mật khẩu.
+            </p>
+          )}
+        </div>
+        <button
+          type="submit"
+          disabled={busy}
+          className={`flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#3B82F6] text-base font-bold text-white shadow-sm transition-colors hover:bg-[#2F74E8] disabled:cursor-default disabled:opacity-70 ${FOCUS_RING}`}
+        >
+          {busy && <Loader2Icon className="size-4.5 animate-spin" aria-hidden />}
+          {busy ? "Đang đăng nhập…" : "Đăng nhập"}
+        </button>
       </form>
-    </Card>
+
+      <p className="mt-4 text-center text-sm leading-5 font-normal text-balance text-[#6B7280] @[25.125rem]:-mx-3 @[25.125rem]:whitespace-nowrap">
+        <ShieldCheckIcon className="mr-1.5 inline size-4 align-text-bottom" aria-hidden />
+        Hệ thống chỉ dành cho người dùng được cấp quyền truy cập.
+      </p>
+    </div>
   );
 }

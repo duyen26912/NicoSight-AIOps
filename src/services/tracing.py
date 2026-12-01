@@ -256,15 +256,20 @@ def traced_chat(chat: ChatFn, *, name: str = "llm", model: str = "") -> ChatFn:
     s = get_settings()
     calls = 0
 
-    async def chat_traced(messages: list[dict[str, str]]):
+    async def chat_traced(messages: list[dict[str, Any]]):
         nonlocal calls
         calls += 1
         with observe(
             name, as_type="generation", model=model or s.model_rca, input=messages, metadata={"call": calls}
         ) as gen:
             reply = await chat(messages)
+            calls_out = getattr(reply, "tool_calls", ())  # G4-02: native tool calling
+            output = reply.content if not calls_out else {
+                "content": reply.content,
+                "tool_calls": [{"name": c.name, "arguments": c.raw_arguments[:500]} for c in calls_out],
+            }
             gen.update(
-                output=reply.content,
+                output=output,
                 model=reply.model or model or s.model_rca,
                 usage_details=usage_details(reply.input_tokens, reply.output_tokens, reply.cached_input_tokens),
                 cost_details={"total": reply.cost_usd},

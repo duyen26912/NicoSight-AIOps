@@ -1,0 +1,1947 @@
+{
+ "broken_logs": {
+  "evidence": [
+   {
+    "id": "m-1",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice tỉ lệ lỗi: nền 0.1% → gần đây 10.0%, hiện tại 10.0%, đỉnh 10.0% lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-2",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice p99 latency: nền 50ms → gần đây 300ms, hiện tại 306ms, đỉnh 312ms lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-3",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice lưu lượng: nền 10.00 req/s → gần đây 10.01 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-4",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice tỉ lệ lỗi: nền 0.1% → gần đây 0.1%, hiện tại 0.1%, đỉnh 0.1% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-5",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice p99 latency: nền 50ms → gần đây 50ms, hiện tại 51ms, đỉnh 52ms lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-6",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-7",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend tỉ lệ lỗi: nền 0.1% → gần đây 5.0%, hiện tại 5.0%, đỉnh 5.0% lúc 01:54:00 [bất thường]",
+    "observed_at": "2026-12-01T01:54:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-8",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend p99 latency: nền 50ms → gần đây 125ms, hiện tại 128ms, đỉnh 130ms lúc 01:55:30 [bất thường]",
+    "observed_at": "2026-12-01T01:55:30Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-9",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend lưu lượng: nền 10.00 req/s → gần đây 10.01 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:55:30",
+    "observed_at": "2026-12-01T01:55:30Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-10",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice tỉ lệ lỗi: nền 0.1% → gần đây 30.0%, hiện tại 30.0%, đỉnh 30.0% lúc 01:52:00 [bất thường]",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-11",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice p99 latency: nền 50ms → gần đây 1000ms, hiện tại 1020ms, đỉnh 1040ms lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-12",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-13",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice tỉ lệ lỗi: nền 0.1% → gần đây 0.1%, hiện tại 0.1%, đỉnh 0.1% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-14",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice p99 latency: nền 50ms → gần đây 50ms, hiện tại 51ms, đỉnh 52ms lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-15",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "t-1",
+    "source": "traces",
+    "service": "paymentservice",
+    "text": "paymentservice: 1/1 trace gần nhất có span lỗi; thời lượng trung vị 2100ms, chậm nhất 2100ms (hipstershop.PaymentService/Charge)",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "jaeger.traces",
+     "slowest_trace_id": "trace-1",
+     "error_trace_ids": [
+      "trace-1"
+     ]
+    }
+   },
+   {
+    "id": "t-2",
+    "source": "traces",
+    "service": "checkoutservice",
+    "text": "checkoutservice: 1/1 trace gần nhất có span lỗi; thời lượng trung vị 2100ms, chậm nhất 2100ms (hipstershop.PaymentService/Charge)",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "jaeger.traces",
+     "slowest_trace_id": "trace-1",
+     "error_trace_ids": [
+      "trace-1"
+     ]
+    }
+   },
+   {
+    "id": "m-16",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Gợi ý thống kê loại lỗi cho checkoutservice: delay (net ×100) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 4.605
+     }
+    }
+   },
+   {
+    "id": "m-17",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "Gợi ý thống kê loại lỗi cho currencyservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   },
+   {
+    "id": "m-18",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "Gợi ý thống kê loại lỗi cho frontend: delay (net ×50) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 3.912
+     }
+    }
+   },
+   {
+    "id": "m-19",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "Gợi ý thống kê loại lỗi cho paymentservice: delay (net ×300) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 5.704
+     }
+    }
+   },
+   {
+    "id": "m-20",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "Gợi ý thống kê loại lỗi cho productcatalogservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   }
+  ],
+  "notes": [
+   "Không đọc được logs paymentservice: ConnectionError: k8s API không tới được",
+   "Không đọc được logs checkoutservice: ConnectionError: k8s API không tới được",
+   "Không đọc được logs frontend: ConnectionError: k8s API không tới được",
+   "Không đọc được logs currencyservice: ConnectionError: k8s API không tới được",
+   "Không đọc được logs productcatalogservice: ConnectionError: k8s API không tới được"
+  ],
+  "counts": {
+   "metrics": 15,
+   "logs": 0,
+   "traces": 2,
+   "topology": 0,
+   "fault_hint": 5
+  },
+  "calls": [
+   [
+    "metrics",
+    [
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "('paymentservice', 'checkoutservice', 'frontend', 'currencyservice', 'productcatalogservice')"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "paymentservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "paymentservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "checkoutservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "checkoutservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "frontend",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "frontend",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "currencyservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "currencyservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "productcatalogservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "productcatalogservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ]
+  ]
+ },
+ "fake": {
+  "evidence": [
+   {
+    "id": "m-1",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice tỉ lệ lỗi: nền 0.1% → gần đây 10.0%, hiện tại 10.0%, đỉnh 10.0% lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-2",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice p99 latency: nền 50ms → gần đây 300ms, hiện tại 306ms, đỉnh 312ms lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-3",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice lưu lượng: nền 10.00 req/s → gần đây 10.01 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-4",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice tỉ lệ lỗi: nền 0.1% → gần đây 0.1%, hiện tại 0.1%, đỉnh 0.1% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-5",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice p99 latency: nền 50ms → gần đây 50ms, hiện tại 51ms, đỉnh 52ms lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-6",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-7",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend tỉ lệ lỗi: nền 0.1% → gần đây 5.0%, hiện tại 5.0%, đỉnh 5.0% lúc 01:54:00 [bất thường]",
+    "observed_at": "2026-12-01T01:54:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-8",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend p99 latency: nền 50ms → gần đây 125ms, hiện tại 128ms, đỉnh 130ms lúc 01:55:30 [bất thường]",
+    "observed_at": "2026-12-01T01:55:30Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-9",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend lưu lượng: nền 10.00 req/s → gần đây 10.01 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:55:30",
+    "observed_at": "2026-12-01T01:55:30Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-10",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice tỉ lệ lỗi: nền 0.1% → gần đây 30.0%, hiện tại 30.0%, đỉnh 30.0% lúc 01:52:00 [bất thường]",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-11",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice p99 latency: nền 50ms → gần đây 1000ms, hiện tại 1020ms, đỉnh 1040ms lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-12",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-13",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice tỉ lệ lỗi: nền 0.1% → gần đây 0.1%, hiện tại 0.1%, đỉnh 0.1% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-14",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice p99 latency: nền 50ms → gần đây 50ms, hiện tại 51ms, đỉnh 52ms lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-15",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "l-1",
+    "source": "logs",
+    "service": "paymentservice",
+    "text": "paymentservice: 2/2 dòng log lỗi (1 dòng của container trước khi restart); ví dụ: container paymentservice OOMKilled (restart 3) | FATAL JavaScript heap out of memory",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs",
+     "pods": [
+      "paymentservice-7d9f-abc"
+     ]
+    }
+   },
+   {
+    "id": "t-1",
+    "source": "traces",
+    "service": "paymentservice",
+    "text": "paymentservice: 1/1 trace gần nhất có span lỗi; thời lượng trung vị 2100ms, chậm nhất 2100ms (hipstershop.PaymentService/Charge)",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "jaeger.traces",
+     "slowest_trace_id": "trace-1",
+     "error_trace_ids": [
+      "trace-1"
+     ]
+    }
+   },
+   {
+    "id": "l-2",
+    "source": "logs",
+    "service": "checkoutservice",
+    "text": "checkoutservice: 1/1 dòng log lỗi; ví dụ: failed to charge card: context deadline exceeded",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs",
+     "pods": [
+      "checkoutservice-5c4b-xyz"
+     ]
+    }
+   },
+   {
+    "id": "t-2",
+    "source": "traces",
+    "service": "checkoutservice",
+    "text": "checkoutservice: 1/1 trace gần nhất có span lỗi; thời lượng trung vị 2100ms, chậm nhất 2100ms (hipstershop.PaymentService/Charge)",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "jaeger.traces",
+     "slowest_trace_id": "trace-1",
+     "error_trace_ids": [
+      "trace-1"
+     ]
+    }
+   },
+   {
+    "id": "l-3",
+    "source": "logs",
+    "service": "frontend",
+    "text": "frontend: không thấy dòng log lỗi trong 1 dòng gần nhất",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs"
+    }
+   },
+   {
+    "id": "l-4",
+    "source": "logs",
+    "service": "currencyservice",
+    "text": "currencyservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs"
+    }
+   },
+   {
+    "id": "l-5",
+    "source": "logs",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs"
+    }
+   },
+   {
+    "id": "m-16",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Gợi ý thống kê loại lỗi cho checkoutservice: delay (net ×100) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 4.605
+     }
+    }
+   },
+   {
+    "id": "m-17",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "Gợi ý thống kê loại lỗi cho currencyservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   },
+   {
+    "id": "m-18",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "Gợi ý thống kê loại lỗi cho frontend: delay (net ×50) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 3.912
+     }
+    }
+   },
+   {
+    "id": "m-19",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "Gợi ý thống kê loại lỗi cho paymentservice: delay (net ×300) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 5.704
+     }
+    }
+   },
+   {
+    "id": "m-20",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "Gợi ý thống kê loại lỗi cho productcatalogservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   }
+  ],
+  "notes": [],
+  "counts": {
+   "metrics": 15,
+   "logs": 5,
+   "traces": 2,
+   "topology": 0,
+   "fault_hint": 5
+  },
+  "calls": [
+   [
+    "metrics",
+    [
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "('paymentservice', 'checkoutservice', 'frontend', 'currencyservice', 'productcatalogservice')"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "paymentservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "paymentservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "checkoutservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "checkoutservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "frontend",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "frontend",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "currencyservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "currencyservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "productcatalogservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "productcatalogservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ]
+  ]
+ },
+ "fake_alert": {
+  "evidence": [
+   {
+    "id": "m-1",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Alert HighLatency (critical, firing) trên checkoutservice lúc 01:54:00: p99 > 1s",
+    "observed_at": "2026-12-01T01:54:00Z",
+    "ref": {
+     "tool": "alert",
+     "source": "alertmanager",
+     "dedup_key": "fp1"
+    }
+   },
+   {
+    "id": "m-2",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice tỉ lệ lỗi: nền 0.1% → gần đây 10.0%, hiện tại 10.0%, đỉnh 10.0% lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-3",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice p99 latency: nền 50ms → gần đây 300ms, hiện tại 306ms, đỉnh 312ms lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-4",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice lưu lượng: nền 10.00 req/s → gần đây 10.01 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-5",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice tỉ lệ lỗi: nền 0.1% → gần đây 0.1%, hiện tại 0.1%, đỉnh 0.1% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-6",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice p99 latency: nền 50ms → gần đây 50ms, hiện tại 51ms, đỉnh 52ms lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-7",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-8",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend tỉ lệ lỗi: nền 0.1% → gần đây 5.0%, hiện tại 5.0%, đỉnh 5.0% lúc 01:54:00 [bất thường]",
+    "observed_at": "2026-12-01T01:54:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-9",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend p99 latency: nền 50ms → gần đây 125ms, hiện tại 128ms, đỉnh 130ms lúc 01:55:30 [bất thường]",
+    "observed_at": "2026-12-01T01:55:30Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-10",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend lưu lượng: nền 10.00 req/s → gần đây 10.01 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:55:30",
+    "observed_at": "2026-12-01T01:55:30Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-11",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice tỉ lệ lỗi: nền 0.1% → gần đây 30.0%, hiện tại 30.0%, đỉnh 30.0% lúc 01:52:00 [bất thường]",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-12",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice p99 latency: nền 50ms → gần đây 1000ms, hiện tại 1020ms, đỉnh 1040ms lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-13",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-14",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice tỉ lệ lỗi: nền 0.1% → gần đây 0.1%, hiện tại 0.1%, đỉnh 0.1% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-15",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice p99 latency: nền 50ms → gần đây 50ms, hiện tại 51ms, đỉnh 52ms lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-16",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "l-1",
+    "source": "logs",
+    "service": "paymentservice",
+    "text": "paymentservice: 2/2 dòng log lỗi (1 dòng của container trước khi restart); ví dụ: container paymentservice OOMKilled (restart 3) | FATAL JavaScript heap out of memory",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs",
+     "pods": [
+      "paymentservice-7d9f-abc"
+     ]
+    }
+   },
+   {
+    "id": "t-1",
+    "source": "traces",
+    "service": "paymentservice",
+    "text": "paymentservice: 1/1 trace gần nhất có span lỗi; thời lượng trung vị 2100ms, chậm nhất 2100ms (hipstershop.PaymentService/Charge)",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "jaeger.traces",
+     "slowest_trace_id": "trace-1",
+     "error_trace_ids": [
+      "trace-1"
+     ]
+    }
+   },
+   {
+    "id": "l-2",
+    "source": "logs",
+    "service": "checkoutservice",
+    "text": "checkoutservice: 1/1 dòng log lỗi; ví dụ: failed to charge card: context deadline exceeded",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs",
+     "pods": [
+      "checkoutservice-5c4b-xyz"
+     ]
+    }
+   },
+   {
+    "id": "t-2",
+    "source": "traces",
+    "service": "checkoutservice",
+    "text": "checkoutservice: 1/1 trace gần nhất có span lỗi; thời lượng trung vị 2100ms, chậm nhất 2100ms (hipstershop.PaymentService/Charge)",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "jaeger.traces",
+     "slowest_trace_id": "trace-1",
+     "error_trace_ids": [
+      "trace-1"
+     ]
+    }
+   },
+   {
+    "id": "l-3",
+    "source": "logs",
+    "service": "frontend",
+    "text": "frontend: không thấy dòng log lỗi trong 1 dòng gần nhất",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs"
+    }
+   },
+   {
+    "id": "l-4",
+    "source": "logs",
+    "service": "currencyservice",
+    "text": "currencyservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs"
+    }
+   },
+   {
+    "id": "l-5",
+    "source": "logs",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs"
+    }
+   },
+   {
+    "id": "m-17",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Gợi ý thống kê loại lỗi cho checkoutservice: delay (net ×100) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 4.605
+     }
+    }
+   },
+   {
+    "id": "m-18",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "Gợi ý thống kê loại lỗi cho currencyservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   },
+   {
+    "id": "m-19",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "Gợi ý thống kê loại lỗi cho frontend: delay (net ×50) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 3.912
+     }
+    }
+   },
+   {
+    "id": "m-20",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "Gợi ý thống kê loại lỗi cho paymentservice: delay (net ×300) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 5.704
+     }
+    }
+   },
+   {
+    "id": "m-21",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "Gợi ý thống kê loại lỗi cho productcatalogservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   }
+  ],
+  "notes": [],
+  "counts": {
+   "metrics": 15,
+   "logs": 5,
+   "traces": 2,
+   "topology": 0,
+   "fault_hint": 5
+  },
+  "calls": [
+   [
+    "metrics",
+    [
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "('paymentservice', 'checkoutservice', 'frontend', 'currencyservice', 'productcatalogservice')"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "paymentservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "paymentservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "checkoutservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "checkoutservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "frontend",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "frontend",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "currencyservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "currencyservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "productcatalogservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "productcatalogservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ]
+  ]
+ },
+ "live_like": {
+  "evidence": [
+   {
+    "id": "m-1",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Alert HighLatency (critical, firing) trên checkoutservice lúc 01:54:00: p99 > 1s",
+    "observed_at": "2026-12-01T01:54:00Z",
+    "ref": {
+     "tool": "alert",
+     "source": "alertmanager",
+     "dedup_key": "fp1"
+    }
+   },
+   {
+    "id": "m-2",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice tỉ lệ lỗi: nền 0.1% → gần đây 10.0%, hiện tại 10.0%, đỉnh 10.0% lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-3",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice p99 latency: nền 50ms → gần đây 300ms, hiện tại 306ms, đỉnh 312ms lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-4",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice lưu lượng: nền 10.00 req/s → gần đây 10.01 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-5",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice tỉ lệ lỗi: nền 0.1% → gần đây 0.1%, hiện tại 0.1%, đỉnh 0.1% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-6",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice p99 latency: nền 50ms → gần đây 50ms, hiện tại 51ms, đỉnh 52ms lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-7",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-8",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend tỉ lệ lỗi: nền 0.1% → gần đây 5.0%, hiện tại 5.0%, đỉnh 5.0% lúc 01:54:00 [bất thường]",
+    "observed_at": "2026-12-01T01:54:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-9",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend p99 latency: nền 50ms → gần đây 125ms, hiện tại 128ms, đỉnh 130ms lúc 01:55:30 [bất thường]",
+    "observed_at": "2026-12-01T01:55:30Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-10",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend lưu lượng: nền 10.00 req/s → gần đây 10.01 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:55:30",
+    "observed_at": "2026-12-01T01:55:30Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-11",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice tỉ lệ lỗi: nền 0.1% → gần đây 30.0%, hiện tại 30.0%, đỉnh 30.0% lúc 01:52:00 [bất thường]",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-12",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice p99 latency: nền 50ms → gần đây 1000ms, hiện tại 1020ms, đỉnh 1040ms lúc 01:53:00 [bất thường]",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-13",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-14",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice tỉ lệ lỗi: nền 0.1% → gần đây 0.1%, hiện tại 0.1%, đỉnh 0.1% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "error_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-15",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice p99 latency: nền 50ms → gần đây 50ms, hiện tại 51ms, đỉnh 52ms lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "latency_p99_seconds",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-16",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice lưu lượng: nền 10.00 req/s → gần đây 10.00 req/s, hiện tại 10.20 req/s, đỉnh 10.40 req/s lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.golden",
+     "signal": "request_rate",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-17",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice CPU: nền 0.110 core → gần đây 0.110 core, hiện tại 0.120 core, đỉnh 0.120 core lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "cpu_cores",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-18",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "checkoutservice memory/limit: nền 40% → gần đây 40%, hiện tại 40%, đỉnh 40% lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "memory_limit_ratio",
+     "split_at": "2026-12-01T01:53:00+00:00"
+    }
+   },
+   {
+    "id": "m-19",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice CPU: nền 0.110 core → gần đây 0.110 core, hiện tại 0.120 core, đỉnh 0.120 core lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "cpu_cores",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-20",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "currencyservice memory/limit: nền 40% → gần đây 40%, hiện tại 40%, đỉnh 40% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "memory_limit_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-21",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend CPU: nền 0.110 core → gần đây 0.110 core, hiện tại 0.120 core, đỉnh 0.120 core lúc 01:54:30",
+    "observed_at": "2026-12-01T01:54:30Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "cpu_cores",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-22",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "frontend memory/limit: nền 40% → gần đây 40%, hiện tại 40%, đỉnh 40% lúc 01:54:00",
+    "observed_at": "2026-12-01T01:54:00Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "memory_limit_ratio",
+     "split_at": "2026-12-01T01:54:00+00:00"
+    }
+   },
+   {
+    "id": "m-23",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice CPU: nền 0.110 core → gần đây 0.110 core, hiện tại 0.120 core, đỉnh 0.120 core lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "cpu_cores",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-24",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice memory/limit: nền 40% → gần đây 95%, hiện tại 95%, đỉnh 95% lúc 01:52:00 [bất thường]",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "memory_limit_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-25",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "paymentservice restart 2 lần trong cửa sổ",
+    "observed_at": "2026-12-01T02:06:30Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "restarts"
+    }
+   },
+   {
+    "id": "m-26",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice CPU: nền 0.110 core → gần đây 0.110 core, hiện tại 0.120 core, đỉnh 0.120 core lúc 01:53:00",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "cpu_cores",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "m-27",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice memory/limit: nền 40% → gần đây 40%, hiện tại 40%, đỉnh 40% lúc 01:52:00",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "metrics.resources",
+     "signal": "memory_limit_ratio",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "t-1",
+    "source": "traces",
+    "service": "paymentservice",
+    "text": "Lời gọi checkoutservice → paymentservice (đo phía checkoutservice) p99: nền 10ms → gần đây 400ms, hiện tại 400ms, đỉnh 400ms lúc 01:52:00 [bất thường]",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "service_graph.client_latency",
+     "client": "checkoutservice",
+     "server": "paymentservice",
+     "split_at": "2026-12-01T01:52:00+00:00"
+    }
+   },
+   {
+    "id": "l-1",
+    "source": "logs",
+    "service": "paymentservice",
+    "text": "Pod paymentservice-abc: ready=KHÔNG, đang CrashLoopBackOff, container kết thúc lúc 01:53:00, lý do OOMKilled",
+    "observed_at": "2026-12-01T01:53:00Z",
+    "ref": {
+     "tool": "k8s.pods",
+     "pod": "paymentservice-abc"
+    }
+   },
+   {
+    "id": "l-2",
+    "source": "logs",
+    "service": "paymentservice",
+    "text": "paymentservice: 2/2 dòng log lỗi (1 dòng của container trước khi restart); ví dụ: container paymentservice OOMKilled (restart 3) | FATAL JavaScript heap out of memory",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs",
+     "pods": [
+      "paymentservice-7d9f-abc"
+     ]
+    }
+   },
+   {
+    "id": "t-2",
+    "source": "traces",
+    "service": "paymentservice",
+    "text": "paymentservice: 1/1 trace gần nhất có span lỗi; thời lượng trung vị 2100ms, chậm nhất 2100ms (hipstershop.PaymentService/Charge)",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "jaeger.traces",
+     "slowest_trace_id": "trace-1",
+     "error_trace_ids": [
+      "trace-1"
+     ]
+    }
+   },
+   {
+    "id": "l-3",
+    "source": "logs",
+    "service": "checkoutservice",
+    "text": "Pod checkoutservice-xyz: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.pods",
+     "pod": "checkoutservice-xyz"
+    }
+   },
+   {
+    "id": "l-4",
+    "source": "logs",
+    "service": "checkoutservice",
+    "text": "checkoutservice: 1/1 dòng log lỗi; ví dụ: failed to charge card: context deadline exceeded",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs",
+     "pods": [
+      "checkoutservice-5c4b-xyz"
+     ]
+    }
+   },
+   {
+    "id": "t-3",
+    "source": "traces",
+    "service": "checkoutservice",
+    "text": "checkoutservice: 1/1 trace gần nhất có span lỗi; thời lượng trung vị 2100ms, chậm nhất 2100ms (hipstershop.PaymentService/Charge)",
+    "observed_at": "2026-12-01T01:52:00Z",
+    "ref": {
+     "tool": "jaeger.traces",
+     "slowest_trace_id": "trace-1",
+     "error_trace_ids": [
+      "trace-1"
+     ]
+    }
+   },
+   {
+    "id": "l-5",
+    "source": "logs",
+    "service": "frontend",
+    "text": "Pod frontend-xyz: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.pods",
+     "pod": "frontend-xyz"
+    }
+   },
+   {
+    "id": "l-6",
+    "source": "logs",
+    "service": "frontend",
+    "text": "frontend: không thấy dòng log lỗi trong 1 dòng gần nhất",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs"
+    }
+   },
+   {
+    "id": "l-7",
+    "source": "logs",
+    "service": "currencyservice",
+    "text": "Pod currencyservice-xyz: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.pods",
+     "pod": "currencyservice-xyz"
+    }
+   },
+   {
+    "id": "l-8",
+    "source": "logs",
+    "service": "currencyservice",
+    "text": "currencyservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs"
+    }
+   },
+   {
+    "id": "l-9",
+    "source": "logs",
+    "service": "productcatalogservice",
+    "text": "Pod productcatalogservice-xyz: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.pods",
+     "pod": "productcatalogservice-xyz"
+    }
+   },
+   {
+    "id": "l-10",
+    "source": "logs",
+    "service": "productcatalogservice",
+    "text": "productcatalogservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
+    "observed_at": null,
+    "ref": {
+     "tool": "k8s.logs"
+    }
+   },
+   {
+    "id": "m-28",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Gợi ý thống kê loại lỗi cho checkoutservice: delay (net ×100) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 4.605
+     }
+    }
+   },
+   {
+    "id": "m-29",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "Gợi ý thống kê loại lỗi cho currencyservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   },
+   {
+    "id": "m-30",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "Gợi ý thống kê loại lỗi cho frontend: delay (net ×50) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 3.912
+     }
+    }
+   },
+   {
+    "id": "m-31",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "Gợi ý thống kê loại lỗi cho paymentservice: mem (net ×300, mem ×2.37) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "mem",
+     "strengths": {
+      "mem": 0.863,
+      "net": 5.704
+     }
+    }
+   },
+   {
+    "id": "m-32",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "Gợi ý thống kê loại lỗi cho productcatalogservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   }
+  ],
+  "notes": [],
+  "counts": {
+   "metrics": 15,
+   "resources": 11,
+   "edges": 1,
+   "pods": 5,
+   "logs": 5,
+   "traces": 2,
+   "topology": 0,
+   "fault_hint": 5
+  },
+  "calls": [
+   [
+    "metrics",
+    [
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "('paymentservice', 'checkoutservice', 'frontend', 'currencyservice', 'productcatalogservice')"
+    ]
+   ],
+   [
+    "resources",
+    [
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "('paymentservice', 'checkoutservice', 'frontend', 'currencyservice', 'productcatalogservice')"
+    ]
+   ],
+   [
+    "edge_latency",
+    [
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "('paymentservice', 'checkoutservice', 'frontend', 'currencyservice', 'productcatalogservice')"
+    ]
+   ],
+   [
+    "pods",
+    [
+     "paymentservice"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "paymentservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "paymentservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "pods",
+    [
+     "checkoutservice"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "checkoutservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "checkoutservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "pods",
+    [
+     "frontend"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "frontend",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "frontend",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "pods",
+    [
+     "currencyservice"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "currencyservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "currencyservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ],
+   [
+    "pods",
+    [
+     "productcatalogservice"
+    ]
+   ],
+   [
+    "logs",
+    [
+     "productcatalogservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "200"
+    ]
+   ],
+   [
+    "traces",
+    [
+     "productcatalogservice",
+     "TimeWindow(start=datetime.datetime(2026, 12, 1, 1, 37, tzinfo=datetime.timezone.utc), end=datetime.datetime(2026, 12, 1, 2, 7, tzinfo=datetime.timezone.utc))",
+     "20"
+    ]
+   ]
+  ]
+ }
+}

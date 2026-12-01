@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
+from src.app_profile import get_profile
 from src.config import Settings, get_settings
 from src.datasources.base import (
     EdgeSample,
@@ -43,17 +44,21 @@ _EDGE_REQ = "sum by (client, server) (increase(traces_service_graph_request_tota
 _EDGE_FAIL = "sum by (client, server) (increase(traces_service_graph_request_failed_total[{r}]))"
 # p99 latency của từng cạnh, đo ở span CLIENT của caller (G3-05). Độ trễ mạng tiêm vào callee không có trong span
 # server của callee mà chỉ hiện ở đây; callee không tracing (cart) cũng có cạnh nhờ span client của caller.
-_EDGE_P99 = ("histogram_quantile(0.99, sum by (client, server, le) "
-             "(rate(traces_service_graph_request_client_seconds_bucket[2m])))")
+# `{sel}`: bộ chọn nhãn — rỗng khi truy vấn mọi cạnh, `{client="a",server="b"}` cho PromQL của một cạnh (G4-23).
+_EDGE_P99_T = ("histogram_quantile(0.99, sum by (client, server, le) "
+               "(rate(traces_service_graph_request_client_seconds_bucket{sel}[2m])))")
+_EDGE_P99 = _EDGE_P99_T.format(sel="")
 EDGE_LATENCY_SIGNAL = "edge_latency_p99_seconds"
 # Tốc độ lời gọi và lời gọi lỗi theo cạnh (G3-07), cùng cách đo (span client) và cùng cửa sổ rate 2m để chia được cho nhau.
-_EDGE_REQ_RATE = "sum by (client, server) (rate(traces_service_graph_request_total[2m]))"
-_EDGE_FAIL_RATE = "sum by (client, server) (rate(traces_service_graph_request_failed_total[2m]))"
+_EDGE_REQ_RATE_T = "sum by (client, server) (rate(traces_service_graph_request_total{sel}[2m]))"
+_EDGE_FAIL_RATE_T = "sum by (client, server) (rate(traces_service_graph_request_failed_total{sel}[2m]))"
+_EDGE_REQ_RATE = _EDGE_REQ_RATE_T.format(sel="")
+_EDGE_FAIL_RATE = _EDGE_FAIL_RATE_T.format(sel="")
 EDGE_REQUEST_SIGNAL = "edge_request_rate"
 EDGE_FAILED_SIGNAL = "edge_failed_rate"
 
 # Tài nguyên theo pod (cAdvisor + kube-state-metrics), gom về service theo tên pod.
-# Container của Online Boutique đều tên "server" (redis-cart: "redis"), nên không gom theo container.
+# Không gom theo container: tên container tuỳ app (Online Boutique: đều "server", redis-cart: "redis").
 _SEL = '{namespace="{ns}",container!="",container!="POD"}'
 RESOURCE_QUERIES: dict[str, str] = {
     "cpu_cores": "sum by (pod) (rate(container_cpu_usage_seconds_total" + _SEL + "[1m]))",
@@ -104,6 +109,37 @@ def _promql_service_filter(services: list[str] | None) -> str:
     if not services:
         return ""
     return '{service=~"' + "|".join(s.replace('"', "") for s in services) + '"}'
+
+
+# ---------------- PromQL của MỘT chuỗi (G4-23: evidence `ref.query` → deeplink Prometheus) ----------------
+# Cùng biểu thức đã chạy, chỉ thu hẹp nhãn về đúng chuỗi mà evidence nói tới, để mở trên Prometheus UI ra đúng
+# đường đó thay vì mọi service / mọi cạnh.
+def _lit(value: str) -> str:
+    """Chuỗi PromQL trong nháy kép."""
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def edge_selector(client: str, server: str) -> str:
+    return "{client=" + _lit(client) + ",server=" + _lit(server) + "}"
+
+
+def golden_query(signal: str, service: str) -> str | None:
+    rule = GOLDEN_SIGNAL_QUERIES.get(signal)
+    return None if rule is None else rule + "{service=" + _lit(service) + "}"
+
+
+_SAFE_SERVICE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$")  # tên DNS-1123: dùng thẳng trong regex được
+
+
+def resource_query(signal: str, service: str, namespace: str) -> str | None:
+    """PromQL tài nguyên của một service: lọc pod của service (tên Deployment + hậu tố ReplicaSet / pod, như
+    `service_of_pod`), gộp như code gộp (ratio: pod tệ nhất = max, còn lại: cộng các pod = sum)."""
+    tmpl = RESOURCE_QUERIES.get(signal)
+    if tmpl is None or not _SAFE_SERVICE.match(service):
+        return None
+    pods = f'pod=~"{service}|{service}-[a-z0-9]{{6,10}}-[a-z0-9]{{5}}"'
+    inner = tmpl.replace('namespace="{ns}"', f"namespace={_lit(namespace)},{pods}")
+    return f"{'max' if signal.endswith('ratio') else 'sum'}({inner})"
 
 
 def _edge_of(row: dict, wanted: set[str]) -> tuple[str, str] | None:
@@ -181,7 +217,7 @@ class LiveDataSource:
                     for t, v in r.get("values", [])
                     if v not in ("NaN", "+Inf", "-Inf")
                 ]
-                out.append(MetricSeries(service=svc, signal=signal, samples=samples))
+                out.append(MetricSeries(service=svc, signal=signal, samples=samples, query=golden_query(signal, svc)))
         return out
 
     def topology(self, window: TimeWindow) -> list[EdgeSample]:
@@ -212,7 +248,8 @@ class LiveDataSource:
             samples = [Sample(datetime.fromtimestamp(float(t), UTC), float(v))
                        for t, v in r.get("values", []) if v not in ("NaN", "+Inf", "-Inf")]
             if samples:
-                out.append(MetricSeries(service=f"{c}->{s}", signal=EDGE_LATENCY_SIGNAL, samples=samples))
+                out.append(MetricSeries(service=f"{c}->{s}", signal=EDGE_LATENCY_SIGNAL, samples=samples,
+                                        query=_EDGE_P99_T.format(sel=edge_selector(c, s))))
         return out
 
     def edge_errors(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
@@ -240,16 +277,19 @@ class LiveDataSource:
                 continue
             fail = failed.get(edge, {})
             name = f"{edge[0]}->{edge[1]}"
+            sel = edge_selector(*edge)
             out.append(MetricSeries(name, EDGE_REQUEST_SIGNAL,
-                                    [Sample(datetime.fromtimestamp(float(t), UTC), v) for t, v in req]))
+                                    [Sample(datetime.fromtimestamp(float(t), UTC), v) for t, v in req],
+                                    query=_EDGE_REQ_RATE_T.format(sel=sel)))
             out.append(MetricSeries(name, EDGE_FAILED_SIGNAL,
                                     [Sample(datetime.fromtimestamp(float(t), UTC), fail.get(float(t), 0.0))
-                                     for t, _ in req]))
+                                     for t, _ in req],
+                                    query=_EDGE_FAIL_RATE_T.format(sel=sel)))
         return out
 
     def resources(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
         """CPU / memory theo service (cộng các pod của service). Không có limit thì bỏ memory_limit_ratio."""
-        ns = self.settings.boutique_namespace
+        ns = get_profile(self.settings).namespace
         step = _step_for(window)
         out: list[MetricSeries] = []
         for signal, tmpl in RESOURCE_QUERIES.items():
@@ -266,15 +306,16 @@ class LiveDataSource:
                     # ratio: lấy pod tệ nhất; còn lại: cộng các pod
                     acc[ts] = max(acc.get(ts, 0.0), float(v)) if signal.endswith("ratio") else acc.get(ts, 0.0) + float(v)
             for svc, points in per_service.items():
-                out.append(MetricSeries(svc, signal, [Sample(ts, v) for ts, v in sorted(points.items())]))
+                out.append(MetricSeries(svc, signal, [Sample(ts, v) for ts, v in sorted(points.items())],
+                                        query=resource_query(signal, svc, ns)))
         return out
 
     # ---------------- K8s (rca-reader) ----------------
     def pods(self, service: str) -> list[PodStatus]:
         """Trạng thái pod hiện tại của service: ready, restart, lý do kết thúc lần trước."""
-        ns = self.settings.boutique_namespace
+        profile = get_profile(self.settings)
         out: list[PodStatus] = []
-        for pod in self._core().list_namespaced_pod(ns, label_selector=f"app={service}").items:
+        for pod in self._core().list_namespaced_pod(profile.namespace, label_selector=profile.pod_selector(service)).items:
             statuses = pod.status.container_statuses or []
             terminated = [cs.last_state.terminated for cs in statuses
                           if cs.last_state and cs.last_state.terminated and cs.last_state.terminated.reason]
@@ -311,9 +352,10 @@ class LiveDataSource:
         return self._core_v1
 
     def logs(self, service: str, window: TimeWindow, limit: int = 200) -> list[LogLine]:
-        ns = self.settings.boutique_namespace
+        profile = get_profile(self.settings)
+        ns = profile.namespace
         core = self._core()
-        pods = core.list_namespaced_pod(ns, label_selector=f"app={service}").items
+        pods = core.list_namespaced_pod(ns, label_selector=profile.pod_selector(service)).items
         since = max(1, int((self._now() - window.start).total_seconds()))
         out: list[LogLine] = []
         for pod in pods:

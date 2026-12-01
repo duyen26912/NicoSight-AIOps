@@ -2,26 +2,45 @@
 // top-5 nghi phạm kèm điểm BARO, giả thuyết đã loại — hoặc khung Không chắc + lý do khi confidence = uncertain.
 //  - RcaStats: 4 KPI gọn ở đầu trang (thấy ngay không cần cuộn).
 //  - RcaAnalysis: nội dung tab "Phân tích AI".
-import { BellRingIcon, BugIcon, CircleHelpIcon, CrosshairIcon, ExternalLinkIcon, GaugeIcon, LoaderCircleIcon, SparklesIcon } from "lucide-react";
+import {
+  BellRingIcon,
+  BugIcon,
+  CircleHelpIcon,
+  CircleSlashIcon,
+  CrosshairIcon,
+  ExternalLinkIcon,
+  GaugeIcon,
+  LoaderCircleIcon,
+  SparklesIcon,
+} from "lucide-react";
 import type { ReactNode } from "react";
 
 import {
-  CONFIDENCE_LABEL,
+  confidenceWithGloss,
   EVIDENCE_SOURCE_LABEL,
   FAULT_TYPE_LABEL,
   formatDateTime,
   UNCERTAIN_REASON_LABEL,
 } from "@/components/incident-display";
 import { StatCard } from "@/components/stat-card";
+import { EmptyState } from "@/components/states/empty-state";
+import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { IncidentDetail, IncidentStatus, RCAResult, Suspect } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { EmptyState, PropagationPath, SectionTitle } from "./evidence-cards";
+import { PropagationPath, SectionTitle } from "./evidence-cards";
 
 const fmt = (n: number | undefined) => (n === undefined ? "—" : n.toFixed(2));
 
 // ---------------- KPI đầu trang ----------------
+
+/**
+ * Giá trị chữ dài (tên service, loại lỗi): nhỏ hơn text-3xl nhưng cùng line-height 2.25rem → thẻ cao bằng thẻ số.
+ * text-lg chữ thường (không mono) vừa tên service dài nhất của boutique (~21 ký tự, vd. productcatalogservice) trong
+ * bề rộng thẻ 4 cột; dài hơn nữa thì cắt "…" và xem đủ qua tooltip.
+ */
+const TEXT_VALUE = "truncate text-lg leading-9";
 
 export function RcaStats({ incident }: { incident: IncidentDetail }) {
   const rca = incident.rca;
@@ -29,34 +48,41 @@ export function RcaStats({ incident }: { incident: IncidentDetail }) {
   const running = !rca && (incident.status === "new" || incident.status === "diagnosing");
   const sources = [...new Set(incident.alerts.map((a) => a.source))];
   const evidenceSources = rca ? [...new Set(rca.evidence.map((e) => e.source))] : [];
+  // Cùng kích thước / lưới với 4 thẻ KPI ở danh sách incident (app/incidents/kpi-cards.tsx): StatCard mặc định,
+  // gap-4 · sm:2 cột · xl:4 cột. Giá trị dạng chữ dài dùng cỡ nhỏ hơn nhưng giữ line-height của text-3xl (leading-9)
+  // để chiều cao thẻ không đổi; tràn thì cắt "…" và xem đủ qua tooltip.
   return (
-    <section aria-label="Tóm tắt chẩn đoán" className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+    <section aria-label="Tóm tắt chẩn đoán" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <StatCard
-        size="sm"
-        label="Root cause"
+        label="Nguyên nhân gốc"
         icon={CrosshairIcon}
         tone={rca?.root_cause ? "critical" : "neutral"}
-        value={<span className="font-mono" title={rca?.root_cause ?? undefined}>{rca?.root_cause ?? "—"}</span>}
+        valueClassName={TEXT_VALUE}
+        value={<span title={rca?.root_cause ?? undefined}>{rca?.root_cause ?? "—"}</span>}
         footnote={running ? "Đang chờ chẩn đoán…" : rca ? `Chế độ ${rca.mode}` : "Chưa có kết quả chẩn đoán"}
       />
       <StatCard
-        size="sm"
-        label="Fault type"
+        label="Loại sự cố"
         icon={BugIcon}
         tone="high"
+        valueClassName={TEXT_VALUE}
         value={<span title={rca?.fault_type ? FAULT_TYPE_LABEL[rca.fault_type] : undefined}>{rca?.fault_type ? FAULT_TYPE_LABEL[rca.fault_type] : "—"}</span>}
-        footnote={evidenceSources.length ? `Evidence: ${evidenceSources.map((s) => EVIDENCE_SOURCE_LABEL[s].toLowerCase()).join(", ")}` : undefined}
+        footnote={evidenceSources.length ? `Bằng chứng: ${evidenceSources.map((s) => EVIDENCE_SOURCE_LABEL[s].toLowerCase()).join(", ")}` : undefined}
       />
       <StatCard
-        size="sm"
         label="Độ tin cậy"
         icon={GaugeIcon}
         tone={!rca ? "neutral" : uncertain ? "warning" : rca.confidence === "high" ? "success" : "info"}
-        value={<span className={cn(uncertain && "text-warning")}>{rca ? CONFIDENCE_LABEL[rca.confidence] : "—"}</span>}
+        // Cùng cỡ / độ đậm / kiểu chữ với giá trị "Loại sự cố" (TEXT_VALUE), một dòng: "Medium (Trung bình)".
+        valueClassName={TEXT_VALUE}
+        value={
+          <span className={cn(uncertain && "text-warning")} title={rca ? confidenceWithGloss(rca.confidence) : undefined}>
+            {rca ? confidenceWithGloss(rca.confidence) : "—"}
+          </span>
+        }
         footnote={rca && rca.runs.length > 1 ? `${rca.runs.length} lần chạy` : rca ? "Luật 3 lần chạy" : undefined}
       />
       <StatCard
-        size="sm"
         label="Alert đã gom"
         icon={BellRingIcon}
         tone="primary"
@@ -69,44 +95,70 @@ export function RcaStats({ incident }: { incident: IncidentDetail }) {
 
 // ---------------- Tab Phân tích AI ----------------
 
+/**
+ * TOP-5 NGHI PHẠM (cột trái, 75%): đủ các service tầng thống kê trả (tối đa 5), cột Rank · Service · Điểm · BARO ·
+ * Bất thường từ, thanh điểm tương đối. Nghi phạm đứng đầu (rank 1) được làm nổi bật (nền + chữ đậm + thanh đỏ).
+ */
 function SuspectsTable({ suspects, root }: { suspects: Suspect[]; root: string | null }) {
   const max = Math.max(...suspects.map((s) => s.score), 0) || 1;
+  const rows = [...suspects].sort((a, b) => a.rank - b.rank);
+  const topService = rows[0]?.service;
   return (
-    <section>
-      <SectionTitle>Top-5 nghi phạm</SectionTitle>
-      <div className="rounded-lg border">
+    <section className="min-w-0">
+      <SectionTitle>5 nghi phạm hàng đầu</SectionTitle>
+      <div className="overflow-hidden rounded-lg border">
         <Table>
           <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="w-8 pl-3 text-xs text-muted-foreground">#</TableHead>
+            <TableRow className="bg-muted/60 hover:bg-muted/60">
+              <TableHead className="w-14 pl-3 text-xs text-muted-foreground">Hạng</TableHead>
               <TableHead className="text-xs text-muted-foreground">Service</TableHead>
-              <TableHead className="text-right text-xs text-muted-foreground">Điểm</TableHead>
-              <TableHead className="text-right text-xs text-muted-foreground">BARO</TableHead>
-              <TableHead className="hidden pr-3 text-xs text-muted-foreground sm:table-cell">Bất thường từ</TableHead>
+              <TableHead className="w-20 text-right text-xs text-muted-foreground">Điểm</TableHead>
+              <TableHead className="w-20 text-right text-xs text-muted-foreground">BARO</TableHead>
+              <TableHead className="w-40 pr-3 text-xs text-muted-foreground">Bất thường từ</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {[...suspects]
-              .sort((a, b) => a.rank - b.rank)
-              .map((s) => (
-                <TableRow key={s.service}>
-                  <TableCell className="pl-3 tabular-nums">{s.rank}</TableCell>
-                  <TableCell className="min-w-36">
-                    <span className={cn("font-mono text-xs", s.service === root && "font-bold")}>{s.service}</span>
-                    <div className="mt-1 h-1 rounded-full bg-muted" aria-hidden>
+            {rows.map((s) => {
+              const top = s.service === topService;
+              return (
+                <TableRow
+                  key={s.service}
+                  data-top={top || undefined}
+                  className={cn(top && "bg-critical/5 hover:bg-critical/10")}
+                >
+                  <TableCell className="pl-3 tabular-nums">
+                    <span
+                      className={cn(
+                        "inline-flex size-6 items-center justify-center rounded-full text-xs font-semibold",
+                        top ? "bg-critical text-critical-foreground" : "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {s.rank}
+                    </span>
+                  </TableCell>
+                  <TableCell className="min-w-44">
+                    <div className="flex flex-wrap items-center gap-x-2">
+                      <span className={cn("font-mono text-sm", top && "font-semibold text-critical")}>{s.service}</span>
+                      {/* Root cause do agent kết luận có thể khác hạng 1 của tầng thống kê: đánh dấu riêng. */}
+                      {s.service === root && !top ? (
+                        <span className="text-[11px] font-medium text-critical">(nguyên nhân gốc)</span>
+                      ) : null}
+                    </div>
+                    <div className="mt-1 h-1.5 rounded-full bg-muted" aria-hidden>
                       <div
-                        className={cn("h-1 rounded-full", s.service === root ? "bg-critical" : "bg-primary/50")}
+                        className={cn("h-1.5 rounded-full", top ? "bg-critical" : "bg-primary/50")}
                         style={{ width: `${Math.max(4, (s.score / max) * 100)}%` }}
                       />
                     </div>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">{fmt(s.score)}</TableCell>
+                  <TableCell className={cn("text-right tabular-nums", top && "font-semibold")}>{fmt(s.score)}</TableCell>
                   <TableCell className="text-right tabular-nums">{fmt(s.per_method.baro)}</TableCell>
-                  <TableCell className="hidden pr-3 text-xs tabular-nums sm:table-cell">
+                  <TableCell className="pr-3 text-sm whitespace-nowrap tabular-nums">
                     {s.first_anomaly_at ? formatDateTime(s.first_anomaly_at) : "—"}
                   </TableCell>
                 </TableRow>
-              ))}
+              );
+            })}
           </TableBody>
         </Table>
       </div>
@@ -114,12 +166,101 @@ function SuspectsTable({ suspects, root }: { suspects: Suspect[]; root: string |
   );
 }
 
+/** Một dòng của bảng thông tin chẩn đoán: nhãn trái, giá trị phải, cỡ chữ nhỏ cho cột hẹp 25%. */
 function Meta({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 py-1.5 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right wrap-break-word">{children}</dd>
+    <div className="flex items-baseline justify-between gap-3 px-3 py-2 text-xs">
+      <dt className="shrink-0 text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right font-medium wrap-break-word">{children}</dd>
     </div>
+  );
+}
+
+/** THÔNG TIN CHẨN ĐOÁN (cột phải, 25%): đúng 6 trường, lấy thẳng từ `rca` của GET /incidents/{id}. */
+function DiagnosisInfo({ rca }: { rca: RCAResult }) {
+  const sources = [...new Set(rca.evidence.map((e) => e.source))];
+  const diagnosedAt = rca.finished_at ?? rca.started_at;
+  return (
+    <section className="min-w-0">
+      <SectionTitle>Thông tin chẩn đoán</SectionTitle>
+      <dl className="divide-y rounded-lg border">
+        <Meta label="Nguồn bằng chứng">
+          {sources.length ? (
+            <>
+              {sources.map((s) => EVIDENCE_SOURCE_LABEL[s].toLowerCase()).join(", ")}
+              <span className="font-normal text-muted-foreground"> ({rca.evidence.length})</span>
+            </>
+          ) : (
+            "—"
+          )}
+        </Meta>
+        <Meta label="Model">
+          <span className="font-mono">{rca.model}</span>
+        </Meta>
+        <Meta label="Thời gian, chi phí">
+          <span className="tabular-nums">
+            {rca.elapsed_s.toFixed(1)} s · ${rca.cost_usd.toFixed(3)}
+          </span>
+        </Meta>
+        <Meta label="Chế độ">{rca.mode}</Meta>
+        <Meta label="Thời điểm chẩn đoán">
+          <span className="tabular-nums">{diagnosedAt ? formatDateTime(diagnosedAt) : "—"}</span>
+        </Meta>
+        <Meta label="Số lần chạy">
+          <span className="tabular-nums">{rca.runs.length ? `${rca.runs.length} lần` : "—"}</span>
+        </Meta>
+      </dl>
+      {/* Các bước agent chỉ có trên Langfuse (spec §6): link phụ dưới bảng, ẩn khi tracing tắt. */}
+      {rca.trace_url?.startsWith("https://") ? (
+        <a
+          href={rca.trace_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="mt-2 inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline"
+        >
+          Xem các bước agent trên Langfuse
+          <ExternalLinkIcon className="size-3.5" aria-hidden />
+        </a>
+      ) : null}
+    </section>
+  );
+}
+
+/** GIẢ THUYẾT ĐÃ LOẠI (100% chiều rộng, dưới 2 cột): mỗi service một card xếp ngang — tên, lý do, Evidence ID. */
+function RuledOutCards({ items }: { items: RCAResult["ruled_out"] }) {
+  return (
+    <section>
+      <SectionTitle>Giả thuyết đã loại</SectionTitle>
+      {items.length ? (
+        <ul className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
+          {items.map((r) => (
+            <li key={r.service} className="flex flex-col gap-2 rounded-lg border bg-card p-3">
+              <p className="flex items-center gap-2">
+                <CircleSlashIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <span className="truncate font-mono text-sm font-semibold" title={r.service}>
+                  {r.service}
+                </span>
+              </p>
+              <p className="text-sm text-foreground">{r.reason}</p>
+              <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+                <span className="text-xs text-muted-foreground">Bằng chứng:</span>
+                {r.evidence_ids.length ? (
+                  r.evidence_ids.map((id) => (
+                    <Badge key={id} variant="outline" className="font-mono">
+                      {id}
+                    </Badge>
+                  ))
+                ) : (
+                  <span className="text-xs text-muted-foreground">—</span>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Agent không loại giả thuyết nào.</p>
+      )}
+    </section>
   );
 }
 
@@ -162,8 +303,11 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
     );
   }
   const uncertain = rca.confidence === "uncertain";
-  const sources = [...new Set(rca.evidence.map((e) => e.source))];
 
+  // Bố cục tab Phân tích AI:
+  //   [kết luận AI] [đường lan truyền]                         — trên cùng, giữ nguyên
+  //   [TOP-5 NGHI PHẠM 75%] | [THÔNG TIN CHẨN ĐOÁN 25%]         — giữa (card Tabs < 56rem: xếp dọc)
+  //   [GIẢ THUYẾT ĐÃ LOẠI — card ngang, 100%]                   — dưới cả hai cột
   return (
     <div className="space-y-5 p-4">
       {uncertain ? <UncertainBox rca={rca} /> : null}
@@ -175,61 +319,23 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
       ) : null}
       <PropagationPath incident={incident} />
 
-      <div className="grid gap-5 2xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        {rca.top5.length ? <SuspectsTable suspects={rca.top5} root={rca.root_cause} /> : null}
-
-        <div className="space-y-5">
-          {rca.ruled_out.length ? (
-            <section>
-              <SectionTitle>Giả thuyết đã loại</SectionTitle>
-              <ul className="list-disc space-y-1 pl-5 text-sm">
-                {rca.ruled_out.map((r) => (
-                  <li key={r.service}>
-                    <span className="font-mono text-xs">{r.service}</span>: {r.reason}
-                    {r.evidence_ids.length ? <span className="text-xs text-muted-foreground"> ({r.evidence_ids.join(", ")})</span> : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-
-          <section>
-            <SectionTitle>Thông tin chẩn đoán</SectionTitle>
-            <dl className="divide-y rounded-lg border px-3">
-              <Meta label="Nguồn evidence">
-                {sources.length ? (
-                  <>
-                    {sources.map((s) => EVIDENCE_SOURCE_LABEL[s].toLowerCase()).join(", ")}
-                    <span className="text-muted-foreground"> ({rca.evidence.length} mục)</span>
-                  </>
-                ) : (
-                  "—"
-                )}
-              </Meta>
-              <Meta label="Model">
-                <span className="font-mono text-xs">{rca.model}</span>
-              </Meta>
-              <Meta label="Thời gian · chi phí">
-                {rca.elapsed_s.toFixed(1)} s · ${rca.cost_usd.toFixed(3)}
-              </Meta>
-              <Meta label="Chế độ">{rca.mode}</Meta>
-              {rca.trace_url?.startsWith("https://") ? (
-                <Meta label="Các bước agent">
-                  <a
-                    href={rca.trace_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline"
-                  >
-                    Xem trace trên Langfuse
-                    <ExternalLinkIcon className="size-3.5" aria-hidden />
-                  </a>
-                </Meta>
-              ) : null}
-            </dl>
+      {/* Theo bề rộng card Tabs (@container ở incident-detail.tsx), không theo màn hình: cột chính hẹp lại khi có cột
+          Đề xuất bên phải. */}
+      <div className="grid gap-5 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+        {rca.top5.length ? (
+          <SuspectsTable suspects={rca.top5} root={rca.root_cause} />
+        ) : (
+          <section className="min-w-0">
+            <SectionTitle>5 nghi phạm hàng đầu</SectionTitle>
+            <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+              Tầng thống kê không thấy service bất thường.
+            </p>
           </section>
-        </div>
+        )}
+        <DiagnosisInfo rca={rca} />
       </div>
+
+      <RuledOutCards items={rca.ruled_out} />
     </div>
   );
 }

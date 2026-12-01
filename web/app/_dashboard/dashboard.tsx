@@ -1,39 +1,42 @@
 "use client";
 
-// Trang Tổng quan (template Dashboard NicoSight): lời chào + bộ lọc khoảng thời gian, 4 KPI có sparkline,
-// "Cần Team Lead xử lý", xu hướng sự cố + phân bố trạng thái, service bị ảnh hưởng + hoạt động gần đây.
+// Trang Tổng quan: lời chào theo tài khoản + kỳ đang xem, 4 con số chính (nhãn · số · thay đổi so với kỳ trước), "Cần Team Lead xử lý",
+// xu hướng sự cố (biểu đồ chính, 2/3 bề ngang) + phân bố trạng thái (biểu đồ tròn dải xanh), service bị ảnh hưởng + hoạt động.
+// Unslop (26/11/2026): bỏ ô icon màu và sparkline ở KPI, số 0 đệm; điểm nhấn màu dồn vào biểu đồ.
+// KPI cùng kiểu thẻ với trang Incidents (ô icon 40px nền nhạt góc phải); icon / màu = badge trạng thái tương ứng.
+// Bổ sung theo benchmark (26/11/2026): bấm KPI mở danh sách đã lọc (Grafana) · hạn duyệt từng đề xuất (SAP Fiori
+// Worklist) · thứ tự khối theo vai trò: Team Lead thấy "Cần xử lý" trước, SRE thấy "Cần phân loại" + "Đề xuất cần
+// gửi duyệt" trước (Fiori Overview Page) · chất lượng chẩn đoán AI (Langfuse)
+// · service gây lỗi vs bị ảnh hưởng.
 // Dữ liệu: GET /incidents (hook chung của màn danh sách, poll 3 s). Trang cuộn bình thường.
-import { AlertTriangleIcon, BellIcon, CalendarIcon, CircleCheckIcon, RefreshCwIcon, ShieldCheckIcon, TriangleAlertIcon } from "lucide-react";
+import { ActivityIcon, CalendarIcon, RefreshCwIcon } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { LIST_POLL_MS, useIncidents } from "@/app/incidents/use-incidents";
-import { formatClock } from "@/components/incident-display";
+import { useIncidents } from "@/app/incidents/use-incidents";
+import { SEVERITY_ICON, STATUS_ICON } from "@/components/incident-badges";
 import { PageHeader } from "@/components/page-header";
-import { StatCard, type Trend } from "@/components/stat-card";
+import type { Trend } from "@/components/stat-card";
+import { ErrorBanner } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { useAuth, USE_MOCKS } from "@/lib/auth";
+import { MetaItem, MetaLine, UpdateStatus } from "@/components/update-status";
+import { accountName } from "@/lib/account-name";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
-import { computeDashboard, RANGE_LABEL, RANGE_SHORT, type RangeKey } from "./data";
-import { IncidentTrendChart, STAGE_COLOR, StatusDonut, TrendLegend } from "./incident-chart";
-import { ActivityCard, PendingApprovalsCard, TopServicesCard } from "./panels";
+import { computeDashboard, RANGE_LABEL, RANGE_SHORT, rangePhrase, type RangeKey } from "./data";
+import { IncidentTrendChart, StatusBreakdown, TrendLegend } from "./incident-chart";
+import { AiQualityCard, SreWorkCard, TimingCard } from "./insights";
+import { KpiRow } from "./kpi-row";
+import { ActivityCard, ProposalApprovalsCard, TopServicesCard } from "./panels";
+import { useIncidentDetails } from "./use-incident-details";
 
 const RANGES = Object.keys(RANGE_LABEL) as RangeKey[];
-/** Tab nhanh trên biểu đồ (template: 24h · 7 ngày · 30 ngày); "Toàn bộ" chọn ở ô Khoảng thời gian. */
+/** Tab của biểu đồ Xu hướng sự cố: CHỈ đổi kỳ của biểu đồ; ô Khoảng thời gian góc phải lọc toàn Dashboard. */
 const CHART_TABS: RangeKey[] = ["24h", "7d", "30d"];
-
-const pad2 = (n: number) => n.toString().padStart(2, "0");
-
-function greeting(hour: number | undefined): string {
-  if (hour === undefined) return "Xin chào"; // lúc SSR chưa biết giờ máy người dùng
-  if (hour < 11) return "Chào buổi sáng";
-  if (hour < 18) return "Chào buổi chiều";
-  return "Chào buổi tối";
-}
 
 /** So sánh với kỳ trước. `upIsGood`: tăng là tốt (đã xử lý) hay xấu (incident mới). */
 function trendOf(cur: number, prev: number | null, upIsGood: boolean): Trend | undefined {
@@ -63,27 +66,45 @@ function LoadingCard({ className, rows = 3 }: { className?: string; rows?: numbe
 }
 
 export function Dashboard() {
-  const { user } = useAuth();
   // Dùng chung hook của màn danh sách (MVP-11): cùng nguồn, cùng chu kỳ poll, mock phản ánh thao tác ở màn chi tiết.
-  const { data, error, loading: fetching, updatedAt, refresh } = useIncidents();
-  const [range, setRange] = useState<RangeKey>("7d");
+  const { data, error, loading: firstLoad, fetching, updatedAt, pollMs, refresh } = useIncidents();
+  const [range, setRangeState] = useState<RangeKey>("7d");
+  // Kỳ riêng của biểu đồ: theo ô thời gian góc phải khi ô đó đổi, nhưng tab trên biểu đồ chỉ đổi biểu đồ.
+  const [chartRange, setChartRange] = useState<RangeKey>("7d");
+  const setRange = (r: RangeKey) => {
+    setRangeState(r);
+    setChartRange(r);
+  };
   const now = updatedAt?.getTime() ?? 0;
   const stats = useMemo(() => (data ? computeDashboard(data, range, now) : null), [data, range, now]);
+  const chart = useMemo(
+    () => (data ? (chartRange === range && stats ? stats.chart : computeDashboard(data, chartRange, now).chart) : []),
+    [data, chartRange, range, stats, now],
+  );
   const rangeLabel = RANGE_LABEL[range];
   const vsPrev = `so với ${range === "all" ? "kỳ trước" : RANGE_SHORT[range]} trước`;
   const loading = !data && !error;
-  const name = user?.display_name || user?.username;
+  const showAllTime = range === "all" ? undefined : () => setRange("all");
+  const { user } = useAuth();
+  const isSre = user?.role === "sre";
+  // Chi tiết cho nhóm nhỏ: incident chờ duyệt (hạn duyệt) + với SRE, ứng viên có đề xuất nháp / hết hạn.
+  const detailTargets = useMemo(() => {
+    if (!stats) return [];
+    const seen = new Set<string>();
+    return [...stats.pendingApprovals, ...(isSre ? stats.draftCandidates : [])].filter((i) => !seen.has(i.id) && !!seen.add(i.id));
+  }, [stats, isSre]);
+  const { details, ready: detailsReady } = useIncidentDetails(detailTargets);
+  const phrase = rangePhrase(rangeLabel);
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
-        title={`${greeting(updatedAt?.getHours())}${name ? `, ${name}` : ""}`}
+        title={user ? `Xin chào, ${accountName(user)}!` : "Tổng quan"}
         description={
-          <>
-            Tổng quan hệ thống và xử lý sự cố AI · Tự làm mới mỗi {LIST_POLL_MS / 1000} giây
-            {updatedAt ? ` · cập nhật lúc ${formatClock(updatedAt)}` : ""}
-            {USE_MOCKS ? " · dữ liệu mock" : ""}
-          </>
+          <MetaLine>
+            <MetaItem icon={CalendarIcon}>{rangeLabel}</MetaItem>
+            <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !firstLoad} />
+          </MetaLine>
         }
         actions={
           <>
@@ -100,8 +121,8 @@ export function Dashboard() {
                 ))}
               </SelectContent>
             </Select>
-            <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={fetching}>
-              <RefreshCwIcon className={cn(fetching && "animate-spin")} aria-hidden />
+            <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={firstLoad}>
+              <RefreshCwIcon className={cn(firstLoad && "animate-spin")} aria-hidden />
               Làm mới
             </Button>
           </>
@@ -109,82 +130,88 @@ export function Dashboard() {
       />
 
       {error ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive"
-        >
-          <AlertTriangleIcon className="size-4 shrink-0" aria-hidden />
-          <span className="flex-1">
-            Không tải được danh sách incident ({error.message}).{data ? " Đang hiển thị dữ liệu lần tải trước." : ""}
-          </span>
-          <Button variant="outline" size="sm" onClick={refresh}>
-            Thử lại
-          </Button>
-        </div>
+        <ErrorBanner
+          error={error}
+          what="dữ liệu tổng quan"
+          staleSince={updatedAt}
+          hasData={data !== null}
+          onRetry={refresh}
+          retrying={fetching}
+        />
       ) : null}
 
-      <section aria-label="Chỉ số chính" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          layout="leading"
-          label="Incident đang mở"
-          icon={BellIcon}
-          tone="primary"
-          loading={loading}
-          value={stats ? pad2(stats.openCount) : "—"}
-          valueClassName="text-4xl"
-          sparkline={stats?.chart.map((c) => c.opened)}
-          trend={stats ? trendOf(stats.newCount, stats.prevNewCount, false) : undefined}
-          footnote={stats ? (stats.prevNewCount === null ? `${stats.newCount} incident mới` : `mới ${vsPrev}`) : undefined}
-        />
-        <StatCard
-          layout="leading"
-          label="Incident nghiêm trọng"
-          icon={TriangleAlertIcon}
-          tone="critical"
-          loading={loading}
-          value={stats ? pad2(stats.openCritical) : "—"}
-          valueClassName={cn("text-4xl", stats?.openCritical && "text-critical")}
-          sparkline={stats?.chart.map((c) => c.critical)}
-          footnote="Cần ưu tiên xử lý"
-        />
-        <StatCard
-          layout="leading"
-          label="Chờ phê duyệt"
-          icon={ShieldCheckIcon}
-          tone="warning"
-          loading={loading}
-          value={stats ? pad2(stats.awaiting) : "—"}
-          valueClassName="text-4xl"
-          sparkline={stats?.chart.map((c) => c.awaiting)}
-          footnote="Chờ Team Lead duyệt"
-        />
-        <StatCard
-          layout="leading"
-          label={`Đã xử lý (${RANGE_SHORT[range]})`}
-          icon={CircleCheckIcon}
-          tone="success"
-          loading={loading}
-          value={stats ? pad2(stats.resolvedCount) : "—"}
-          valueClassName="text-4xl"
-          sparkline={stats?.chart.map((c) => c.resolved)}
-          trend={stats ? trendOf(stats.resolvedCount, stats.prevResolvedCount, true) : undefined}
-          footnote={stats ? (stats.prevResolvedCount === null ? rangeLabel : vsPrev) : undefined}
-        />
-      </section>
+      {/* Con số chính: cùng kiểu thẻ với trang Incidents (nhãn, số, ô icon góc phải) + thay đổi kèm mốc so sánh. */}
+      {/* Thẻ đang chọn nền xanh (mặc định thẻ đầu); bấm thẻ khác thì nền xanh trượt sang, bấm lại thì mở danh sách. */}
+      <KpiRow
+        items={[
+          {
+            label: "Incident đang mở",
+            href: "/incidents",
+            icon: ActivityIcon,
+            tone: "info",
+            loading: loading,
+            value: stats ? stats.openCount : "—",
+            // Thẻ này tô màu theo chiều: tăng xanh lá, giảm đỏ (thẻ đang chọn nền xanh: chữ trắng như các thẻ khác).
+            trend: stats ? trendOf(stats.newCount, stats.prevNewCount, true) : undefined,
+            footnote: stats ? (stats.prevNewCount === null ? `${stats.newCount} incident mới` : vsPrev) : undefined,
+          },
+          {
+            label: "Incident nghiêm trọng",
+            href: "/incidents?severity=critical",
+            icon: SEVERITY_ICON.critical, // = badge Critical
+            tone: "critical",
+            loading: loading,
+            value: stats ? stats.openCritical : "—",
+            valueClassName: cn(stats?.openCritical && "text-critical"),
+            footnote: "Cần ưu tiên xử lý",
+          },
+          {
+            label: "Chờ phê duyệt",
+            href: "/incidents?status=awaiting_approval",
+            icon: STATUS_ICON.awaiting_approval, // = badge Pending approval
+            tone: "warning",
+            loading: loading,
+            value: stats ? stats.awaiting : "—",
+            footnote: "Đề xuất chờ duyệt",
+          },
+          {
+            label: "Đã xử lý",
+            href: `/incidents?status=resolved${range === "24h" || range === "7d" ? `&range=${range}` : ""}`,
+            icon: STATUS_ICON.resolved, // circle-check, chỉ viền (không tô đặc)
+            tone: "success",
+            loading: loading,
+            value: stats ? stats.resolvedCount : "—",
+            trend: stats ? trendOf(stats.resolvedCount, stats.prevResolvedCount, true) : undefined,
+            footnote: stats ? (stats.prevResolvedCount === null ? rangeLabel : vsPrev) : undefined,
+          },
+        ]}
+      />
 
+      {/* Bố cục GIỐNG NHAU cho SRE và Team Lead; chỉ card trái hàng 2 đổi nội dung theo role.
+          Hàng 2: card theo role 40% + Xu hướng sự cố 60%. Hàng 3: Chất lượng AI 30%, Phân bố trạng thái 40%, Thời gian xử lý 30%. Hàng 4: 2 card bằng nhau. */}
       {stats ? (
         <>
-          <PendingApprovalsCard items={stats.pendingApprovals} now={stats.ref} />
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+            {isSre ? (
+              <SreWorkCard
+                triage={stats.triage}
+                candidates={stats.draftCandidates}
+                details={details}
+                ready={detailsReady}
+                now={stats.ref}
+              />
+            ) : (
+              <ProposalApprovalsCard items={stats.pendingApprovals} now={stats.ref} details={details} ready={detailsReady} />
+            )}
 
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
             <Card className="gap-3">
               <CardHeader>
-                <CardTitle className="text-base font-semibold">Xu hướng sự cố (Incident Trends)</CardTitle>
+                <CardTitle className="text-base font-semibold">Xu hướng sự cố</CardTitle>
                 <CardDescription>
-                  Số incident mới và đã xử lý theo {range === "24h" ? "giờ" : "ngày"} · {rangeLabel.toLowerCase()}
+                  Số incident mới và đã xử lý theo {chartRange === "24h" ? "giờ" : "ngày"}
                 </CardDescription>
                 <CardAction>
-                  <Tabs value={CHART_TABS.includes(range) ? range : null} onValueChange={(v) => v && setRange(v as RangeKey)}>
+                  <Tabs value={CHART_TABS.includes(chartRange) ? chartRange : null} onValueChange={(v) => v && setChartRange(v as RangeKey)}>
                     <TabsList className="h-9">
                       {CHART_TABS.map((r) => (
                         <TabsTrigger key={r} value={r} className="px-3">
@@ -197,52 +224,45 @@ export function Dashboard() {
               </CardHeader>
               <CardContent className="space-y-2">
                 <TrendLegend />
-                <IncidentTrendChart data={stats.chart} />
-              </CardContent>
-            </Card>
-
-            {/* @container: donut cạnh chú thích khi card đủ rộng (≥ 26rem), hẹp hơn thì xếp chồng — không cắt nhãn. */}
-            <Card className="@container gap-3">
-              <CardHeader>
-                <CardTitle className="text-base font-semibold">Phân bố trạng thái Incident</CardTitle>
-                <CardDescription>
-                  Tổng {stats.inRangeTotal} incident trong {rangeLabel.toLowerCase()}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-1 flex-col items-center gap-5 @[26rem]:flex-row">
-                <StatusDonut stages={stats.pipeline} total={stats.inRangeTotal} />
-                <ul className="w-full min-w-0 flex-1 space-y-2.5 text-sm">
-                  {stats.pipeline.map((s) => (
-                    <li key={s.key} className="flex items-center gap-2.5">
-                      <span className="size-2.5 shrink-0 rounded-full" style={{ background: STAGE_COLOR[s.key] }} aria-hidden />
-                      <span className="min-w-0 flex-1 truncate whitespace-nowrap text-muted-foreground" title={s.label}>
-                        {s.label}
-                      </span>
-                      <span className="font-semibold tabular-nums">{s.count}</span>
-                      <span className="w-11 shrink-0 text-right text-muted-foreground tabular-nums">
-                        ({stats.inRangeTotal ? Math.round((s.count / stats.inRangeTotal) * 100) : 0}%)
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <IncidentTrendChart data={chart} />
               </CardContent>
             </Card>
           </div>
 
-          {/* Hai khối phân trang 5 dòng nên cao tương đương: giãn bằng nhau để chân trang (phân trang) thẳng hàng. */}
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
-            <TopServicesCard services={stats.topServices} rangeLabel={rangeLabel} />
-            <ActivityCard items={stats.activity} now={stats.ref} rangeLabel={rangeLabel} />
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]">
+            <AiQualityCard ai={stats.ai} rangePhrase={phrase} />
+            <Card className="gap-3">
+              <CardHeader>
+                <CardTitle className="text-base font-semibold">Phân bố trạng thái</CardTitle>
+                <CardDescription>
+                  {stats.inRangeTotal} incident {phrase}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <StatusBreakdown stages={stats.pipeline} total={stats.inRangeTotal} />
+              </CardContent>
+            </Card>
+            <TimingCard timing={stats.timing} rangePhrase={phrase} />
+          </div>
+
+          <div className="grid gap-4 xl:grid-cols-2">
+            {/* Trống trong khoảng đang chọn → thao tác sửa: xem toàn bộ thời gian (spec F7). */}
+            <TopServicesCard services={stats.topServices} rangeLabel={rangeLabel} onShowAllTime={showAllTime} />
+            <ActivityCard items={stats.activity} now={stats.ref} rangeLabel={rangeLabel} onShowAllTime={showAllTime} />
           </div>
         </>
       ) : loading ? (
         <>
-          <LoadingCard rows={2} />
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
             <LoadingCard rows={4} />
             <LoadingCard rows={4} />
           </div>
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
+          <div className="grid gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,4fr)_minmax(0,3fr)]">
+            <LoadingCard rows={3} />
+            <LoadingCard rows={3} />
+            <LoadingCard rows={3} />
+          </div>
+          <div className="grid gap-4 xl:grid-cols-2">
             <LoadingCard rows={3} />
             <LoadingCard rows={3} />
           </div>

@@ -8,8 +8,10 @@ INVALID_CREDENTIALS (không nói rõ sai phần nào); chưa đăng nhập → 4
 from __future__ import annotations
 
 import logging
+from urllib.parse import urlencode
 
-from fastapi import APIRouter, Cookie, Depends, Response
+from fastapi import APIRouter, Cookie, Depends, Request, Response
+from fastapi.responses import RedirectResponse
 
 from src.api.deps import current_user
 from src.api.errors import ApiError, error_responses
@@ -46,5 +48,37 @@ def logout(response: Response, session: str | None = Cookie(default=None, alias=
 
 @router.get("/me", response_model=User, responses=error_responses(401))
 def me(user: User = Depends(current_user)) -> User:
-    """Dashboard gọi khi tải trang để biết đang đăng nhập với vai trò nào."""
+    """Dashboard gọi khi tải trang để biết đang đăng nhập với vai trò nào.
+
+    G4-25: nginx của các subdomain công cụ (Grafana / Prometheus / Jaeger / Alertmanager) dùng endpoint này làm
+    `auth_request` (200 = cho qua, 401 = chuyển về /auth/continue).
+    """
     return user
+
+
+CONTINUE_PREFIX = "/api/v1/auth/continue/"
+
+
+@router.get("/continue/{target:path}", status_code=302, responses=error_responses(400))
+def continue_to(
+    target: str,
+    request: Request,
+    session: str | None = Cookie(default=None, alias=auth.SESSION_COOKIE),
+) -> RedirectResponse:
+    """G4-25: quay lại công cụ giám sát sau khi đăng nhập.
+
+    nginx của subdomain công cụ gặp 401 → `302 /api/v1/auth/continue/<host><request_uri>` (URL gốc nằm trong path,
+    query gốc là query của chính request này: nginx không URL-encode được, và rewrite /api của Next viết lại query
+    nhưng không đổi nghĩa). Đã đăng nhập → 302 `https://<host>/<path>?<query>`; chưa → `/login?next=<URL này>`.
+    `host` phải nằm trong SESSION_REDIRECT_HOSTS, ngược lại 400 (không thành open redirect).
+    """
+    raw = request.scope.get("raw_path", b"").decode("latin-1")
+    rest = raw[len(CONTINUE_PREFIX) :] if raw.startswith(CONTINUE_PREFIX) else target
+    query = request.url.query
+    dest = auth.safe_redirect("https://" + rest + (f"?{query}" if query else ""), exact_host=rest.partition("/")[0])
+    if dest is None:
+        raise ApiError(400, "INVALID_REDIRECT", "Đích chuyển hướng không được phép")
+    if auth.verify_session(session) is not None:
+        return RedirectResponse(dest, status_code=302)
+    back = CONTINUE_PREFIX + rest + (f"?{query}" if query else "")
+    return RedirectResponse("/login?" + urlencode({"next": back}), status_code=302)

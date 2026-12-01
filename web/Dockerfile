@@ -22,6 +22,11 @@ ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=builder /app/.next/standalone ./
 COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/public ./public
+# Commit của image (G4-18), đọc lúc chạy bởi GET /version (app/version/route.ts). Đặt ở stage runtime,
+# sau các COPY: đổi commit không làm build lại Next.
+ARG GIT_SHA=unknown
+ARG GIT_COMMIT_DATE=
+ENV GIT_SHA=$GIT_SHA GIT_COMMIT_DATE=$GIT_COMMIT_DATE
 # UID cố định để K8s runAsNonRoot kiểm được (giống backend).
 USER 10001
 EXPOSE 3000

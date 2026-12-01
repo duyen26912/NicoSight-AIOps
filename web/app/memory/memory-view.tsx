@@ -1,0 +1,308 @@
+"use client";
+
+// Trang Memory / Kho tri thức (G4-15, F9 / PRD v2.5): người vận hành thấy agent đang nhớ gì và gỡ lý do sai.
+// Thẻ tổng quan (số bản ghi theo nguồn, số có vector, lần ingest gần nhất) + 3 tab: Lý do bị từ chối · Runbook ·
+// Sự cố Train. Tab đang mở giữ trên URL (?tab=) để gửi link. SRE và Team Lead đều xem; chỉ Team Lead thu hồi.
+import {
+  ArchiveXIcon,
+  BookOpenIcon,
+  BrainIcon,
+  ClockIcon,
+  DatabaseIcon,
+  FlaskConicalIcon,
+  RefreshCwIcon,
+  SparklesIcon,
+} from "lucide-react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+
+import { FAULT_TYPE_LABEL, formatDateTime } from "@/components/incident-display";
+import { PageHeader } from "@/components/page-header";
+import { RunbookViewer } from "@/components/runbook-viewer";
+import { StatCard } from "@/components/stat-card";
+import { EmptyState } from "@/components/states/empty-state";
+import { ErrorBanner } from "@/components/states/error-state";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { MetaItem, MetaLine } from "@/components/update-status";
+import { useAuth } from "@/lib/auth";
+import type { FaultType, KnowledgeSummary, SourceStats } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+import { datasetLabel, SOURCE_LABEL, SOURCE_ORDER, trainMatrix } from "./display";
+import { RejectionsTab } from "./rejections-tab";
+import { RunbooksTab } from "./runbooks-tab";
+import { useKnowledge } from "./use-knowledge";
+
+const TABS = ["rejections", "runbooks", "train"] as const;
+type TabKey = (typeof TABS)[number];
+
+/** "2 bộ dữ liệu, 6 loại lỗi" (train_breakdown); chưa có số liệu thì mô tả chung. */
+function trainFootnote(summary: KnowledgeSummary | undefined): string {
+  const m = trainMatrix(summary?.train_breakdown ?? []);
+  return m.total ? `${m.datasets.length} bộ dữ liệu, ${m.faults.length} loại lỗi` : "Thẻ sự cố mẫu từ tập Train";
+}
+
+function stat(summary: KnowledgeSummary | undefined, source: SourceStats["source"]): SourceStats | undefined {
+  return summary?.sources.find((s) => s.source === source);
+}
+
+export function MemoryView() {
+  const { user } = useAuth();
+  const isLead = user?.role === "lead";
+  const { data, error, loading, fetching, updatedAt, refresh, replaceRejection } = useKnowledge();
+  const [runbook, setRunbook] = useState<string | null>(null);
+
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const raw = params.get("tab");
+  const tab: TabKey = TABS.includes(raw as TabKey) ? (raw as TabKey) : "rejections";
+  const setTab = (t: TabKey) => {
+    const next = new URLSearchParams(params);
+    if (t === "rejections") next.delete("tab");
+    else next.set("tab", t);
+    const qs = next.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  const summary = data?.summary;
+  const total = summary?.sources.reduce((n, s) => n + s.count, 0) ?? 0;
+  const withVector = summary?.sources.reduce((n, s) => n + s.with_vector, 0) ?? 0;
+  const runbookStat = stat(summary, "runbook");
+  const trainStat = stat(summary, "train_incident");
+  const busy = loading && !data;
+
+  return (
+    <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
+      <PageHeader
+        title="Kho tri thức (Memory)"
+        description={
+          <>
+            <span className="block">Kho tri thức agent tra cứu khi chẩn đoán: lý do bị từ chối, runbook, sự cố Train</span>
+            <MetaLine className="mt-1">
+              <MetaItem icon={ClockIcon}>Lần ingest gần nhất {formatDateTime(summary?.last_ingest_at)}</MetaItem>
+              {updatedAt ? <MetaItem icon={RefreshCwIcon}>Tải lúc {formatDateTime(updatedAt.toISOString())}</MetaItem> : null}
+            </MetaLine>
+          </>
+        }
+        actions={
+          <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={fetching}>
+            <RefreshCwIcon aria-hidden className={fetching ? "animate-spin" : undefined} />
+            Làm mới
+          </Button>
+        }
+      />
+
+      {error ? (
+        <ErrorBanner error={error} what="kho tri thức" staleSince={updatedAt} hasData={data !== null} onRetry={refresh} retrying={fetching} />
+      ) : null}
+
+      <section aria-label="Tổng quan kho tri thức" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Lý do bị từ chối"
+          icon={BrainIcon}
+          tone="warning"
+          loading={busy}
+          value={summary ? summary.rejections_active : "—"}
+          footnote={summary ? `Còn hiệu lực, ${summary.rejections_retracted} đã thu hồi` : "Còn hiệu lực"}
+          pressed={tab === "rejections"}
+          onClick={() => setTab("rejections")}
+        />
+        <StatCard
+          label="Runbook"
+          icon={BookOpenIcon}
+          tone="info"
+          loading={busy}
+          value={summary ? summary.runbook_documents : "—"}
+          footnote={runbookStat ? `${runbookStat.count} mục tra cứu` : "Số tài liệu"}
+          pressed={tab === "runbooks"}
+          onClick={() => setTab("runbooks")}
+        />
+        <StatCard
+          label="Sự cố Train"
+          icon={FlaskConicalIcon}
+          tone="progress"
+          loading={busy}
+          value={trainStat ? trainStat.count : "—"}
+          footnote={trainFootnote(summary)}
+          pressed={tab === "train"}
+          onClick={() => setTab("train")}
+        />
+        <StatCard
+          label="Có vector"
+          icon={SparklesIcon}
+          tone="success"
+          loading={busy}
+          value={summary ? `${withVector}/${total}` : "—"}
+          footnote="Bản ghi tra được theo ngữ nghĩa"
+        />
+      </section>
+
+      <Tabs value={tab} onValueChange={(v) => v && setTab(v as TabKey)} className="gap-4">
+        <TabsList>
+          <TabsTrigger value="rejections" className="px-3">
+            <ArchiveXIcon aria-hidden />
+            Lý do bị từ chối
+          </TabsTrigger>
+          <TabsTrigger value="runbooks" className="px-3">
+            <BookOpenIcon aria-hidden />
+            Runbook
+          </TabsTrigger>
+          <TabsTrigger value="train" className="px-3">
+            <FlaskConicalIcon aria-hidden />
+            Sự cố Train
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="rejections">
+          <RejectionsTab
+            items={data?.rejections ?? []}
+            loading={loading}
+            loaded={data !== null}
+            isLead={isLead}
+            onRetracted={replaceRejection}
+            onReload={refresh}
+          />
+        </TabsContent>
+        <TabsContent value="runbooks">
+          <RunbooksTab runbooks={data?.runbooks ?? []} loading={loading} loaded={data !== null} onOpen={setRunbook} />
+        </TabsContent>
+        <TabsContent value="train">
+          <SourcesCard summary={summary} loading={loading} />
+        </TabsContent>
+      </Tabs>
+
+      <RunbookViewer target={runbook} onClose={() => setRunbook(null)} onNavigate={setRunbook} />
+    </main>
+  );
+}
+
+/**
+ * Tab "Sự cố Train": chỉ đọc, để minh bạch kho có gì. Bảng chéo số thẻ theo bộ dữ liệu × loại lỗi
+ * (`train_breakdown` của GET /knowledge/summary, G4-14), rồi bảng tổng theo nguồn của cả kho.
+ */
+function SourcesCard({ summary, loading }: { summary: KnowledgeSummary | undefined; loading: boolean }) {
+  const matrix = trainMatrix(summary?.train_breakdown ?? []);
+  return (
+    <div className="space-y-4">
+      <Card className="gap-0 py-0">
+        <CardHeader className="border-b py-4 md:px-6">
+          <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
+            Sự cố Train theo bộ dữ liệu và loại lỗi
+            {summary ? <span className="text-sm font-normal text-muted-foreground tabular-nums">{matrix.total} thẻ</span> : null}
+          </CardTitle>
+          <CardDescription>
+            Thẻ sự cố mẫu dựng từ tập Train (scripts/build_train_cards.py) giúp agent so khớp sự cố mới với sự cố đã biết. Chỉ đọc.
+          </CardDescription>
+        </CardHeader>
+        {matrix.total ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted/60">
+                <tr className="[&_th]:h-11 [&_th]:px-4 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:whitespace-nowrap [&_th]:text-muted-foreground [&_th]:uppercase">
+                  <th className="md:pl-6">Bộ dữ liệu</th>
+                  {matrix.faults.map((f) => (
+                    <th key={f} className="text-right" title={FAULT_TYPE_LABEL[f as FaultType] ?? f}>
+                      {f}
+                    </th>
+                  ))}
+                  <th className="text-right">Tổng</th>
+                  <th className="text-right md:pr-6">Có vector</th>
+                </tr>
+              </thead>
+              <tbody>
+                {matrix.datasets.map((d) => (
+                  <tr key={d} className="border-t [&_td]:px-4 [&_td]:py-3">
+                    <td className="font-medium whitespace-nowrap md:pl-6">{datasetLabel(d)}</td>
+                    {matrix.faults.map((f) => (
+                      <td key={f} className={cn("text-right tabular-nums", !matrix.count[d][f] && "text-muted-foreground")}>
+                        {matrix.count[d][f] || "—"}
+                      </td>
+                    ))}
+                    <td className="text-right font-semibold tabular-nums">{matrix.rowTotal[d]}</td>
+                    <td className="text-right tabular-nums md:pr-6">
+                      {matrix.rowVector[d]}/{matrix.rowTotal[d]}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t bg-muted/30">
+                <tr className="[&_td]:px-4 [&_td]:py-3">
+                  <td className="font-semibold md:pl-6">Tổng</td>
+                  {matrix.faults.map((f) => (
+                    <td key={f} className="text-right font-semibold tabular-nums">
+                      {matrix.colTotal[f]}
+                    </td>
+                  ))}
+                  <td className="text-right font-semibold tabular-nums">{matrix.total}</td>
+                  <td className="text-right tabular-nums md:pr-6">
+                    {matrix.withVector}/{matrix.total}
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        ) : (
+          <EmptyState icon={FlaskConicalIcon}>
+            {summary
+              ? "Kho chưa có thẻ sự cố Train nào, chạy ingest để nạp."
+              : loading
+                ? "Đang tải kho tri thức…"
+                : "Chưa tải được dữ liệu, xem thông báo lỗi phía trên."}
+          </EmptyState>
+        )}
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base font-semibold">Các nguồn trong kho</CardTitle>
+          <CardDescription>Số bản ghi agent tra cứu được theo từng nguồn</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="overflow-x-auto rounded-lg border">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted/60">
+                <tr className="[&_th]:h-11 [&_th]:px-4 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
+                  <th>Nguồn</th>
+                  <th className="text-right">Số bản ghi</th>
+                  <th className="text-right">Có vector</th>
+                  <th>Cập nhật gần nhất</th>
+                </tr>
+              </thead>
+              <tbody>
+                {SOURCE_ORDER.map((source) => {
+                  const s = stat(summary, source);
+                  return (
+                    <tr key={source} className="border-t [&_td]:px-4 [&_td]:py-3">
+                      <td className="font-medium">
+                        <span className="inline-flex items-center gap-2">
+                          <DatabaseIcon className="size-4 text-muted-foreground" aria-hidden />
+                          {SOURCE_LABEL[source]}
+                        </span>
+                      </td>
+                      <td className="text-right tabular-nums">{s ? s.count : "—"}</td>
+                      <td className="text-right tabular-nums">{s ? s.with_vector : "—"}</td>
+                      <td className="tabular-nums">{formatDateTime(s?.last_updated_at)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          <dl className="grid gap-3 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-muted-foreground">Model tạo embedding</dt>
+              <dd className="mt-1 font-mono">{summary?.embedding_models.length ? summary.embedding_models.join(", ") : "—"}</dd>
+            </div>
+            <div>
+              <dt className="text-xs text-muted-foreground">Lần ingest gần nhất</dt>
+              <dd className="mt-1 tabular-nums">{formatDateTime(summary?.last_ingest_at)}</dd>
+            </div>
+          </dl>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

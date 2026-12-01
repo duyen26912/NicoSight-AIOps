@@ -1,0 +1,171 @@
+{
+  "n": 30,
+  "covered": 30,
+  "service": {
+    "ac@1": 0.9333333333333333,
+    "ac@3": 1.0,
+    "ac@5": 1.0,
+    "avg@5": 0.9866666666666667,
+    "ac@1_ci95": [
+      0.8333333333333334,
+      1.0
+    ],
+    "ac@3_ci95": [
+      1.0,
+      1.0
+    ]
+  },
+  "indicator": {
+    "ac@1": 0.43333333333333335,
+    "ac@3": 0.43333333333333335,
+    "ac@5": 0.43333333333333335,
+    "avg@5": 0.4333333333333334,
+    "ac@1_ci95": [
+      0.26666666666666666,
+      0.6
+    ],
+    "ac@3_ci95": [
+      0.26666666666666666,
+      0.6
+    ]
+  },
+  "avg@5_by_fault": {
+    "cpu": 0.96,
+    "delay": 1.0,
+    "disk": 1.0,
+    "loss": 1.0,
+    "mem": 0.96,
+    "socket": 1.0
+  },
+  "errors": 0,
+  "by_dataset": {
+    "re2-ob": {
+      "n": 30,
+      "covered": 30,
+      "service": {
+        "ac@1": 0.9333333333333333,
+        "ac@3": 1.0,
+        "ac@5": 1.0,
+        "avg@5": 0.9866666666666667,
+        "ac@1_ci95": [
+          0.8333333333333334,
+          1.0
+        ],
+        "ac@3_ci95": [
+          1.0,
+          1.0
+        ]
+      },
+      "indicator": {
+        "ac@1": 0.43333333333333335,
+        "ac@3": 0.43333333333333335,
+        "ac@5": 0.43333333333333335,
+        "avg@5": 0.4333333333333334,
+        "ac@1_ci95": [
+          0.26666666666666666,
+          0.6
+        ],
+        "ac@3_ci95": [
+          0.26666666666666666,
+          0.6
+        ]
+      },
+      "avg@5_by_fault": {
+        "cpu": 0.96,
+        "delay": 1.0,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 0.96,
+        "socket": 1.0
+      },
+      "errors": 0
+    }
+  },
+  "split": "dev",
+  "method": "agent",
+  "git": "97561da",
+  "created": "20261126T155222",
+  "predictions": "dev-agent-20261126T155222.jsonl",
+  "limit": null,
+  "cost_usd_total": 0.038881,
+  "stopped": null,
+  "agent": {
+    "n": 30,
+    "valid_outputs": 30,
+    "grounding_mean": 1.0,
+    "path_valid_rate": 0.9666666666666667,
+    "cost_usd": {
+      "total": 0.038881,
+      "p50": 0.001314,
+      "p90": 0.001451
+    },
+    "elapsed_s": {
+      "total": 545.831,
+      "p50": 18.403,
+      "p90": 20.361
+    },
+    "uncertain_reasons": {
+      "none": 29,
+      "insufficient_sources": 1
+    },
+    "rag": {
+      "with_citation": 22,
+      "n": 30,
+      "by_source": {
+        "train_incident": 20,
+        "runbook": 30
+      },
+      "references": 50,
+      "dropped_references": 0
+    }
+  },
+  "vs": {
+    "baro": {
+      "p": 0.625,
+      "agent_only": 3,
+      "baseline_only": 1,
+      "baseline_predictions": "dev-baro-20261123T062900.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 0.625
+    },
+    "baro-rcaeval": {
+      "p": 8.046627044677734e-07,
+      "agent_only": 25,
+      "baseline_only": 1,
+      "baseline_predictions": "dev-baro-rcaeval-20261123T062956.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 2.4139881134033203e-06
+    },
+    "mmbaro": {
+      "p": 8.046627044677734e-07,
+      "agent_only": 25,
+      "baseline_only": 1,
+      "baseline_predictions": "dev-mmbaro-20261123T062959.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 2.4139881134033203e-06
+    }
+  },
+  "vs_missing": [],
+  "vs_rejected": {},
+  "config": {
+    "runs": 1,
+    "budget_usd": 1.0,
+    "timeout_s": 150.0,
+    "max_iterations": 12,
+    "top_k": 5,
+    "use_rag": true,
+    "rag_k_train": 3,
+    "rag_k_runbook": 2,
+    "model": "gpt-6-luna",
+    "investigator": "single",
+    "tool_protocol": "json"
+  },
+  "prompts_sha256": {
+    "rca_mvp.md": "3f2c86c09cc822a44a1a152712e320deba6d9c833dd2760a167c2a435a2afaf0",
+    "rca_mvp_context.md": "f95075c5023f7a3fcc62b71a9f07c9c090bf756ba4a717a402673da6bdecbdaa",
+    "rca_output.md": "48e7076b4a609f98a6b66786b0a961aebc7b02f7c708aa9f620ad76259dd71c4",
+    "rca_react.md": "7a2e440468a925ba06b6079d814d0439bac95d6c6b361e35f44a1d24eb7f3c06",
+    "rca_react_protocol_json.md": "c246ded3faae14e3093a02bc099d9b8ff26ce917a8f425eb4e96f2463f6bf2fb",
+    "rca_react_protocol_native.md": "a1b5175857c094b94b86539350e5e71c710449345ba622e1e67a33797544f3a7"
+  }
+}

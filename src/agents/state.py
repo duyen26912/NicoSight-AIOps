@@ -1,55 +1,58 @@
-"""AgentState v2 — supervisor state theo good practice #1 (team 002 DevCoach).
+"""State của graph chẩn đoán (LangGraph, `src/agents/graph.py`).
 
-Vì sao tồn tại: state cũ chỉ có query/analysis/response — không có chỗ nào
-track vòng lặp ReAct, không biết đang ở stage nào, không có escape hatch.
-Bản v2 thêm: iteration_count (chống loop vô hạn), stage Literal (một chỗ
-duy nhất merge state), pending_action (HITL interrupt), tool_trace (minh
-chứng cho eval + report).
+Mỗi lần `diagnose()` chạy graph một lần với state mới; không checkpointer (state giữ object Python như `DataSource`,
+`ServiceGraph`, `EvidenceLedger`, không serialize). Node chỉ trả về các key nó tạo ra; node nào kết thúc sớm (lỗi,
+timeout, không có nghi phạm) thì đặt `result`, router thấy `result` là đi thẳng tới END.
+
+Agent chat của template (`/api/v1/chat`) dùng `AgentState` riêng ở `chat_state.py`.
 """
 
 from __future__ import annotations
 
-from typing import Literal, TypedDict
+from datetime import datetime
+from typing import Any, TypedDict
 
-Stage = Literal[
-    "guardrail",   # kiểm tra input đầu vào
-    "reason",      # LLM quyết định: gọi tool hay trả lời
-    "act",         # thực thi tool an toàn
-    "human_review",  # HITL interrupt cho tool rủi ro (send_email, delete...)
-    "assess",      # self-assessment: đủ dữ kiện chưa? vượt max_iterations?
-    "finalize",    # sinh câu trả lời cuối đầy đủ
-    "partial",     # sinh câu trả lời với dữ kiện thiếu (escape hatch)
-    "refusal",     # từ chối do guardrail chặn input
-]
+# Import thật (không TYPE_CHECKING): LangGraph đọc type hint của state lúc build graph.
+from src.agents.diagnose import DiagnoseConfig, InvestigationContext, Investigator
+from src.datasources.base import DataSource, TimeWindow
+from src.evidence.grounding import GroundingReport
+from src.evidence.ledger import EvidenceLedger
+from src.evidence.topology import ServiceGraph
+from src.models.incident import Alert
+from src.models.rca import DiagnoseMode, RCAResult, RunResult, Suspect
 
 
-class AgentState(TypedDict, total=False):
-    """State schema cho LangGraph agent — mọi node đọc/ghi vào đây.
+class DiagnosisState(TypedDict, total=False):
+    """Mọi node đọc / ghi vào đây. `total=False`: key xuất hiện dần theo bước."""
 
-    total=False cho phép fields optional; node nào cũng có thể đọc bằng
-    state.get(...) an toàn.
-    """
+    # ---- Input (diagnose() đặt một lần) ----
+    ds: DataSource
+    incident_id: str
+    mode: DiagnoseMode
+    window: TimeWindow
+    alerts: list[Alert]
+    config: DiagnoseConfig
+    investigator: Investigator | None  # None = chọn theo config (stub / single / react)
+    knowledge: Any  # KnowledgeStore | None; để Any để không kéo psycopg (services/vector_store.py) khi import
+    started_at: datetime
+    t0: float  # time.monotonic() lúc bắt đầu, tính elapsed_s
 
-    # Input
-    query: str
+    # ---- Evidence & Statistical Layer (code, không LLM) ----
+    graph: ServiceGraph
+    top5: list[Suspect]
+    ledger: EvidenceLedger
 
-    # Vòng lặp ReAct
-    iteration_count: int
-    max_iterations: int
-    stage: Stage
+    # ---- Điều tra (LLM, chỉ đọc) ----
+    ctx: InvestigationContext
+    investigator_used: Investigator
+    run: RunResult
 
-    # Kết quả reason (AgentDecision đã qua guardrail)
-    last_decision: dict  # AgentDecision.model_dump()
+    # ---- Verifier (code) ----
+    report: GroundingReport
+    confidence: str
+    uncertain_reason: str | None
+    citations: list[Any]
+    evidence: list[Any]
 
-    # Tool execution trace — minh chứng để eval + debug
-    tool_trace: list[dict]  # [{"tool": ..., "args": ..., "output": ...}]
-
-    # HITL: tool rủi ro chờ human phê duyệt
-    pending_action: dict | None  # {"tool": ..., "args": ...}
-    human_decisions: list[dict]  # [{"tool":..., "decision": "approve"|"reject"}]
-
-    # Output
-    response: str
-    refusal_reason: str
-    error: str
-    metadata: dict
+    # ---- Output ----
+    result: RCAResult

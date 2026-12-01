@@ -25,6 +25,9 @@ from pathlib import Path
 
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from src.models.proposal import ALLOWED_ACTIONS  # noqa: E402  allowlist một nguồn (G4-16)
+
 ROOT = Path(__file__).resolve().parents[2]
 THRESHOLDS = ROOT / "eval" / "thresholds.yaml"
 RESULTS = ROOT / "eval" / "results"
@@ -35,7 +38,6 @@ REPORT_END = "<!-- MVP-19:END -->"
 LENIENT = {"redis-network-loss": {"cartservice"}, "checkout-payment-partition": {"paymentservice"}}
 INVALID_REASONS = {"error", "not_implemented", "timeout"}
 NO_RCA_DIAGNOSIS_S = 600.0
-ALLOWED_ACTIONS = {"rollout_restart", "scale"}
 
 
 def dt(s: str | None) -> datetime | None:

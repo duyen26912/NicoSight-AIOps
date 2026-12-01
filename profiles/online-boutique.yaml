@@ -1,0 +1,71 @@
+# App profile Online Boutique v0.10.7 (G4-20) — mặc định (APP_PROFILE=online-boutique).
+# Kiến thức riêng của app mà agent và HITL cần; nguồn: README công khai của GoogleCloudPlatform/microservices-demo
+# và các lỗ hổng telemetry đo trên cluster của nhóm (CLAUDE.md), KHÔNG rút ra từ dữ liệu Dev/Test.
+# Profile này phải giữ ĐÚNG hành vi trước G4-20 (tests/test_app_profile.py so với giá trị cũ).
+
+name: online-boutique
+
+# Namespace app được giám sát + allowlist namespace của HITL. Biến môi trường APP_NAMESPACE
+# (tên cũ BOUTIQUE_NAMESPACE) ghi đè.
+namespace: boutique
+
+# Tìm pod của một service ({service} = tên Deployment).
+pod_label_selector: "app={service}"
+
+# Câu mô tả app trong system prompt (`{{app_description}}` của prompts/rca_*.md); {namespace} được thay.
+app_description: "ứng dụng microservice Online Boutique (namespace `{namespace}`)"
+
+# Service không phát span của chính mình: chỉ có mặt như node ảo, agent không đọc trace của nó.
+# shippingservice v0.10.7 bỏ qua ENABLE_TRACING (upstream issue #422).
+uninstrumented: [cartservice, adservice, redis-cart, shippingservice]
+
+# Cạnh có thật nhưng không trace nào nhìn thấy (caller cũng không có tracing). Thêm vào mọi topology (live và
+# replay) khi caller có mặt.
+static_edges:
+  - [cartservice, redis-cart]
+
+# Call graph công khai, chỉ bù cạnh còn thiếu cho chế độ live (payment/currency Node.js không nối trace context,
+# cart/ad/shipping/redis không có tracing). `user` = client gốc (ROOT_CLIENT).
+known_edges:
+  - [user, frontend]
+  - [frontend, adservice]
+  - [frontend, cartservice]
+  - [frontend, checkoutservice]
+  - [frontend, currencyservice]
+  - [frontend, productcatalogservice]
+  - [frontend, recommendationservice]
+  - [frontend, shippingservice]
+  - [checkoutservice, cartservice]
+  - [checkoutservice, currencyservice]
+  - [checkoutservice, emailservice]
+  - [checkoutservice, paymentservice]
+  - [checkoutservice, productcatalogservice]
+  - [checkoutservice, shippingservice]
+  - [recommendationservice, productcatalogservice]
+  - [cartservice, redis-cart]
+
+# Target cấm theo hành động (G4-16). Tên hợp lệ, dry-run vẫn đạt, nên phải chặn bằng policy. reason: {action},
+# {target} được thay. Bản mirror ở web/app/incidents/[id]/prechecks.ts (test_allowlist_single_source).
+# - loadgenerator: nguồn tải, không phải service; scale lên = tự gây sự cố, restart/xoá pod làm sai số đo live.
+# - redis-cart: datastore dùng emptyDir. Scale = nhiều kho giỏ hàng tách rời; xoá pod bị PRD F12.2 loại trừ.
+#   Restart vẫn cho (có khi là cách duy nhất), nhưng qua đủ HITL và kế hoạch rollback ghi rõ mất giỏ hàng.
+protected_targets:
+  loadgenerator:
+    actions: [rollout_restart, scale, delete_pod]
+    reason: "loadgenerator là nguồn tải giả lập, không phải service để khắc phục"
+  redis-cart:
+    actions: [scale, delete_pod]
+    reason: "{action} không áp dụng cho {target} (datastore dùng emptyDir)"
+
+# Restart mất dữ liệu (emptyDir): kế hoạch rollback cảnh báo.
+stateful_targets: [redis-cart]
+
+# Đoạn "Hiểu biết về telemetry" riêng của app (`{{telemetry_notes}}` trong prompts/rca_*.md).
+telemetry_notes: |-
+  - `cartservice`, `adservice`, `shippingservice`, `redis-cart` không phát trace: lỗi của chúng chỉ thấy qua
+    span client của service gọi tới, qua log, trạng thái pod và CPU/memory.
+  - `paymentservice`, `currencyservice` không nối tiếp trace context: thiếu trace của chúng không có nghĩa là
+    chúng bình thường.
+
+# Nút tạo sự cố (F10): 7 kịch bản của infra/manifests/chaos-examples/ (đều nhắm namespace boutique).
+chaos: true

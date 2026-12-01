@@ -6,6 +6,9 @@ ranking BARO dự phòng (không được tính là điểm của agent).
 
 RCAResult thô nằm trong `CaseResult.raw` (→ file `.rca.jsonl`, có `trace_url`); `trace_url` không vào `extra`
 vì file predictions được commit. Prompt không sửa theo kết quả Dev trong đợt baseline.
+
+G4-02: investigator chọn theo `config.investigator` ("single" | "react"); `extra` ghi thêm `investigator`, `iterations`
+(số lời gọi LLM) và `tool_calls` / `tool_errors` (đếm từ `ctx.tool_trace`, không do LLM khai) cho harness so sánh.
 `src.*` chỉ import trong hàm để `import agent` nhẹ.
 """
 
@@ -21,12 +24,71 @@ import metrics
 # Đọc lúc gọi, không chụp lúc make_method, để monkeypatch có hiệu lực.
 INVESTIGATOR = None
 
+# Biến thể của method agent (G4-08): `agent` = cấu hình mặc định (RAG theo RAG_ENABLED, mặc định bật);
+# `agent-norag` = cùng agent, tắt RAG (ablation F9). Tên khác nhau để report giữ cả hai dòng.
+METHODS: dict[str, dict] = {"agent": {}, "agent-norag": {"use_rag": False}}
 
-def default_config():
+
+def default_config(method: str = "agent"):
     """Cấu hình thật của bench: model từ settings nếu có LLM key, không thì "mock"."""
     from src.agents.diagnose import DiagnoseConfig
 
-    return DiagnoseConfig.from_settings()
+    return DiagnoseConfig.from_settings(**METHODS[method])
+
+
+def require_knowledge(config) -> None:
+    """RAG bật + model thật mà kho tri thức trống / không có DB → `SetupError` (không chạy ra số "có RAG" giả).
+
+    Bài học G4-10: test DB (`persistence_db`) truncate kho trên chính Postgres local của devbox; một đợt Dev chạy sau
+    đó cho 0/30 citation mà vẫn trông như kết quả thật."""
+    if not getattr(config, "use_rag", False) or config.model == "mock":
+        return
+    from src.services.vector_store import get_knowledge_store
+
+    store = get_knowledge_store()
+    if store is None:
+        raise baselines.SetupError("RAG bật nhưng không có DATABASE_URL (kho tri thức). Dùng --method agent-norag "
+                                   "hoặc đặt DATABASE_URL")
+    with store.database.transaction() as conn:
+        n = conn.execute("SELECT (SELECT count(*) FROM runbooks) + (SELECT count(*) FROM train_incidents)").fetchone()[0]
+    if n == 0:
+        raise baselines.SetupError("Kho tri thức trống (runbooks + train_incidents = 0): chạy "
+                                   "scripts/ingest_knowledge.py trước")
+
+
+def _investigator(config):
+    """INVESTIGATOR (test / mock LLM) nếu có; không thì investigator thật theo config; None = stub của diagnose."""
+    if INVESTIGATOR is not None:
+        return INVESTIGATOR
+    if config is None or config.model == "mock":
+        return None
+    from src.agents.diagnose import default_investigator
+
+    return default_investigator(config)
+
+
+def _counting(inv, trace: list):
+    """Bọc investigator để đọc `ctx.tool_trace` sau khi chạy (kể cả khi lỗi / timeout)."""
+    if inv is None:
+        return None
+
+    async def counted(ctx):
+        try:
+            return await inv(ctx)
+        finally:
+            trace[:] = list(ctx.tool_trace)
+
+    return counted
+
+
+def run_extra(rca, raw: dict, trace: list[dict], config) -> dict:
+    return {"model": rca.model, "valid": metrics.is_valid_output(raw), "confidence": raw.get("confidence"),
+            "uncertain_reason": raw.get("uncertain_reason"), "cost_usd": raw.get("cost_usd"),
+            "elapsed_s": raw.get("elapsed_s"), "trace_id": raw.get("trace_id"),
+            "investigator": getattr(config, "investigator", "single"),
+            "iterations": sum(r.get("iterations") or 0 for r in raw.get("runs") or []),
+            "tool_calls": len(trace), "tool_errors": sum(1 for t in trace if not t.get("ok")),
+            "citations": [c["ref"] for c in raw.get("citations") or []]}
 
 
 def make_method(*, split: str, config=None) -> Callable[[Path], baselines.CaseResult]:
@@ -37,14 +99,13 @@ def make_method(*, split: str, config=None) -> Callable[[Path], baselines.CaseRe
         from src.datasources.replay import ReplayDataSource
 
         ds = ReplayDataSource.load(case)
+        trace: list[dict] = []
         rca = asyncio.run(diagnose_mod.diagnose(
-            ds, incident_id=ds.case_id, mode="replay", split=split, config=config, investigator=INVESTIGATOR))
+            ds, incident_id=ds.case_id, mode="replay", split=split, config=config,
+            investigator=_counting(_investigator(config), trace)))
         raw = rca.model_dump(mode="json")
         ranks = metrics.agent_ranks(raw, baselines._task(case)["dataset"])
-        extra = {"model": rca.model, "valid": metrics.is_valid_output(raw), "confidence": raw.get("confidence"),
-                 "uncertain_reason": raw.get("uncertain_reason"), "cost_usd": raw.get("cost_usd"),
-                 "elapsed_s": raw.get("elapsed_s"), "trace_id": raw.get("trace_id")}
-        return baselines.CaseResult(ranks=ranks, extra=extra, raw=raw)
+        return baselines.CaseResult(ranks=ranks, extra=run_extra(rca, raw, trace, config), raw=raw)
 
     return method
 

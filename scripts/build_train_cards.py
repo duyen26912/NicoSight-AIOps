@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import math
 import sys
 from pathlib import Path
 
@@ -26,27 +25,12 @@ if str(ROOT) not in sys.path:
 
 from eval.bench.splits import BLIND, case_dir, load_answers, load_split  # noqa: E402
 from src.datasources.replay import ReplayDataSource  # noqa: E402
-
-# Hàm độ lệch dùng chung với agent (G4-11, src/evidence/deviation.py); giữ tên cũ ở đây cho
-# tests/test_services/test_train_cards.py.
-from src.evidence.deviation import (  # noqa: E402, F401
-    REL_STRONG,
-    REL_WEAK,
-    SIGNAL_LABELS,
-    Z_CAP,
-    Z_STRONG,
-    Z_WEAK,
-    Deviation,
-    describe,
-    deviations,
-    level,
-)
+from src.evidence.signature import deviations, signature_sections, split_root  # noqa: E402
 
 OUT = ROOT / "knowledge" / "train_incidents" / "cards.jsonl"
 TRAIN_DATASETS = {"re1-ob": "Online Boutique", "re2-ss": "Sock Shop"}
 CARD_VERSION = 1
-MAX_AFFECTED = 4
-
+# Độ lệch / mô tả dấu hiệu nằm ở src/evidence/signature.py: truy vấn RAG lúc chẩn đoán (G4-08) dùng chung hàm.
 FAULT_LABELS = {
     "cpu": "CPU tăng cao (CPU hog / saturation)",
     "mem": "memory tăng (memory leak / OOM)",
@@ -55,11 +39,6 @@ FAULT_LABELS = {
     "loss": "mất gói tin (packet loss)",
     "socket": "cạn socket / kết nối (socket exhaustion)",
 }
-
-
-def _order(d: Deviation) -> tuple:
-    effect = abs(math.log(d.ratio)) if d.ratio is not None and d.ratio > 0 else abs(d.z) / Z_CAP
-    return (-level(d), -effect, d.service, d.signal)
 
 
 def build_card(case_id: str, answer: dict, blind: Path = BLIND) -> dict:
@@ -71,18 +50,8 @@ def build_card(case_id: str, answer: dict, blind: Path = BLIND) -> dict:
     series = ds.metrics(window) + ds.resources(window)
     devs = deviations(series, ds.alert_time)
     root, fault = answer["service"], answer["fault"]
-    root_devs = sorted((d for d in devs if d.service == root), key=_order)
-    others = sorted((d for d in devs if d.service != root and level(d) > 0), key=_order)
-    affected, seen = [], set()
-    for d in others:
-        if d.service not in seen:
-            seen.add(d.service)
-            affected.append(d)
-        if len(affected) == MAX_AFFECTED:
-            break
+    root_devs, affected = split_root(devs, root)
 
-    signature_lines = [f"- {describe(d)}" for d in root_devs] or ["- (không có tín hiệu đủ dài để so nền)"]
-    affected_lines = [f"- {d.service} {describe(d)}" for d in affected] or ["- không service nào lệch rõ"]
     system = TRAIN_DATASETS[ds_name]
     fault_label = FAULT_LABELS.get(fault, fault)
     content = "\n".join(
@@ -92,11 +61,7 @@ def build_card(case_id: str, answer: dict, blind: Path = BLIND) -> dict:
             f"Hệ thống {system} (RCAEval {ds_name.upper()}). Dấu hiệu so với nền 10 phút trước alert_time "
             "(độ lệch theo thang median / IQR như BARO).",
             "",
-            "## Dấu hiệu ở service gốc",
-            *signature_lines,
-            "",
-            "## Service khác bị lệch mạnh nhất",
-            *affected_lines,
+            *signature_sections(root_devs, affected),
             "",
             "## Kết luận",
             f"Root cause: {root}. Loại lỗi: {fault} ({fault_label}).",

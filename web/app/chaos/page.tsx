@@ -5,9 +5,8 @@
 // trang này chỉ hiển thị và chặn bấm cho đỡ lỗi. NEXT_PUBLIC_USE_MOCKS=1 → dùng web/lib/mocks.
 import {
   AlertTriangleIcon,
+  CloudOffIcon,
   FlaskConicalIcon,
-  HourglassIcon,
-  LayersIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
   RotateCcwIcon,
@@ -15,13 +14,16 @@ import {
   SearchXIcon,
   TimerIcon,
   XIcon,
-  ZapIcon,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { formatClock } from "@/components/incident-display";
+import { toApiError } from "@/app/incidents/[id]/detail-api";
+import { useLoginRedirect } from "@/app/incidents/[id]/hooks";
+import { BADGE_BASE } from "@/components/incident-badges";
 import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
+import { EmptyTableRow } from "@/components/states/empty-state";
+import { ErrorBanner } from "@/components/states/error-state";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,11 +45,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { api, ApiError } from "@/lib/api";
+import { MetaLine, UpdateStatus } from "@/components/update-status";
+import { usePollInterval } from "@/lib/live-updates";
 import { mocks } from "@/lib/mocks";
 import type { ChaosRun, ChaosScenario, ChaosStatus, ScenarioId, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "1";
+/** Trạng thái thí nghiệm đổi nhanh và WebSocket không báo chaos → poll 3 s; dừng khi Pause (lib/live-updates.tsx). */
 const POLL_MS = 3000;
 /** Số kịch bản mỗi trang (như màn Incidents). */
 const PAGE_SIZE = 10;
@@ -125,7 +130,12 @@ export default function ChaosPage() {
   const [scenariosLoaded, setScenariosLoaded] = useState(USE_MOCKS);
   const [status, setStatus] = useState<ChaosStatus | null>(USE_MOCKS ? mocks.chaosStatus : null);
   const [me, setMe] = useState<User | null>(USE_MOCKS ? mocks.me.lead1 : null);
+  // Hai loại lỗi tách riêng (spec F7): lỗi TẢI (poll / danh sách kịch bản) → banner có mã + Thử lại + dữ liệu cũ;
+  // lỗi THAO TÁC (tạo sự cố / reset) → thông báo đóng được như cũ.
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<ApiError | null>(null);
+  const [fetching, setFetching] = useState(false);
+  const toLogin = useLoginRedirect();
   const [busy, setBusy] = useState<ScenarioId | "reset" | null>(null);
   // 0 = chưa mount: SSR và lần render đầu ở client giống nhau (đồng hồ chỉ chạy ở client, tránh lệch hydration).
   const [now, setNow] = useState(0);
@@ -139,14 +149,27 @@ export default function ChaosPage() {
   const [stateFilter, setStateFilter] = useState<StateFilter>(ALL);
   const searchRef = useRef<HTMLInputElement>(null);
 
+  const onLoadError = useCallback(
+    (e: unknown) => {
+      const err = toApiError(e);
+      if (err.status === 401) toLogin(); // phiên hết hạn → về /login như các trang khác
+      setLoadError(err);
+    },
+    [toLogin],
+  );
+
   const loadStatus = useCallback(async () => {
+    setFetching(true);
     try {
       setStatus(await api<ChaosStatus>("/chaos"));
       setUpdatedAt(new Date());
+      setLoadError(null);
     } catch (e) {
-      setError(errorText(e));
+      onLoadError(e);
+    } finally {
+      setFetching(false);
     }
-  }, []);
+  }, [onLoadError]);
 
   const refresh = useCallback(async () => {
     setRefreshing(true);
@@ -154,20 +177,49 @@ export default function ChaosPage() {
     setRefreshing(false);
   }, [loadStatus]);
 
+  // Danh sách kịch bản tải một lần; lỗi giữ riêng để bảng có nút "Tải lại" (poll trạng thái thành công không xoá nó).
+  const [scenariosError, setScenariosError] = useState<ApiError | null>(null);
+  const loadScenarios = useCallback(() => {
+    api<ChaosScenario[]>("/chaos/scenarios")
+      .then((list) => {
+        setScenarios(list);
+        setScenariosError(null);
+      })
+      .catch((e) => {
+        onLoadError(e);
+        setScenariosError(toApiError(e));
+      })
+      .finally(() => setScenariosLoaded(true));
+  }, [onLoadError]);
+
   useEffect(() => {
     if (USE_MOCKS) return; // state đã khởi tạo từ mock
-    api<ChaosScenario[]>("/chaos/scenarios")
-      .then(setScenarios)
-      .catch((e) => setError(errorText(e)))
-      .finally(() => setScenariosLoaded(true));
+    const first = setTimeout(() => {
+      loadScenarios();
+      void loadStatus();
+    }, 0);
     api<User>("/auth/me").then(setMe).catch(() => setMe(null));
-    const first = setTimeout(() => void loadStatus(), 0);
-    const poll = setInterval(() => void loadStatus(), POLL_MS);
+    return () => clearTimeout(first);
+  }, [loadStatus, loadScenarios]);
+
+  // Poll trạng thái; Pause → không gửi request định kỳ; bật lại → tải ngay một lượt.
+  const pollMs = usePollInterval(POLL_MS, { realtime: false });
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (USE_MOCKS || pollMs === null) {
+      resumed.current = pollMs === null;
+      return;
+    }
+    const first = resumed.current ? setTimeout(() => void loadStatus(), 0) : null;
+    resumed.current = false;
+    const poll = setInterval(() => {
+      if (document.visibilityState === "visible") void loadStatus();
+    }, pollMs);
     return () => {
-      clearTimeout(first);
+      if (first) clearTimeout(first);
       clearInterval(poll);
     };
-  }, [loadStatus]);
+  }, [loadStatus, pollMs]);
 
   useEffect(() => {
     const first = setTimeout(() => setNow(Date.now()), 0);
@@ -285,10 +337,9 @@ export default function ChaosPage() {
       <PageHeader
         title="Tạo sự cố"
         description={
-          <>
-            {USE_MOCKS ? "Dữ liệu mẫu (mock)" : `Tự làm mới mỗi ${POLL_MS / 1000} giây`}
-            {updatedAt ? ` · cập nhật lúc ${formatClock(updatedAt)}` : null}
-          </>
+          <MetaLine>
+            <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && status !== null} />
+          </MetaLine>
         }
         actions={
           <>
@@ -299,12 +350,23 @@ export default function ChaosPage() {
             {me?.role === "lead" && (
               <Button variant="destructive" size="lg" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
                 {busy === "reset" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <RotateCcwIcon aria-hidden />}
-                {busy === "reset" ? "Đang reset…" : "Reset môi trường"}
+                {busy === "reset" ? "Đang khôi phục…" : "Khôi phục môi trường"}
               </Button>
             )}
           </>
         }
       />
+
+      {loadError ? (
+        <ErrorBanner
+          error={loadError}
+          what="trạng thái chaos"
+          staleSince={updatedAt}
+          hasData={status !== null}
+          onRetry={() => void refresh()}
+          retrying={refreshing}
+        />
+      ) : null}
 
       {error && (
         <div
@@ -321,24 +383,23 @@ export default function ChaosPage() {
 
       <section aria-label="Trạng thái chaos" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
+          layout="figure"
           label="Sự cố đang chạy"
-          icon={ZapIcon}
-          tone={running || external.length > 0 ? "critical" : "neutral"}
-          loading={!status && !error}
+          loading={!status && !loadError}
           value={(running ? 1 : 0) + external.length}
+          valueClassName={cn((running || external.length > 0) && "text-critical")}
           footnote={
             running
-              ? `${activeTitle} — ${active?.target}${finished ? " · lỗi đã kết thúc, chờ dọn" : ""}`
+              ? `${activeTitle} — ${active?.target}${finished ? ", lỗi đã kết thúc, chờ dọn" : ""}`
               : external.length > 0
                 ? `Tạo ngoài dashboard: ${external.join(", ")}`
                 : "Không có sự cố nào đang chạy"
           }
         />
         <StatCard
+          layout="figure"
           label="Tự xoá sau"
-          icon={TimerIcon}
-          tone="progress"
-          loading={!status && !error}
+          loading={!status && !loadError}
           value={<span className="font-mono">{running ? mmss(activeLeft) : "—"}</span>}
           footnote={
             running && active
@@ -347,20 +408,18 @@ export default function ChaosPage() {
           }
         />
         <StatCard
+          layout="figure"
           label="Lượt tạo tiếp theo"
-          icon={HourglassIcon}
-          tone={cooldownLeft > 0 ? "warning" : "success"}
-          loading={!status && !error}
+          loading={!status && !loadError}
           value={cooldownLeft > 0 ? <span className="font-mono">{mmss(cooldownLeft)}</span> : "Sẵn sàng"}
           footnote={cooldownLeft > 0 ? "Tài khoản của bạn được tạo sự cố tiếp sau" : "Mỗi tài khoản 1 lần / 5 phút"}
         />
         <StatCard
+          layout="figure"
           label="Kịch bản"
-          icon={LayersIcon}
-          tone="info"
           loading={loading}
           value={scenarios.length}
-          footnote={`${Object.keys(faultItems).length - 1} loại lỗi · namespace boutique`}
+          footnote={`${Object.keys(faultItems).length - 1} loại lỗi trong namespace boutique`}
         />
       </section>
 
@@ -437,23 +496,40 @@ export default function ChaosPage() {
                 </TableRow>
               ))
             ) : filtered.length === 0 ? (
-              <TableRow className="hover:bg-transparent">
-                <TableCell colSpan={6} className="py-12 text-center whitespace-normal">
-                  <div className="flex flex-col items-center gap-2 text-sm text-muted-foreground">
-                    {scenarios.length ? <SearchXIcon className="size-6" aria-hidden /> : <FlaskConicalIcon className="size-6" aria-hidden />}
-                    {scenarios.length
-                      ? "Không có kịch bản nào khớp bộ lọc."
-                      : error
-                        ? "Không tải được danh sách kịch bản."
-                        : "Chưa có kịch bản nào."}
-                    {hasFilter ? (
+              scenarios.length ? (
+                <EmptyTableRow
+                  colSpan={6}
+                  icon={SearchXIcon}
+                  className="py-12"
+                  action={
+                    hasFilter ? (
                       <Button variant="outline" size="sm" onClick={clearFilters}>
                         Xoá bộ lọc
                       </Button>
-                    ) : null}
-                  </div>
-                </TableCell>
-              </TableRow>
+                    ) : null
+                  }
+                >
+                  Không có kịch bản nào khớp bộ lọc.
+                </EmptyTableRow>
+              ) : scenariosError ? (
+                <EmptyTableRow
+                  colSpan={6}
+                  icon={CloudOffIcon}
+                  className="py-12"
+                  action={
+                    <Button variant="outline" size="sm" onClick={loadScenarios}>
+                      <RefreshCwIcon aria-hidden />
+                      Tải lại danh sách
+                    </Button>
+                  }
+                >
+                  Không tải được danh sách kịch bản ({scenariosError.code}).
+                </EmptyTableRow>
+              ) : (
+                <EmptyTableRow colSpan={6} icon={FlaskConicalIcon} className="py-12">
+                  Chưa có kịch bản nào.
+                </EmptyTableRow>
+              )
             ) : (
               pageRows.map((s) => {
                 const isActive = isRunning(s);
@@ -472,16 +548,18 @@ export default function ChaosPage() {
                     <TableCell className="hidden max-w-96 whitespace-normal text-muted-foreground lg:table-cell">{s.description}</TableCell>
                     <TableCell>
                       {isActive ? (
-                        <Badge variant="outline" className="border-progress/30 bg-progress/10 text-progress">
-                          <span className={cn("size-1.5 rounded-full bg-progress", !finished && "animate-pulse")} aria-hidden />
-                          {finished ? "Đã kết thúc, chờ dọn" : "Đang chạy"} · {mmss(activeLeft)}
+                        <Badge variant="outline" className={cn(BADGE_BASE, "border-progress/30 bg-progress/10 text-progress")}>
+                          <span className="size-1.5 shrink-0 rounded-full bg-progress" aria-hidden />
+                          {finished ? "Đã kết thúc, chờ dọn" : "Đang chạy"}
+                          <TimerIcon className="ml-1" aria-hidden />
+                          <span className="font-mono tabular-nums">{mmss(activeLeft)}</span>
                         </Badge>
                       ) : blocked ? (
-                        <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
+                        <Badge variant="outline" className={cn(BADGE_BASE, "border-border bg-muted text-muted-foreground")}>
                           Tạm khoá
                         </Badge>
                       ) : (
-                        <Badge variant="outline" className="border-success/30 bg-success/10 text-success">
+                        <Badge variant="outline" className={cn(BADGE_BASE, "border-success/30 bg-success/10 text-success")}>
                           Sẵn sàng
                         </Badge>
                       )}
@@ -493,7 +571,7 @@ export default function ChaosPage() {
                         onClick={() => setConfirm({ kind: "inject", scenario: s })}
                         disabled={blocked || busy !== null}
                       >
-                        {busy === s.id ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <ZapIcon aria-hidden />}
+                        {busy === s.id ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <FlaskConicalIcon aria-hidden />}
                         {busy === s.id ? "Đang tạo…" : "Tạo sự cố"}
                       </Button>
                     </TableCell>
@@ -507,8 +585,7 @@ export default function ChaosPage() {
         {filtered.length > 0 ? (
           <TablePagination {...pager} shown={pageRows.length} unit="kịch bản">
             {blocked ? (
-              <span className="ml-2 text-xs">
-                ·{" "}
+              <span className="ml-4 text-xs">
                 {running
                   ? "Đang có sự cố chạy — chờ tự xoá hoặc Team Lead reset."
                   : external.length > 0
@@ -524,9 +601,9 @@ export default function ChaosPage() {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogMedia className={confirm?.kind === "reset" ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}>
-              {confirm?.kind === "reset" ? <RotateCcwIcon /> : <ZapIcon />}
+              {confirm?.kind === "reset" ? <RotateCcwIcon /> : <FlaskConicalIcon />}
             </AlertDialogMedia>
-            <AlertDialogTitle>{confirm?.kind === "reset" ? "Reset môi trường?" : "Tạo sự cố?"}</AlertDialogTitle>
+            <AlertDialogTitle>{confirm?.kind === "reset" ? "Khôi phục môi trường?" : "Tạo sự cố?"}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirm?.kind === "inject"
                 ? `Tạo sự cố "${confirm.scenario.title}" trên ${confirm.scenario.target}? Sự cố tự xoá sau 10 phút.`
@@ -536,7 +613,7 @@ export default function ChaosPage() {
           <AlertDialogFooter>
             <AlertDialogCancel>Huỷ</AlertDialogCancel>
             <AlertDialogAction variant={confirm?.kind === "reset" ? "destructive" : "default"} onClick={onConfirm}>
-              {confirm?.kind === "reset" ? "Reset" : "Tạo sự cố"}
+              {confirm?.kind === "reset" ? "Khôi phục" : "Tạo sự cố"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

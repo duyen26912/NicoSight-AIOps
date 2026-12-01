@@ -1,6 +1,6 @@
 ## Ticket
 
-<!-- Link ClickUp, vd. MVP-07: https://app.clickup.com/t/... — mỗi PR một ticket, nhánh feat/MVP-xx -->
+<!-- Link ClickUp, vd. MVP-07: https://app.clickup.com/t/... — mỗi PR một ticket, nhánh <loại>/<mã ticket> (feat | fix | chore | docs), vd. feat/G4-23 -->
 
 ## Thay đổi gì
 

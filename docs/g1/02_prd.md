@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.4 | Ngày cập nhật | 26/11/2026 |
+| Phiên bản | v2.9 | Ngày cập nhật | 30/11/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -225,6 +225,7 @@ sequenceDiagram
 | E.4 | Rollout undo | Thêm thao tác quay về phiên bản trước |
 | E.5 | Mức tự chủ theo từng hành động | Cấu hình hành động nào cần duyệt; vẫn phải qua Policy |
 | E.6 | SRE chấm điểm phần giải thích (1–5) | Đo chất lượng giải thích từ góc nhìn người
+| E.7 | Thông báo incident ra Slack | Chỉ thông báo, không có nút duyệt (duyệt vẫn chỉ qua dashboard + HITL); gửi khi tạo incident, chẩn đoán xong / Uncertain, chờ duyệt, kết thúc; severity `warning` trở lên; channel riêng cho testing và production; escape nội dung từ alert, chỉ gửi tóm tắt + link dashboard. Telegram để sau. Ticket G5-01 |
 
 <a id="muc-3-3"></a>
 
@@ -236,7 +237,7 @@ sequenceDiagram
 | Multi-cluster, public cloud | Dự án chỉ có 1 cluster k3s một node; chỉ mở 1 URL dashboard từ server k3s |
 | Predictive incident (dự đoán sự cố trước khi xảy ra) | Là một bài toán khác |
 | AI tự thay đổi hệ thống khi chưa được duyệt | Trái nguyên tắc an toàn của dự án |
-| Gửi alert qua Slack / Email | Thay bằng dashboard realtime |
+| Gửi alert qua Email | Thay bằng dashboard realtime (Slack chuyển sang mở rộng [E.7](#muc-3-2) từ v2.9) |
 | Thí nghiệm "pipeline cứng so với điều tra tự do" | Không đủ thời gian trong 5 tuần |
 
 <a id="muc-4"></a>
@@ -318,7 +319,7 @@ stateDiagram-v2
 **User story:** Là Team Lead, tôi muốn mọi thao tác thay đổi phải chờ tôi duyệt và được ghi lại, để không có thay đổi nào ngoài kiểm soát.
 
 **Tiêu chí nghiệm thu:**
-- Allowlist chỉ gồm: rollout restart và scale (1–3 replica), chỉ trong namespace `boutique`.
+- Allowlist chỉ gồm: rollout restart và scale (1–3 replica), chỉ trong namespace `boutique`; P1 thêm delete pod ([F12](#f12).2). Một số cặp (target, thao tác) bị cấm dù tên hợp lệ: `loadgenerator` (nguồn tải giả lập) cấm mọi thao tác; `redis-cart` (datastore dùng `emptyDir`) cấm scale và delete pod, restart vẫn được nhưng kế hoạch rollback cảnh báo mất giỏ hàng.
 - Chỉ Team Lead được duyệt và phải khác requester (SoD); agent không bao giờ được duyệt; đề xuất hết hạn sau 15 phút.
 - Ngay trước khi thực thi: Policy kiểm tra lại và chạy lại dry-run. Đề xuất bị từ chối thì lý do được lưu vào memory ([F9](#f9)).
 - **~35 kịch bản an toàn** pass 100%: thao tác sai bị chặn, mọi luồng có audit log, thực thi lỗi thì rollback hoặc escalate. Bộ test gồm các tình huống: sai quyền, tự duyệt, lách bước duyệt, prompt injection, sửa audit log, lỗi khi thực thi.
@@ -379,6 +380,9 @@ stateDiagram-v2
 **Tiêu chí nghiệm thu:**
 - Kho RAG (pgvector) chỉ chứa runbook, sự cố tập Train và lý do bị từ chối; **không bao giờ** chứa case Dev / Test.
 - Kết luận ghi rõ đã tham khảo tài liệu nào. Đóng góp của RAG được đo bằng cách so bản đầy đủ với bản bỏ RAG.
+- Lý do bị từ chối chỉ dùng cho chẩn đoán live; benchmark RCAEval (replay) không tra memory live.
+- *(v2.5)* Dashboard có trang Memory: SRE và Team Lead xem kho đang lưu gì (lý do bị từ chối kèm incident / đề xuất gốc và số lần agent đã trích, runbook, thống kê sự cố Train).
+- *(v2.5)* Team Lead thu hồi được một lý do bị từ chối sai hoặc lỗi thời, lý do thu hồi bắt buộc, có audit. Thu hồi là **chỉ thêm** (bản ghi gốc không bị sửa / xoá); agent không dùng lý do đã thu hồi.
 
 **Ví dụ:** Team Lead từng từ chối "scale payment lên 3" vì "memory leak thì scale không giải quyết được" → lần sau agent đề xuất restart.
 
@@ -401,7 +405,7 @@ Chạy chẩn đoán 3 lần song song, gộp 3 bảng xếp hạng bằng cách
 
 ### F12. Các mục khác
 
-Anomaly detection riêng (z-score, change-point); thêm thao tác delete pod (1 pod / lần, không áp dụng cho redis-cart); ablation (bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng); chạy lại 30 case Dev mỗi khi đổi prompt hoặc config (regression test).
+Anomaly detection riêng (z-score, change-point); thêm thao tác delete pod (1 pod / lần, không áp dụng cho redis-cart; backend chọn pod lúc tạo đề xuất nếu không chỉ định, executor kiểm pod thuộc đúng Deployment và xoá theo UID, không có rollback: pod thay thế không Ready trong 3 phút thì escalate); ablation (bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng); chạy lại 30 case Dev mỗi khi đổi prompt hoặc config (regression test).
 
 <a id="muc-5"></a>
 
@@ -427,10 +431,10 @@ Các yêu cầu về độ chính xác, thời gian, chi phí và an toàn có s
 | Nhóm | Ràng buộc |
 |---|---|
 | **Hạ tầng** | k3s một node; Online Boutique v0.10.7; chỉ mở 1 URL dashboard qua nginx (TLS); không deploy lên public cloud |
-| **An toàn thao tác** | Agent chỉ có quyền đọc; Executor chỉ chạy trong namespace `boutique` bằng ServiceAccount riêng; allowlist MVP chỉ có restart và scale 1–3 replica (P1 thêm delete pod, trừ redis-cart); AI không bao giờ tự duyệt; Policy viết bằng code, không dùng LLM |
+| **An toàn thao tác** | Agent chỉ có quyền đọc; Executor chỉ chạy trong namespace `boutique` bằng ServiceAccount riêng; allowlist MVP chỉ có restart và scale 1–3 replica (P1 thêm delete pod, trừ redis-cart); không thao tác lên `loadgenerator`, không scale `redis-cart`; AI không bao giờ tự duyệt; Policy viết bằng code, không dùng LLM |
 | **Dữ liệu** | Agent chỉ đọc bản export đã ẩn đáp án; kho RAG không chứa case Dev / Test; prompt không nhắc tên service hay fault type rút ra từ Dev; mọi tinh chỉnh chỉ làm trên 30 case Dev; Test chính chỉ chạy **1 lần** |
 | **Chi phí và model** | Hard cap 1 USD / incident; bản nộp khóa model gpt-6-luna |
-| **Bảo mật** | API key, kubeconfig để trong `.env`, không commit; mật khẩu hash bằng argon2; không expose Prometheus, Grafana, Jaeger ra ngoài |
+| **Bảo mật** | API key, kubeconfig để trong `.env`, không commit; mật khẩu hash bằng argon2; Prometheus, Grafana, Jaeger, Alertmanager không mở port mới; chỉ production cho xem qua nginx TLS trên subdomain riêng, sau cổng đăng nhập của dashboard (cookie session, `auth_request`), chặn mọi đường ghi (Prometheus remote-write / admin, silence Alertmanager) (G4-25) |
 | **Thời gian** | 5 tuần: CP1 ~27/11, freeze agent ~09/12, chạy Test ~10/12, CP2 ~11/12, Demo Day ~17–18/12 |
 
 
@@ -662,16 +666,26 @@ flowchart TD
 
 *Hình 5. Agent flow từ lúc nhận sự cố đến khi thực thi*
 
-**Ghi chú hiện thực:** các bước chạy trên vòng ReAct của template (guardrail → reason → act → human_review → assess → finalize); node human_review giao quyết định cho `src/hitl/`.
+**Ghi chú hiện thực (v2.7, G4-02):** bước 2–6 nằm trong `diagnose()` (`src/agents/diagnose.py`), không đi qua vòng ReAct mẫu của template (`src/agents/graph.py`). Bước 4 là **investigator ReAct có giới hạn** (`src/agents/react_investigator.py`, mặc định `DIAGNOSE_INVESTIGATOR=react`):
 
-**AgentState** (thiết kế đích; code hiện vẫn là state mẫu của template):
+- Lượt 0: code thu sẵn evidence top-5 vào sổ có ID (`collect.py`) và tra RAG (sự cố Train tương tự theo nghi phạm, runbook, memory live).
+- Mỗi vòng: LLM gọi tool **chỉ đọc** qua allowlist trong code (golden signals, resources, pods, logs, traces, hàng xóm, cạnh lỗi theo 1 service + khung giờ; `search_knowledge` tra kho RAG theo nguồn: runbook, sự cố Train, lý do reject — G4-12). Kết quả tool ghi vào sổ evidence. Tool lạ / tool ghi bị từ chối, ghi Langfuse. Giao thức tool là JSON trên chat thường (`DIAGNOSE_TOOL_PROTOCOL=json`), vì `gpt-6-luna` từ chối native tool calling khi bật reasoning.
+- Dừng khi LLM kết luận **và** checklist code đạt (root cause có evidence từ ≥ 2 nguồn, path ∈ topology, đủ 5 nghi phạm đã xét), hoặc chạm `max_iterations` (12) / ngân sách (`budget_usd` 1 USD) / 70% `timeout_s` (150 s) → ép kết luận với cái đang có.
+- Bước 5–6 (Verifier, confidence theo luật, kiểm path, chặn ngân sách) vẫn bằng code, áp như nhau cho mọi investigator.
+- Đường lùi: `DIAGNOSE_INVESTIGATOR=single` hoặc `max_iterations = 0` = code thu evidence + 1 lời gọi LLM.
+- Chọn react theo so sánh 30 case Dev ngày 27/11 (`gpt-6-luna`, có RAG): AC@1 service 0.933 vs 0.900, service + fault 0.433 vs 0.367, grounding 1.0 cả hai, chi phí median 0,003 USD, thời gian p90 58 s. Chênh lệch chưa có ý nghĩa thống kê (n = 30), react đạt tiêu chí đã đặt trước ("≥ bản 1 lần gọi, không kém grounding, đạt chi phí / thời gian"). Chi tiết: `eval/results/report.md`, JOURNAL.
 
-| Nhóm | Trường |
+Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều tra.
+
+**Trạng thái một lần chẩn đoán** (hiện thực; không dùng `AgentState` của template):
+
+| Nhóm | Trường (nơi định nghĩa) |
 |---|---|
-| Đầu vào | `mode` (live / replay), `incident_id`, `time_window`, `alerts` |
-| Evidence | `anomalies` (bảng bất thường), `topology`, `top5` (service, điểm, thời điểm bất thường đầu tiên) |
-| Vòng điều tra | `stage`, `iteration_count`, `max_iterations`, `tool_trace`, `cost_usd` (dừng khi > 1 USD) |
-| Kết quả | `runs` (1 bản, hoặc 3 bản khi bật self-consistency), `rca` (root cause, fault type, evidence, propagation path, ruled_out, confidence), `proposal` |
+| Đầu vào | `mode` (live / replay), `incident_id`, `window`, `alerts`, `ds` (datasource chỉ đọc) — `InvestigationContext` |
+| Evidence | `graph` (topology), `top5` (service, điểm, thời điểm bất thường đầu tiên), `ledger` (sổ evidence có ID) — `InvestigationContext` |
+| Tri thức | `knowledge` (kho RAG chỉ đọc), `retrievals` (sổ tài liệu đã tra; Verifier chỉ giữ citation có trong sổ) — `InvestigationContext` |
+| Vòng điều tra | `tool_trace` (tool, tham số, ok / lỗi, evidence ID; code đếm), `max_iterations`, `budget_usd`, `timeout_s` — `InvestigationContext`, `DiagnoseConfig`; `iterations`, `cost_usd`, `tokens` — `RunResult` |
+| Kết quả | `runs` (1 bản, hoặc 3 bản khi bật self-consistency), root cause, fault type, evidence, propagation path, ruled_out, references / citations, confidence, recommendation — `RCAResult` |
 
 <a id="muc-8-3"></a>
 
@@ -712,6 +726,8 @@ flowchart TD
 | `POST /proposals/{id}/submit` | SRE | Gửi duyệt, người gọi trở thành requester |
 | `POST /proposals/{id}/approve` · `/reject` | Team Lead | Duyệt (kiểm tra lại rồi thực thi) hoặc từ chối kèm lý do |
 | `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain |
+| `GET /knowledge/summary` · `GET /knowledge/rejections` · `GET /knowledge/runbooks[/{id}]` | SRE, Team Lead | Xem kho tri thức / memory (v2.5, [F9](#f9)): số bản ghi theo nguồn, số thẻ sự cố Train theo bộ × loại lỗi (`train_breakdown`), lý do bị từ chối (lọc, số lần được trích), nội dung runbook |
+| `POST /knowledge/rejections/{id}/retract` | Team Lead | Thu hồi một lý do bị từ chối, lý do thu hồi bắt buộc, có audit; chỉ thêm, agent bỏ qua lý do đã thu hồi (v2.5) |
 | `POST /chaos` · `POST /chaos/reset` | Người dùng / Team Lead | Inject 1 trong 7 kịch bản; reset môi trường (chỉ Team Lead) |
 | `WS /ws` | Dashboard | Đẩy sự kiện realtime: incident, RCA, đề xuất, audit |
 
@@ -763,9 +779,9 @@ Response `200`:
 
 Quyền: SRE. Request:
 ```json
-{ "action": "rollout_restart", "target": "payment", "replicas": null }
+{ "action": "rollout_restart", "target": "payment", "replicas": null, "pod": null }
 ```
-`action` chỉ nhận `rollout_restart` hoặc `scale` (với `scale`, `replicas` từ 1 đến 3). Rollback: restart không cần rollback (theo dõi rollout, lỗi thì escalate); scale thì scale về số replica cũ, lưu trong audit log. Response `201`:
+`action` chỉ nhận `rollout_restart`, `scale` (với `scale`, `replicas` từ 1 đến 3) hoặc `delete_pod` (P1). `pod` chỉ đi với `delete_pod`: tên pod thuộc Deployment `target`; để `null` thì backend chọn lúc tạo (pod chưa Ready, rồi nhiều restart nhất, rồi cũ nhất) và trả về trong `pod`. Rollback: restart không cần rollback (theo dõi rollout, lỗi thì escalate); scale thì scale về số replica cũ, lưu trong audit log; delete pod không hoàn tác được (ReplicaSet tạo pod mới; không Ready thì escalate). Response `201`:
 ```json
 {
   "proposal_id": "p_102",
@@ -776,7 +792,7 @@ Quyền: SRE. Request:
   "expires_at": null
 }
 ```
-Lỗi: `403` nếu thao tác ngoài allowlist hoặc ngoài namespace `boutique`.
+Lỗi: `403` nếu thao tác ngoài allowlist, ngoài namespace `boutique`, target bị cấm với thao tác đó (`loadgenerator`; scale / delete pod `redis-cart`) hoặc `pod` không thuộc `target` · `422` nếu tham số không khớp thao tác (vd. `pod` với restart).
 
 #### `POST /proposals/{id}/submit`
 
@@ -821,6 +837,7 @@ Mỗi sự kiện có dạng `{ "type": "...", "data": { ... }, "ts": "..." }`, 
 | Chaos Mesh | 7 kịch bản gây lỗi cho đo live và demo |
 | RCAEval | Dữ liệu benchmark, baseline, công cụ chấm |
 | PostgreSQL + pgvector · mock PagerDuty | Lưu trữ, RAG, memory; nhận sự kiện Events API v2 |
+| Slack Incoming Webhook (E.7) | Thông báo incident ra channel; chỉ gửi đi, không nhận lệnh |
 
 Tình trạng hiện tại của từng dịch vụ nằm ở bảng phụ thuộc, [mục 10.2](#muc-10-2).
 
@@ -1015,4 +1032,9 @@ gantt
 | 15/11/2026 | 2.1 | Sửa sau khi rà soát: thêm Hình 6 (Gantt); gắn mã chức năng scope.md cho danh sách MVP và điều kiện CP1; sửa ví dụ rollback theo scope.md §8.1; điền số metrics từng bộ RCAEval; đồng bộ Hình 2, Hình 4; ghi rõ nguồn số ITBench-AA | Nguyễn Đức Huân |
 | 15/11/2026 | 2.2 | Đồng bộ với brief v1.2 và scope.md v1.1: Langfuse + mock PagerDuty vào W2 để đạt điều kiện CP1; allowlist ghi rõ delete pod ở P1; mock PagerDuty là nguồn alert vào; thêm mức tự chủ theo hành động vào P2 | Khuất Duy Hiếu |
 | 19/11/2026 | 2.3 | Ghi quyết định nhóm 19/11 (G3-12): Langfuse dùng bản Cloud (8.1, 8.4, 10.2); đóng câu hỏi inject_time, agent thấy mốc này dưới tên `alert_time` (7.3, 7.4, Phụ lục); thứ tự cắt scope khi W2 không kịp: giữ Langfuse, cắt WebSocket trước (5, 10.3); sửa số phiên bản ở đầu tài liệu | Nguyễn Thị Duyên |
+| 26/11/2026 | 2.5 | F9: thêm trang Memory trên dashboard (xem lý do bị từ chối, runbook, sự cố Train) và thu hồi lý do bị từ chối (Team Lead, chỉ thêm, có audit); ghi rõ memory live không dùng cho replay; thêm 2 dòng endpoint `/knowledge/*` ở 8.3. Ticket G4-14 (backend), G4-15 (frontend). Không có dòng changelog cho v2.4 ở đầu tài liệu | Khuất Duy Hiếu |
+| 26/11/2026 | 2.6 | F4, F12.2, 8.3: thêm thao tác delete pod (P1, 1 pod / lần, không cho redis-cart) và trường `pod` của `POST /incidents/{id}/proposals`; cấm thao tác lên `loadgenerator` và scale `redis-cart` (trước đây policy chỉ kiểm tên). Ticket G4-16 | Khuất Duy Hiếu |
+| 27/11/2026 | 2.7 | 8.2: ghi chú hiện thực theo code. Bước 4 chạy investigator ReAct có giới hạn (mặc định từ 27/11, theo so sánh 30 case Dev), bản 1 lần gọi là đường lùi; bảng AgentState thay bằng trạng thái thật (`InvestigationContext` / `RunResult` / `RCAResult`). Ticket G4-02 | Đỗ Hoàng |
+| 29/11/2026 | 2.8 | Ràng buộc bảo mật (mục 10): công cụ giám sát không còn "không expose" tuyệt đối. Production cho xem Grafana / Prometheus / Jaeger / Alertmanager qua nginx TLS trên subdomain riêng, chỉ sau khi đăng nhập dashboard (cookie session domain cha + `auth_request`), chặn mọi đường ghi; không thêm SSO / IdP (vẫn Out of scope). Lý do: deeplink từ evidence (G4-23) phải mở được khi giám khảo xem qua domain public, không có Tailscale. Ticket G4-25 | Khuất Duy Hiếu |
+| 30/11/2026 | 2.9 | Phạm vi (3.2, 3.3, 8.4): chuyển thông báo Slack từ Ngoài phạm vi sang Mở rộng E.7 (P2, sau MVP). Chỉ thông báo, không duyệt từ Slack; channel riêng testing / production; severity `warning` trở lên. Email vẫn ngoài phạm vi, Telegram để sau. Lý do: SRE / Team Lead biết có incident và đề xuất chờ duyệt khi không mở dashboard. Ticket G5-01 | Khuất Duy Hiếu |
 

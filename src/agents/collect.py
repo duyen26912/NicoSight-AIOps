@@ -9,6 +9,10 @@ Nguồn: golden signals (`ds.metrics`), tài nguyên (`ds.resources`: live cpu_c
 (`ds.pods`, chỉ live), log lỗi (`ds.logs`), trace (`ds.traces`), cạnh gọi lỗi (service graph: tổng lỗi cả cửa sổ, p99 theo cạnh `ds.edge_latency`,
 tỉ lệ lỗi theo cạnh có so nền `ds.edge_errors`), alert.
 Lỗi đọc một nguồn không chặn các nguồn khác: ghi vào `notes` để LLM biết thiếu gì.
+
+G4-02.2: mỗi nguồn là một hàm đọc `read_*` (nhận danh sách service, ghi vào sổ). `collect_evidence()` gọi chúng
+cho top-5 theo đúng thứ tự cũ (sổ evidence giống hệt trước refactor), và tool chỉ đọc của agent ReAct
+(`tools/observability.py`) gọi lại CHÍNH các hàm này cho từng service.
 """
 
 from __future__ import annotations
@@ -19,16 +23,35 @@ import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from statistics import fmean, median
+from typing import Protocol
 
 from src.datasources.base import DataSource, LogLine, MetricSeries, TimeWindow
 from src.evidence.deviation import SIGNAL_LABELS, deviations, raised
 from src.evidence.fault_hint import hint_evidence
-from src.evidence.ledger import EvidenceLedger
-from src.evidence.topology import UNINSTRUMENTED, ServiceGraph
+from src.evidence.topology import ServiceGraph, uninstrumented
 from src.models.incident import Alert
-from src.models.rca import Suspect
+from src.models.rca import Evidence, EvidenceSource, Suspect
 
 logger = logging.getLogger("itops.agents.collect")
+
+LOG_LIMIT = 200  # số dòng log đọc mỗi service
+TRACE_LIMIT = 20  # số trace đọc mỗi service
+
+
+class EvidenceSink(Protocol):
+    """Chỗ ghi quan sát: `EvidenceLedger`, hoặc lớp bọc của tool để biết lần đọc này sinh ra ID nào."""
+
+    def add(
+        self,
+        source: EvidenceSource,
+        text: str,
+        *,
+        service: str | None = None,
+        observed_at: datetime | None = None,
+        ref: dict | None = None,
+    ) -> Evidence: ...
+
+    def __len__(self) -> int: ...
 
 _ERROR_LINE = re.compile(
     r"\b(error|err|exception|fatal|panic|fail(ed|ure)?|oom(killed)?|crashloopbackoff|out of memory|refused|timeout|timed out|"
@@ -51,11 +74,11 @@ def collect_evidence(
     graph: ServiceGraph,
     top5: list[Suspect],
     alerts: list[Alert],
-    ledger: EvidenceLedger,
+    ledger: EvidenceSink,
 ) -> CollectReport:
     report = CollectReport()
     services = [s.service for s in top5]
-    split = {s.service: _split_point(window, s.first_anomaly_at) for s in top5}
+    split = {s.service: split_point(window, s.first_anomaly_at) for s in top5}
 
     def guarded(name: str, fn) -> None:
         before = len(ledger)
@@ -66,8 +89,33 @@ def collect_evidence(
             report.notes.append(f"Không đọc được {name}: {type(e).__name__}: {str(e)[:120]}")
         report.counts[name.split(" ")[0]] = report.counts.get(name.split(" ")[0], 0) + len(ledger) - before
 
+    read_alerts(alerts, ledger)
+    kept: list[MetricSeries] = []  # chuỗi đã đọc, dùng lại cho gợi ý loại lỗi (không đọc nguồn lần 2)
+    guarded("metrics", lambda: read_golden_signals(ds, window, services, split, ledger, keep=kept))
+    if getattr(ds, "resources", None) is not None:
+        guarded("resources", lambda: read_resources(ds, window, services, split, ledger, keep=kept))
+    if getattr(ds, "edge_latency", None) is not None:
+        guarded("edges", lambda: read_edge_latency(ds, window, services, split, ledger))
+    if getattr(ds, "edge_errors", None) is not None:
+        guarded("edge_errors", lambda: read_edge_error_ratio(ds, window, services, split, ledger))
+    has_pods = getattr(ds, "pods", None) is not None
+    for svc in services:
+        if has_pods:
+            guarded(f"pods {svc}", lambda svc=svc: read_pods(ds, svc, window, ledger))
+        guarded(f"logs {svc}", lambda svc=svc: read_logs(ds, svc, window, ledger))
+        if svc in uninstrumented():
+            report.notes.append(f"{svc} không phát span (không có tracing): chỉ thấy qua span client của caller.")
+        else:
+            guarded(f"traces {svc}", lambda svc=svc: read_traces(ds, svc, window, ledger))
+    guarded("topology", lambda: read_edge_errors(graph, set(services), ledger))
+    guarded("fault_hint", lambda: read_fault_hint(kept, fault_hint_cuts(ds, services, split), ledger))
+    return report
+
+
+# ---------------- hàm đọc theo nguồn (dùng chung cho collect_evidence và tool của agent ReAct) ----------------
+def read_alerts(alerts: list[Alert], sink: EvidenceSink) -> None:
     for a in alerts:
-        ledger.add(
+        sink.add(
             "metrics",
             f"Alert {a.name} ({a.severity}, {a.status}) trên {a.service or '?'} lúc {a.starts_at:%H:%M:%S}"
             + (f": {a.summary}" if a.summary else ""),
@@ -76,40 +124,93 @@ def collect_evidence(
             ref={"tool": "alert", "source": a.source, "dedup_key": a.dedup_key},
         )
 
-    read: dict[str, list[MetricSeries]] = {}  # chuỗi đã đọc, dùng lại cho gợi ý loại lỗi (không đọc nguồn lần 2)
 
-    def series_from(name: str, fetch, tool: str) -> None:
-        read[name] = fetch(window, services)
-        _series_evidence(read[name], split, ledger, tool)
+def read_golden_signals(ds: DataSource, window: TimeWindow, services: list[str], split: dict[str, datetime],
+                        sink: EvidenceSink, keep: list[MetricSeries] | None = None) -> None:
+    """Golden signals (error ratio / p99 / request rate) nền → gần đây. Chỉ ghi service có mốc trong `split`.
+    `keep`: nếu có, nối các chuỗi đã đọc vào đó (G4-11: gợi ý loại lỗi dùng lại, không đọc nguồn lần 2)."""
+    series = ds.metrics(window, services)
+    if keep is not None:
+        keep.extend(series)
+    _series_evidence(series, split, sink, "metrics.golden")
 
-    guarded("metrics", lambda: series_from("metrics", ds.metrics, "metrics.golden"))
+
+def read_resources(ds: DataSource, window: TimeWindow, services: list[str], split: dict[str, datetime],
+                   sink: EvidenceSink, keep: list[MetricSeries] | None = None) -> bool:
+    """CPU / memory / throttle / restart (live); cpu / memory / diskio / socket / workload (replay). False khi
+    datasource không có `resources` (không đọc gì). `keep` như `read_golden_signals`."""
     resources = getattr(ds, "resources", None)
-    if resources is not None:
-        guarded("resources", lambda: series_from("resources", resources, "metrics.resources"))
-    edge_latency = getattr(ds, "edge_latency", None)
-    if edge_latency is not None:
-        guarded("edges", lambda: _edge_latency_evidence(edge_latency(window, services), split, ledger))
-    edge_errors = getattr(ds, "edge_errors", None)
-    if edge_errors is not None:
-        guarded("edge_errors", lambda: _edge_error_evidence(edge_errors(window, services), split, ledger))
-    pods = getattr(ds, "pods", None)
-    for svc in services:
-        if pods is not None:
-            guarded(f"pods {svc}", lambda svc=svc: _pod_evidence(pods(svc), svc, ledger, window))
-        guarded(f"logs {svc}", lambda svc=svc: _log_evidence(ds.logs(svc, window, limit=200), svc, ledger, window))
-        if svc in UNINSTRUMENTED:
-            report.notes.append(f"{svc} không phát span (không có tracing): chỉ thấy qua span client của caller.")
-        else:
-            guarded(f"traces {svc}", lambda svc=svc: _trace_evidence(ds, svc, window, ledger))
-    guarded("topology", lambda: _edge_evidence(graph, set(services), ledger))
-    # Gợi ý loại lỗi thống kê (G4-11): replay đo tại alert_time như thẻ Train, live tại mốc chia của từng nghi phạm.
+    if resources is None:
+        return False
+    series = resources(window, services)
+    if keep is not None:
+        keep.extend(series)
+    _series_evidence(series, split, sink, "metrics.resources")
+    return True
+
+
+def fault_hint_cuts(ds: DataSource, services: list[str], split: dict[str, datetime]) -> dict[str, datetime]:
+    """Mốc đo gợi ý loại lỗi (G4-11): replay = `alert_time` như thẻ sự cố Train; live = mốc chia của từng nghi phạm."""
     alert_time = getattr(ds, "alert_time", None)
-    cuts = {svc: alert_time for svc in services} if alert_time else split
-    guarded("fault_hint", lambda: hint_evidence(read.get("metrics", []) + read.get("resources", []), cuts, ledger))
-    return report
+    return {svc: alert_time for svc in services} if alert_time else {s: split[s] for s in services if s in split}
 
 
-def _split_point(window: TimeWindow, first_anomaly: datetime | None) -> datetime:
+def read_fault_hint(series: list[MetricSeries], cuts: dict[str, datetime], sink: EvidenceSink) -> None:
+    """Một dòng "Gợi ý thống kê loại lỗi" / service trong `cuts` (G4-11, `src/evidence/fault_hint.py`), từ chuỗi đã đọc
+    bằng `read_golden_signals` / `read_resources` (truyền `keep`)."""
+    hint_evidence(series, cuts, sink)
+
+
+def read_edge_latency(ds: DataSource, window: TimeWindow, services: list[str], split: dict[str, datetime],
+                      sink: EvidenceSink, touching: str | None = None) -> bool:
+    """p99 theo cạnh gọi đo phía caller. `touching`: chỉ ghi cạnh có một đầu là service này (tool theo service).
+    False khi datasource không có `edge_latency`."""
+    edge_latency = getattr(ds, "edge_latency", None)
+    if edge_latency is None:
+        return False
+    series = edge_latency(window, services)
+    if touching is not None:
+        series = [ms for ms in series if touching in ms.service.split("->")]
+    _edge_latency_evidence(series, split, sink)
+    return True
+
+
+def read_edge_error_ratio(ds: DataSource, window: TimeWindow, services: list[str], split: dict[str, datetime],
+                          sink: EvidenceSink, touching: str | None = None) -> bool:
+    """Tỉ lệ lỗi theo cạnh gọi có so nền (G3-07), đo phía caller, gắn vào callee. `touching` như `read_edge_latency`.
+    False khi datasource không có `edge_errors`."""
+    edge_errors = getattr(ds, "edge_errors", None)
+    if edge_errors is None:
+        return False
+    series = edge_errors(window, services)
+    if touching is not None:
+        series = [ms for ms in series if touching in ms.service.split("->")]
+    _edge_error_evidence(series, split, sink)
+    return True
+
+
+def read_pods(ds: DataSource, service: str, window: TimeWindow, sink: EvidenceSink) -> bool:
+    """Trạng thái pod (chỉ live). False khi datasource không có `pods`."""
+    pods = getattr(ds, "pods", None)
+    if pods is None:
+        return False
+    _pod_evidence(pods(service), service, sink, window)
+    return True
+
+
+def read_logs(ds: DataSource, service: str, window: TimeWindow, sink: EvidenceSink, limit: int = LOG_LIMIT) -> None:
+    _log_evidence(ds.logs(service, window, limit=limit), service, sink, window)
+
+
+def read_traces(ds: DataSource, service: str, window: TimeWindow, sink: EvidenceSink, limit: int = TRACE_LIMIT) -> None:
+    _trace_evidence(ds, service, window, sink, limit=limit)
+
+
+def read_edge_errors(graph: ServiceGraph, services: set[str], sink: EvidenceSink) -> None:
+    _edge_evidence(graph, services, sink)
+
+
+def split_point(window: TimeWindow, first_anomaly: datetime | None) -> datetime:
     """Mốc chia nền / gần đây: thời điểm bất thường đầu tiên (nếu ranking có), không thì 2/3 cửa sổ."""
     if first_anomaly and window.start < first_anomaly < window.end:
         return first_anomaly
@@ -142,6 +243,13 @@ def _is_anomalous(signal: str, base: float, recent: float, peak: float) -> bool:
 
 _MIN_ABS = {"latency_p99_seconds": 0.05, "cpu_cores": 0.05, "memory_bytes": 20 * 2**20}
 
+
+def _with_query(ref: dict, query: str | None) -> dict:
+    """Thêm PromQL đã chạy (`MetricSeries.query`, G4-23) vào ref cho deeplink Prometheus. Không có (replay) thì giữ
+    nguyên ref: evidence replay không đổi. `ref` không vào prompt (`EvidenceLedger.render` chỉ dùng `text`)."""
+    return {**ref, "query": query} if query else ref
+
+
 # Tín hiệu tài nguyên của replay RCAEval (`src/datasources/replay.py` giữ nguyên tên indicator, đơn vị chưa rõ nên
 # không gắn đơn vị; nhãn lấy từ `SIGNAL_LABELS` cho khớp thẻ Train). `error` của RCAEval không đưa vào: đã có
 # `error_ratio` từ trace.
@@ -154,6 +262,7 @@ _RAW_FMT = {
     "socket": (SIGNAL_LABELS["socket"], lambda v: f"{v:.0f}"),
     "workload": (SIGNAL_LABELS["workload"], lambda v: f"{v:.3g}"),
 }
+
 
 def _raw_anomaly(ms: MetricSeries, cut: datetime) -> tuple[bool, str]:
     """Dấu `[bất thường]` và chuỗi `(×tỉ lệ)` cho tín hiệu replay, theo `raised()` của `src.evidence.deviation`.
@@ -172,7 +281,7 @@ def _raw_anomaly(ms: MetricSeries, cut: datetime) -> tuple[bool, str]:
     return anomalous, (f" (×{d.ratio:g})" if d.ratio is not None and d.ratio > 0 else "")
 
 
-def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceLedger, tool: str) -> None:
+def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceSink, tool: str) -> None:
     """Một dòng evidence / (service, tín hiệu): nền (median trước mốc chia) → gần đây (trung bình), hiện tại, đỉnh.
 
     Tín hiệu live (`_FMT`) đánh dấu theo `_is_anomalous`; tín hiệu tài nguyên của replay (`_RAW_FMT`: cpu, diskio,
@@ -190,7 +299,7 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
             delta = max(0.0, recent[-1].value - base[0])
             if delta >= 1:
                 ledger.add("metrics", f"{ms.service} restart {delta:.0f} lần trong cửa sổ", service=ms.service,
-                           observed_at=recent[-1].ts, ref={"tool": tool, "signal": "restarts"})
+                           observed_at=recent[-1].ts, ref=_with_query({"tool": tool, "signal": "restarts"}, ms.query))
             continue
         if ms.signal in _FMT:
             label, fmt = _FMT[ms.signal]
@@ -213,11 +322,11 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
             f"đỉnh {fmt(peak.value)} lúc {peak.ts:%H:%M:%S}{tag}",
             service=ms.service,
             observed_at=peak.ts,
-            ref={"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()},
+            ref=_with_query({"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()}, ms.query),
         )
 
 
-def _edge_latency_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceLedger) -> None:
+def _edge_latency_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceSink) -> None:
     """p99 theo cạnh gọi, đo phía caller (G3-05). Gắn vào callee: đây là thời gian caller chờ callee trả lời.
 
     Độ trễ mạng tiêm vào callee không có trong span server của callee (trace của nó vẫn ~0ms) mà hiện ở đây; callee
@@ -248,14 +357,15 @@ def _edge_latency_evidence(series: list[MetricSeries], split: dict[str, datetime
             f"hiện tại {ms_(last)}, đỉnh {ms_(peak.value)} lúc {peak.ts:%H:%M:%S} [bất thường]",
             service=server,
             observed_at=peak.ts,
-            ref={"tool": "service_graph.client_latency", "client": client, "server": server, "split_at": cut.isoformat()},
+            ref=_with_query({"tool": "service_graph.client_latency", "client": client, "server": server,
+                             "split_at": cut.isoformat()}, ms.query),
         )
 
 
 _MIN_FAILED_CALLS = 5  # dưới ngưỡng này thì tỉ lệ lỗi tăng chỉ là nhiễu của cạnh ít lưu lượng
 
 
-def _edge_error_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceLedger) -> None:
+def _edge_error_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceSink) -> None:
     """Tỉ lệ lỗi theo cạnh gọi, có so nền, đo phía caller (G3-07). Gắn vào callee.
 
     Vì sao cần: callee chết thì lời gọi lỗi ngay, p99 cạnh không tăng (`_edge_latency_evidence` không thấy), còn
@@ -302,12 +412,14 @@ def _edge_error_evidence(series: list[MetricSeries], split: dict[str, datetime],
             f"(khoảng {n_failed:.0f} lời gọi lỗi), đỉnh {peak_ratio:.1%} lúc {peak[0]:%H:%M:%S} [bất thường]",
             service=server,
             observed_at=peak[0],
-            ref={"tool": "service_graph.edge_errors", "client": client, "server": server, "split_at": cut.isoformat()},
+            ref=_with_query({"tool": "service_graph.edge_errors", "client": client, "server": server,
+                             "split_at": cut.isoformat()},
+                            f"{failed.query} / {req.query}" if failed.query and req.query else None),
         )
 
 
 # ---------------- pods / logs ----------------
-def _pod_evidence(pods, svc: str, ledger: EvidenceLedger, window: TimeWindow) -> None:
+def _pod_evidence(pods, svc: str, ledger: EvidenceSink, window: TimeWindow) -> None:
     """Trạng thái pod, chỉ nói sự kiện (pod mới, container kết thúc / khởi động lại) xảy ra từ đầu cửa sổ.
 
     Không đưa số restart tích luỹ hay lý do kết thúc của lần trước cửa sổ (MVP-27): OOM của sự cố hôm qua, hay
@@ -357,7 +469,7 @@ def _line_time(line: str) -> datetime | None:
         return None
 
 
-def _log_evidence(lines: list[LogLine], svc: str, ledger: EvidenceLedger, window: TimeWindow) -> None:
+def _log_evidence(lines: list[LogLine], svc: str, ledger: EvidenceSink, window: TimeWindow) -> None:
     # Log của container trước restart không lọc được ở API (previous=true bỏ qua since_seconds): bỏ dòng trước
     # cửa sổ ở đây (MVP-27), không thì log của sự cố cũ thành bằng chứng cho sự cố này.
     lines = [ln for ln in lines if (t := _line_time(ln.line)) is None or t >= window.start]
@@ -384,8 +496,8 @@ def _log_evidence(lines: list[LogLine], svc: str, ledger: EvidenceLedger, window
 
 
 # ---------------- traces / topology ----------------
-def _trace_evidence(ds: DataSource, svc: str, window: TimeWindow, ledger: EvidenceLedger) -> None:
-    traces = ds.traces(svc, window, limit=20)
+def _trace_evidence(ds: DataSource, svc: str, window: TimeWindow, ledger: EvidenceSink, limit: int = TRACE_LIMIT) -> None:
+    traces = ds.traces(svc, window, limit=limit)
     if not traces:
         return
     errs = [t for t in traces if t.error]
@@ -400,7 +512,7 @@ def _trace_evidence(ds: DataSource, svc: str, window: TimeWindow, ledger: Eviden
     )
 
 
-def _edge_evidence(graph: ServiceGraph, services: set[str], ledger: EvidenceLedger) -> None:
+def _edge_evidence(graph: ServiceGraph, services: set[str], ledger: EvidenceSink) -> None:
     """Cạnh gọi có lỗi (service graph đo từ span client) — vẫn thấy được cả khi callee không có tracing."""
     for e in sorted(graph.edges.values(), key=lambda e: -e.failed):
         if e.static or e.failed <= 0 or not ({e.client, e.server} & services):

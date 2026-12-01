@@ -12,7 +12,8 @@ và #9 (golden scenario must/must-not, team 008):
     deterministic (substring) và ghi rõ "OFFLINE" trong report.
   - Threshold: mặc định 0.8 — dưới ngưỡng là REGRESSION (exit code 1 khi
     --strict).
-  - Report: eval/results/report.md đúng 6 phần theo yêu cầu BTC.
+  - Report: eval/results/template_report.md (eval của template, không phải số dự án;
+    báo cáo dự án là eval/results/report.md, G3-21).
 
 Chạy: python eval/run_eval.py [--dataset ...] [--threshold 0.8] [--strict]
 """
@@ -35,8 +36,8 @@ from pydantic import BaseModel, Field
 # Bootstrap import từ repo root khi chạy `python eval/run_eval.py`
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.agents.graph import build_graph  # noqa: E402
-from src.agents.state import AgentState  # noqa: E402
+from src.agents.chat_graph import build_graph  # noqa: E402
+from src.agents.chat_state import AgentState  # noqa: E402
 from src.config import get_settings  # noqa: E402
 from src.models.schemas import AgentDecision, FinalAnswer  # noqa: E402
 from src.services.llm import get_llm  # noqa: E402
@@ -45,7 +46,7 @@ logger = logging.getLogger("ai20k.eval")
 
 EVAL_DIR = Path(__file__).resolve().parent
 DATASET_DEFAULT = EVAL_DIR / "datasets" / "golden_sample.jsonl"
-REPORT_PATH = EVAL_DIR / "results" / "report.md"
+REPORT_PATH = EVAL_DIR / "results" / "template_report.md"
 
 
 # ---------------------------------------------------------------------------

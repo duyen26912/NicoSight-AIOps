@@ -9,26 +9,63 @@ Vòng đời (PRD §8.3, F4/F5):
       │                                                                                  └─▶ escalated  (lỗi, cần người xử lý)
 
 - Agent (MVP-04) tạo proposal ở trạng thái `draft` với `created_by="agent"`; SRE cũng có thể tự tạo.
-- Allowlist MVP: `rollout_restart`, `scale` (1–3 replica), chỉ namespace `boutique`. Kiểm bằng code ở `src/hitl/`,
-  không bao giờ bằng LLM; AI không bao giờ approve.
+- Allowlist: `rollout_restart`, `scale` (1–3 replica), `delete_pod` (1 pod, P1 F12.2, G4-16), chỉ MỘT namespace
+  (`allowed_namespace()`, theo app profile, G4-20; mặc định `boutique`), trừ các cặp (target, action) trong
+  `protected_targets()` của app profile. Kiểm bằng code ở `src/hitl/`, không bao giờ bằng LLM; AI không bao giờ
+  approve. File này là nguồn DUY NHẤT của allowlist: `hitl/policy.py`, `hitl/executor.py` import từ đây;
+  `web/app/incidents/[id]/prechecks.ts` là bản mirror (test `test_allowlist_single_source` giữ đồng bộ).
 - Approve trả về ngay với `status="executing"`; theo dõi rollout chạy nền, dashboard poll lại để thấy kết quả.
 """
 
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Literal
+from typing import Literal, get_args
 from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
 
-ProposalAction = Literal["rollout_restart", "scale"]
+from src.app_profile import allowed_namespace, get_profile
+
+ProposalAction = Literal["rollout_restart", "scale", "delete_pod"]
 ProposalStatus = Literal["draft", "pending", "executing", "executed", "rejected", "expired", "rolled_back", "escalated"]
 CheckOutcome = Literal["pass", "fail"]
 
-ALLOWED_NAMESPACE = "boutique"
 SCALE_MIN, SCALE_MAX = 1, 3
 APPROVAL_TTL_MINUTES = 15
+ALLOWED_ACTIONS: frozenset[str] = frozenset(get_args(ProposalAction))
+
+# Target cấm theo hành động (G4-16) và target có trạng thái: nay khai trong app profile (G4-20, profiles/*.yaml).
+# Tên hợp lệ, dry-run vẫn đạt, nên phải chặn bằng policy.
+
+
+def protected_targets() -> dict[str, frozenset[str]]:
+    """{target: hành động bị cấm} của app profile hiệu lực."""
+    return {t: spec.actions for t, spec in get_profile().protected_targets.items()}
+
+
+def stateful_targets() -> frozenset[str]:
+    """Target mà restart làm mất dữ liệu (kế hoạch rollback cảnh báo)."""
+    return get_profile().stateful_targets
+
+
+def protected_reason(action: str, target: str) -> str | None:
+    """Lý do cấm (action, target), None nếu được phép. Dùng chung cho policy, executor và agent."""
+    spec = get_profile().protected_targets.get(target)
+    if spec is not None and action in spec.actions:
+        return spec.reason.replace("{action}", action).replace("{target}", target)
+    return None
+
+
+def check_params(action: str, replicas: int | None, pod: str | None = None) -> None:
+    """Tham số khớp hành động. Raise ValueError (pydantic → 422)."""
+    if action == "scale":
+        if replicas is None or not SCALE_MIN <= replicas <= SCALE_MAX:
+            raise ValueError(f"scale cần replicas trong [{SCALE_MIN}, {SCALE_MAX}]")
+    elif replicas is not None:
+        raise ValueError(f"{action} không nhận replicas")
+    if pod is not None and action != "delete_pod":
+        raise ValueError(f"{action} không nhận pod")
 
 
 def utcnow() -> datetime:
@@ -60,16 +97,18 @@ class ProposalCreate(BaseModel):
     """Body của POST /incidents/{id}/proposals."""
 
     action: ProposalAction
-    target: str = Field(..., min_length=1, description="Tên Deployment trong namespace boutique, vd. paymentservice")
-    replicas: int | None = Field(default=None, description="Bắt buộc với scale (1–3); để trống với rollout_restart")
+    target: str = Field(..., min_length=1, description="Tên Deployment trong namespace của app (allowlist), vd. paymentservice")
+    replicas: int | None = Field(default=None, description="Bắt buộc với scale (1–3); để trống với hành động khác")
+    pod: str | None = Field(
+        default=None,
+        max_length=253,
+        description="Chỉ với delete_pod: tên pod (thuộc Deployment `target`) sẽ bị xoá. Để trống thì backend chọn "
+        "lúc tạo đề xuất (pod chưa Ready → nhiều restart nhất → cũ nhất); người duyệt thấy đúng tên pod.",
+    )
 
     @model_validator(mode="after")
-    def _replicas_match_action(self) -> ProposalCreate:
-        if self.action == "scale":
-            if self.replicas is None or not SCALE_MIN <= self.replicas <= SCALE_MAX:
-                raise ValueError(f"scale cần replicas trong [{SCALE_MIN}, {SCALE_MAX}]")
-        elif self.replicas is not None:
-            raise ValueError("rollout_restart không nhận replicas")
+    def _params_match_action(self) -> ProposalCreate:
+        check_params(self.action, self.replicas, self.pod)
         return self
 
 
@@ -86,7 +125,9 @@ class Proposal(ProposalCreate):
 
     id: str = Field(default_factory=lambda: "p_" + uuid4().hex[:8])
     incident_id: str
-    namespace: Literal["boutique"] = ALLOWED_NAMESPACE
+    # Luôn do backend đặt theo app profile lúc tạo (body không có trường này). Không còn Literal (G4-20): giá trị lạ
+    # (DB bị sửa tay, profile đổi) vẫn parse được nhưng policy + executor chặn khi khác `allowed_namespace()`.
+    namespace: str = Field(default_factory=allowed_namespace)
     status: ProposalStatus = "draft"
     created_by: str = Field(..., description="'agent' hoặc username của SRE tự tạo")
     rationale: str = Field(default="", max_length=2000, description="Vì sao đề xuất (lấy từ kết luận RCA)")

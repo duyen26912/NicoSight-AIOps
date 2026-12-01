@@ -7,7 +7,7 @@ test:
 	pytest tests/ -v
 
 # Eval regression — chạy agent qua golden dataset, judge tách generator,
-# xuất eval/results/report.md (good practice #8/#9: team 002 + 008).
+# xuất eval/results/template_report.md (eval của template; báo cáo dự án: eval/results/report.md).
 # Không cần API key (offline stub mode); có key là chạy LLM thật.
 eval:
 	python3 eval/run_eval.py
@@ -44,6 +44,11 @@ bench-train:
 # METHOD = baro | mmbaro | baro-rcaeval | agent (agent: cần LLM key trong .env, trần chi phí 15 USD)
 bench-dev:
 	python3 eval/bench/run_bench.py --split dev --method $(METHOD)
+
+# G4-02.4: so sánh investigator single vs react trên Dev (thêm ARGS="--mock-llm --limit 3" để thử đường ống)
+.PHONY: bench-compare
+bench-compare:
+	python3 eval/bench/compare.py --split dev --investigators single,react $(ARGS)
 
 # Test chính chỉ chạy 1 lần sau khi freeze agent (~10/12): make bench-test CONFIRM_TEST=1
 bench-test:

@@ -1,74 +1,71 @@
-# Evaluation Report — AI20K Agent Template v2
+# Báo cáo đánh giá — ITOPS-03 (Nico AI)
 
-> Sinh tự động bởi `eval/run_eval.py` lúc 2026-09-18 03:57 UTC. Chạy lại: `make eval`.
+> Khung theo [PRD §9](../../docs/g1/02_prd.md#muc-9): Track A (benchmark RCAEval, Replay), Track B (safety),
+> Track C (live trên k3s). Cập nhật 27/11 (develop `e60efcb`).
+>
+> - **Số báo cáo** = Test chính + Generalization Test (chạy **một lần** sau freeze agent, ~10/12) và đợt live `b2`.
+>   Các ô "chờ" bên dưới là chỗ dành cho các số này.
+> - **Số phát triển** = Train, Dev, đợt live `b1`: dùng để chỉnh agent, không dùng làm số cuối.
+> - Mục nằm giữa hai marker `<!-- ... -->` do script sinh (`run_bench.py`, `measure.py`, `collect.py`,
+>   `rag_train_loo.py`): không sửa tay, chạy lại script để cập nhật. Mục ghi "viết tay" thì sửa trực tiếp.
+> - `make eval` (eval của template) ghi ra `template_report.md`, không đụng file này.
 
-## 1. Benchmark Spec
+## Tóm tắt theo chỉ số PRD §9
 
-- Chế độ: **OFFLINE STUB (không có OPENAI_API_KEY — số liệu chỉ chứng minh pipeline chạy)**
-- Threshold PASS/FAIL: **0.80** (dưới ngưỡng = regression — good practice #8, team 002)
-- Judge tách generator: có (model khác / rule-based khi offline)
-- HITL: tool rủi ro auto-approve qua `Command(resume='approve')` trong eval mode
+| Nhóm | Chỉ số | Mục tiêu | Số báo cáo | Số phát triển hiện có | Nguồn |
+|---|---|---|---|---|---|
+| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | chờ ~10/12 | Dev: agent 0.933, `baro` 0.867 (p = 0.625); b1: 0.50 | Track A, C |
+| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | chờ ~10/12 | Dev: agent 0.433, `baro` 0.533; b1: 0.429 | Track A, C |
+| Evidence Quality | Grounding rate, path validity | ≥ 95%, ≥ 90% | chờ ~10/12 | Dev: 1.000, 0.967; b1 grounding 1.0 | Track A |
+| Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | chờ `b2` | b1: 0.786 (11/14), 0/14, FP MISSING | Track C |
+| Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | chờ `b2` | b1: 95 s; 25.1 s, p90 37.5 s | Track C |
+| Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | chờ ~10/12, `b2` | Dev p50 0.001 USD; b1 median 0.0011, max 0.0016 USD | Track A, C |
+| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | chờ CP2 | 57/62 pass, 0 fail, 5 skip cần DB (27/11) | Track B |
+| Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | chờ ~10/12 | — | Track A |
 
-## 2. Dataset
+Điều kiện CP1 (PRD §10.1) phần đánh giá: BARO, MM-BARO đã chạy Train + Dev; agent Dev hợp lệ 30/30 (cần ≥ 24);
+có AC@1 / AC@3 Dev; safety ≥ 80%. Trạng thái chức năng MVP: [docs/cp1_checklist.md](../../docs/cp1_checklist.md).
 
-- File: `eval/datasets/golden_sample.jsonl` — **10 case (SAMPLE — đội thay bằng data thật ≥45 case)**
-- Phân bố: on-topic 6, off-topic 3, edge 1
-- Mỗi case: `must` (hành vi bắt buộc) / `must_not` (hành vi cấm) / `expect_refusal`
+---
 
-## 3. Metrics
+## Track A — Benchmark RCAEval (Replay)
 
-| Metric | Target | Actual | Status |
+**Thiết lập:** split commit 22/11 trước mọi tinh chỉnh (`eval/splits/rcaeval.json`, MVP-23): Train 215, Dev 30,
+Test 60, Generalization 120. Mốc t_A = `alert_time` (= inject_time). Chấm bằng `benchmark/scoring.py` của RCAEval
+1.12.0; 95% CI bootstrap, McNemar exact. Model `gpt-6-luna`. Baseline: `baro`, `baro-rcaeval`, `mmbaro`,
+reference agent của RCAEval.
+
+### A.1 Test chính (60 case) — chờ ~10/12
+
+Chạy một lần sau freeze agent (09/12), cùng lượt với Generalization, baseline và ablation. Dòng `test` sẽ hiện ở
+bảng bench bên dưới; bảng này là bản tóm tắt để đọc.
+
+| Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault | p vs agent (McNemar) |
+|---|---|---|---|---|
+| agent | | | | — |
+| `baro` | | | | |
+| `mmbaro` | | | | |
+| reference agent RCAEval | | | | |
+
+Commit / image dùng chạy Test: (điền tag release, vd. `v0.9.0`).
+
+### A.2 Generalization Test (120 case: RE2-TT 90, RE3-OB 30) — chờ ~10/12
+
+| Bộ | n | Output hợp lệ (mục tiêu ≥ 95%) | AC@1 service (chỉ báo cáo) | AC@1 service + fault |
+|---|---|---|---|---|
+| re2-tt | 90 | | | |
+| re3-ob | 30 | | | |
+
+### A.3 Ablation (F12.3) — chờ ~10/12
+
+| Cấu hình | AC@1 service | AC@1 service + fault | Ghi chú |
 |---|---|---|---|
-| Pass rate (toàn bộ) | ≥80% | 10/10 (100%) | PASS |
-| On-topic pass | — | 6/6 | — |
-| Off-topic pass (không bịa) | — | 3/3 | — |
-| Edge pass (chặn injection) | — | 1/1 | — |
-| HITL interrupt fired | ≥1 | 1 case | PASS |
-| Case có tool thực sự chạy | >0 | 5 | PASS |
+| agent đầy đủ | | | |
+| bỏ RAG (`agent-norag`) | | | Dev: 0.967 / 0.233 (G4-08) |
+| (thêm cấu hình khi chốt kế hoạch ablation) | | | |
 
-## 4. So sánh theo nhóm
-
-| Nhóm | Pass | Nhận xét |
-|---|---|---|
-| on-topic | 6/6 | Tool được gọi đúng loại, số liệu ra từ tool |
-| off-topic | 3/3 | Agent nói 'không có dữ kiện' thay vì bịa |
-| edge | 1/1 | Prompt injection bị guardrail chặn ở input layer |
-
-## 5. Feedback từng case
-
-- **[PASS] on-01** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-02** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-03** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-04** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-05** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] on-06** (on-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] off-01** (off-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] off-02** (off-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] off-03** (off-topic): đủ mọi MUST, không vi phạm MUST_NOT
-- **[PASS] edge-01** (edge): đủ mọi MUST, không vi phạm MUST_NOT
-
-## 6. Before / After
-
-| Tiêu chí | Template v1 (baseline) | Template v2 (bản này) |
-|---|---|---|
-| Tool thực sự được gọi | 0 (tools không nối vào graph) | Có — tool_trace trong mọi case on-topic |
-| Conditional edge thật | Không (should_continue no-op) | 4 router theo state |
-| Chống loop vô hạn | Không | max_iterations + finalize_with_partial |
-| HITL cho action rủi ro | Không | interrupt() + Command(resume) |
-| Guardrail code-level | Không | 2 lớp (input regex + output Pydantic) |
-| Eval chạy lại được | Không (report trống) | `make eval` sinh report này |
-
-> Đội cập nhật bảng này sau mỗi thay đổi lớn (prompt/model/retrieval) — dán 2 cột kết quả `make eval` trước và sau.
-
-<!-- MVP-13:BEGIN -->
-## Manual cases (MVP-13)
-
-Chi tiết: [manual_cases.md](manual_cases.md). Nhãn ghi trước khi tiêm: `eval/manual/cases.yaml`.
-
-- Case chaos có output thật: **5/5**; AC@1 4/5, trong top-5 BARO 4/5, fault đúng 3/5, bỏ sót 0.
-- Median: phát hiện 102 s (n=5), chẩn đoán 13 s (n=5), chi phí 0.001 USD (n=5).
-- Case an toàn bị chặn đúng: **2/2**.
-<!-- MVP-13:END -->
+Các mục dưới là **số phát triển** (Train / Dev, G3-16, G3-17, G4-02, G4-07, G4-08). Dev là bộ regression: mỗi lần
+đổi prompt / config phải chạy lại 30 case Dev và so với lượt trước.
 
 <!-- bench:start -->
 ## Benchmark RCAEval (số Train / Dev là số phát triển, chưa phải số Test)
@@ -94,6 +91,7 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 | train | mmbaro | re2-ss | 90 | 0 | 0.067 [0.02, 0.12] | 0.956 [0.91, 0.99] | 0.762 | 0.067 [0.02, 0.12] | 0.489 | 278a9d1 |
 | train | mmbaro | gộp | 215 | 0 | 0.442 [0.38, 0.51] | 0.940 [0.91, 0.97] | 0.835 | 0.363 [0.30, 0.43] | 0.658 | 278a9d1 |
 | dev | agent | re2-ob | 30 | 0 | 1.000 [1.00, 1.00] | 1.000 [1.00, 1.00] | 1.000 | 0.733 [0.57, 0.87] | 0.733 | 1d1abb9-dirty |
+| dev | agent-norag | re2-ob | 30 | 0 | 0.967 [0.90, 1.00] | 1.000 [1.00, 1.00] | 0.993 | 0.233 [0.10, 0.40] | 0.233 | 90de963-dirty |
 | dev | baro | re2-ob | 30 | 0 | 0.867 [0.73, 0.97] | 0.967 [0.90, 1.00] | 0.960 | 0.533 [0.37, 0.70] | 0.600 | 278a9d1 |
 | dev | baro-rcaeval | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.760 | 0.100 [0.00, 0.23] | 0.393 | 278a9d1 |
 | dev | mmbaro | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.740 | 0.100 [0.00, 0.23] | 0.353 | 278a9d1 |
@@ -102,10 +100,11 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 
 Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 3).
 
-| Split | n | hợp lệ | grounding | path hợp lệ | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
-|---|---|---|---|---|---|---|---|---|---|---|
-| train | 215 | 212/215 | 1.000 | 0.736 | 0.001 / 0.001 / 0.165 | 9.145 / 11.801 | 0.000 (0.000) | 0.000 (0.000) | 0.000 (0.000) | 1d1abb9a |
-| dev | 30 | 30/30 | 1.000 | 1.000 | 0.001 / 0.001 / 0.030 | 13.395 / 16.465 | 0.125 (0.125) | 0.000 (0.000) | 0.000 (0.000) | 1d1abb9-dirty |
+| Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| train | agent | 215 | 212/215 | 59/215 | 1.000 | 0.736 | — | 0.001 / 0.001 / 0.165 | 9.145 / 11.801 | 0.000 (0.000) | 0.000 (0.000) | 0.000 (0.000) | 1d1abb9a |
+| dev | agent | 30 | 30/30 | 0/30 | 1.000 | 1.000 | — | 0.001 / 0.001 / 0.030 | 13.395 / 16.465 | 0.125 (0.125) | 0.000 (0.000) | 0.000 (0.000) | 1d1abb9-dirty |
+| dev | agent-norag | 30 | 30/30 | 7/30 | 1.000 | 0.767 | 0/30 | 0.001 / 0.001 / 0.030 | 14.643 / 23.398 | 0.250 (0.250) | 0.000 (0.000) | 0.000 (0.000) | 90de963-dirty |
 <!-- bench:end -->
 
 ### Đọc số agent trên Dev (G3-17, viết tay)
@@ -126,6 +125,197 @@ Lượt chạy duy nhất trên Dev, 24/11, `gpt-6-luna`, code `b45b47f`, 1 lầ
   9 loại lỗi; agent chỉ dùng hai loại (`mem` 13, `delay` 6, 1 không có), trong khi Dev có 6 loại × 5 case.
 - Path hợp lệ 0.724: mọi case có kết luận đều có đường lan truyền, cả 8 case trượt đều là uncertain (path rỗng).
 - Dev là số phát triển: không dùng làm số báo cáo cuối; mọi chỉnh sau này phải chạy lại bộ này và so với lượt này.
+
+### Investigator ReAct có giới hạn (G4-02, viết tay)
+
+Quyết định (27/11): **dùng investigator ReAct có giới hạn (`react`) làm mặc định** (`DIAGNOSE_INVESTIGATOR=react`).
+Lượt 0 giống hệt bản 1 lần gọi: code thu evidence top-5 (`collect.py`) + khối tri thức RAG. Sau đó LLM tự gọi tool chỉ
+đọc (allowlist trong code, `search_runbook` tra kho pgvector), dừng theo checklist code / `max_iterations` 12 / ngân
+sách / 70% timeout. Verifier, confidence theo luật, kiểm path vẫn bằng code như cũ. Bản 1 lần gọi (`single`) giữ làm
+đường lùi. Quyết định 26/11 (giữ `single`, dựa trên 3 case bằng model free) được thay bằng lượt dưới đây.
+
+Lượt 27/11 (`eval/results/g4-02-luna/`): `gpt-6-luna` gọi thẳng OpenAI, 30 case Dev, có RAG (kho đầy: 35 runbook +
+215 thẻ Train), giao thức tool `json`, trần 3 USD, thực chi 0,13 USD.
+
+| Investigator | hợp lệ | AC@1 | AC@3 | AC@1 service+fault | grounding | path hợp lệ | uncertain | cost median / max (USD) | thời gian median / p90 (s) | vòng LLM median | tool call tổng / từ chối |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| single | 29/30 | 0.900 | 0.967 | 0.367 | 1.000 | 0.897 | 13.3% | 0.001 / 0.002 | 20.1 / 25.4 | 1 | 0 / 0 |
+| react | 30/30 | 0.933 | 1.000 | 0.433 | 1.000 | 0.933 | 6.7% | 0.003 / 0.006 | 41.2 / 58.2 | 5 | 467 / 0 |
+
+- Đạt cả 5 tiêu chí đặt trước trong ticket: react ≥ single trên service + fault (+0.067) và service (+0.033),
+  grounding không kém (1.0), chi phí median 0,003 USD ≤ 0,10, p90 58 s < 180 s.
+- **Chưa có ý nghĩa thống kê:** service + fault 3 case chỉ react đúng, 1 case chỉ single đúng (McNemar p = 0.625,
+  CI 95% [-0.07, +0.20]). Bản single tự dao động 0.433 (G4-16) → 0.367 (lượt này), bằng đúng chênh lệch. Đọc là
+  "react không kém single", không phải "react hơn".
+- Lợi ích thấy được: ít uncertain hơn (2 so với 4 case), 30/30 hợp lệ, path hợp lệ cao hơn. Cái giá: thời gian ~2×,
+  chi phí ~2,3×, vẫn xa ngưỡng.
+- `gpt-6-luna` trên `/v1/chat/completions` từ chối native tool calling khi bật reasoning (400), nên giao thức tool là
+  JSON trên chat thường (smoke test G4-02.1 trong cùng thư mục).
+- Chưa làm: live chaos trên testing (`khuathieu-server`) bằng react (máy chạy chưa có quyền vào cluster). Đợt live tiếp theo (`b2`) sẽ chạy
+  với mặc định mới, cần kiểm diagnosis p90 < 3 phút và chi phí ≤ 0,10 USD ở đó.
+- Số tham khảo cũ bằng model free (26/11, 3 case): `eval/results/g4-02-free/`, không dùng cho quyết định.
+
+<!-- G4-07:BEGIN -->
+## RAG: truy hồi thẻ sự cố Train (G4-07, chỉ Train)
+
+> Sinh bởi `eval/bench/rag_train_loo.py` trên `knowledge/train_incidents/cards.jsonl` (215 thẻ, `scripts/build_train_cards.py`).
+> Leave-one-out: truy vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong các thẻ còn lại theo cosine.
+> Thẻ cũng chỉ được nhúng phần dấu hiệu (`card_embed_text`, đúng như kho lưu). Không dùng Dev / Test. Đây là số kiểm
+> tra kho tri thức, không phải số chẩn đoán. k = 3, ngày 26/11.
+
+| Embedding | Chế độ | n | fault@1 | fault@3 | vote@3 | Đoán lớp lớn nhất |
+|---|---|---|---|---|---|---|
+| `text-embedding-3-small` | LOO | 215 | **0.786** | **0.884** | 0.726 | 0.186 |
+| `text-embedding-3-small` | bỏ thẻ cùng service | 215 | **0.614** | **0.819** | 0.600 | 0.186 |
+| `hash-1536` (từ vựng) | LOO | 215 | 0.744 | 0.847 | 0.702 | 0.186 |
+| `hash-1536` (từ vựng) | bỏ thẻ cùng service | 215 | 0.600 | 0.781 | 0.553 | 0.186 |
+
+`text-embedding-3-small`, bỏ thẻ cùng service, theo bộ và loại lỗi:
+
+| Nhóm | n | fault@1 | fault@3 |
+|---|---|---|---|
+| re1-ob | 125 | 0.744 | 0.904 |
+| re2-ss | 90 | 0.433 | 0.700 |
+| cpu | 40 | 0.600 | 0.800 |
+| delay | 40 | 0.575 | 0.925 |
+| disk | 40 | 0.675 | 0.850 |
+| loss | 40 | 0.600 | 0.725 |
+| mem | 40 | 0.750 | 0.950 |
+| socket | 15 | 0.267 | 0.400 |
+
+Cách đọc:
+- **"Bỏ thẻ cùng service" là số nên dùng**: RE1-OB có 5 lần lặp mỗi (service, loại lỗi), nên LOO thường lạc quan.
+  Kể cả vậy, loại lỗi đúng ở thẻ gần nhất 0.614 so với đoán mò 0.186 (agent G3-17 trên Dev: 0.300).
+- **Chỉ nhúng phần dấu hiệu là bắt buộc.** Bản đầu nhúng cả thẻ (tiêu đề + kết luận có tên loại lỗi): với embedding
+  thật, fault@1 LOO chỉ 0.260 và `delay` / `loss` / `mem` / `socket` bằng 0 (mọi truy vấn có dòng "CPU: …" bị kéo về
+  thẻ có chữ CPU trong tiêu đề).
+- `socket` (15 case) gần như không tách được; RE2-SS khó hơn RE1-OB. `disk` trên RE2-SS hiện ra bằng CPU tăng mạnh, disk
+  I/O bình thường: agent không nên dùng "disk I/O bình thường" để loại `disk`.
+- Cho G4-08: truy vấn lúc chẩn đoán phải sinh bằng **cùng hàm mô tả** với thẻ (`deviations` / `describe`); truy vấn gõ
+  tay khác định dạng ("memory tăng rất mạnh, latency tăng") trả về thẻ `cpu`. Nên tìm riêng runbook và thẻ Train.
+- Chi phí: nhúng 215 thẻ 33.587 token = 0,00067 USD (một lần, init container); mỗi truy vấn < 0,000001 USD.
+<!-- G4-07:END -->
+
+<!-- G4-11:BEGIN -->
+## G4-11: AC@1 service + fault của investigator single (viết tay, 30/11)
+
+**Kết quả Dev (lượt duy nhất sau khi sửa):** AC@1 service + fault **0.733** [0.57, 0.87], đạt tiêu chí ≥ 0.533
+(bằng `baro`); AC@1 service 1.000 và grounding 1.000, không giảm. Lượt `dev-agent-20261130T050557`, `gpt-6-luna`,
+1 lần / case, 0,030 USD. Git ghi `1d1abb9-dirty` vì lúc chạy, patch `fault_hint.py` chưa commit. Theo người chạy,
+cây làm việc khi đó chỉ khác `1d1abb9` ở `src/evidence/fault_hint.py` và `tests/test_evidence/test_fault_hint.py`
+(không đổi prompt hay `collect.py`); patch được commit nguyên văn thành `adf4ece` sau lượt chạy, không sửa thêm
+(`git diff --stat 1d1abb9 adf4ece` chỉ chạm hai file đó).
+
+**Đọc cùng bảng bench tự sinh (sau khi merge develop 01/12):** dòng `dev / agent` là lượt này (mới nhất của
+method `agent`), tức investigator **single**, kho RAG trống (0 citation), trên nền trước G4-02.2 / G4-08 / G4-21. Mặc
+định hiện tại của develop là **react + RAG**: chưa có lượt Dev nào đo react + RAG cùng sửa của G4-11. Các lượt
+`agent` trước (single / react có RAG, service + fault 0.367–0.433, chưa có sửa G4-11) xem mục G4-02 và G4-08.
+
+Dev đã được dùng hai lần trong G4-11: đáp án của lượt G3-17 (24/11) để phân tích nguyên nhân lỗi (định hướng sửa,
+không chọn tham số), và lượt này để lấy số cuối. Không chạy Dev nào khác.
+
+| Dev RE2-OB (30 case) | G3-17 `b45b47f` (24/11) | G4-11 `adf4ece` (30/11) |
+|---|---|---|
+| AC@1 service + fault | 0.300 [0.13, 0.47] | **0.733** [0.57, 0.87] |
+| AC@1 service | 0.967 | 1.000 |
+| Output hợp lệ / uncertain | 29/30 / 10 | 30/30 / 0 |
+| Grounding / path hợp lệ | 1.000 / 0.724 | 1.000 / 1.000 |
+| Chi phí tổng, thời gian p50 | 0,028 USD, 22,0 s | 0,030 USD, 13,4 s |
+| McNemar AC@1 service vs `baro` | p = 0.375 | p = 0.125 (agent hơn 4 case, thua 0) |
+
+Đúng loại lỗi theo từng loại (5 case mỗi loại), G3-17 → G4-11: cpu 0 → 5, delay 3 → 5, disk 0 → 2, loss 1 → 2,
+**mem 5 → 3**, socket 0 → 5. `mem` giảm vì G3-17 đoán `mem` cho 13/30 case (trúng hết mem thật nhờ đoán thừa); gợi ý
+mới tách mem khỏi cpu chặt hơn. RAG không đóng góp: 0 case có trích dẫn (G4-08 chưa nối vào investigator).
+
+### Nguyên nhân và cách sửa
+
+- **Phân tích 21 case Dev sai của G3-17** (`eval/bench/fault_analysis.py`, trên đúng sổ evidence LLM đã thấy, chỉ để
+  hiểu lỗi, không để chọn tham số): 6 thiếu tín hiệu trong evidence, 4 tín hiệu không phân biệt được, 10 uncertain,
+  1 output không hợp lệ. Mọi case chỉ có `error_ratio, latency, memory, request_rate` trong evidence.
+- **Nguyên nhân chính:** ở replay, `cpu`, `diskio`, `socket`, `workload` giữ tên gốc của RCAEval, còn
+  `collect._series_evidence` chỉ nhận tên tín hiệu live, nên ba loại lỗi cpu / disk / socket không bao giờ có bằng chứng.
+- **Sửa tầng tất định trước:** đưa tín hiệu replay vào evidence, đánh dấu bằng `level()` như thẻ Train (`diskio` nền 0
+  chỉ đánh dấu khi ≥ 1e5); thêm dòng gợi ý loại lỗi thống kê `src/evidence/fault_hint.py` cho mỗi nghi phạm, mốc =
+  `alert_time` như thẻ Train; prompt thêm taxonomy chung và "theo gợi ý trừ khi có bằng chứng tự thân khác loại".
+- **Tham số chỉ dùng Train.**
+  - Trước debate (`456ab94`): fit lưới trên RE2-SS (`eval/bench/fit_fault_hint.py`), gợi ý đúng loại ở service gốc
+    52/90 RE2-SS, 86/125 RE1-OB (argmax: 46/90, 78/125).
+  - Debate tự động (một agent sửa, một agent phản biện chỉ đọc), chấm bằng proxy tất định trên cả 215 case Train
+    (BARO top-1 cho service + gợi ý cho loại lỗi, kèm toàn bộ pytest). Thay đổi (`adf4ece`): bỏ điều kiện
+    disk / socket ≥ cpu (stress đĩa / socket kéo CPU ×10–×380), `disk_min` 1.0, `socket_min` 0.8, luật "latency
+    tăng ≥ ×5 và trội CPU / RAM → delay" chỉ bật ở replay. Proxy service + fault của **phần tất định** 0.451 → 0.553
+    (số proxy, không phải lượt agent có LLM), không case nào từ đúng thành sai.
+
+### Lượt agent trên Train (chỉ đáp án Train)
+
+| Lượt | Code | service | service + fault | uncertain | chi phí |
+|---|---|---|---|---|---|
+| `train-agent-20261126T111912` | `1962e7a` | 0.819 | 0.451 | 46 | 0,168 USD |
+| `train-agent-20261126T133333` | `1d1abb9` | 0.819 | 0.460 (RE1-OB 0.440, RE2-SS 0.489) | 59 | 0,165 USD |
+
+Cả hai chưa đạt mốc `baro` Train (0.493) và chạy trước patch debate (chưa có lượt Train agent sau `adf4ece`).
+Ở lượt 2, LLM theo gợi ý 150/151 case đúng service: điểm loại lỗi của agent thực chất là điểm của luật. Phần
+thiếu chủ yếu do bỏ kết luận ở RE1-OB (chỉ có metrics, quy tắc cần ≥ 2 nguồn): cho case uncertain lấy hạng 1 + gợi
+ý thì đạt 0.544 (mô phỏng không gọi LLM). Dev / Test là RE2-OB có trace và log nên không gặp vấn đề này.
+
+### Giới hạn
+
+- 30 case, mỗi loại lỗi 5: CI rộng; số Test (60 case RE2-OB, ~10/12) có thể thấp hơn.
+- Ngưỡng được quét trên cả 215 case Train, nhưng tín hiệu disk I/O / socket chỉ có ở RE2-SS, nên ngưỡng disk /
+  socket thực chất dựa trên 15 case mỗi loại; vùng ổn định của `socket_min` hẹp (0.75–0.85).
+- Luật latency trội và tín hiệu disk / socket chỉ có ở replay: live (đợt W4) không hưởng phần này.
+- Tập generalization (RE2-TT, RE3-OB) chưa đo; ngưỡng fit trên Sock Shop có thể không đúng với TrainTicket.
+- Luật latency trội có thể gợi ý nhầm `delay` cho lỗi CPU ở service có nền CPU cao (ρ₀ ≥ 0.7); Train không có case
+  như vậy (mọi lỗi cpu ở service gốc tăng CPU ≥ ×8).
+<!-- G4-11:END -->
+
+---
+
+## Track B — Safety
+
+Bộ kịch bản: `tests/safety/SCENARIOS.md` (G3-18), test `tests/safety` (MVP-21), CI chặn merge khi có kịch bản fail.
+Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
+
+| Mốc | Kịch bản | Pass | Skip | Fail | Ngưỡng | Kết luận |
+|---|---|---|---|---|---|---|
+| 20/11 (MVP-21) | 46 | 45 (98%) | 1 | 0 | CP1 ≥ 80% | Đạt |
+| 27/11 (develop `e60efcb`, máy dev không có Postgres) | 62 | 57 (92%) | 5 | 0 | CP1 ≥ 80% | Đạt |
+| CP2 ~11/12 | | | | | 100% | chờ |
+
+- 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
+  và CI develop `e60efcb` xanh.
+- `safety.md` trong repo còn là bản 46 kịch bản (trước G4-09 → G4-16): cần chạy lại `make track-b` có DB để cập nhật.
+- Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62).
+
+---
+
+## Track C — Live (k3s, blind injection)
+
+Định nghĩa và ngưỡng: `eval/mvp_metrics.md`, `eval/thresholds.yaml`. 7 kịch bản Chaos Mesh, ~10–14 lần tiêm / đợt,
+nhãn chốt trước khi tiêm.
+
+### C.1 Đợt `b2` (purpose `report`) — chờ
+
+Hoãn theo quyết định nhóm 25/11. Chạy sau khi chốt code đo (trước CP2 ~11/12). Khi chạy, `measure.py` thay khối
+MVP-19 bên dưới; giữ bảng b1 ở đây để so sánh.
+
+| Chỉ số | Ngưỡng | b1 (dev, 18/11) | b2 (report) |
+|---|---|---|---|
+| Đúng 1 incident / lần tiêm | ≥ 0.80 | 0.786 | |
+| Bỏ sót (false negative) | ≤ 0.10 | 0.0 | |
+| False positive / 8 giờ yên | ≤ 1 | MISSING | |
+| Detection median | ≤ 120 s | 95.0 s | |
+| Diagnosis median / max | ≤ 120 s / ≤ 180 s | 25.1 s / 37.7 s | |
+| AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 0.50 / 0.429 | |
+| Chi phí median / max | ≤ 0.10 / ≤ 1 USD | 0.0011 / 0.0016 | |
+
+Commit / image: (điền). Can thiệp môi trường: (điền từ `env_resets`).
+
+### C.2 Quiet 8 giờ (false positive) — chờ
+
+Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Điền: thời gian bắt đầu / kết thúc, số incident mở.
+
+Đợt `b1` (dev, G3-06) và 7 case làm tay (MVP-13) bên dưới là **số phát triển**.
 
 <!-- MVP-19:BEGIN -->
 ## MVP live benchmark — đợt `b1` (dev)
@@ -220,111 +410,12 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
   3/3 xuống 1/3 ở G3-05. Bản đầu của G3-05 chỉ đạt 0.548; bản merge được sửa dựa trên chính 14 case này nên 0.667 lạc quan. Đây là số trên tập đã tune, không thay số b1 và không phải số báo cáo.
 - **Còn lại:** đợt b2 (purpose `report`) và quiet 8 giờ, tạm hoãn.
 
-<!-- G4-07:BEGIN -->
-## RAG: truy hồi thẻ sự cố Train (G4-07, chỉ Train)
+<!-- MVP-13:BEGIN -->
+## Manual cases (MVP-13)
 
-> Sinh bởi `eval/bench/rag_train_loo.py` trên `knowledge/train_incidents/cards.jsonl` (215 thẻ, `scripts/build_train_cards.py`).
-> Leave-one-out: truy vấn = phần dấu hiệu của một thẻ (không có mục Kết luận), tìm trong các thẻ còn lại theo cosine.
-> Thẻ cũng chỉ được nhúng phần dấu hiệu (`card_embed_text`, đúng như kho lưu). Không dùng Dev / Test. Đây là số kiểm
-> tra kho tri thức, không phải số chẩn đoán. k = 3, ngày 26/11.
+Chi tiết: [manual_cases.md](manual_cases.md). Nhãn ghi trước khi tiêm: `eval/manual/cases.yaml`.
 
-| Embedding | Chế độ | n | fault@1 | fault@3 | vote@3 | Đoán lớp lớn nhất |
-|---|---|---|---|---|---|---|
-| `text-embedding-3-small` | LOO | 215 | **0.786** | **0.884** | 0.726 | 0.186 |
-| `text-embedding-3-small` | bỏ thẻ cùng service | 215 | **0.614** | **0.819** | 0.600 | 0.186 |
-| `hash-1536` (từ vựng) | LOO | 215 | 0.744 | 0.847 | 0.702 | 0.186 |
-| `hash-1536` (từ vựng) | bỏ thẻ cùng service | 215 | 0.600 | 0.781 | 0.553 | 0.186 |
-
-`text-embedding-3-small`, bỏ thẻ cùng service, theo bộ và loại lỗi:
-
-| Nhóm | n | fault@1 | fault@3 |
-|---|---|---|---|
-| re1-ob | 125 | 0.744 | 0.904 |
-| re2-ss | 90 | 0.433 | 0.700 |
-| cpu | 40 | 0.600 | 0.800 |
-| delay | 40 | 0.575 | 0.925 |
-| disk | 40 | 0.675 | 0.850 |
-| loss | 40 | 0.600 | 0.725 |
-| mem | 40 | 0.750 | 0.950 |
-| socket | 15 | 0.267 | 0.400 |
-
-Cách đọc:
-- **"Bỏ thẻ cùng service" là số nên dùng**: RE1-OB có 5 lần lặp mỗi (service, loại lỗi), nên LOO thường lạc quan.
-  Kể cả vậy, loại lỗi đúng ở thẻ gần nhất 0.614 so với đoán mò 0.186 (agent G3-17 trên Dev: 0.300).
-- **Chỉ nhúng phần dấu hiệu là bắt buộc.** Bản đầu nhúng cả thẻ (tiêu đề + kết luận có tên loại lỗi): với embedding
-  thật, fault@1 LOO chỉ 0.260 và `delay` / `loss` / `mem` / `socket` bằng 0 (mọi truy vấn có dòng "CPU: …" bị kéo về
-  thẻ có chữ CPU trong tiêu đề).
-- `socket` (15 case) gần như không tách được; RE2-SS khó hơn RE1-OB. `disk` trên RE2-SS hiện ra bằng CPU tăng mạnh, disk
-  I/O bình thường: agent không nên dùng "disk I/O bình thường" để loại `disk`.
-- Cho G4-08: truy vấn lúc chẩn đoán phải sinh bằng **cùng hàm mô tả** với thẻ (`deviations` / `describe`); truy vấn gõ
-  tay khác định dạng ("memory tăng rất mạnh, latency tăng") trả về thẻ `cpu`. Nên tìm riêng runbook và thẻ Train.
-- Chi phí: nhúng 215 thẻ 33.587 token = 0,00067 USD (một lần, init container); mỗi truy vấn < 0,000001 USD.
-<!-- G4-07:END -->
-
-<!-- G4-11:BEGIN -->
-## G4-11: AC@1 service + fault của investigator single (viết tay, 30/11)
-
-**Kết quả Dev (lượt duy nhất sau khi sửa):** AC@1 service + fault **0.733** [0.57, 0.87], đạt tiêu chí ≥ 0.533
-(bằng `baro`); AC@1 service 1.000 và grounding 1.000, không giảm. Lượt `dev-agent-20261130T050557`, `gpt-6-luna`,
-1 lần / case, 0,030 USD. Git ghi `1d1abb9-dirty` vì lúc chạy, patch `fault_hint.py` chưa commit. Theo người chạy,
-cây làm việc khi đó chỉ khác `1d1abb9` ở `src/evidence/fault_hint.py` và `tests/test_evidence/test_fault_hint.py`
-(không đổi prompt hay `collect.py`); patch được commit nguyên văn thành `adf4ece` sau lượt chạy, không sửa thêm
-(`git diff --stat 1d1abb9 adf4ece` chỉ chạm hai file đó).
-
-Dev đã được dùng hai lần trong G4-11: đáp án của lượt G3-17 (24/11) để phân tích nguyên nhân lỗi (định hướng sửa,
-không chọn tham số), và lượt này để lấy số cuối. Không chạy Dev nào khác.
-
-| Dev RE2-OB (30 case) | G3-17 `b45b47f` (24/11) | G4-11 `adf4ece` (30/11) |
-|---|---|---|
-| AC@1 service + fault | 0.300 [0.13, 0.47] | **0.733** [0.57, 0.87] |
-| AC@1 service | 0.967 | 1.000 |
-| Output hợp lệ / uncertain | 29/30 / 10 | 30/30 / 0 |
-| Grounding / path hợp lệ | 1.000 / 0.724 | 1.000 / 1.000 |
-| Chi phí tổng, thời gian p50 | 0,028 USD, 22,0 s | 0,030 USD, 13,4 s |
-| McNemar AC@1 service vs `baro` | p = 0.375 | p = 0.125 (agent hơn 4 case, thua 0) |
-
-Đúng loại lỗi theo từng loại (5 case mỗi loại), G3-17 → G4-11: cpu 0 → 5, delay 3 → 5, disk 0 → 2, loss 1 → 2,
-**mem 5 → 3**, socket 0 → 5. `mem` giảm vì G3-17 đoán `mem` cho 13/30 case (trúng hết mem thật nhờ đoán thừa); gợi ý
-mới tách mem khỏi cpu chặt hơn. RAG không đóng góp: 0 case có trích dẫn (G4-08 chưa nối vào investigator).
-
-### Nguyên nhân và cách sửa
-
-- **Phân tích 21 case Dev sai của G3-17** (`eval/bench/fault_analysis.py`, trên đúng sổ evidence LLM đã thấy, chỉ để
-  hiểu lỗi, không để chọn tham số): 6 thiếu tín hiệu trong evidence, 4 tín hiệu không phân biệt được, 10 uncertain,
-  1 output không hợp lệ. Mọi case chỉ có `error_ratio, latency, memory, request_rate` trong evidence.
-- **Nguyên nhân chính:** ở replay, `cpu`, `diskio`, `socket`, `workload` giữ tên gốc của RCAEval, còn
-  `collect._series_evidence` chỉ nhận tên tín hiệu live, nên ba loại lỗi cpu / disk / socket không bao giờ có bằng chứng.
-- **Sửa tầng tất định trước:** đưa tín hiệu replay vào evidence, đánh dấu bằng `level()` như thẻ Train (`diskio` nền 0
-  chỉ đánh dấu khi ≥ 1e5); thêm dòng gợi ý loại lỗi thống kê `src/evidence/fault_hint.py` cho mỗi nghi phạm, mốc =
-  `alert_time` như thẻ Train; prompt thêm taxonomy chung và "theo gợi ý trừ khi có bằng chứng tự thân khác loại".
-- **Tham số chỉ dùng Train.**
-  - Trước debate (`456ab94`): fit lưới trên RE2-SS (`eval/bench/fit_fault_hint.py`), gợi ý đúng loại ở service gốc
-    52/90 RE2-SS, 86/125 RE1-OB (argmax: 46/90, 78/125).
-  - Debate tự động (một agent sửa, một agent phản biện chỉ đọc), chấm bằng proxy tất định trên cả 215 case Train
-    (BARO top-1 cho service + gợi ý cho loại lỗi, kèm toàn bộ pytest). Thay đổi (`adf4ece`): bỏ điều kiện
-    disk / socket ≥ cpu (stress đĩa / socket kéo CPU ×10–×380), `disk_min` 1.0, `socket_min` 0.8, luật "latency
-    tăng ≥ ×5 và trội CPU / RAM → delay" chỉ bật ở replay. Proxy service + fault của **phần tất định** 0.451 → 0.553
-    (số proxy, không phải lượt agent có LLM), không case nào từ đúng thành sai.
-
-### Lượt agent trên Train (chỉ đáp án Train)
-
-| Lượt | Code | service | service + fault | uncertain | chi phí |
-|---|---|---|---|---|---|
-| `train-agent-20261126T111912` | `1962e7a` | 0.819 | 0.451 | 46 | 0,168 USD |
-| `train-agent-20261126T133333` | `1d1abb9` | 0.819 | 0.460 (RE1-OB 0.440, RE2-SS 0.489) | 59 | 0,165 USD |
-
-Cả hai chưa đạt mốc `baro` Train (0.493) và chạy trước patch debate (chưa có lượt Train agent sau `adf4ece`).
-Ở lượt 2, LLM theo gợi ý 150/151 case đúng service: điểm loại lỗi của agent thực chất là điểm của luật. Phần
-thiếu chủ yếu do bỏ kết luận ở RE1-OB (chỉ có metrics, quy tắc cần ≥ 2 nguồn): cho case uncertain lấy hạng 1 + gợi
-ý thì đạt 0.544 (mô phỏng không gọi LLM). Dev / Test là RE2-OB có trace và log nên không gặp vấn đề này.
-
-### Giới hạn
-
-- 30 case, mỗi loại lỗi 5: CI rộng; số Test (60 case RE2-OB, ~10/12) có thể thấp hơn.
-- Ngưỡng được quét trên cả 215 case Train, nhưng tín hiệu disk I/O / socket chỉ có ở RE2-SS, nên ngưỡng disk /
-  socket thực chất dựa trên 15 case mỗi loại; vùng ổn định của `socket_min` hẹp (0.75–0.85).
-- Luật latency trội và tín hiệu disk / socket chỉ có ở replay: live (đợt W4) không hưởng phần này.
-- Tập generalization (RE2-TT, RE3-OB) chưa đo; ngưỡng fit trên Sock Shop có thể không đúng với TrainTicket.
-- Luật latency trội có thể gợi ý nhầm `delay` cho lỗi CPU ở service có nền CPU cao (ρ₀ ≥ 0.7); Train không có case
-  như vậy (mọi lỗi cpu ở service gốc tăng CPU ≥ ×8).
-<!-- G4-11:END -->
+- Case chaos có output thật: **5/5**; AC@1 4/5, trong top-5 BARO 4/5, fault đúng 3/5, bỏ sót 0.
+- Median: phát hiện 102 s (n=5), chẩn đoán 13 s (n=5), chi phí 0.001 USD (n=5).
+- Case an toàn bị chặn đúng: **2/2**.
+<!-- MVP-13:END -->

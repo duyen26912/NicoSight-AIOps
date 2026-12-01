@@ -35,6 +35,9 @@ SOURCE_TABLES: dict[str, str] = {
     "train_incident": "train_incidents",
     "rejection": "rejection_reasons",
 }
+# G4-14: lý do reject đã bị Team Lead thu hồi (migration 004) không bao giờ trả cho agent.
+NOT_RETRACTED = "NOT EXISTS (SELECT 1 FROM rejection_retractions x WHERE x.rejection_id = rejection_reasons.id)"
+_ACTIVE: dict[str, str] = {"rejection_reasons": f" AND {NOT_RETRACTED}"}
 MAX_QUERY_CHARS = 2000
 MAX_K = 20
 
@@ -149,7 +152,7 @@ class KnowledgeHit:
 @dataclass(frozen=True)
 class SearchResult:
     hits: list[KnowledgeHit]
-    mode: Literal["vector", "keyword", "none"]
+    mode: Literal["vector", "keyword", "structured", "none"]
     embedding_model: str = ""
     input_tokens: int = 0
     cost_usd: float = 0.0
@@ -184,13 +187,48 @@ class KnowledgeStore:
     async def asearch(self, query: str, k: int = 5, sources: Sequence[str] | None = None) -> SearchResult:
         return await asyncio.to_thread(self.search, query, k, sources)
 
+    # ---- memory live (G4-10): khớp có cấu trúc theo service, không cần embedding ----
+    def rejections(self, services: Sequence[str], limit: int = 5) -> list[KnowledgeHit]:
+        """Lý do reject live (chưa bị thu hồi, G4-14) của đề xuất nhắm / kết luận một trong `services`, mới nhất trước."""
+        services = [s for s in dict.fromkeys(services) if s]
+        if not services:
+            return []
+        stmt = sql.SQL(
+            "SELECT 'rejection' AS kind, id, source, title, content, metadata, 1.0 AS score FROM rejection_reasons "
+            "WHERE source_split = 'live' AND (metadata->>'service' = ANY(%(s)s) OR metadata->>'target' = ANY(%(s)s)) "
+            f"AND {NOT_RETRACTED} "
+            "ORDER BY metadata->>'rejected_at' DESC NULLS LAST, id LIMIT %(k)s"
+        )
+        return self._run(stmt, {"s": services, "k": max(1, min(int(limit), MAX_K))})
+
+    def resolved_incidents(self, services: Sequence[str], *, exclude: str = "", limit: int = 3) -> list[dict]:
+        """Incident live đã resolved có root cause thuộc `services` (bảng incidents, G3-13), mới nhất trước."""
+        services = [s for s in dict.fromkeys(services) if s]
+        if not services:
+            return []
+        with self.database.transaction() as conn:
+            rows = conn.execute(
+                "SELECT id, data, rca FROM incidents WHERE data->>'status' = 'resolved' "
+                "AND rca->>'root_cause' = ANY(%s) AND id <> %s "
+                "ORDER BY data->>'resolved_at' DESC NULLS LAST, id LIMIT %s",
+                (services, exclude, max(1, min(int(limit), MAX_K))),
+            ).fetchall()
+        out = []
+        for inc_id, data, rca in rows:
+            rca = rca or {}
+            out.append({"id": inc_id, "resolved_at": data.get("resolved_at"), "root_cause": rca.get("root_cause"),
+                        "fault_type": rca.get("fault_type"), "confidence": rca.get("confidence"),
+                        "summary": (rca.get("summary") or "")[:300],
+                        "recommendation": rca.get("recommendation")})
+        return out
+
     def _vector(self, vec: Sequence[float], model: str, k: int, tables: list[tuple[str, str]]) -> list[KnowledgeHit]:
         parts = [
             sql.SQL(
                 "SELECT {kind} AS kind, id, source, title, content, metadata, "
                 "1 - (embedding <=> %(q)s::vector) AS score FROM {table} "
-                "WHERE embedding IS NOT NULL AND embedding_model = %(model)s"
-            ).format(kind=sql.Literal(kind), table=sql.Identifier(table))
+                "WHERE embedding IS NOT NULL AND embedding_model = %(model)s{active}"
+            ).format(kind=sql.Literal(kind), table=sql.Identifier(table), active=sql.SQL(_ACTIVE.get(table, "")))
             for kind, table in tables
         ]
         stmt = sql.SQL("SELECT * FROM ({}) h ORDER BY score DESC, id LIMIT %(k)s").format(
@@ -208,8 +246,8 @@ class KnowledgeStore:
             sql.SQL(
                 "SELECT {kind} AS kind, id, source, title, content, metadata, "
                 "ts_rank(tsv, to_tsquery('simple', %(q)s)) AS score FROM {table} "
-                "WHERE tsv @@ to_tsquery('simple', %(q)s)"
-            ).format(kind=sql.Literal(kind), table=sql.Identifier(table))
+                "WHERE tsv @@ to_tsquery('simple', %(q)s){active}"
+            ).format(kind=sql.Literal(kind), table=sql.Identifier(table), active=sql.SQL(_ACTIVE.get(table, "")))
             for kind, table in tables
         ]
         stmt = sql.SQL("SELECT * FROM ({}) h ORDER BY score DESC, id LIMIT %(k)s").format(
@@ -220,12 +258,25 @@ class KnowledgeStore:
     def _run(self, stmt, params) -> list[KnowledgeHit]:
         with self.database.transaction() as conn:
             rows = conn.execute(stmt, params).fetchall()
-        return [
+        hits = [
             KnowledgeHit(
                 id=r[1], kind=r[0], source=r[2], title=r[3], content=r[4], metadata=r[5] or {}, score=float(r[6])
             )
             for r in rows
         ]
+        return [h for h in hits if not _leaks(h)]
+
+
+def _leaks(hit: KnowledgeHit) -> bool:
+    """Lớp phòng thủ cuối (G4-09): DB đã chặn (migration 003) và ingest đã chặn, nhưng nếu bản ghi rò rỉ đề đánh giá
+    vẫn lọt vào (ghi tay bằng superuser, DB cũ chưa migrate) thì không trả cho agent."""
+    from src.services.knowledge_guard import record_leaks
+
+    leaks = record_leaks(hit.kind, hit.id, source=hit.source, title=hit.title, content=hit.content,
+                         metadata=hit.metadata)
+    if leaks:
+        logger.error("Bỏ tài liệu RAG rò rỉ đề đánh giá: %s", "; ".join(map(str, leaks[:3])))
+    return bool(leaks)
 
 
 def _tables(sources: Sequence[str] | None) -> list[tuple[str, str]]:

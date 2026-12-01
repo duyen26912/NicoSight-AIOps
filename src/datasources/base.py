@@ -48,6 +48,9 @@ class MetricSeries:
     service: str
     signal: str
     samples: list[Sample] = field(default_factory=list)
+    # PromQL đã chạy, thu hẹp về đúng nhãn của chuỗi này (G4-23): evidence chép vào `ref.query` để dashboard mở
+    # Prometheus đúng truy vấn. None khi nguồn không phải Prometheus (replay RCAEval) — không tự dựng.
+    query: str | None = None
 
 
 @dataclass(frozen=True)

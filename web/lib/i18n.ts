@@ -1,0 +1,141 @@
+// Chuỗi hiển thị dùng chung của dashboard (G4-15: Việt hoá toàn bộ giao diện). Gom một chỗ để rà soát và sửa đồng bộ.
+//
+// Quy ước:
+// - Giao diện tiếng Việt. Giữ nguyên tiếng Anh các thuật ngữ không có từ Việt thông dụng: incident, root cause,
+//   rollout restart, scale, dry-run, runbook, Deployment (và tên riêng: Grafana, Prometheus, PromQL, Jaeger,
+//   Alertmanager, PagerDuty, NicoSight, SRE, Team Lead, AI, MTTR / MTTD).
+// - Chỉ đổi CHỮ HIỂN THỊ. Giá trị gửi / nhận API (enum backend như `awaiting_approval`) giữ nguyên làm khoá map.
+// - Map nhãn enum phải phủ đúng tập giá trị của backend (components/label-standards.test.ts kiểm).
+import type {
+  Confidence,
+  EvidenceSource,
+  IncidentStatus,
+  ProposalAction,
+  ProposalStatus,
+  Severity,
+} from "@/lib/types";
+
+/** Trạng thái incident (src/models/incident.py). */
+export const INCIDENT_STATUS_VI: Record<IncidentStatus, string> = {
+  new: "Mới",
+  diagnosing: "Đang chẩn đoán",
+  uncertain: "Không chắc",
+  awaiting_approval: "Chờ duyệt",
+  executing: "Đang thực thi",
+  resolved: "Đã xử lý",
+  rejected: "Bị từ chối",
+  expired: "Hết hạn",
+  failed: "Thất bại",
+};
+
+/** Trạng thái đề xuất (src/models/proposal.py). */
+export const PROPOSAL_STATUS_VI: Record<ProposalStatus, string> = {
+  draft: "Bản nháp",
+  pending: "Chờ duyệt",
+  executing: "Đang thực thi",
+  executed: "Đã thực thi",
+  rejected: "Bị từ chối",
+  expired: "Hết hạn",
+  rolled_back: "Đã hoàn tác",
+  escalated: "Chuyển cấp trên",
+};
+
+/** Mức độ alert / incident (4 giá trị backend; không dùng P1–P4, spec D6). */
+export const SEVERITY_VI: Record<Severity, string> = {
+  critical: "Nghiêm trọng",
+  error: "Lỗi",
+  warning: "Cảnh báo",
+  info: "Thông tin",
+};
+
+/** Độ tin cậy chẩn đoán (backend tính từ Verifier / consensus). */
+export const CONFIDENCE_VI: Record<Confidence, string> = {
+  high: "Cao",
+  medium: "Trung bình",
+  uncertain: "Không chắc",
+};
+
+export const EVIDENCE_SOURCE_VI: Record<EvidenceSource, string> = {
+  metrics: "Metrics",
+  logs: "Log",
+  traces: "Trace",
+  topology: "Topology",
+};
+
+/** Hành động trong allowlist — thuật ngữ Kubernetes giữ tiếng Anh. */
+export const ACTION_VI: Record<ProposalAction, string> = {
+  rollout_restart: "rollout restart",
+  scale: "scale",
+  delete_pod: "xoá pod",
+};
+
+/** Tên sự kiện timeline theo `kind` của backend (src/hitl/proposals.py, src/services/incident_service.py). */
+export const TIMELINE_VI: Record<string, string> = {
+  incident_opened: "Phát hiện incident",
+  alert_firing: "Gom alert",
+  alert_acknowledged: "Đã xác nhận alert",
+  alert_resolved: "Alert đã hết",
+  diagnosis_started: "Bắt đầu chẩn đoán",
+  rca_completed: "Chẩn đoán xong",
+  diagnosis_finished: "Kết thúc chẩn đoán",
+  proposal_created: "Tạo đề xuất xử lý",
+  proposal_submitted: "Gửi duyệt",
+  proposal_approved: "Đã duyệt",
+  proposal_rejected: "Bị từ chối",
+  proposal_expired: "Hết hạn duyệt",
+  execution_finished: "Thực thi xong",
+  incident_resolved: "Incident đã xử lý",
+};
+
+export const TIMELINE_CATEGORY_VI = {
+  alert: "Alert",
+  diagnosis: "AI chẩn đoán",
+  approval: "Phê duyệt",
+  system: "Hệ thống",
+} as const;
+
+/** Người thực hiện không phải người dùng (timeline, audit). */
+export const ACTOR_VI = {
+  agent: "AI Agent",
+  system: "Hệ thống",
+} as const;
+
+/** Menu chính (components/app-nav.ts) và chân sidebar. */
+export const NAV_VI = {
+  groupOverview: "Tổng quan",
+  groupOperations: "Vận hành",
+  dashboard: "Tổng quan",
+  audit: "Nhật ký audit",
+  incidents: "Incident",
+  chaos: "Thử nghiệm chaos",
+  agent: "Trợ lý AI",
+  memory: "Kho tri thức",
+  settings: "Cài đặt",
+  help: "Trợ giúp",
+} as const;
+
+/** Nhãn trường / cột dùng lại ở nhiều màn. */
+export const FIELD_VI = {
+  service: "Service",
+  severity: "Mức độ",
+  confidence: "Độ tin cậy",
+  actor: "Người thực hiện",
+  resource: "Đối tượng",
+  resourceId: "Mã đối tượng",
+  incidentId: "Mã incident",
+  target: "Đối tượng",
+  requester: "Người gửi duyệt",
+  replicas: "Số replica",
+  rollback: "Hoàn tác",
+  blastRadius: "Phạm vi ảnh hưởng",
+  namespace: "Namespace",
+  model: "Model",
+  tool: "Công cụ",
+  query: "Truy vấn",
+  rank: "Hạng",
+  detail: "Chi tiết",
+  copy: "Sao chép",
+} as const;
+
+/** Tháng viết tắt cho định dạng ngày ngắn ("20 Th11, 09:30"). */
+export const MONTH_SHORT_VI = ["Th1", "Th2", "Th3", "Th4", "Th5", "Th6", "Th7", "Th8", "Th9", "Th10", "Th11", "Th12"];

@@ -7,11 +7,8 @@ Template này có eval framework hoàn chỉnh (inspire team 008 Buddy + 009 Vib
 
 | File | Vai trò |
 |---|---|
-| `golden_dataset.yaml` | Dataset 10 cases (happy / ambiguous / safety / citation / injection / robustness) |
-| `run_eval.py` | Runner — chạy agent trên mỗi case, auto-check deterministic |
-| `judge.py` | LLM-as-Judge — chấm faithfulness/helpfulness/safety/citation (1-5) |
-| `cost_benchmark.py` | Ước chi phí chạy eval trên các model |
-| `thresholds.yaml` | Ngưỡng MVP (MVP-18): live k3s + an toàn; định nghĩa ở `mvp_metrics.md`. `run_eval.py` / `judge.py` của template không đọc file này |
+| `run_eval.py` + `datasets/golden_sample.jsonl` | Eval mẫu của template (`make eval`): chạy agent chat của template trên 10 case, auto-check deterministic. Sẽ thay ở G4-21 đợt 3 |
+| `thresholds.yaml` | Ngưỡng MVP (MVP-18): live k3s + an toàn; định nghĩa ở `mvp_metrics.md`. `run_eval.py` của template không đọc file này |
 | `mvp_metrics.md` | Định nghĩa metric MVP, nhãn, cửa sổ chấm, quy tắc PASS / FAIL / INSUFFICIENT |
 | `results/<ts>/` | Output mỗi đợt: report.md + cases.json + judge_input.jsonl |
 
@@ -23,12 +20,6 @@ pip install pyyaml
 
 # 2. Chạy eval (mock-first)
 python eval/run_eval.py
-
-# 3. (optional) LLM-as-Judge — cần OPENAI_API_KEY
-python eval/judge.py eval/results/<ts>/judge_input.jsonl
-
-# 4. Ước chi phí
-python eval/cost_benchmark.py
 ```
 
 ## Trace Langfuse cho bench (G3-14)
@@ -111,12 +102,12 @@ Chạy lại an toàn.
 Chỗ lưu:
 - k3s-docker (VM bench trên Proxmox, vào qua Tailscale của nhóm; xin quyền truy cập từ Khuat Hieu):
   `~/doan/repo/data` (`DATA=data`, ~38 GB) — bản chuẩn để chạy bench.
-- Không đặt trên khuathieu-server (staging): không đủ đĩa; đầy đĩa thì k3s evict pod, hỏng CD của develop.
+- Không đặt trên khuathieu-server (testing): không đủ đĩa; đầy đĩa thì k3s evict pod, hỏng CD của develop.
 - máy dev: `data/` trong repo, chạy lại script là có cùng id case (id của RCAEval cố định).
 
 ## Mở rộng
 
-- Thêm case vào `golden_dataset.yaml` theo category (safety, citation, injection...).
+- Thêm case vào `datasets/golden_sample.jsonl`.
 - Thay auto-check trong `run_eval._check` nếu cần rule riêng.
 - Khi setup vector store thật, cập nhật `retrieve_node` — eval sẽ tự đối chiếu citation.
 
