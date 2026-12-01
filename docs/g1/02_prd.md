@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.9 | Ngày cập nhật | 30/11/2026 |
+| Phiên bản | v2.10 | Ngày cập nhật | 01/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -721,11 +721,11 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `POST /alerts/pagerduty` | Mock PagerDuty (token) | Nhận sự kiện theo schema Events API v2 |
 | `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian) và chi tiết incident |
 | `POST /incidents/{id}/diagnose` | SRE | Chạy lại chẩn đoán |
-| `GET` · `PUT /incidents/{id}/postmortem` | SRE (PUT), cả hai (GET) | Lấy post-mortem tự sinh (Markdown); SRE sửa trước khi lưu |
+| `GET` · `PUT /incidents/{id}/postmortem` | SRE (PUT), cả hai (GET) | Lấy post-mortem tự sinh (4 phần Markdown); SRE sửa trước khi lưu, mỗi lần lưu là một revision, có audit |
 | `POST /incidents/{id}/proposals` | SRE | Tự tạo đề xuất từ allowlist; trả dry-run, rollback, blast radius |
 | `POST /proposals/{id}/submit` | SRE | Gửi duyệt, người gọi trở thành requester |
 | `POST /proposals/{id}/approve` · `/reject` | Team Lead | Duyệt (kiểm tra lại rồi thực thi) hoặc từ chối kèm lý do |
-| `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain |
+| `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain; `?incident_id=` chỉ lấy bản ghi của một incident (ai đã xem, gửi duyệt, duyệt, thực thi) |
 | `GET /knowledge/summary` · `GET /knowledge/rejections` · `GET /knowledge/runbooks[/{id}]` | SRE, Team Lead | Xem kho tri thức / memory (v2.5, [F9](#f9)): số bản ghi theo nguồn, số thẻ sự cố Train theo bộ × loại lỗi (`train_breakdown`), lý do bị từ chối (lọc, số lần được trích), nội dung runbook |
 | `POST /knowledge/rejections/{id}/retract` | Team Lead | Thu hồi một lý do bị từ chối, lý do thu hồi bắt buộc, có audit; chỉ thêm, agent bỏ qua lý do đã thu hồi (v2.5) |
 | `POST /chaos` · `POST /chaos/reset` | Người dùng / Team Lead | Inject 1 trong 7 kịch bản; reset môi trường (chỉ Team Lead) |
@@ -793,6 +793,27 @@ Quyền: SRE. Request:
 }
 ```
 Lỗi: `403` nếu thao tác ngoài allowlist, ngoài namespace `boutique`, target bị cấm với thao tác đó (`loadgenerator`; scale / delete pod `redis-cart`) hoặc `pod` không thuộc `target` · `422` nếu tham số không khớp thao tác (vd. `pod` với restart).
+
+#### `GET` · `PUT /incidents/{id}/postmortem`
+
+Chỉ có cho incident đã kết thúc (`resolved`, `failed`, `rejected`, `expired`). Chưa ai lưu thì `GET` trả bản nháp sinh bằng code từ timeline, kết quả RCA, đề xuất và audit log của incident (`status: "draft"`, `revision: 0`); đã lưu thì trả revision mới nhất. Response `200`:
+```json
+{
+  "incident_id": "inc-9a0b1c2d3e",
+  "status": "saved",
+  "revision": 1,
+  "sections": { "timeline": "- **01:01:00 UTC** · `incident_opened` · …", "root_cause": "…", "remediation": "…", "outcome": "…" },
+  "markdown": "# Post-mortem inc-9a0b1c2d3e\n\n## Timeline\n…",
+  "generated_at": "2026-11-20T01:11:00Z",
+  "saved_by": "sre2",
+  "saved_at": "2026-11-20T01:20:00Z"
+}
+```
+`PUT` (chỉ SRE) nhận `{ "sections": { 4 phần }, "base_revision": 1 }`, lưu thành revision mới (chỉ thêm, không sửa revision cũ) và ghi audit `postmortem.save` (kèm sha256 nội dung). Các phần chứa chữ lấy từ alert bên ngoài: backend escape Markdown, dashboard render không cho HTML thô. Lỗi: `403 ROLE_FORBIDDEN` (Team Lead lưu) · `404` · `409 INCIDENT_NOT_ENDED` · `409 POSTMORTEM_CONFLICT` (`base_revision` khác revision hiện tại: có người vừa lưu, không ghi đè) · `422` (thiếu phần, phần dài quá 20.000 ký tự). Mọi lần gọi `PUT`, kể cả bị chặn, có đúng 1 bản ghi audit.
+
+#### `GET /audit?incident_id={id}`
+
+Cùng dạng `GET /audit`, chỉ gồm bản ghi có `target` là incident hoặc đề xuất `p_…` của nó, hoặc `detail.incident_id` là incident. Có thêm action `incident.view`: ghi lần đầu mỗi người mở chi tiết incident, để biết ai đã xem. `chain_ok` vẫn tính trên toàn bộ log.
 
 #### `POST /proposals/{id}/submit`
 
@@ -1037,4 +1058,5 @@ gantt
 | 27/11/2026 | 2.7 | 8.2: ghi chú hiện thực theo code. Bước 4 chạy investigator ReAct có giới hạn (mặc định từ 27/11, theo so sánh 30 case Dev), bản 1 lần gọi là đường lùi; bảng AgentState thay bằng trạng thái thật (`InvestigationContext` / `RunResult` / `RCAResult`). Ticket G4-02 | Đỗ Hoàng |
 | 29/11/2026 | 2.8 | Ràng buộc bảo mật (mục 10): công cụ giám sát không còn "không expose" tuyệt đối. Production cho xem Grafana / Prometheus / Jaeger / Alertmanager qua nginx TLS trên subdomain riêng, chỉ sau khi đăng nhập dashboard (cookie session domain cha + `auth_request`), chặn mọi đường ghi; không thêm SSO / IdP (vẫn Out of scope). Lý do: deeplink từ evidence (G4-23) phải mở được khi giám khảo xem qua domain public, không có Tailscale. Ticket G4-25 | Khuất Duy Hiếu |
 | 30/11/2026 | 2.9 | Phạm vi (3.2, 3.3, 8.4): chuyển thông báo Slack từ Ngoài phạm vi sang Mở rộng E.7 (P2, sau MVP). Chỉ thông báo, không duyệt từ Slack; channel riêng testing / production; severity `warning` trở lên. Email vẫn ngoài phạm vi, Telegram để sau. Lý do: SRE / Team Lead biết có incident và đề xuất chờ duyệt khi không mở dashboard. Ticket G5-01 | Khuất Duy Hiếu |
+| 01/12/2026 | 2.10 | API (8.3): chi tiết `GET` · `PUT /incidents/{id}/postmortem` (4 phần Markdown, revision chỉ thêm, `base_revision` chống ghi đè, 409 `INCIDENT_NOT_ENDED` / `POSTMORTEM_CONFLICT`, audit `postmortem.save`) và `GET /audit?incident_id=` kèm action `incident.view` (ai đã xem). Lý do: chốt contract US06 (F8) để backend và dashboard làm song song. Ticket G5-03, G5-04 | Khuất Duy Hiếu |
 

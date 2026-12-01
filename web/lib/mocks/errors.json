@@ -82,5 +82,17 @@
       "code": "KNOWLEDGE_UNAVAILABLE",
       "message": "Chưa cấu hình cơ sở dữ liệu nên chưa có kho tri thức"
     }
+  },
+  "INCIDENT_NOT_ENDED": {
+    "error": {
+      "code": "INCIDENT_NOT_ENDED",
+      "message": "Incident đang ở trạng thái awaiting_approval, chỉ có post-mortem khi đã kết thúc"
+    }
+  },
+  "POSTMORTEM_CONFLICT": {
+    "error": {
+      "code": "POSTMORTEM_CONFLICT",
+      "message": "Post-mortem đã được lưu ở revision 2 (đang sửa từ 1); tải lại rồi sửa tiếp"
+    }
   }
 }

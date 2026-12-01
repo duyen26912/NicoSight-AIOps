@@ -13,7 +13,8 @@ export type ErrorCode =
   | "ROLE_FORBIDDEN" | "SELF_APPROVAL_FORBIDDEN" | "ACTION_NOT_ALLOWED" | "FORBIDDEN"
   | "NOT_FOUND" | "INVALID_STATE" | "CHAOS_ALREADY_RUNNING"
   | "PROPOSAL_EXPIRED" | "CHAOS_COOLDOWN" | "VALIDATION_ERROR" | "NOT_IMPLEMENTED"
-  | "ALREADY_RETRACTED" | "KNOWLEDGE_LEAK" | "KNOWLEDGE_UNAVAILABLE";
+  | "ALREADY_RETRACTED" | "KNOWLEDGE_LEAK" | "KNOWLEDGE_UNAVAILABLE"
+  | "INCIDENT_NOT_ENDED" | "POSTMORTEM_CONFLICT";
 
 // ---------- auth ----------
 export type Role = "sre" | "lead";
@@ -223,6 +224,39 @@ export interface AuditLog {
   items: AuditRecord[];
   chain_ok: boolean;
   broken_at: number | null;
+}
+
+// GET /audit?incident_id=<id> (G5-04): cùng shape AuditLog, chỉ bản ghi thuộc incident — target là incident hoặc
+// proposal `p_…` của nó, hoặc detail.incident_id. Action "incident.view" = lần đầu một người mở chi tiết incident.
+// chain_ok / broken_at vẫn tính trên toàn bộ log.
+
+// ---------- post-mortem (G5-03, src/models/postmortem.py) ----------
+// GET /incidents/{id}/postmortem (SRE + Team Lead), PUT (chỉ SRE). Chỉ incident đã kết thúc
+// (resolved | failed | rejected | expired), còn lại 409 INCIDENT_NOT_ENDED.
+// Các phần là Markdown có chữ lấy từ alert bên ngoài: render KHÔNG cho HTML thô.
+export type PostMortemStatus = "draft" | "saved";
+
+export interface PostMortemSections {
+  timeline: string;
+  root_cause: string;
+  remediation: string;
+  outcome: string; // mỗi phần ≤ 20.000 ký tự
+}
+
+export interface PostMortemUpdate {
+  sections: PostMortemSections;
+  base_revision: number; // = revision đang sửa; lệch → 409 POSTMORTEM_CONFLICT
+}
+
+export interface PostMortem {
+  incident_id: string;
+  status: PostMortemStatus; // draft = bản tự sinh chưa ai lưu (revision 0)
+  revision: number;
+  sections: PostMortemSections;
+  markdown: string; // cả bài ghép từ 4 phần
+  generated_at: string;
+  saved_by: string | null;
+  saved_at: string | null;
 }
 
 // ---------- chaos ----------

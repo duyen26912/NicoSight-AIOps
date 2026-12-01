@@ -30,6 +30,7 @@ from src.models.knowledge import (
     SourceStats,
     TrainBucket,
 )
+from src.models.postmortem import PostMortem, PostMortemSections, PostMortemUpdate
 from src.models.proposal import Proposal, ProposalCreate
 from src.models.rca import Evidence, RCAResult, Recommendation, Suspect
 
@@ -46,6 +47,8 @@ MVP_ENDPOINTS = {
     ("get", "/api/v1/incidents"),
     ("get", "/api/v1/incidents/{incident_id}"),
     ("post", "/api/v1/incidents/{incident_id}/diagnose"),
+    ("get", "/api/v1/incidents/{incident_id}/postmortem"),
+    ("put", "/api/v1/incidents/{incident_id}/postmortem"),
     ("post", "/api/v1/incidents/{incident_id}/proposals"),
     ("get", "/api/v1/proposals/{proposal_id}"),
     ("post", "/api/v1/proposals/{proposal_id}/submit"),
@@ -158,6 +161,12 @@ def test_mocks_validate_against_models():
     log = AuditLog.model_validate(_load("audit"))
     assert log.chain_ok and verify_chain(sorted(log.items, key=lambda r: r.id)) is None
 
+    inc_log = AuditLog.model_validate(_load("audit.incident.resolved"))  # G5-04
+    assert inc_log.chain_ok and verify_chain(sorted(inc_log.items, key=lambda r: r.id)) is None
+    assert {"incident.view", "proposal.approve", "executor.run"} <= {r.action for r in inc_log.items}
+    draft, saved = PostMortem.model_validate(_load("postmortem.draft")), PostMortem.model_validate(_load("postmortem.saved"))
+    assert (draft.status, draft.revision, saved.status, saved.revision) == ("draft", 0, "saved", 1)
+
     pending = IncidentDetail.model_validate(_load("incident.awaiting_approval"))
     assert pending.proposals[0].status == "pending" and pending.proposals[0].requester == "sre1"
     assert IncidentDetail.model_validate(_load("incident.draft_proposal")).proposals[0].status == "draft"
@@ -194,6 +203,9 @@ TS_TO_MODEL = {
     "RunbookSectionRef": RunbookSectionRef,
     "RunbookSection": RunbookSection,
     "RunbookDetail": RunbookDetail,
+    "PostMortem": PostMortem,
+    "PostMortemSections": PostMortemSections,
+    "PostMortemUpdate": PostMortemUpdate,
 }
 
 
