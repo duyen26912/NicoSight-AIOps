@@ -14,7 +14,6 @@ import {
   SearchXIcon,
   ShieldAlertIcon,
   ShieldCheckIcon,
-  XIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -33,7 +32,6 @@ import type { AuditLog, AuditRecord } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { IncidentSearch } from "../incidents/filter-bar";
-import { RANGES } from "../incidents/filters";
 import { AUDIT_LIMIT } from "./audit-api";
 import { AuditDetail } from "./audit-detail";
 import { AUDIT_FILTER_GRID, AuditFilterBar } from "./audit-filter-bar";
@@ -46,9 +44,8 @@ import {
 } from "./display";
 import { applyAuditFilters, distinctValues, hasActiveFilters, useAuditFilters } from "./filters";
 import { ActionBadge, OutcomeBadge } from "./badges";
-import { downloadCsv, summarize, volume, type VolumeBucket } from "./insights";
+import { downloadCsv, summarize } from "./insights";
 import { useAuditLog } from "./use-audit";
-import { VolumeChart, VolumeLegend } from "./volume-chart";
 
 const COLUMNS = 7;
 const PAGE_SIZE = 10; // 10 bản ghi / trang, xem tiếp ở trang sau
@@ -57,36 +54,22 @@ export function AuditView() {
   const { filters, setFilter, clearFilters } = useAuditFilters();
   const { data, error, loading, fetching, updatedAt, pollMs, limit, loadOlder, refresh } = useAuditLog();
   const [selected, setSelected] = useState<AuditRecord | null>(null);
-
   const items = useMemo(() => data?.items ?? [], [data]);
-  const rows = useMemo(() => applyAuditFilters(items, filters), [items, filters]);
-  // Bấm một cột của biểu đồ lượng sự kiện → lọc thêm theo khoảng thời gian của cột đó (không ghi lên URL).
-  const [bucket, setBucket] = useState<VolumeBucket | null>(null);
-  const visible = useMemo(
-    () => (bucket ? rows.filter((r) => Date.parse(r.at) >= bucket.start && Date.parse(r.at) < bucket.end) : rows),
-    [rows, bucket],
-  );
+  const visible = useMemo(() => applyAuditFilters(items, filters), [items, filters]);
   const summary = useMemo(() => summarize(visible), [visible]);
-  const nowMs = updatedAt?.getTime() ?? 0;
-  const chart = useMemo(
-    () => volume(rows, filters.range && nowMs ? { from: nowMs - RANGES[filters.range].ms, to: nowMs } : undefined),
-    [rows, filters.range, nowMs],
-  );
   const actors = useMemo(() => distinctValues(items, "actor"), [items]);
   const actions = useMemo(() => distinctValues(items, "action"), [items]);
-  const { pageRows, ...pager } = usePagination(visible, PAGE_SIZE, `${JSON.stringify(filters)}|${bucket?.start ?? ""}`);
+  const { pageRows, ...pager } = usePagination(visible, PAGE_SIZE, JSON.stringify(filters));
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
         title="Nhật ký audit"
         description={
-          <>
-            <span className="block">Lịch sử thao tác đăng nhập, đề xuất, duyệt, thực thi và chaos</span>
-            <MetaLine className="mt-1">
-              <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
-            </MetaLine>
-          </>
+          // Như Tổng quan: dưới tiêu đề chỉ có dòng trạng thái cập nhật.
+          <MetaLine>
+            <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
+          </MetaLine>
         }
         actions={
           <>
@@ -120,11 +103,16 @@ export function AuditView() {
         />
       ) : null}
 
-      <ChainStatus data={data} limit={limit} />
-
-      {/* Tóm tắt theo bộ lọc đang áp dụng (PagerDuty Analytics). Bấm thẻ để lọc theo mục đó, bấm lại để bỏ. */}
+      {/* Tóm tắt theo bộ lọc đang áp dụng: chỉ hiển thị, không bấm được. Lọc dùng hàng bộ lọc của bảng Bản ghi. */}
       <section aria-label="Tóm tắt audit" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Tổng sự kiện" icon={ScrollTextIcon} tone="info" loading={loading && !data} value={data ? summary.total : "—"} footnote="Theo bộ lọc đang áp dụng" />
+        <StatCard
+          label="Tổng sự kiện"
+          icon={ScrollTextIcon}
+          tone="info"
+          loading={loading && !data}
+          value={data ? summary.total : "—"}
+          footnote="Theo bộ lọc đang áp dụng"
+        />
         <StatCard
           label="Bị chặn"
           icon={BanIcon}
@@ -133,8 +121,6 @@ export function AuditView() {
           value={data ? summary.blocked : "—"}
           valueClassName={cn(summary.blocked > 0 && "text-critical")}
           footnote="Sai vai trò, tự duyệt, ngoài allowlist"
-          pressed={filters.outcome === "blocked"}
-          onClick={() => setFilter("outcome", filters.outcome === "blocked" ? null : "blocked")}
         />
         <StatCard
           label="Lỗi"
@@ -143,8 +129,6 @@ export function AuditView() {
           loading={loading && !data}
           value={data ? summary.error : "—"}
           footnote="Thao tác gặp lỗi khi chạy"
-          pressed={filters.outcome === "error"}
-          onClick={() => setFilter("outcome", filters.outcome === "error" ? null : "error")}
         />
         <StatCard
           label="Phê duyệt"
@@ -153,36 +137,11 @@ export function AuditView() {
           loading={loading && !data}
           value={data ? summary.approvals : "—"}
           footnote="Team Lead duyệt thành công"
-          pressed={filters.action === "proposal.approve"}
-          onClick={() => setFilter("action", filters.action === "proposal.approve" ? null : "proposal.approve")}
         />
       </section>
 
-      {/* Lượng sự kiện theo thời gian (Grafana Explore log volume). Bấm một cột để lọc bảng theo khoảng đó. */}
-      <Card className="gap-3">
-        <CardHeader>
-          <div className="min-w-0">
-            <CardTitle className="text-base font-medium">Lượng sự kiện</CardTitle>
-            <CardDescription>Theo thời gian và kết quả, bấm một cột để xem các bản ghi trong khoảng đó</CardDescription>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <VolumeLegend />
-            {bucket ? (
-              <Button variant="outline" size="sm" onClick={() => setBucket(null)}>
-                Đang xem {formatDateTime(new Date(bucket.start).toISOString())} – {formatDateTime(new Date(bucket.end).toISOString())}
-                <XIcon aria-hidden />
-              </Button>
-            ) : null}
-          </div>
-          {chart.length ? (
-            <VolumeChart data={chart} selected={bucket?.start ?? null} onSelect={setBucket} />
-          ) : (
-            <p className="py-8 text-center text-sm text-muted-foreground">{loading && !data ? "Đang tải…" : "Không có sự kiện nào theo bộ lọc này."}</p>
-          )}
-        </CardContent>
-      </Card>
+      {/* Trạng thái hash chain nằm dưới 4 thẻ tóm tắt. */}
+      <ChainStatus data={data} limit={limit} />
 
       <Card className="gap-0 py-0">
         <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", AUDIT_FILTER_GRID)}>
