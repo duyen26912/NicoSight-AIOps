@@ -161,7 +161,7 @@ def test_logs_are_redacted_filtered_and_limited():
     w = World(PromDS(logs=lines))
     res = w.run("fetch_logs", service=ROOT_CAUSE, minutes=10)
     assert res.ok and "4432" not in res.content and "672" not in res.content and "someone@example.com" not in res.content
-    assert "[masked]" in res.content and "2 dòng log" in res.content
+    assert "2 dòng log" in res.content and "INFO payment request received" in res.content
     _, (svc, window, _limit) = w.ds.calls[-1]
     assert svc == ROOT_CAUSE and window.duration == timedelta(minutes=10)
     assert "1 dòng" in w.run("fetch_logs", service=ROOT_CAUSE, contains="REFUSED").content
@@ -219,3 +219,44 @@ def test_deployment_hides_env_and_reports_resources():
     assert "revision 3" in res.content and "2026-12-01T07:00:00Z" in res.content
     assert "hunter22" not in res.content and "REDIS_ADDR" not in res.content
     assert w.k8s.calls == [("deployment", ROOT_CAUSE, "boutique")]
+
+
+# ---------------- G5-09: chất lượng ----------------
+def test_list_incidents_open_filter_in_one_call():
+    w = World()
+    a = w.alert("fp1").incident.id
+    w.incidents.ingest(Alert(source="alertmanager", dedup_key="fp1", name="HighErrorRate", service=ROOT_CAUSE,
+                             status="resolved"), action="resolve")
+    b = w.alert("fp2", service="frontend").incident.id
+    res = w.run("list_incidents", status="open")
+    assert res.ok and b in res.content and a not in res.content
+    assert a in w.run("list_incidents", status="resolved").content
+
+
+def test_promql_description_names_real_labels():
+    desc = ct.CHAT_TOOLS["query_promql"].description
+    for needle in ("aiops:service_request_rate:1m", "`service`", "`client`, `server`", "`service_name`",
+                   "KHÔNG có nhãn `namespace`", "container_memory_working_set_bytes"):
+        assert needle in desc
+
+
+def test_json_logs_are_compacted_and_newest_kept_within_budget():
+    from src.agents.tools.chat_telemetry import LOG_BUDGET, compact_log_line
+
+    big = ('2026-12-01T08:30:01.123456789Z {"severity":"info","time":"x","message":"Transaction processed: visa '
+           'ending 0454","pid":1,"hostname":"paymentservice-abc","name":"paymentservice-charge","request":'
+           + '{"a":"' + "y" * 400 + '"}}')
+    assert compact_log_line(big) == "08:30:01 INFO Transaction processed: visa ending 0454"
+    assert compact_log_line('2026-12-01T08:30:02Z {"level":"error","msg":"charge failed","error":"card 4111 1111 '
+                            '1111 1111 declined"}') == "08:30:02 ERROR charge failed error=card [masked-card] declined"
+    assert compact_log_line("plain line credit 4111-1111-1111-1111") == "plain line credit [masked-card]"
+    lines = [LogLine(ROOT_CAUSE, f"{ROOT_CAUSE}-abc", f"2026-12-01T08:00:{i:02d}Z " + "z" * 300) for i in range(40)]
+    w = World(PromDS(logs=lines))
+    res = w.run("fetch_logs", service=ROOT_CAUSE, limit=40)
+    assert res.ok and "bỏ" in res.content and "dòng cũ hơn" in res.content
+    assert "08:00:39" in res.content and "08:00:00" not in res.content  # giữ dòng mới nhất
+    assert len(res.content) <= LOG_BUDGET + 300 and "cắt bớt" not in res.content
+    real = [LogLine(ROOT_CAUSE, f"{ROOT_CAUSE}-abc", big.replace("08:30:01", f"08:30:{i:02d}")) for i in range(20)]
+    short = World(PromDS(logs=real))
+    out = short.run("fetch_logs", service=ROOT_CAUSE, limit=20)
+    assert out.content.count("\nabc | ") == 20 and "bỏ" not in out.content
