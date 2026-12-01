@@ -251,3 +251,42 @@ def test_rel_floor_no_effect_on_error_ratio_and_request_rate(values, signal):
     old = detect(s, PARAMS)
     assert old is not None
     assert detect(s, AnomalyParams(rel_floor=10.0)) == old
+
+
+# ---------------- latency_min_delta (ghi đè min_delta của latency) ----------------
+
+
+def test_latency_min_delta_default_none_and_only_latency_tunable():
+    assert AnomalyParams().latency_min_delta is None
+    assert SIGNAL_RULES["latency_p99_seconds"].tunable_min_delta is True
+    assert SIGNAL_RULES["error_ratio"].tunable_min_delta is False
+    assert SIGNAL_RULES["request_rate"].tunable_min_delta is False
+
+
+@pytest.mark.parametrize("values,signal", [
+    ([0.1] * 58 + [0.9, 0.9], "latency_p99_seconds"),
+    ([0.1] * 58 + [0.16, 0.16], "latency_p99_seconds"),
+    ([0.0] * 58 + [0.1, 0.1], "error_ratio"),
+])
+def test_latency_min_delta_none_reproduces_old_results(values, signal):
+    s = _series(values, signal)
+    assert detect(s, AnomalyParams(latency_min_delta=None)) == detect(s, PARAMS)
+
+
+def test_latency_min_delta_suppresses_deviation_below_it():
+    s = _series([0.1] * 58 + [0.2, 0.2], "latency_p99_seconds")  # Δ 0.1 s, z = 0.1 / 0.02 = 5
+    assert detect(s, AnomalyParams(latency_min_delta=0.05)) is not None
+    assert detect(s, AnomalyParams(latency_min_delta=0.2)) is None
+    # vẫn lấy max với sàn tương đối: 1.0 × 0.1 = 0.1 > 0.05 → Δ 0.1 vừa đủ, nhưng z = 0.1 / 0.1 = 1 < 4
+    assert detect(s, AnomalyParams(latency_min_delta=0.05, rel_floor=1.0)) is None
+
+
+@pytest.mark.parametrize("values,signal", [
+    ([0.0] * 58 + [0.1, 0.1], "error_ratio"),  # Δ 0.1 < 0.2
+    ([10.0] * 58 + [9.85, 9.85], "request_rate"),  # Δ 0.15 < 0.2, z = −3
+])
+def test_latency_min_delta_no_effect_on_other_signals(values, signal):
+    s = _series(values, signal)
+    old = detect(s, AnomalyParams(z_threshold=2.0))
+    assert old is not None
+    assert detect(s, AnomalyParams(z_threshold=2.0, latency_min_delta=0.2)) == old

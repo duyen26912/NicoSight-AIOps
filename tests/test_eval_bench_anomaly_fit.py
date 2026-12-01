@@ -165,47 +165,70 @@ def test_render_table_states_offline_fp_is_reference_only():
               "top3": [{"z_threshold": 4, "consecutive": 2}]}
     table = anomaly_fit.render_table({"train": result})
     assert "FP offline chỉ để tham khảo" in table and "CP5b" in table
-    assert "| train | 4 | 2 | 0 |" in table  # cấu hình cũ không có rel_floor → 0
+    assert "| train | 4 | 2 | 0 | 0.05 |" in table  # cấu hình cũ: rel_floor → 0, latency_min_delta → 0.05
 
 
-def test_grid_is_z_by_k_by_rel_floor():
+def test_grid_is_z_by_k_by_rel_floor_by_latency_min_delta():
     g = anomaly_fit.grid()
-    assert len(g) == 36
+    assert len(g) == 144
     assert {c["z_threshold"] for c in g} == {4.0, 6.0, 8.0, 10.0}
     assert {c["consecutive"] for c in g} == {2, 3, 4}
-    assert {c["rel_floor"] for c in g} == {0.0, 0.1, 0.2}
-    assert len({(c["z_threshold"], c["consecutive"], c["rel_floor"]) for c in g}) == 36
+    assert {c["rel_floor"] for c in g} == {0.0, 0.5, 1.0, 2.0}
+    assert {c["latency_min_delta"] for c in g} == {0.05, 0.1, 0.2}
+    assert len({tuple(c.values()) for c in g}) == 144
+    g2 = anomaly_fit.grid((6.0, 8.0))
+    assert len(g2) == 72 and {c["z_threshold"] for c in g2} == {6.0, 8.0}
 
 
-def test_params_threads_rel_floor():
-    p = anomaly_fit._params({"z_threshold": 6, "consecutive": 3, "rel_floor": 0.2})
-    assert p == AnomalyParams(z_threshold=6.0, consecutive=3, rel_floor=0.2, **OFFLINE)
-    assert anomaly_fit._params({"z_threshold": 6, "consecutive": 3}).rel_floor == 0.0  # cấu hình cũ
+def test_parse_grid_z():
+    assert anomaly_fit.parse_grid_z("6,8, 10") == (6.0, 8.0, 10.0)
+    with pytest.raises(ValueError):
+        anomaly_fit.parse_grid_z("")
 
 
-def test_load_configs_rel_floor_round_trip_and_old_default(tmp_path):
+def test_params_threads_rel_floor_and_latency_min_delta():
+    p = anomaly_fit._params({"z_threshold": 6, "consecutive": 3, "rel_floor": 0.2, "latency_min_delta": 0.1})
+    assert p == AnomalyParams(z_threshold=6.0, consecutive=3, rel_floor=0.2, latency_min_delta=0.1, **OFFLINE)
+    old = anomaly_fit._params({"z_threshold": 6, "consecutive": 3})  # cấu hình cũ
+    assert old.rel_floor == 0.0 and old.latency_min_delta is None
+
+
+def test_load_configs_round_trip_and_old_default(tmp_path):
     new = tmp_path / "train.json"
-    new.write_text(json.dumps({"top3": [{"z_threshold": 8, "consecutive": 2, "rel_floor": 0.1}]}), encoding="utf-8")
-    assert anomaly_fit.load_configs(new) == [{"z_threshold": 8.0, "consecutive": 2, "rel_floor": 0.1}]
+    cfg = {"z_threshold": 8.0, "consecutive": 2, "rel_floor": 0.5, "latency_min_delta": 0.2}
+    new.write_text(json.dumps({"top3": [cfg]}), encoding="utf-8")
+    assert anomaly_fit.load_configs(new) == [cfg]
     old = tmp_path / "old.json"
     old.write_text(json.dumps([{"z_threshold": 4, "consecutive": 2}]), encoding="utf-8")
-    assert anomaly_fit.load_configs(old) == [{"z_threshold": 4.0, "consecutive": 2, "rel_floor": 0.0}]
+    assert anomaly_fit.load_configs(old) == [
+        {"z_threshold": 4.0, "consecutive": 2, "rel_floor": 0.0, "latency_min_delta": None}]
 
 
-def _aggr(z, k, r, fp, det, lat):
-    row = _agg(z, k, fp, det, lat)
-    row["params"]["rel_floor"] = r
-    return row
+def _aggr(z, k, r, fp, det, lat, lmd=0.05):
+    base = _agg(z, k, fp, det, lat)
+    return {**base, "params": {**base["params"], "rel_floor": r, "latency_min_delta": lmd}}
 
 
-def test_rank_and_select_tie_break_prefers_larger_rel_floor_last():
-    rows = [_aggr(6, 2, 0.0, 0.0, 0.5, 30), _aggr(6, 2, 0.2, 0.0, 0.5, 30), _aggr(6, 2, 0.1, 0.0, 0.5, 30)]
-    assert [r["params"]["rel_floor"] for r in anomaly_fit.rank_train(rows)] == [0.2, 0.1, 0.0]
-    assert anomaly_fit.select_dev(rows)["params"]["rel_floor"] == 0.2
-    bad = [_aggr(6, 2, 0.0, 1.0, 0.5, 30), _aggr(6, 2, 0.2, 1.0, 0.5, 30)]
-    assert anomaly_fit.select_dev(bad)["params"]["rel_floor"] == 0.2
+def test_tie_break_after_rel_floor_prefers_smaller_latency_min_delta():
+    rows = [_aggr(6, 2, 0.0, 0.0, 0.5, 30, 0.2), _aggr(6, 2, 0.0, 0.0, 0.5, 30, 0.05),
+            _aggr(6, 2, 0.5, 0.0, 0.5, 30, 0.05), _aggr(6, 2, 0.0, 0.0, 0.5, 30, 0.1)]
+    ranked = anomaly_fit.rank_train(rows)
+    assert [(r["params"]["rel_floor"], r["params"]["latency_min_delta"]) for r in ranked] == [
+        (0.0, 0.05), (0.0, 0.1), (0.0, 0.2), (0.5, 0.05)]
+    assert anomaly_fit.select_dev(rows)["params"]["latency_min_delta"] == 0.05
+    bad = [_aggr(6, 2, 0.0, 1.0, 0.5, 30, 0.2), _aggr(6, 2, 0.0, 1.0, 0.5, 30, 0.1)]
+    assert anomaly_fit.select_dev(bad)["params"]["latency_min_delta"] == 0.1
+
+
+def test_rank_and_select_tie_break_prefers_smaller_rel_floor_last():
+    # trục rel_floor không đổi số đo nào → chọn rel_floor = 0 (không có tác dụng thì không bật)
+    rows = [_aggr(6, 2, 2.0, 0.0, 0.5, 30), _aggr(6, 2, 0.0, 0.0, 0.5, 30), _aggr(6, 2, 0.5, 0.0, 0.5, 30)]
+    assert [r["params"]["rel_floor"] for r in anomaly_fit.rank_train(rows)] == [0.0, 0.5, 2.0]
+    assert anomaly_fit.select_dev(rows)["params"]["rel_floor"] == 0.0
+    bad = [_aggr(6, 2, 2.0, 1.0, 0.5, 30), _aggr(6, 2, 0.0, 1.0, 0.5, 30)]
+    assert anomaly_fit.select_dev(bad)["params"]["rel_floor"] == 0.0
     # rel_floor chỉ phá hòa: z cao hơn vẫn thắng trước
-    rows = [_aggr(8, 2, 0.0, 0.0, 0.5, 30), _aggr(6, 2, 0.2, 0.0, 0.5, 30)]
+    rows = [_aggr(8, 2, 2.0, 0.0, 0.5, 30), _aggr(6, 2, 0.0, 0.0, 0.5, 30)]
     assert anomaly_fit.rank_train(rows)[0]["params"]["z_threshold"] == 8
     assert anomaly_fit.select_dev(rows)["params"]["z_threshold"] == 8
 
@@ -218,8 +241,52 @@ def test_render_table_shows_rel_floor_in_rows_top3_and_selected():
            "selected": {"params": {"z_threshold": 8, "consecutive": 3, "rel_floor": 0.2}, "risk": None}}
     table = anomaly_fit.render_table({"train": train, "dev": dev})
     assert "| train | 8 | 3 | 0.2 |" in table and "| dev | 8 | 3 | 0.2 |" in table
-    assert "z = 8, k = 3, rel_floor = 0.2" in table
-    assert "Chọn trên Dev: z = 8, k = 3, rel_floor = 0.2" in table
+    assert "z = 8, k = 3, rel_floor = 0.2, latency_min_delta = 0.05" in table
+    assert "Chọn trên Dev: z = 8, k = 3, rel_floor = 0.2, latency_min_delta = 0.05" in table
+    assert "| train | 8 | 3 | 0.2 | 0.05 |" in table
+    assert "KHÔNG chuyển thẳng sang live" in table and "CP5b" in table
+
+
+def test_latency_median_by_dataset_is_median_of_case_medians_in_ms():
+    probes = {"a": {"dataset": "re1-ob", "latency_median": 0.004},
+              "b": {"dataset": "re1-ob", "latency_median": 0.010},
+              "c": {"dataset": "re1-ob", "latency_median": 0.006},
+              "d": {"dataset": "re2-ss", "latency_median": None},
+              "e": {"dataset": "re2-ob", "latency_median": 0.5}}
+    out = anomaly_fit.latency_median_by_dataset(probes)
+    assert out == {"re1-ob": pytest.approx(6.0), "re2-ob": pytest.approx(500.0), "re2-ss": None}
+
+
+def test_effective_min_delta_ms_formula():
+    # latency: scale_floor 0.02 s, min_delta 0.05 s
+    eff = anomaly_fit.effective_min_delta_ms
+    # r = 0: max(4 × 0.02, 0.05) = 0.08 s
+    assert eff({"z_threshold": 4, "consecutive": 2, "rel_floor": 0.0}, 0.008) == pytest.approx(80.0)
+    # r × med = 2 × 0.008 = 0.016 < 0.02: sàn tuyệt đối vẫn quyết định
+    assert eff({"z_threshold": 10, "consecutive": 2, "rel_floor": 2.0}, 0.008) == pytest.approx(200.0)
+    # latency_min_delta 0.2 > 4 × 0.02 = 0.08 → 0.2 s; None → 0.05 của SIGNAL_RULES
+    assert eff({"z_threshold": 4, "consecutive": 2, "rel_floor": 0.0, "latency_min_delta": 0.2}, 0.008)         == pytest.approx(200.0)
+    assert eff({"z_threshold": 1, "consecutive": 2, "rel_floor": 0.0, "latency_min_delta": None}, 0.008)         == pytest.approx(50.0)
+    # r × med = 1 × 0.3 = 0.3: max(6 × 0.3, max(0.05, 0.3)) = 1.8 s
+    assert eff({"z_threshold": 6, "consecutive": 2, "rel_floor": 1.0}, 0.3) == pytest.approx(1800.0)
+    # z nhỏ: min_delta tương đối thắng: max(0.5 × 0.3, max(0.05, 0.3)) = 0.3 s
+    assert eff({"z_threshold": 0.5, "consecutive": 2, "rel_floor": 1.0}, 0.3) == pytest.approx(300.0)
+    assert eff({"z_threshold": 4, "consecutive": 2}, None) is None
+
+
+def test_render_table_shows_latency_median_and_effective_threshold_lower_bound():
+    cfg = {**_aggr(8, 3, 1.0, 0.1, 0.8, 60), "n": 2, "normal_hours": 1.0, "root_alarm_rate": 0.5,
+           "by_dataset": {}, "by_signal": {}}
+    top = {"z_threshold": 8, "consecutive": 3, "rel_floor": 1.0}
+    train = {"git": "abc", "configs": [cfg], "top3": [top], "latency_median_ms_by_dataset": {"re1-ob": 6.0},
+             "top3_effective_min_delta_ms": [{"re1-ob": 160.0}]}
+    dev = {"git": "abc", "configs": [cfg], "latency_median_ms_by_dataset": {"re1-ob": 7.5},
+           "selected": {"params": top, "risk": None, "effective_min_delta_ms": {"re1-ob": 160.0}}}
+    table = anomaly_fit.render_table({"train": train, "dev": dev})
+    assert "Median latency theo bộ (train): re1-ob 6.0 ms" in table
+    assert "Median latency theo bộ (dev): re1-ob 7.5 ms" in table
+    assert table.count("re1-ob ≥ 160.0 ms") == 2
+    assert "cận dưới" in table
 
 
 def _write_case(blind: Path, case_id: str, inject_s: int) -> None:
@@ -254,25 +321,37 @@ def test_cli_train_then_dev_end_to_end(tmp_path, capsys):
     assert anomaly_fit.main(["--split", "train", *common]) == 0
     (train_file,) = out.glob("anomaly-fit-train-*.json")
     train = json.loads(train_file.read_text(encoding="utf-8"))
-    assert len(train["configs"]) == 36 and len(train["top3"]) == 3
-    assert all("rel_floor" in c for c in train["top3"])
+    assert len(train["configs"]) == 144 and len(train["top3"]) == 3
+    assert all("rel_floor" in c and "latency_min_delta" in c for c in train["top3"])
+    med = train["latency_median_ms_by_dataset"]["re1-ob"]
+    assert med == pytest.approx(train["probe"]["re1-ob-0001"]["latency_median"] * 1000)
+    eff = train["top3_effective_min_delta_ms"]
+    assert len(eff) == 3
+    assert eff[0]["re1-ob"] == pytest.approx(anomaly_fit.effective_min_delta_ms(train["top3"][0], med / 1000))
     assert train["probe"]["re1-ob-0001"]["signals"] == ["latency_p99_seconds"]
     assert train["probe"]["re1-ob-0001"]["pre_inject_minutes"] == pytest.approx(20.0, abs=0.1)
-    assert all(c["detection_rate"] == 1.0 for c in train["configs"])
+    assert all(c["detection_rate"] == 1.0 for c in train["configs"] if c["params"]["rel_floor"] == 0.0)
     printed = capsys.readouterr().out
-    assert "trước inject" in printed and "latency" in printed and "rel_floor = 0.2" in printed
+    assert "trước inject" in printed and "latency" in printed and "rel_floor = 2" in printed
+    assert "Median latency theo bộ" in printed and "ngưỡng chênh hiệu lực" in printed
+    assert "latency_min_delta = 0.2" in printed and "thời gian chạy" in printed
 
     assert anomaly_fit.main(["--split", "dev", *common, "--configs", str(train_file)]) == 0
     (dev_file,) = out.glob("anomaly-fit-dev-*.json")
     dev = json.loads(dev_file.read_text(encoding="utf-8"))
     assert len(dev["configs"]) == 3 and dev["selected"]["params"] in train["top3"]
     assert [c["params"] for c in dev["configs"]] == train["top3"]  # rel_floor đi qua --configs
+    assert set(dev["selected"]["effective_min_delta_ms"]) == {"re1-ob"}
+    assert "re1-ob" in dev["latency_median_ms_by_dataset"]
     text = report.read_text(encoding="utf-8")
     assert text.startswith("# R\n") and anomaly_fit.START in text and "| dev |" in text
 
-    # không ghi đè: chạy lại cùng giây vẫn ra file mới
-    assert anomaly_fit.main(["--split", "train", "--limit", "1", *common]) == 0
-    assert len(list(out.glob("anomaly-fit-train-*.json"))) == 2
+    # không ghi đè: chạy lại cùng giây vẫn ra file mới; --grid-z thu hẹp lưới
+    assert anomaly_fit.main(["--split", "train", "--limit", "1", "--grid-z", "8,10", *common]) == 0
+    files = sorted(out.glob("anomaly-fit-train-*.json"))
+    assert len(files) == 2
+    narrow = [json.loads(f.read_text(encoding="utf-8")) for f in files if f != train_file][0]
+    assert len(narrow["configs"]) == 72 and {c["params"]["z_threshold"] for c in narrow["configs"]} == {8.0, 10.0}
 
 
 def test_run_counts_alarm_in_last_bucket_before_horizon(tmp_path):

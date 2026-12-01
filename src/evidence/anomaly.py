@@ -21,9 +21,13 @@ Quy tắc `detect`:
   error_ratio = 0) không biến một dao động nhỏ thành z khổng lồ.
 - Sàn tương đối (chỉ tín hiệu có `SignalRule.relative`, hiện là latency): với
   r = `rel_floor` · |median baseline|, thang chia = max(1.4826 · MAD, scale_floor, r) và
-  min_delta hiệu lực = max(min_delta, r). Latency có đuôi nhọn (median vài ms, max vài s) nên
-  sàn tuyệt đối quá nhỏ so với mức nền; `rel_floor` = 0 (mặc định) giữ nguyên hành vi cũ.
-  error_ratio / request_rate không dùng sàn tương đối.
+  min_delta hiệu lực = max(min_delta, r). Sàn tỉ lệ với median baseline để bỏ qua các spike nhỏ
+  so với latency điển hình của chính service đó (cùng Δ là nhỏ với service chậm, lớn với
+  service nhanh); `rel_floor` = 0 (mặc định) giữ nguyên hành vi cũ. error_ratio /
+  request_rate không dùng sàn tương đối.
+- `latency_min_delta` (chỉ tín hiệu có `SignalRule.tunable_min_delta`, hiện là latency): khác
+  None thì thay `min_delta` của luật (scale_floor giữ nguyên); None (mặc định) = giá trị trong
+  `SIGNAL_RULES`. Kết hợp với sàn tương đối: min_delta hiệu lực = max(min_delta đó, r).
 - Tín hiệu không có trong `SIGNAL_RULES` → None.
 """
 
@@ -52,12 +56,15 @@ class SignalRule:
     scale_floor: float
     min_delta: float
     relative: bool = False
+    tunable_min_delta: bool = False  # `AnomalyParams.latency_min_delta` được ghi đè min_delta
 
 
-# Giá trị khởi điểm. Script fit offline (Task 2) fit `z_threshold`, `consecutive`, `rel_floor`.
+# Giá trị khởi điểm. Script fit offline (Task 2) fit `z_threshold`, `consecutive`, `rel_floor`,
+# `latency_min_delta`.
 SIGNAL_RULES: dict[str, SignalRule] = {
     "error_ratio": SignalRule(direction="up", scale_floor=0.005, min_delta=0.01),
-    "latency_p99_seconds": SignalRule(direction="up", scale_floor=0.02, min_delta=0.05, relative=True),
+    "latency_p99_seconds": SignalRule(direction="up", scale_floor=0.02, min_delta=0.05, relative=True,
+                                      tunable_min_delta=True),
     "request_rate": SignalRule(direction="both", scale_floor=0.05, min_delta=0.1),
 }
 
@@ -69,6 +76,7 @@ class AnomalyParams:
     baseline_minutes: int = 45
     min_baseline_points: int = 10
     rel_floor: float = 0.0  # sàn tương đối × |median baseline|, chỉ tín hiệu `SignalRule.relative`
+    latency_min_delta: float | None = None  # None → min_delta của SIGNAL_RULES; chỉ `tunable_min_delta`
 
 
 @dataclass(frozen=True)
@@ -144,7 +152,10 @@ def detect(
 
     med = median(baseline)
     rel = params.rel_floor * abs(med) if rule.relative else 0.0
-    scale_floor, min_delta = max(rule.scale_floor, rel), max(rule.min_delta, rel)
+    base_delta = rule.min_delta
+    if rule.tunable_min_delta and params.latency_min_delta is not None:
+        base_delta = params.latency_min_delta
+    scale_floor, min_delta = max(rule.scale_floor, rel), max(base_delta, rel)
     zs = [robust_z(baseline, s.value, scale_floor) for s in evals]
     if not all(abs(z) >= params.z_threshold for z in zs):
         return None
