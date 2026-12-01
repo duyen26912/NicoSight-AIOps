@@ -131,7 +131,7 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 **MVP (P0) - phần bắt buộc**
 
 - Nhận alert từ Alertmanager và mock PagerDuty, gom các alert liên quan thành 1 incident.
-- Phát hiện bất thường nền (từ 01/12): robust z-score (median / MAD) trên 3 golden signals, vượt ngưỡng ≥ k chu kỳ liên tiếp thì tạo alert, đi qua cùng đường gom incident; chỉ chạy ở Live, bật / tắt bằng config; không dùng change-point. Cấu hình hiện tại tạm thời, chờ fit trên Train / chọn trên Dev.
+- Phát hiện bất thường nền (từ 01/12): robust z-score (median / MAD) trên 3 golden signals, vượt ngưỡng ≥ k chu kỳ liên tiếp thì tạo alert, đi qua cùng đường gom incident; chỉ chạy ở Live, bật / tắt bằng config; không dùng change-point. Cấu hình chốt 01/12: z = 15, k = 2, sàn 2 request lỗi / phút (mặc định tắt); xem `eval/results/report.md` mục G4-01.
 - Agent tìm root cause: chọn 5 service đáng ngờ nhất rồi điều tra bằng read-only tools. Kết quả có evidence và confidence; nếu thiếu căn cứ thì báo Uncertain.
 - **Cổng HITL:** đề xuất khắc phục kèm dry-run và rollback; chỉ Team Lead được duyệt, người duyệt khác người gửi (SoD), chỉ hành động trong allowlist; thực thi trên k3s sau khi duyệt; audit log không sửa được.
 - Dashboard realtime cho 2 vai SRE và Team Lead; post-mortem tự sinh.

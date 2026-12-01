@@ -161,14 +161,14 @@
     `prompts/chat_agent.md`; tối đa 6 vòng tool, trần 0,05 USD (kiểm trước mỗi lời gọi), timeout 90 giây.
   - Không ảnh hưởng Dev / Test: graph chat tách khỏi pipeline chẩn đoán, chỉ gọi lại tool đọc của investigator, không
     sửa prompt / cấu hình RCA. `make eval` (agent chat template) đổi sang 8 case của chat chỉ đọc; bộ chấm thật ở G4-22.
-- **01/12 — G4-01, anomaly detection nền lên P0 (F12.1, đổi scope, PRD v2.13, brief v1.8):**
+- **01/12 — G4-01, anomaly detection nền lên P0 (F12.1, đổi scope, PRD v2.13 / v2.14, brief v1.8):**
   - Lý do: đợt ~10 sự cố live (W4, 04–10/12) phải đo trên bản cuối (W5 cấm chỉnh agent); đo FP ≤ 1 / 8 giờ cần
     chạy qua đêm 03–04/12 trên staging; tiêu chí "Cơ bản" của đề yêu cầu agent phát hiện bất thường, hiện chỉ có
     rule ngưỡng Prometheus; detector độc lập với RAG / ReAct, chỉ tạo alert qua `ingest`, không đụng `diagnose()`.
   - Phạm vi: robust z-score (median / MAD) trên 3 golden signals (request rate, tỉ lệ lỗi, latency p99), ≥ k chu kỳ
     liên tiếp; chỉ Live (`DATASOURCE_MODE=live`), bật / tắt bằng `ANOMALY_ENABLED` (mặc định tắt); alert
     `source=anomaly` vào `IncidentService.ingest`. **Không làm change-point.**
-  - Cấu hình **tạm thời** (đã thay bằng cấu hình A, mục bên dưới; chưa chạy fit `eval/bench/anomaly_fit.py` trên Train / Dev, sẽ chạy trên k3s-docker):
+  - Cấu hình **tạm thời** lúc đầu (đã thay bằng cấu hình A, mục bên dưới, sau khi chạy fit Train / Dev và replay Prometheus testing):
     z = 4,0, k = 2, baseline 45 phút, chu kỳ 30 giây, resolve sau 4 chu kỳ bình thường. Có kết quả fit thì cập nhật
     lại ở đây.
   - **Chốt cấu hình A (01/12): z = 15, k = 2, sàn 2 request lỗi / phút cho error_ratio** (mặc định Settings,
