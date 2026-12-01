@@ -10,9 +10,11 @@ cho IQR). Ở đây thang chia là MAD nhân 1.4826: với phân phối chuẩn,
 được như z-score thông thường (ngưỡng 4 ≈ 4σ) mà không bị chính spike kéo theo như mean/std.
 
 Quy tắc `detect`:
-- Điểm đánh giá = `consecutive` mẫu cuối. Baseline = mẫu trong
-  `[t_eval_đầu − baseline_minutes, t_eval_đầu)`, và `< baseline_end` nếu có (loại đoạn sự cố
-  đã biết ra khỏi baseline). Baseline ít hơn `min_baseline_points` điểm → None.
+- Điểm đánh giá = `consecutive` mẫu cuối. Baseline = mẫu trong `[e − baseline_minutes, e)`
+  với e = min(t_eval_đầu, baseline_end) nếu có `baseline_end`, không thì e = t_eval_đầu.
+  Neo cửa sổ ở `baseline_end` (không chỉ cắt mép trên) để baseline ĐÓNG BĂNG khi đang firing:
+  sự cố kéo dài quá `baseline_minutes` vẫn còn đủ baseline, không bị đọc nhầm thành hồi phục.
+  `baseline_end` phải tz-aware như ts của mẫu. Baseline ít hơn `min_baseline_points` điểm → None.
 - Báo khi MỌI điểm đánh giá có |z| ≥ `z_threshold`, cùng chiều, chiều được `SIGNAL_RULES`
   cho phép, và |value − median| ≥ `min_delta` (trên mọi điểm đánh giá).
 - Thang chia luôn ≥ `scale_floor` của tín hiệu: chuỗi hằng (MAD = 0, hay gặp với
@@ -124,8 +126,8 @@ def detect(
     if not all(math.isfinite(s.value) for s in evals):
         return None
     t_eval = evals[0].ts
-    start = t_eval - timedelta(minutes=params.baseline_minutes)
     end = t_eval if baseline_end is None else min(t_eval, baseline_end)
+    start = end - timedelta(minutes=params.baseline_minutes)
     baseline = [s.value for s in samples[:-k] if start <= s.ts < end and math.isfinite(s.value)]
     if len(baseline) < params.min_baseline_points:
         return None

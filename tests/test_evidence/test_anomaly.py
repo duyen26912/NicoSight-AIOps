@@ -143,6 +143,17 @@ def test_baseline_end_excludes_incident():
     assert det.first_seen == series.samples[68].ts  # vẫn báo ở điểm cuối
 
 
+def test_baseline_end_long_incident_beyond_window():
+    # baseline 10 phút = 20 điểm × 30 s; sự cố 40 điểm (20 phút) > baseline_minutes.
+    params = AnomalyParams(baseline_minutes=10)
+    series = _series([0.1] * 30 + [0.9] * 40, "latency_p99_seconds")
+    det = detect(series, params, baseline_end=series.samples[30].ts)
+    assert det is not None  # baseline đóng băng ở [baseline_end − 10 phút, baseline_end)
+    assert det.direction == "up"
+    assert det.baseline_median == pytest.approx(0.1)
+    assert det.first_seen == series.samples[68].ts
+
+
 # ---------------- scan ----------------
 
 
