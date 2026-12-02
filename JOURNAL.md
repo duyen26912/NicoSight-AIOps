@@ -129,6 +129,18 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **02/12 — G5-17, trợ lý AI stream tiến trình qua SSE (PRD v2.15, chỉ thêm API):**
+  - Hiện trạng: `POST /chat` chờ graph chạy hết rồi mới trả một lần; trang `/agent` chỉ hiện spinner tới 90 giây, và
+    khi hết giờ thì mất luôn các tool đã chạy.
+  - Chốt: thêm `POST /chat/stream` (SSE: `start`, `status`, `tool_call`, `final` | `error`, `: ping` 15 giây), giữ
+    `POST /chat` cho eval. Hai route dùng chung `chat_events()`: graph chạy trong task riêng (`astream`, mode
+    `tasks` + `updates`), sổ chi phí và trace Langfuse mở trong task đó; client ngắt kết nối thì huỷ graph. Hết giờ
+    trả lời một phần **kèm** tool đã chạy và chi phí đã tốn (cả ở `/chat`).
+  - Chọn SSE qua `fetch`, không qua `WS /ws`: WS là kênh broadcast incident cho mọi người, còn câu trả lời chat là của
+    riêng người hỏi; SSE đi qua sẵn nginx / Next.js rewrite (`X-Accel-Buffering: no`, `Cache-Control: no-transform`).
+  - Không stream token câu trả lời cuối: agent trả JSON `{"answer": ...}` / `{"tool_calls": ...}` trên `gpt-6-luna`,
+    stream token phải parse JSON dở dang; để sau nếu cần. Không đổi graph, prompt, tool, giới hạn nên không ảnh hưởng
+    eval chat / Dev / Test.
 - **30/11 — G4-11, chỉnh `fault_hint` bằng debate trên Train, rồi chạy Dev một lần:**
   - Chỉnh gợi ý loại lỗi bằng hai session Claude Code tranh luận (A sửa code, B phản biện chỉ đọc), chấm bằng proxy
     tất định trên 215 case **Train** (BARO top-1 + gợi ý, kèm toàn bộ pytest). Vòng debate không dùng Dev / Test.

@@ -83,8 +83,9 @@ async def test_chat_timeout_returns_partial_answer(client, monkeypatch, as_user)
     from src.config import get_settings
 
     class Slow:
-        async def ainvoke(self, *a, **k):
+        async def astream(self, *a, **k):
             await asyncio.sleep(5)
+            yield "updates", {}
 
     monkeypatch.setattr(routes, "agent", Slow())
     monkeypatch.setattr(get_settings(), "chat_timeout_s", 0.05)

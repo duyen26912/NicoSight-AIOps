@@ -38,6 +38,33 @@ class ChatResponse(BaseModel):
     cost_usd: float = Field(default=0.0, ge=0, description="Chi phí LLM của câu hỏi này")
 
 
+# ---- SSE của POST /chat/stream (G5-17). Mỗi event: `event: <tên>` + `data: <JSON>`; dòng `: ping` là heartbeat. ----
+ChatStage = Literal["guardrail", "reason", "act", "finalize"]
+
+
+class ChatStreamStart(BaseModel):
+    """`start`: event đầu tiên, trả `session_id` ngay (client không gửi thì server sinh)."""
+
+    session_id: str
+
+
+class ChatStreamStatus(BaseModel):
+    """`status`: agent BẮT ĐẦU một chặng. `act` kèm tên tool sắp chạy (kết quả tới sau bằng `tool_call`)."""
+
+    stage: ChatStage
+    iteration: int = Field(..., ge=1, description="Vòng ReAct hiện tại (1 = vòng đầu)")
+    tools: list[str] = Field(default_factory=list, description="Chỉ ở stage=act: tool sắp chạy, theo thứ tự")
+
+
+class ChatStreamError(BaseModel):
+    """`error`: lỗi giữa chừng (stream đã mở nên không đổi được HTTP status); cùng dạng `error` của PRD §8.3."""
+
+    code: str
+    message: str
+
+# `tool_call`: một `ChatToolCall` ngay khi tool chạy xong. `final`: `ChatResponse` đầy đủ như POST /chat, event cuối.
+
+
 class AgentDecision(BaseModel):
     """Output của node `reason` — LLM PHẢI trả đúng schema này.
 
