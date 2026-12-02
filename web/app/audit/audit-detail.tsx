@@ -14,12 +14,12 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import type { AuditRecord } from "@/lib/types";
 
 import { ActionBadge, OutcomeBadge } from "./badges";
-import { formatFull, incidentOf, reasonOf, RESOURCE_LABEL, resourceType, roleLabel } from "./display";
+import { formatFull, incidentOf, RESOURCE_LABEL, resourceType, roleLabel } from "./display";
 
 export function AuditDetail({ record, onClose }: { record: AuditRecord | null; onClose: () => void }) {
   return (
     <Sheet open={record !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="flex w-full flex-col gap-0 p-0 data-[side=right]:sm:max-w-lg">
+      <SheetContent className="flex w-full flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:w-[85vw] data-[side=right]:sm:max-w-none data-[side=right]:lg:w-[48vw]">
         {record ? <DetailBody r={record} /> : null}
       </SheetContent>
     </Sheet>
@@ -78,7 +78,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     );
   };
   return (
-    <Button variant="outline" size="xs" onClick={copy} aria-label={`Sao chép ${label}`} aria-live="polite" className="shrink-0">
+    <Button variant="outline" size="xs" onClick={copy} aria-label={`Sao chép ${label}`} aria-live="polite" className="shrink-0 text-xs">
       {state === "copied" ? <CheckIcon aria-hidden /> : state === "failed" ? <XIcon aria-hidden /> : <CopyIcon aria-hidden />}
       {state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Sao chép"}
     </Button>
@@ -90,7 +90,7 @@ function HashField({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">{label}</span>
+        <span className="text-sm font-semibold text-foreground">{label}</span>
         <CopyButton value={value} label={label} />
       </div>
       <p className="rounded-md bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed break-all text-foreground">{value}</p>
@@ -100,7 +100,6 @@ function HashField({ label, value }: { label: string; value: string }) {
 
 function DetailBody({ r }: { r: AuditRecord }) {
   const role = roleLabel(r);
-  const reason = reasonOf(r);
   const incident = incidentOf(r);
   const hasDetail = Object.keys(r.detail).length > 0;
 
@@ -151,7 +150,6 @@ function DetailBody({ r }: { r: AuditRecord }) {
           <Row label="Kết quả">
             <OutcomeBadge outcome={r.outcome} />
           </Row>
-          <Row label="Lý do">{reason ? <span className="break-words">{reason}</span> : <Muted />}</Row>
           <Row label="Chi tiết">
             {hasDetail ? (
               <pre className="max-h-64 overflow-auto font-normal rounded-md bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
@@ -164,7 +162,7 @@ function DetailBody({ r }: { r: AuditRecord }) {
         </dl>
       </Section>
 
-      <Section icon={Link2Icon} title="Chuỗi hash" description="Thông tin xác thực tính toàn vẹn bản ghi">
+      <Section icon={Link2Icon} title="Chuỗi hash">
         <HashField label="Hash trước" value={r.prev_hash} />
         <HashField label="Hash hiện tại" value={r.hash} />
         <p className="text-xs text-muted-foreground">
