@@ -3,28 +3,19 @@
 // Form đăng nhập 3 tài khoản cố định (MVP-05). Backend: POST /api/v1/auth/login đặt cookie httpOnly.
 import { EyeIcon, EyeOffIcon, Loader2Icon, LockIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { ApiError } from "@/lib/api";
 import { safeNext, useAuth } from "@/lib/auth";
 
-const MISSING_FIELDS = "Nhập tên đăng nhập và mật khẩu.";
+import { hasLoginErrors, loginFailure, validateLogin, type LoginErrors } from "./login-errors";
 
 const LABEL = "text-[15px] font-semibold text-[#111827]";
 const INPUT =
-  "h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-10 text-[15px] text-[#111827] outline-none transition-colors placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#3B82F6] focus:ring-3 focus:ring-[#3B82F6]/20 aria-invalid:border-destructive";
+  "h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-10 text-[15px] text-[#111827] outline-none transition-colors placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#3B82F6] focus:ring-3 focus:ring-[#3B82F6]/20 aria-invalid:border-red-500 aria-invalid:ring-3 aria-invalid:ring-red-500/15 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-500/25";
 const FIELD_ICON = "pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-[#6B7280]";
 const FOCUS_RING = "outline-none focus-visible:ring-3 focus-visible:ring-[#3B82F6]/40";
 
-function errorText(e: unknown): string {
-  if (e instanceof ApiError) {
-    if (e.code === "INVALID_CREDENTIALS") return "Sai tên đăng nhập hoặc mật khẩu.";
-    if (e.code === "VALIDATION_ERROR") return MISSING_FIELDS;
-    if (e.status >= 500) return "Backend đang lỗi hoặc chưa chạy. Thử lại sau.";
-    return e.message;
-  }
-  return "Không kết nối được backend.";
-}
+const FIELD_ERROR = "text-sm leading-5 font-medium text-red-600";
 
 export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
@@ -33,8 +24,12 @@ export function LoginForm({ next }: { next?: string }) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [showForgot, setShowForgot] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<LoginErrors>({});
+  /** Tăng mỗi lần đăng nhập không được: đổi key của tiêu đề để chạy lại hiệu ứng rung. */
+  const [shakes, setShakes] = useState(0);
   const [busy, setBusy] = useState(false);
+  const usernameRef = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
   const target = safeNext(next);
 
   // Đã có phiên hợp lệ (backend xác nhận qua /auth/me) → không cần đăng nhập lại.
@@ -46,20 +41,29 @@ export function LoginForm({ next }: { next?: string }) {
     else router.replace(target);
   }, [user, target, router]);
 
+  /** Hiện lỗi, rung tiêu đề và đưa con trỏ về ô lỗi đầu tiên. */
+  function fail(next: LoginErrors) {
+    setErrors(next);
+    setShakes((n) => n + 1);
+    if (next.username !== undefined) usernameRef.current?.focus();
+    else if (next.password !== undefined) passwordRef.current?.focus();
+  }
+
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!username.trim() || !password) {
-      setError(MISSING_FIELDS);
+    const invalid = validateLogin(username, password);
+    if (hasLoginErrors(invalid)) {
+      fail(invalid);
       return;
     }
     setBusy(true);
-    setError(null);
+    setErrors({});
     try {
       await login(username.trim(), password);
       // điều hướng do effect ở trên (user đổi)
     } catch (err) {
-      setError(errorText(err));
       setPassword("");
+      fail(loginFailure(err));
     } finally {
       setBusy(false);
     }
@@ -68,16 +72,21 @@ export function LoginForm({ next }: { next?: string }) {
   return (
     <div className="w-full">
       <div className="flex -translate-y-[25px] flex-col items-center text-center">
-        <h1 className="text-[32px] leading-tight font-bold text-balance text-[#111827]">Chào mừng trở lại!</h1>
+        <h1
+          key={shakes}
+          className={`text-[32px] leading-tight font-bold text-balance text-[#111827] motion-reduce:animate-none ${shakes ? "animate-shake" : ""}`}
+        >
+          Chào mừng trở lại!
+        </h1>
         <p className="mt-2 text-base leading-[1.65] font-normal text-balance text-[#6B7280]">
           Đăng nhập hệ thống giám sát và chẩn đoán sự cố
         </p>
       </div>
 
       <form onSubmit={onSubmit} noValidate className="mt-4 flex flex-col gap-3">
-        {error && (
-          <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
-            {error}
+        {errors.banner && (
+          <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+            {errors.banner}
           </div>
         )}
         <div className="flex -translate-y-[15px] flex-col gap-1.5">
@@ -95,13 +104,23 @@ export function LoginForm({ next }: { next?: string }) {
               spellCheck={false}
               autoFocus
               required
+              ref={usernameRef}
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                setErrors((prev) => ({ ...prev, username: undefined, banner: undefined }));
+              }}
               placeholder="Nhập email hoặc tên đăng nhập"
-              aria-invalid={error ? true : undefined}
+              aria-invalid={errors.username !== undefined ? true : undefined}
+              aria-describedby={errors.username ? "username-error" : undefined}
               className={`${INPUT} pr-3`}
             />
           </div>
+          {errors.username ? (
+            <p id="username-error" role="alert" className={FIELD_ERROR}>
+              {errors.username}
+            </p>
+          ) : null}
         </div>
         <div className="flex -translate-y-[5px] flex-col gap-1.5">
           <label htmlFor="password" className={`${LABEL} -translate-y-2.5`}>
@@ -115,10 +134,15 @@ export function LoginForm({ next }: { next?: string }) {
               type={showPassword ? "text" : "password"}
               autoComplete="current-password"
               required
+              ref={passwordRef}
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                setErrors((prev) => ({ ...prev, password: undefined, banner: undefined }));
+              }}
               placeholder="Nhập mật khẩu"
-              aria-invalid={error ? true : undefined}
+              aria-invalid={errors.password !== undefined ? true : undefined}
+              aria-describedby={errors.password ? "password-error" : undefined}
               className={`${INPUT} pr-11`}
             />
             <button
@@ -131,6 +155,11 @@ export function LoginForm({ next }: { next?: string }) {
               {showPassword ? <EyeOffIcon className="size-4.5" aria-hidden /> : <EyeIcon className="size-4.5" aria-hidden />}
             </button>
           </div>
+          {errors.password ? (
+            <p id="password-error" role="alert" className={`${FIELD_ERROR} -translate-y-2.5`}>
+              {errors.password}
+            </p>
+          ) : null}
           {/* Backend chưa có luồng tự đặt lại mật khẩu: chỉ hiện hướng dẫn. */}
           <button
             type="button"
