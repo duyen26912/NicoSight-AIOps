@@ -1,13 +1,16 @@
 "use client";
 
-// Trang AI Agent: chat với agent ReAct của backend (POST /api/v1/chat, src/api/routes.py).
+// Trang AI Agent: chat với agent ReAct của backend (POST /api/v1/chat/stream, src/api/routes.py).
+// - G5-18: đọc SSE (chat-stream.ts): chữ trạng thái theo chặng, tool call hiện ngay khi chạy xong, nút Dừng (AbortController).
+//   Tin đang chạy nằm ở state `live`, KHÔNG nằm trong `messages` nên không bị lưu vào lịch sử; xong mới thêm tin cuối.
+//   Backend cũ (404) tự lùi về POST /chat.
 // - session_id giữ trong state, gửi lại mỗi lượt để agent nhớ ngữ cảnh (thread của checkpointer).
 // - Chat CHỈ ĐỌC (G5-06): không có nút duyệt; thay đổi hệ thống chỉ qua đề xuất trên trang incident.
 // - Câu trả lời render Markdown chế độ `untrusted` (không HTML thô, ảnh, link ngoài); tool đã gọi thu gọn mặc định.
 // - NEXT_PUBLIC_USE_MOCKS=1: không gọi backend, trả lời mẫu sau ~0.8 s.
 // - Lịch sử (cột trái / Sheet trên màn hẹp): lưu trên trình duyệt theo tài khoản (chat-history.ts) vì backend không có
 //   API lịch sử. Mở lại cuộc cũ = dùng lại session_id.
-import { BotIcon, HistoryIcon, LoaderCircleIcon, PlusIcon, SendHorizontalIcon, UserIcon } from "lucide-react";
+import { BotIcon, HistoryIcon, LoaderCircleIcon, PlusIcon, SendHorizontalIcon, SquareIcon, UserIcon } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
@@ -19,13 +22,13 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { api, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { USE_MOCKS, useAuth } from "@/lib/auth";
 import type { ChatRequest, ChatResponse, ChatToolCall } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { isRateLimited, mockChatResponse, RATE_LIMITED_MESSAGE, SUGGESTIONS } from "./chat";
-import { AnswerMeta, PartialNotice } from "./chat-details";
+import { AnswerMeta, PartialNotice, ToolCallList } from "./chat-details";
 import {
   clearConversations,
   loadConversations,
@@ -37,6 +40,7 @@ import {
   type Conversation,
   type StoredMessage,
 } from "./chat-history";
+import { failStream, initialStreamState, reduceStream, stageLabel, stopStream, streamChat, type StreamState } from "./chat-stream";
 import { HistoryPanel } from "./history-panel";
 
 type Role = "user" | "agent" | "error";
@@ -127,6 +131,8 @@ export function AgentChat() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [live, setLive] = useState<StreamState | null>(null); // tin agent đang chạy (stream)
+  const abortRef = useRef<AbortController | null>(null);
   const [sessionId, setSessionId] = useState(newSessionId);
   const nextId = useRef(1);
 
@@ -161,7 +167,10 @@ export function AgentChat() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, sending]);
+  }, [messages, sending, live]);
+
+  // Rời trang khi đang chạy: huỷ stream để backend huỷ graph.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const push = (m: Omit<Message, "id" | "at">) => setMessages((prev) => [...prev, { ...m, id: nextId.current++, at: new Date() }]);
 
@@ -171,31 +180,64 @@ export function AgentChat() {
     setInput("");
     push({ role: "user", text: message });
     setSending(true);
-    try {
-      const body: ChatRequest = { message, session_id: sessionId };
-      const res = USE_MOCKS
-        ? await mockChat(message, sessionId)
-        : await api<ChatResponse>("/chat", { method: "POST", body: JSON.stringify(body) });
-      push({
-        role: "agent",
-        text: res.response || "(Agent không trả lời)",
-        toolCalls: res.tool_calls,
-        partial: res.partial,
-        costUsd: res.cost_usd,
-      });
-    } catch (e) {
-      const err = e instanceof ApiError ? e : new ApiError(0, "NETWORK_ERROR", "không kết nối được backend");
+    const body: ChatRequest = { message, session_id: sessionId };
+    const pushError = (err: ApiError, toolCalls?: ChatToolCall[]) =>
       push({
         role: "error",
-        text: isRateLimited(err)
-          ? RATE_LIMITED_MESSAGE
-          : `Không gửi được tin nhắn (${errorCode(err)}): ${errorMessage(err)}`,
+        text: isRateLimited(err) ? RATE_LIMITED_MESSAGE : `Không gửi được tin nhắn (${errorCode(err)}): ${errorMessage(err)}`,
+        toolCalls,
       });
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    try {
+      if (USE_MOCKS) {
+        const res = await mockChat(message, sessionId);
+        push({
+          role: "agent",
+          text: res.response || "(Agent không trả lời)",
+          toolCalls: res.tool_calls,
+          partial: res.partial,
+          costUsd: res.cost_usd,
+        });
+        return;
+      }
+      let st = initialStreamState;
+      setLive(st);
+      try {
+        for await (const ev of streamChat(body, ctrl.signal)) {
+          st = reduceStream(st, ev);
+          setLive(st);
+        }
+      } catch (e) {
+        if (!ctrl.signal.aborted) throw e; // lỗi HTTP trước khi mở stream: xử lý ở catch ngoài
+        st = stopStream(st);
+      }
+      st = failStream(st, { code: "STREAM_ENDED", message: "Stream kết thúc sớm" }); // chỉ đổi nếu vẫn "running"
+      if (st.phase === "done" && st.response) {
+        push({
+          role: "agent",
+          text: st.response.response || "(Agent không trả lời)",
+          toolCalls: st.toolCalls,
+          partial: st.response.partial,
+          costUsd: st.response.cost_usd,
+        });
+      } else if (st.phase === "stopped") {
+        push({ role: "agent", text: "Đã dừng: agent chưa trả lời xong.", toolCalls: st.toolCalls });
+      } else {
+        const e = st.error;
+        push({ role: "error", text: `Agent gặp lỗi${e ? ` (${e.code}): ${e.message}` : ""}`, toolCalls: st.toolCalls });
+      }
+    } catch (e) {
+      pushError(e instanceof ApiError ? e : new ApiError(0, "NETWORK_ERROR", "không kết nối được backend"));
     } finally {
+      abortRef.current = null;
+      setLive(null);
       setSending(false);
       inputRef.current?.focus();
     }
   };
+
+  const stop = () => abortRef.current?.abort();
 
   const reset = () => {
     setSaved(loadConversations(key));
@@ -323,10 +365,15 @@ export function AgentChat() {
                   <Bubble key={m.id} m={m} />
                 ))}
                 {sending ? (
-                  <li className="flex items-center gap-3 text-sm text-muted-foreground">
+                  <li className="flex gap-3 text-sm text-muted-foreground">
                     <AgentAvatar />
-                    <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />
-                    Agent đang xử lý…
+                    <div className="flex min-w-0 max-w-[80%] flex-col gap-2 pt-1.5">
+                      <p className="flex items-center gap-2">
+                        <LoaderCircleIcon className="size-4 shrink-0 animate-spin" aria-hidden />
+                        {live ? stageLabel(live) : "Agent đang xử lý…"}
+                      </p>
+                      {live?.toolCalls.length ? <ToolCallList calls={live.toolCalls} /> : null}
+                    </div>
                   </li>
                 ) : null}
               </ul>
@@ -348,9 +395,15 @@ export function AgentChat() {
                 className="max-h-40 min-h-11 resize-none rounded-2xl px-4 py-2.5"
                 autoFocus
               />
-              <Button type="submit" size="icon-lg" className="size-11 rounded-full" disabled={sending || !input.trim()} aria-label="Gửi">
-                <SendHorizontalIcon aria-hidden />
-              </Button>
+              {live ? (
+                <Button type="button" size="icon-lg" variant="outline" className="size-11 rounded-full" onClick={stop} aria-label="Dừng">
+                  <SquareIcon aria-hidden />
+                </Button>
+              ) : (
+                <Button type="submit" size="icon-lg" className="size-11 rounded-full" disabled={sending || !input.trim()} aria-label="Gửi">
+                  <SendHorizontalIcon aria-hidden />
+                </Button>
+              )}
             </div>
           </form>
         </Card>
