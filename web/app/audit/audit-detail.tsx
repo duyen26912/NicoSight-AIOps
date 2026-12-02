@@ -37,19 +37,19 @@ function Section({ icon: Icon, title, description, children }: { icon: LucideIco
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           {title}
         </h3>
-        {description ? <p className="mt-1 pl-6 text-sm text-muted-foreground">{description}</p> : null}
+        {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {children}
     </section>
   );
 }
 
-/** Ô thông tin trong lưới 2 cột: nhãn và giá trị cùng cỡ chữ 14px với khu vực Thông tin hành động (Row). */
+/** Ô thông tin trong lưới 2 cột: nhãn xám 12px trên, giá trị 14px đậm dưới; Row (Thông tin hành động) dùng cùng kiểu. */
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-sm text-foreground">{children}</dd>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-sm font-semibold text-foreground">{children}</dd>
     </div>
   );
 }
@@ -58,8 +58,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-1 gap-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-3">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm text-foreground">{children}</dd>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm font-semibold text-foreground">{children}</dd>
     </div>
   );
 }
@@ -123,7 +123,6 @@ function DetailBody({ r }: { r: AuditRecord }) {
         <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
           <Field label="Thời gian">
             <span className="tabular-nums">{formatFull(r.at)}</span>
-            <span className="mt-0.5 block text-sm text-muted-foreground">{r.at}</span>
           </Field>
           <Field label="Người thực hiện">
             {r.actor}
@@ -145,7 +144,7 @@ function DetailBody({ r }: { r: AuditRecord }) {
           <Row label="Hành động">
             <span className="flex flex-wrap items-center gap-2">
               <ActionBadge action={r.action} />
-              <span className="text-sm text-muted-foreground">{r.action}</span>
+              <span className="text-sm font-normal text-muted-foreground">{r.action}</span>
             </span>
           </Row>
           <Row label="Mã đối tượng">{r.target ? <span className="break-all">{r.target}</span> : <Muted />}</Row>
@@ -155,11 +154,11 @@ function DetailBody({ r }: { r: AuditRecord }) {
           <Row label="Lý do">{reason ? <span className="break-words">{reason}</span> : <Muted />}</Row>
           <Row label="Chi tiết">
             {hasDetail ? (
-              <pre className="max-h-64 overflow-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
+              <pre className="max-h-64 overflow-auto font-normal rounded-md bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
                 {JSON.stringify(r.detail, null, 2)}
               </pre>
             ) : (
-              <span className="text-muted-foreground">Không có thông tin thêm</span>
+              <span className="font-normal text-muted-foreground">Không có thông tin thêm</span>
             )}
           </Row>
         </dl>
