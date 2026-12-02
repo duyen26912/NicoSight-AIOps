@@ -75,10 +75,15 @@ export function NotificationsBell({ incidents }: { incidents: readonly Incident[
       <PopoverTrigger
         aria-label={label}
         title={label}
-        className={cn(buttonVariants({ variant: "ghost", size: "icon-lg" }), "relative text-muted-foreground")}
+        className={cn(
+          buttonVariants({ variant: "ghost", size: "icon-lg" }),
+          // Màu và ô hover đồng bộ với menu Sidebar: chữ sidebar-foreground, nền xanh nhạt sidebar-accent, ô vuông 48px bo xl.
+          // -m-1.5 bù phần ô lớn hơn nút 36px nên vị trí các icon trên top bar giữ nguyên. Nhấn: phóng to nhẹ, nhả ra về cũ.
+          "relative -m-1.5 size-12 rounded-xl bg-transparent text-sidebar-foreground transition-[background-color,color,transform] duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-expanded:bg-sidebar-accent aria-expanded:text-sidebar-accent-foreground active:scale-110 dark:hover:bg-sidebar-accent"
+      )}
       >
         <BellIcon className="size-5" aria-hidden />
-        {unread ? <span className="absolute top-2 right-2 size-2 rounded-full bg-critical ring-2 ring-background" aria-hidden /> : null}
+        {unread ? <span className="absolute top-3 right-3 size-2 rounded-full bg-critical ring-2 ring-background" aria-hidden /> : null}
       </PopoverTrigger>
       <PopoverContent>
         <div className="flex items-center justify-between gap-3 px-5 pt-4 pb-2">
