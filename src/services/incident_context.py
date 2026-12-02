@@ -132,9 +132,9 @@ def pod_changes(pods: list, w: TimeWindow) -> list[Change]:
                 oom = term.reason == "OOMKilled"
                 out.append(Change(
                     at=finished, kind="oom_killed" if oom else "container_restart", service=svc, object=obj,
+                    # `restart_count` là tích luỹ cả đời pod: chỉ ghi trong chữ, không làm `count` (≠ số lần trong cửa sổ)
                     message=_clip(f"Container {cs.name} kết thúc ({term.reason or 'không rõ lý do'}, exit "
-                                  f"{term.exit_code}); đã restart {cs.restart_count or 0} lần"),
-                    count=max(1, cs.restart_count or 1)))
+                                  f"{term.exit_code}); tổng {cs.restart_count or 0} lần restart từ khi pod chạy")))
             waiting = cs.state.waiting if cs.state else None
             if waiting and waiting.reason == "CrashLoopBackOff":
                 out.append(Change(at=w.end, kind="crash_loop", service=svc, object=obj,
