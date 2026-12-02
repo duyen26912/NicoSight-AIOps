@@ -16,6 +16,28 @@ export function PartialNotice() {
   );
 }
 
+/** Danh sách tool đã gọi; dùng cho tin đã xong (thu gọn) và tin đang chạy (mở sẵn, G5-18). */
+export function ToolCallList({ calls }: { calls: ChatToolCall[] }) {
+  return (
+    <ol className="max-w-full space-y-1.5 rounded-lg bg-muted/60 p-2.5 text-xs text-muted-foreground">
+      {calls.map((c, i) => (
+        <li key={i} className="flex items-start gap-1.5">
+          {c.ok ? (
+            <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-emerald-600" aria-label="Thành công" />
+          ) : (
+            <XIcon className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-label="Lỗi" />
+          )}
+          <div className="min-w-0 break-all">
+            <span className="font-mono font-semibold text-foreground">{c.name}</span>{" "}
+            <span className="font-mono">{formatToolArgs(c.args)}</span>
+            {c.ok ? null : <p className="text-destructive">{toolErrorLabel(c.error)}</p>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function AnswerMeta({ time, toolCalls, costUsd }: { time: string; toolCalls?: ChatToolCall[]; costUsd?: number }) {
   const [open, setOpen] = useState(false);
   const cost = formatCost(costUsd);
@@ -36,24 +58,7 @@ export function AnswerMeta({ time, toolCalls, costUsd }: { time: string; toolCal
         ) : null}
         {cost ? <span>Chi phí {cost}</span> : null}
       </div>
-      {open && calls.length ? (
-        <ol className="max-w-full space-y-1.5 rounded-lg bg-muted/60 p-2.5 text-xs text-muted-foreground">
-          {calls.map((c, i) => (
-            <li key={i} className="flex items-start gap-1.5">
-              {c.ok ? (
-                <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-emerald-600" aria-label="Thành công" />
-              ) : (
-                <XIcon className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-label="Lỗi" />
-              )}
-              <div className="min-w-0 break-all">
-                <span className="font-mono font-semibold text-foreground">{c.name}</span>{" "}
-                <span className="font-mono">{formatToolArgs(c.args)}</span>
-                {c.ok ? null : <p className="text-destructive">{toolErrorLabel(c.error)}</p>}
-              </div>
-            </li>
-          ))}
-        </ol>
-      ) : null}
+      {open && calls.length ? <ToolCallList calls={calls} /> : null}
     </>
   );
 }
