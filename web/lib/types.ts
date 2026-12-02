@@ -337,6 +337,32 @@ export interface FinOpsSummary {
   unrecorded_events: number;
 }
 
+// ---------- chat agent chỉ đọc (G5-06, src/models/schemas.py) ----------
+// POST /chat (SRE + Team Lead). Trả lời một phần vẫn là 200 với partial = true.
+export interface ChatRequest {
+  message: string;
+  session_id?: string;
+}
+
+export type ChatToolError = "unknown_tool" | "write_forbidden" | "bad_args" | "source_error";
+
+/** Một lần agent gọi tool chỉ đọc. */
+export interface ChatToolCall {
+  name: string;
+  args: Record<string, unknown>;
+  ok: boolean;
+  error: ChatToolError | null;
+}
+
+export interface ChatResponse {
+  response: string; // Markdown, có thể chứa chữ lấy từ log / alert: render chế độ không tin cậy
+  analysis: string; // tóm tắt một dòng; dashboard dùng tool_calls
+  session_id: string;
+  tool_calls: ChatToolCall[];
+  partial: boolean; // hết vòng tool / chạm trần chi phí / timeout
+  cost_usd: number;
+}
+
 // ---------- chaos ----------
 export type ScenarioId =
   | "payment-memory-leak" | "productcatalog-delay" | "cart-pod-kill" | "currency-cpu-stress"

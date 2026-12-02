@@ -1,15 +1,18 @@
 // Lịch sử trò chuyện với AI Agent — LƯU TRÊN TRÌNH DUYỆT (localStorage), tách theo tài khoản.
 // Backend không có API lịch sử: POST /chat chỉ nhận session_id, ngữ cảnh nằm trong MemorySaver của process agent
-// (src/agents/graph.py) và mất khi backend khởi động lại. Vì vậy:
+// (src/agents/chat_graph.py) và mất khi backend khởi động lại. Vì vậy:
 //   - Ở đây chỉ lưu nội dung đã hiển thị để XEM LẠI; gửi tiếp vào cuộc cũ dùng lại session_id — agent nhớ ngữ cảnh chỉ
 //     khi backend chưa khởi động lại.
 //   - Giới hạn 30 cuộc × 200 tin để không phình localStorage; cuộc cũ nhất bị bỏ trước.
+import type { ChatToolCall } from "@/lib/types";
+
 export interface StoredMessage {
   role: "user" | "agent" | "error";
   text: string;
-  analysis?: string;
   at: string; // ISO
-  needsApproval?: boolean;
+  toolCalls?: ChatToolCall[];
+  partial?: boolean;
+  costUsd?: number;
 }
 
 export interface Conversation {
@@ -42,6 +45,18 @@ const isMessage = (m: unknown): m is StoredMessage =>
   typeof (m as StoredMessage).text === "string" &&
   typeof (m as StoredMessage).at === "string";
 
+const isToolCall = (t: unknown): t is ChatToolCall =>
+  !!t && typeof t === "object" && typeof (t as ChatToolCall).name === "string" && typeof (t as ChatToolCall).ok === "boolean";
+
+/** Chỉ giữ trường đang dùng và đúng kiểu (bản lưu cũ còn `analysis` / `needsApproval` từ thời có phê duyệt). */
+function cleanMessage({ role, text, at, toolCalls, partial, costUsd }: StoredMessage): StoredMessage {
+  const m: StoredMessage = { role, text, at };
+  if (Array.isArray(toolCalls)) m.toolCalls = toolCalls.filter(isToolCall);
+  if (partial === true) m.partial = true;
+  if (typeof costUsd === "number") m.costUsd = costUsd;
+  return m;
+}
+
 const isConversation = (c: unknown): c is Conversation =>
   !!c &&
   typeof c === "object" &&
@@ -59,7 +74,7 @@ export function parseConversations(raw: string | null): Conversation[] {
     if (!Array.isArray(data)) return [];
     return data
       .filter(isConversation)
-      .map((c) => ({ ...c, title: typeof c.title === "string" ? c.title : titleFrom(c.messages), messages: c.messages.filter(isMessage) }))
+      .map((c) => ({ ...c, title: typeof c.title === "string" ? c.title : titleFrom(c.messages), messages: c.messages.filter(isMessage).map(cleanMessage) }))
       .filter((c) => c.messages.length > 0)
       .sort(byNewest);
   } catch {
