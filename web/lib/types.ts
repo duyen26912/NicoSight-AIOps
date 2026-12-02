@@ -9,7 +9,7 @@ export interface ApiErrorBody {
 }
 
 export type ErrorCode =
-  | "UNAUTHENTICATED" | "INVALID_CREDENTIALS"
+  | "UNAUTHENTICATED" | "INVALID_CREDENTIALS" | "CAPTCHA_FAILED"
   | "ROLE_FORBIDDEN" | "SELF_APPROVAL_FORBIDDEN" | "ACTION_NOT_ALLOWED" | "FORBIDDEN"
   | "NOT_FOUND" | "INVALID_STATE" | "CHAOS_ALREADY_RUNNING"
   | "PROPOSAL_EXPIRED" | "CHAOS_COOLDOWN" | "VALIDATION_ERROR" | "NOT_IMPLEMENTED"
@@ -28,6 +28,14 @@ export interface User {
 export interface LoginRequest {
   username: string;
   password: string;
+  /** G5-25: token Cloudflare Turnstile, bắt buộc khi GET /auth/turnstile báo bật. */
+  turnstile_token?: string | null;
+}
+
+/** GET /auth/turnstile (G5-25): có cần widget Turnstile trên trang login không. `site_key` là khoá công khai. */
+export interface TurnstileInfo {
+  enabled: boolean;
+  site_key: string | null;
 }
 
 /** GET /auth/demo-login (G5-23): đăng nhập nhanh cho buổi demo. Tắt thì `until` = null, `accounts` rỗng. */

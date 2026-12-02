@@ -168,6 +168,11 @@ Cài đặt một lần trên server (không cần sudo):
      xoá ConfigMap `aiops/aiops-demo` rồi restart backend (đừng chạy giữa lúc đang tiêm sự cố). Trên production, trong
      lúc bật ai có link cũng vào được bằng `lead1` (nút chaos, Grafana / Prometheus / Jaeger qua cookie chung domain):
      đặt mốc hết ngày demo và tắt ngay sau buổi demo.
+   - (Chỉ production, G5-25) Cloudflare Turnstile trên trang login: site key + hostname ở
+     `public/hieukd/backend.env` (`make aiops-public`), secret key: `make aiops-turnstile-secret < <file chứa secret>`
+     (Secret `aiops/aiops-turnstile`, đọc từ stdin, restart backend). Tắt: `make aiops-turnstile-secret < /dev/null`.
+     Cần cả hai key mới bật; Cloudflare không trả lời thì backend cho qua (fail-open), audit `captcha: "unavailable"`.
+     Widget "NicoSight login (c5-app-t060)" quản lý bằng `cf turnstile widgets …`.
    - `make aiops-db`: Postgres + Secret `aiops/aiops-db` (`DATABASE_URL` của backend). Đã nằm trong `make up`;
      xem mục "PostgreSQL" bên dưới.
    - (Chỉ `khuathieu-server` và production) `make aiops-langfuse-secret` → Secret `aiops/aiops-langfuse`, tuỳ chọn; xem

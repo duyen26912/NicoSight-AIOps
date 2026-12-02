@@ -1,13 +1,15 @@
 // JSON mẫu theo contract MVP-02, sinh bằng `python scripts/gen_api_mocks.py` (đừng sửa tay file .json).
 // Dùng để dựng UI khi backend chưa có endpoint (đang trả 501), vd. bật bằng NEXT_PUBLIC_USE_MOCKS=1.
 import type {
-  AuditLog, ChaosScenario, DemoLoginInfo, ChaosStatus, FinOpsSummary, Incident, IncidentContext, IncidentDetail, User, ApiErrorBody,
+  AuditLog, ChaosScenario, DemoLoginInfo, TurnstileInfo, ChaosStatus, FinOpsSummary, Incident, IncidentContext, IncidentDetail, User, ApiErrorBody,
   ErrorCode,
   KnowledgeSummary, PostMortem, RejectionPage, RunbookDetail, RunbookSummary,
 } from "../types";
 
 import demoLoginDisabled from "./auth.demo_login.disabled.json";
 import demoLoginEnabled from "./auth.demo_login.enabled.json";
+import turnstileDisabled from "./auth.turnstile.disabled.json";
+import turnstileEnabled from "./auth.turnstile.enabled.json";
 import auditIncidentResolved from "./audit.incident.resolved.json";
 import audit from "./audit.json";
 import chaosScenarios from "./chaos.scenarios.json";
@@ -40,6 +42,8 @@ export const mocks = {
   me: { sre1: sre1 as User, sre2: sre2 as User, lead1: lead1 as User },
   /** GET /auth/demo-login (G5-23 / G5-24): lúc bật (3 tài khoản) và lúc tắt. */
   demoLogin: { enabled: demoLoginEnabled as DemoLoginInfo, disabled: demoLoginDisabled as DemoLoginInfo },
+  /** GET /auth/turnstile (G5-25): bật với site key thử của Cloudflare (luôn qua), và tắt. */
+  turnstile: { enabled: turnstileEnabled as TurnstileInfo, disabled: turnstileDisabled as TurnstileInfo },
   /** GET /incidents/{id}/context (G5-22): bối cảnh của incident chờ duyệt; incident khác dùng lại (đổi id). */
   incidentContext: contextAwaitingApproval as unknown as IncidentContext,
   chaosScenarios: chaosScenarios as unknown as ChaosScenario[],

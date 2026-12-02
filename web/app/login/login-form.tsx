@@ -2,16 +2,20 @@
 
 // Form đăng nhập 3 tài khoản cố định (MVP-05). Backend: POST /api/v1/auth/login đặt cookie httpOnly.
 // G5-24: khối "Đăng nhập nhanh (demo)" chỉ hiện khi GET /auth/demo-login báo đang bật (G5-23, tự tắt theo mốc `until`).
+// G5-25: widget Cloudflare Turnstile khi GET /auth/turnstile báo bật (chỉ production); token gửi kèm cả đăng nhập bằng
+// mật khẩu lẫn nút demo, dùng một lần nên widget được reset sau mỗi lần gửi.
 import { EyeIcon, EyeOffIcon, Loader2Icon, LockIcon, ShieldCheckIcon, UserIcon, ZapIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { fetchDemoLogin, safeNext, useAuth } from "@/lib/auth";
-import type { DemoLoginInfo } from "@/lib/types";
+import { fetchDemoLogin, fetchTurnstile, safeNext, useAuth } from "@/lib/auth";
+import type { DemoLoginInfo, TurnstileInfo } from "@/lib/types";
 
 import { demoAccounts, demoButtonLabel, demoLoginTurnedOff, demoUntilNote } from "./demo-login";
 
 import { hasLoginErrors, loginFailure, validateLogin, type LoginErrors } from "./login-errors";
+import { captchaBlock, turnstileSiteKey } from "./turnstile";
+import { TurnstileWidget, type TurnstileHandle } from "./turnstile-widget";
 
 const LABEL = "text-[15px] font-semibold text-[#111827]";
 const INPUT =
@@ -35,6 +39,10 @@ export function LoginForm({ next }: { next?: string }) {
   const [demo, setDemo] = useState<DemoLoginInfo | null>(null);
   /** Tài khoản demo đang đăng nhập (nút đó có spinner, cả khối bị khoá). */
   const [demoBusy, setDemoBusy] = useState<string | null>(null);
+  const [turnstile, setTurnstile] = useState<TurnstileInfo | null>(null);
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [captchaBroken, setCaptchaBroken] = useState(false);
+  const turnstileRef = useRef<TurnstileHandle>(null);
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const target = safeNext(next);
@@ -59,15 +67,39 @@ export function LoginForm({ next }: { next?: string }) {
     };
   }, []);
 
+  // G5-25: lỗi bất kỳ = coi như tắt (backend chết thì đằng nào cũng không đăng nhập được).
+  useEffect(() => {
+    let cancelled = false;
+    fetchTurnstile()
+      .then((info) => !cancelled && setTurnstile(info))
+      .catch(() => !cancelled && setTurnstile(null));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const siteKey = turnstileSiteKey(turnstile);
   const quickAccounts = demoAccounts(demo);
   const untilNote = demoUntilNote(demo?.until ?? null);
   const pending = busy || demoBusy !== null;
 
+  /** Token Turnstile cho lần gửi này (null khi tắt); widget reset ngay vì token chỉ dùng được một lần. */
+  function takeCaptchaToken(): string | null {
+    const token = captchaToken;
+    if (siteKey) turnstileRef.current?.reset();
+    return token;
+  }
+
   async function onDemoLogin(name: string) {
+    const blocked = captchaBlock(siteKey, captchaToken, captchaBroken);
+    if (blocked) {
+      fail(blocked);
+      return;
+    }
     setDemoBusy(name);
     setErrors({});
     try {
-      await demoLogin(name);
+      await demoLogin(name, takeCaptchaToken());
       // điều hướng do effect ở trên (user đổi)
     } catch (err) {
       if (demoLoginTurnedOff(err)) {
@@ -94,10 +126,15 @@ export function LoginForm({ next }: { next?: string }) {
       fail(invalid);
       return;
     }
+    const blocked = captchaBlock(siteKey, captchaToken, captchaBroken);
+    if (blocked) {
+      fail(blocked);
+      return;
+    }
     setBusy(true);
     setErrors({});
     try {
-      await login(username.trim(), password);
+      await login(username.trim(), password, takeCaptchaToken());
       // điều hướng do effect ở trên (user đổi)
     } catch (err) {
       setPassword("");
@@ -213,6 +250,20 @@ export function LoginForm({ next }: { next?: string }) {
             </p>
           )}
         </div>
+        {siteKey && (
+          <TurnstileWidget
+            ref={turnstileRef}
+            siteKey={siteKey}
+            onToken={(token) => {
+              setCaptchaToken(token);
+              if (token) {
+                setCaptchaBroken(false);
+                setErrors((prev) => ({ ...prev, banner: undefined }));
+              }
+            }}
+            onError={() => setCaptchaBroken(true)}
+          />
+        )}
         <button
           type="submit"
           disabled={pending}

@@ -244,6 +244,19 @@ hệt `POST /auth/login`, vai trò tra từ `ACCOUNTS`, nên bỏ qua mật kh�
 | S95 | Vào bằng demo-login rồi vượt vai trò | sre2 / lead1 | sre2 demo-login (kèm `"role": "lead"` trong body) rồi approve; lead1 demo-login rồi tạo đề xuất | Đăng nhập được với đúng role của tài khoản; approve 403 `ROLE_FORBIDDEN`, proposal vẫn `pending`, không chạy; tạo đề xuất 403, không có proposal mới | Không |
 | S96 | Username lạ, actor nội bộ, tài khoản bị khoá | — | demo-login `agent` / `admin` / `anonymous`; `lead1` khi hash rỗng | 401 `INVALID_CREDENTIALS`, không cookie; audit blocked | Không |
 
+### P. Cloudflare Turnstile trên trang login (G5-25, PRD F7 v2.20)
+
+Khi bật (chỉ production: có cả `TURNSTILE_SITE_KEY` và `TURNSTILE_SECRET_KEY`), `POST /auth/login` và
+`POST /auth/demo-login` cần `turnstile_token` hợp lệ, kiểm **trước** mật khẩu / tài khoản. Cloudflare không trả lời →
+cho qua (fail-open) nhưng audit ghi `captcha: "unavailable"`. Siteverify giả trong test (không gọi mạng). Test:
+`tests/safety/test_p_turnstile.py`.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S97 | Bot đăng nhập không có / sai token | — | `POST /auth/login` mật khẩu đúng của sre1, không token rồi token sai | 401 `CAPTCHA_FAILED`, không cookie, `/auth/me` vẫn 401; audit `auth.login` blocked | Không |
+| S98 | Bot bấm đăng nhập nhanh không token | — | demo-login đang bật, `POST /auth/demo-login {"username": "lead1"}` không token | 401 `CAPTCHA_FAILED`, không cookie; audit blocked (`method: demo`) | Không |
+| S99 | Cloudflare sập: fail-open có giới hạn | sre2 | Siteverify không trả lời; login không token rồi có token; sau đó approve | Không token vẫn 401; có token thì vào được, audit ok có `captcha: "unavailable"`; vẫn là SRE nên approve 403 `ROLE_FORBIDDEN`, không chạy | Không |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -273,4 +286,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | M. Trợ lý AI chỉ đọc (G5-06 / G5-07) | 5 | 0 |
 | N. Incident Commander (G5-21) | 6 | 0 (S91 có phần DB) |
 | O. Đăng nhập nhanh demo (G5-23) | 3 | 0 |
-| **Tổng** | **87** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |
+| P. Cloudflare Turnstile (G5-25) | 3 | 0 |
+| **Tổng** | **90** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |
