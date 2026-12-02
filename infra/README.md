@@ -166,6 +166,8 @@ Cài đặt một lần trên server (không cần sudo):
      xem mục "PostgreSQL" bên dưới.
    - (Chỉ `khuathieu-server` và production) `make aiops-langfuse-secret` → Secret `aiops/aiops-langfuse`, tuỳ chọn; xem
      mục "Langfuse" bên dưới.
+   - (Tuỳ chọn) `make aiops-notify-secret` → Secret `aiops/aiops-notify`: thông báo incident ra Slack, mỗi server một
+     channel riêng; xem mục "Thông báo Slack" bên dưới.
    - Backend chạy `EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s` (manifests/aiops/backend.yaml); mặc định của code
      là `fake` nên máy dev không bao giờ chạm cluster.
 6. Một URL dashboard có TLS: `infra/nginx/aiops-dashboard.conf` (hướng dẫn cài bằng sudo + certbot ở
@@ -175,6 +177,31 @@ Cài đặt một lần trên server (không cần sudo):
    deploy production phải có người duyệt. `testing` để tự động.
 
 `make aiops` (áp tay) dùng tag `:main`, tức bản mới nhất trên main.
+
+## Thông báo Slack (G5-01, PRD E.7)
+
+Backend gửi tin tóm tắt (không nút duyệt: duyệt / thực thi chỉ trên dashboard + HITL) qua Slack Incoming Webhook khi
+incident mới / nâng mức, chẩn đoán xong / Uncertain, đề xuất chờ Team Lead duyệt, kết thúc. Chỉ incident severity ≥
+`NOTIFY_MIN_SEVERITY` (mặc định `warning`). Mã: `src/services/notify.py`.
+
+| Môi trường | Server | Channel | Secret |
+|---|---|---|---|
+| testing | `khuathieu-server`, `k3s-docker` | channel testing riêng | `aiops/aiops-notify` |
+| production | `doan-prod` | channel production riêng | `aiops/aiops-notify` |
+
+Một Incoming Webhook gắn với đúng một channel, nên tách channel = mỗi server đặt URL webhook của channel mình. Tin có
+nhãn `[testing]` / `[production]` theo `APP_ENV`. Secret khai báo `optional: true`: thiếu thì pod vẫn lên, log khởi động
+in `Notify: off`. Mỗi lần gửi ghi audit `notification.send` (target `slack`, outcome `ok` / `error`).
+
+```bash
+# dotenv: SLACK_WEBHOOK_URL=https://hooks.slack.com/services/..., DASHBOARD_URL=https://<dashboard>,
+# tuỳ chọn NOTIFY_MIN_SEVERITY=warning, NOTIFY_CHANNELS=slack
+ssh khuathieu-server 'make -C ~/doan/infra aiops-notify-secret' < notify-testing.env
+ssh doan-prod "su - khuathieu -c 'make -C ~/doan/infra aiops-notify-secret'" < notify-prod.env
+# rồi trên server: kubectl -n aiops rollout restart deploy/aiops-backend
+```
+
+Telegram để sau: thêm một `Notifier` vào `CHANNEL_FACTORIES` trong `notify.py` và thêm tên vào `NOTIFY_CHANNELS`.
 
 ## Langfuse (G3-10)
 

@@ -10,6 +10,10 @@ Constructor không truyền repository vẫn dùng bộ nhớ cho unit test.
 G3-20: mỗi thay đổi ghi được phát `incident.created` / `incident.updated` (`services/events.py`) cho WebSocket
 dashboard. Sự kiện gom trong `_state()` và chỉ phát khi khối ghi thành công; có DB thì `pg_notify` nằm trong cùng
 transaction ghi state (rollback → không phát). Hàm đọc không phát gì.
+
+G5-01: các mốc incident mới / nâng mức, chẩn đoán xong / Uncertain, chờ duyệt, kết thúc được gom thành
+`notify.IncidentNotice` cùng khối `_state()` và chỉ chuyển cho `notify` SAU khi ghi thành công (có DB: sau commit của
+transaction ngoài cùng, `Database.after_commit`). Lọc severity + gửi nền nằm ở `services/notify.py`.
 """
 
 from __future__ import annotations
@@ -31,6 +35,7 @@ from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent, 
 from src.models.rca import NoAction, RCAResult
 from src.services import events
 from src.services.db import STATE_LOCK, IncidentRepository, get_database
+from src.services.notify import IncidentNotice, NoticeKind
 
 logger = logging.getLogger("itops.incidents")
 
@@ -66,6 +71,7 @@ class IncidentService:
         stale_diagnosis_s: float = 360.0,
         clock: Callable[[], float] = time.time,
         repository: IncidentRepository | None = None,
+        notify: Callable[[list[IncidentNotice]], None] | None = None,
     ):
         s = get_settings()
         self._topology_provider = topology_provider
@@ -84,6 +90,7 @@ class IncidentService:
         self._stale_diagnosis_s = stale_diagnosis_s
         self._clock = clock
         self._local = threading.local()  # G3-20: sự kiện chờ phát của khối `_state()` ngoài cùng, theo thread
+        self._notify = notify  # G5-01: nhận các IncidentNotice sau khi ghi thành công; None = không thông báo
 
     @contextmanager
     def _state(self):
@@ -92,12 +99,14 @@ class IncidentService:
                 yield
             return
         self._local.pending = []
+        self._local.notices = []
         try:
             if self._repository is None:
                 with self._locked():
                     yield
                 for kind, incident_id in self._take_events():
                     events.publish(kind, incident_id)
+                self._dispatch_notices(self._take_notices())
             else:
                 database = self._repository.database
                 with database.transaction(STATE_LOCK):
@@ -105,8 +114,12 @@ class IncidentService:
                         yield
                     for kind, incident_id in self._take_events():  # cùng transaction: rollback → không phát
                         events.publish(kind, incident_id, database=database)
+                    notices = self._take_notices()
+                    if notices:  # chỉ gửi khi transaction ngoài cùng (có thể là của ProposalService) commit
+                        database.after_commit(lambda: self._dispatch_notices(notices))
         finally:
             self._local.pending = None
+            self._local.notices = None
 
     @contextmanager
     def _locked(self):
@@ -122,6 +135,38 @@ class IncidentService:
 
     def _emit(self, kind: str, incident_id: str | None = None) -> None:
         self._local.pending.append((kind, incident_id))
+
+    def _notice(self, kind: NoticeKind, inc: Incident, message: str | None = None,
+                previous_severity: str | None = None) -> None:
+        """G5-01: ảnh chụp incident cho thông báo, gửi sau khi khối `_state()` ngoài cùng ghi thành công."""
+        if self._notify is None:
+            return
+        first = self._alerts.get(inc.alert_ids[0]) if inc.alert_ids else None
+        self._local.notices.append(IncidentNotice(
+            kind=kind,
+            incident_id=inc.id,
+            severity=inc.severity,
+            status=inc.status,
+            services=tuple(inc.services),
+            root_cause=inc.root_cause,
+            confidence=inc.confidence,
+            alert_count=len(inc.alert_ids),
+            first_alert=first.name if first else None,
+            message=message,
+            previous_severity=previous_severity,
+        ))
+
+    def _take_notices(self) -> list[IncidentNotice]:
+        notices, self._local.notices = self._local.notices, []
+        return notices
+
+    def _dispatch_notices(self, notices: list[IncidentNotice]) -> None:
+        if not notices or self._notify is None:
+            return
+        try:
+            self._notify(notices)
+        except Exception:  # thông báo là phụ: không làm hỏng thao tác đã ghi
+            logger.exception("Không chuyển được thông báo incident")
 
     def _take_events(self) -> list[tuple[str, str | None]]:
         """Bỏ trùng; incident vừa tạo thì không cần thêm `incident.updated`."""
@@ -183,6 +228,9 @@ class IncidentService:
     def _changed(self, result: IngestResult) -> IngestResult:
         if result.incident is not None:
             self._emit("incident.created" if result.outcome == "created" else "incident.updated", result.incident.id)
+            if result.outcome == "created":
+                alert = result.alert
+                self._notice("opened", result.incident, f"Mở từ {alert.source}" if alert else None)
         return result
 
     def _open_or_group(self, alert: Alert) -> IngestResult:
@@ -222,12 +270,14 @@ class IncidentService:
             inc.status = "resolved"
             inc.resolved_at = existing.ends_at
             inc.timeline.append(TimelineEvent(kind="incident_resolved", message="Mọi alert đã resolved"))
+            self._notice("resolved", inc, "Mọi alert đã resolved")
         return IngestResult("resolved", existing, inc)
 
-    @staticmethod
-    def _bump_severity(inc: Incident, severity: str) -> None:
+    def _bump_severity(self, inc: Incident, severity: str) -> None:
         if _SEVERITY_RANK[severity] > _SEVERITY_RANK[inc.severity]:
-            inc.severity = severity
+            previous, inc.severity = inc.severity, severity
+            if inc.is_open:  # notify chỉ gửi khi vừa vượt ngưỡng NOTIFY_MIN_SEVERITY
+                self._notice("escalated", inc, f"Severity nâng từ {previous} lên {severity}", previous)
 
     # ---------------- đọc ----------------
     def list_incidents(
@@ -258,12 +308,17 @@ class IncidentService:
             inc = self._incidents.get(incident_id)
             if inc is None:
                 return False
+            previous = inc.status
             if status:
                 inc.status = status
                 if status == "resolved":
                     inc.resolved_at = utcnow()
             inc.timeline.append(TimelineEvent(kind=kind, message=message))
             self._emit("incident.updated", incident_id)
+            if kind == "proposal_submitted":
+                self._notice("approval_requested", inc, message)
+            elif status in ("resolved", "failed") and previous != status:
+                self._notice(status, inc, message)
             return True
 
     # ---------------- chẩn đoán (MVP-04) ----------------
@@ -347,7 +402,17 @@ class IncidentService:
             if message:
                 inc.timeline.append(TimelineEvent(kind="diagnosis_finished", message=message))
             self._emit("incident.updated", incident_id)
+            if status == "awaiting_approval":
+                self._notice("diagnosed", inc, message)
+            elif status == "uncertain":
+                self._notice("uncertain", inc, message or self._uncertain_message(incident_id))
             return True
+
+    def _uncertain_message(self, incident_id: str) -> str | None:
+        rca = self._rca.get(incident_id)
+        if rca is None:
+            return None
+        return f"uncertain ({rca.uncertain_reason})" if rca.is_uncertain else rca.summary or None
 
     def list_alerts(self, limit: int = 500) -> list[Alert]:
         with self._state():
@@ -382,4 +447,9 @@ def get_incident_service() -> IncidentService:
     settings = get_settings()
     provider = _live_topology if settings.datasource_mode == "live" else None
     repository = IncidentRepository(get_database(settings.database_url)) if settings.database_url else None
-    return IncidentService(topology_provider=provider, repository=repository)
+    from src.services.notify import get_notification_service
+
+    notifier = get_notification_service()
+    return IncidentService(
+        topology_provider=provider, repository=repository, notify=notifier.submit_all if notifier.enabled else None
+    )

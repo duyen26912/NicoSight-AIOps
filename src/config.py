@@ -172,6 +172,18 @@ class Settings(BaseSettings):
     # traffic (checkout / payment ~5–9 req/phút trên testing). 0 = tắt.
     anomaly_min_failed_per_min: float = Field(default=2.0, ge=0.0, le=1000.0)
 
+    # ---- G5-01: thông báo incident ra kênh chat (services/notify.py, PRD E.7) ----
+    # Chỉ thông báo, không có nút duyệt (duyệt chỉ qua dashboard + HITL). Kênh bật, phân cách bằng dấu phẩy; kênh chưa
+    # cấu hình (thiếu URL) thì bỏ qua. Hiện có: slack. Telegram cắm sau qua notify.CHANNEL_FACTORIES.
+    notify_channels: str = "slack"
+    notify_min_severity: Literal["info", "warning", "error", "critical"] = "warning"
+    # Slack Incoming Webhook: gắn với đúng một channel, mỗi môi trường một URL (channel testing ≠ production). Bí mật:
+    # k3s đặt trong Secret aiops-notify. Rỗng = tắt Slack.
+    slack_webhook_url: str = ""
+    # URL gốc của dashboard để gắn link `<DASHBOARD_URL>/incidents/<id>` vào tin. Rỗng = tin không có link.
+    dashboard_url: str = ""
+    notify_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
+
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)
     topology_cache_seconds: int = Field(default=60, ge=0)

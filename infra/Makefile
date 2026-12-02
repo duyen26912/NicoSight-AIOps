@@ -42,7 +42,7 @@ aiops-db-migrate:  ## migration as aiops_app; operator kubeconfig, not CD
 	bash ./scripts/aiops-db-migrate.sh "$(IMAGE)"
 
 .PHONY: render drift-check alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops aiops-public aiops-secrets aiops-llm-secret aiops-auth-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-public aiops-secrets aiops-llm-secret aiops-auth-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-notify-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops-db aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -190,6 +190,11 @@ aiops-webhook: aiops-webhook-secret
 #   ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env
 aiops-langfuse-secret:
 	@./scripts/aiops-secrets.sh langfuse
+
+# Thông báo Slack (G5-01): Secret aiops-notify từ dotenv trên stdin, mỗi server một webhook channel riêng (không nằm trong `make up`).
+#   ssh khuathieu-server 'make -C ~/doan/infra aiops-notify-secret' < notify-testing.env
+aiops-notify-secret:
+	@./scripts/aiops-secrets.sh notify
 
 # PostgreSQL 16 + pgvector (G3-09): manifests/aiops-db/, NOT via CD (aiops-deployer cannot create StatefulSets).
 # aiops-db-secret: random passwords -> Secrets aiops-postgres / aiops-db (backend) / aiops-db-app (migration, backup).
