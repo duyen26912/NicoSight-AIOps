@@ -6,6 +6,8 @@
   HMAC-SHA256 bằng `SESSION_SECRET`. Vai trò luôn tra lại từ `ACCOUNTS`, không tin giá trị trong cookie.
   Restart backend không làm mất phiên (nếu `SESSION_SECRET` cố định). Đánh đổi: logout chỉ xoá cookie
   trên trình duyệt, token đã lộ vẫn hợp lệ tới hết hạn (`SESSION_TTL_MINUTES`, mặc định 8 giờ).
+- G5-23: đăng nhập nhanh không mật khẩu cho buổi demo, chỉ khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn. Phiên tạo ra giống
+  hệt login thường nên RBAC / SoD không đổi; tài khoản bị khoá (chưa có hash) vẫn không vào được.
 - Cookie httpOnly + SameSite=Lax (chặn gửi kèm POST từ site khác) + Secure khi `SESSION_COOKIE_SECURE`.
 """
 
@@ -17,6 +19,7 @@ import logging
 import secrets
 import time
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from functools import lru_cache
 from urllib.parse import urlsplit
 
@@ -87,6 +90,33 @@ def authenticate(username: str, password: str, settings: Settings | None = None)
     return _to_user(account)
 
 
+def demo_login_until(settings: Settings | None = None, now: datetime | None = None) -> datetime | None:
+    """Mốc hết hạn nếu đăng nhập nhanh (G5-23) đang bật; None nếu tắt (chưa đặt hoặc đã qua)."""
+    settings = settings or get_settings()
+    until = settings.auth_demo_login_until
+    if until is None or until <= (now or datetime.now(UTC)):
+        return None
+    return until
+
+
+def demo_accounts(settings: Settings | None = None) -> list[User]:
+    """Tài khoản đăng nhập nhanh được: theo thứ tự ACCOUNTS, bỏ tài khoản bị khoá."""
+    settings = settings or get_settings()
+    return [_to_user(a) for u, a in ACCOUNTS.items() if _password_hash(u, settings)]
+
+
+def demo_login(username: str, settings: Settings | None = None, now: datetime | None = None) -> User | None:
+    """User nếu đăng nhập nhanh đang bật và tài khoản tồn tại, chưa bị khoá; ngược lại None.
+
+    Người gọi kiểm `demo_login_until` trước để phân biệt "tắt" (404) với "sai tài khoản" (401).
+    """
+    settings = settings or get_settings()
+    account = ACCOUNTS.get(username)
+    if demo_login_until(settings, now) is None or account is None or not _password_hash(username, settings):
+        return None
+    return _to_user(account)
+
+
 def warn_locked_accounts(settings: Settings | None = None) -> list[str]:
     """Log tài khoản chưa có hash (không đăng nhập được). Gọi lúc khởi động."""
     settings = settings or get_settings()
@@ -96,6 +126,10 @@ def warn_locked_accounts(settings: Settings | None = None) -> list[str]:
             "Tài khoản chưa đặt mật khẩu, không đăng nhập được: %s (đặt AUTH_<USER>_PASSWORD_HASH, "
             "sinh bằng `python scripts/hash_password.py`)",
             ", ".join(locked),
+        )
+    if until := demo_login_until(settings):
+        logger.warning(
+            "Đăng nhập nhanh demo ĐANG BẬT tới %s (POST /auth/demo-login không cần mật khẩu, G5-23)", until.isoformat()
         )
     if not settings.session_secret:
         logger.warning("SESSION_SECRET rỗng: dùng khoá ngẫu nhiên, restart backend là mất mọi phiên đăng nhập")

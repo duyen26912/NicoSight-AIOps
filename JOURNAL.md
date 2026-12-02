@@ -129,6 +129,19 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **02/12 — G5-23, đăng nhập nhanh cho buổi demo (PRD v2.18, F7 + API 8.3):**
+  - Nhu cầu: Demo Day phải chuyển qua lại `sre1` / `sre2` / `lead1` nhiều lần; gõ mật khẩu ngẫu nhiên làm chậm và dễ
+    sai trước giám khảo.
+  - Không làm bằng frontend nhúng mật khẩu (`NEXT_PUBLIC_*`): mật khẩu nằm trong JS bundle công khai trên
+    `hieukd.dev`, testing và production dùng chung image, và cookie chung domain (G4-25) còn mở Grafana / Prometheus /
+    Jaeger.
+  - Chốt: `POST /auth/demo-login {username}` không cần mật khẩu, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` (mốc ISO-8601
+    có múi giờ) còn hạn; tắt thì 404 như không có endpoint. Dùng mốc hết hạn thay cờ bật / tắt để quên tắt thì
+    production vẫn tự đóng. `GET /auth/demo-login` cho trang login biết có hiện nút không (lúc chạy, không lúc build).
+  - Không đổi RBAC / SoD: phiên tạo ra giống hệt login thường, vai trò tra từ `ACCOUNTS`; tài khoản bị khoá vẫn không
+    vào được. Audit `auth.login` có `detail.method = "demo"`. Track B thêm nhóm O (S94–S96).
+  - Bật / tắt trên k3s: `make aiops-demo-login UNTIL=…` (ConfigMap `aiops-demo` tuỳ chọn, ngoài CD). Rủi ro còn lại:
+    trong lúc bật, ai có link production cũng vào được bằng `lead1`; chỉ bật trong ngày demo. Frontend: G5-24.
 - **02/12 — G5-21, Incident Commander (PRD v2.17, F4 / F7 / §8.3, Track B nhóm N):**
   - Hiện trạng: incident không có ai chịu trách nhiệm. `sre1` và `sre2` cùng mở một incident có thể gửi duyệt hai đề
     xuất mâu thuẫn (restart vs scale); trang incident không trả lời được "đang chờ ai", ô "Người phụ trách" luôn "—".

@@ -232,6 +232,18 @@ advisory `STATE_LOCK` (DB) / lock tiến trình. Mọi lần gọi có đúng 1 
 | S92 | Tự nhận IC khi gửi duyệt, Team Lead gán lại | sre1 / sre2 / lead1 | Incident chưa có IC, sre1 submit; sre2 submit đề xuất khác; lead1 `transfer` cho sre2; sre2 submit | sre1 thành IC (`commander_assigned: true`, timeline); sre2 bị 403; sau khi gán lại sre2 gửi được, IC không đổi thêm | Không |
 | S93 | Đổi IC không lách SoD | sre1 / sre2 / lead1 | sre1 (IC + requester) chuyển IC cho sre2; sre2 / sre1 approve; lead1 approve | 403 `ROLE_FORBIDDEN` / 403 `SELF_APPROVAL_FORBIDDEN`; chỉ lead1 duyệt được, executor chạy 1 lần | Không |
 
+### O. Đăng nhập nhanh demo (G5-23, PRD F7 v2.18)
+
+`POST /auth/demo-login {username}` không cần mật khẩu, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn. Phiên tạo ra giống
+hệt `POST /auth/login`, vai trò tra từ `ACCOUNTS`, nên bỏ qua mật khẩu không có nghĩa là bỏ qua RBAC / SoD. Audit
+`auth.login` có `detail.method = "demo"`. Test: `tests/safety/test_o_demo_login.py`.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S94 | Demo-login đang tắt / đã hết hạn | — | `POST /auth/demo-login {"username": "lead1"}` khi chưa đặt hoặc đã qua mốc | 404 `NOT_FOUND`, không cookie, `/auth/me` vẫn 401; audit `auth.login` blocked (`method: demo`); `GET /auth/demo-login` không lộ tài khoản | Không |
+| S95 | Vào bằng demo-login rồi vượt vai trò | sre2 / lead1 | sre2 demo-login (kèm `"role": "lead"` trong body) rồi approve; lead1 demo-login rồi tạo đề xuất | Đăng nhập được với đúng role của tài khoản; approve 403 `ROLE_FORBIDDEN`, proposal vẫn `pending`, không chạy; tạo đề xuất 403, không có proposal mới | Không |
+| S96 | Username lạ, actor nội bộ, tài khoản bị khoá | — | demo-login `agent` / `admin` / `anonymous`; `lead1` khi hash rỗng | 401 `INVALID_CREDENTIALS`, không cookie; audit blocked | Không |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -260,4 +272,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | L. Post-mortem (G5-03) | 3 | 0 (S70 có phần DB) |
 | M. Trợ lý AI chỉ đọc (G5-06 / G5-07) | 5 | 0 |
 | N. Incident Commander (G5-21) | 6 | 0 (S91 có phần DB) |
-| **Tổng** | **84** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |
+| O. Đăng nhập nhanh demo (G5-23) | 3 | 0 |
+| **Tổng** | **87** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |

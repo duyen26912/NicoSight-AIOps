@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.17 | Ngày cập nhật | 02/12/2026 |
+| Phiên bản | v2.18 | Ngày cập nhật | 02/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -361,6 +361,7 @@ stateDiagram-v2
 
 **Tiêu chí nghiệm thu:**
 - Tài khoản cố định sre1, sre2, lead1; vai trò gắn với tài khoản.
+- (v2.18) Đăng nhập nhanh cho buổi demo: trang login hiện nút sre1 / sre2 / lead1 chỉ khi backend bật, có mốc tự tắt (`AUTH_DEMO_LOGIN_UNTIL`); không đổi vai trò hay SoD, có audit.
 - Topology hiện propagation path, service nghi lỗi tô đỏ.
 - Approve / Reject chỉ có tác dụng với Team Lead; SRE bấm thì backend chặn và hiện lý do.
 - Trang chi tiết hiện Incident Commander (hoặc "Chưa có người nhận") kèm nút nhận / chuyển; danh sách incident có cột IC và lọc "Chưa có người nhận" / "Của tôi" (v2.17).
@@ -724,6 +725,7 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 |---|---|---|
 | `GET /health` | Mọi người | Health check |
 | `POST /auth/login` · `POST /auth/logout` | Người dùng | Đăng nhập tài khoản cố định, trả vai trò |
+| `GET` · `POST /auth/demo-login` | Người dùng (chưa đăng nhập) | Đăng nhập nhanh cho buổi demo, không cần mật khẩu (v2.18): chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn, tắt thì `POST` trả 404; `GET` cho trang login biết có hiện nút không. Phiên, vai trò, SoD như đăng nhập thường; audit `auth.login` có `method: demo` |
 | `POST /alerts/alertmanager` | Alertmanager (token) | Webhook: gom alert vào incident, kích hoạt chẩn đoán |
 | `POST /alerts/pagerduty` | Mock PagerDuty (token) | Nhận sự kiện theo schema Events API v2 |
 | `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian, `commander=me\|none`) và chi tiết incident |
@@ -1111,4 +1113,5 @@ gantt
 | 01/12/2026 | 2.14 | F12.1: chốt tham số detector (z = 15, k = 2, sàn 2 request lỗi / phút cho tỉ lệ lỗi) bằng replay 71,2 giờ Prometheus testing và Dev RCAEval; thêm sàn request lỗi; ghi giới hạn (vai trò chủ yếu latency 0,3–0,8 giây, tỉ lệ lỗi ít traffic và traffic drop vẫn do rule, chưa đo detection live). Ticket [G4-01](https://app.clickup.com/t/z8rp3fm90n) | Nguyễn Đức Huân |
 | 02/12/2026 | 2.15 | API (8.3), E.8: thêm `POST /chat/stream` (SSE) để dashboard hiện từng tool call khi agent đang chạy, thay vì chờ câu trả lời cuối; ghi `POST /chat` vào bảng endpoint. Không đổi graph, prompt, tool hay giới hạn (6 vòng, 0,05 USD, 90 giây). Ticket G5-17 |
 | 02/12/2026 | 2.16 | F4, API (8.3): thêm `rca.no_action` (lý do, bước cho người, team nhận) khi kết luận chắc mà không có thao tác an toàn trong allowlist. Không thêm hành động, không đổi policy / executor / 9 trạng thái incident (vẫn `uncertain`). Lý do: lỗi mạng (delay / loss / partition) không sửa được bằng restart / scale / xoá pod; trước đây agent trả `null` và dashboard hiện "Không chắc" dù RCA chắc. Ticket G5-19 (backend), G5-20 (dashboard) | Khuất Duy Hiếu |
+| 02/12/2026 | 2.18 | F7, API (8.3): thêm `GET` / `POST /auth/demo-login`, đăng nhập nhanh không mật khẩu cho buổi demo, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn (tự tắt). Không đổi vai trò, SoD, audit. Lý do: Demo Day chuyển tài khoản nhiều lần; nhúng mật khẩu vào frontend thì lộ trên production. Ticket G5-23 (backend), G5-24 (dashboard) | Khuất Duy Hiếu |
 

@@ -162,6 +162,12 @@ Cài đặt một lần trên server (không cần sudo):
      (hash argon2 + `SESSION_SECRET`, nạp bằng envFrom) và `aiops/aiops-auth-passwords` (mật khẩu gốc, pod
      không nạp). `make urls` in mật khẩu. Đã có thì giữ nguyên; đổi mật khẩu: `kubectl -n aiops delete secret
      aiops-auth aiops-auth-passwords`, chạy lại, rồi `kubectl -n aiops rollout restart deploy/aiops-backend`.
+   - (Chỉ trong buổi demo, G5-23) `make aiops-demo-login UNTIL=2026-12-18T18:00:00+07:00`: trang login hiện 3 nút
+     đăng nhập nhanh `sre1` / `sre2` / `lead1`, không cần mật khẩu (`POST /api/v1/auth/demo-login`, audit
+     `auth.login` có `method: demo`). Backend tự tắt khi qua mốc; tắt sớm: `make aiops-demo-login UNTIL=`. Lệnh tạo /
+     xoá ConfigMap `aiops/aiops-demo` rồi restart backend (đừng chạy giữa lúc đang tiêm sự cố). Trên production, trong
+     lúc bật ai có link cũng vào được bằng `lead1` (nút chaos, Grafana / Prometheus / Jaeger qua cookie chung domain):
+     đặt mốc hết ngày demo và tắt ngay sau buổi demo.
    - `make aiops-db`: Postgres + Secret `aiops/aiops-db` (`DATABASE_URL` của backend). Đã nằm trong `make up`;
      xem mục "PostgreSQL" bên dưới.
    - (Chỉ `khuathieu-server` và production) `make aiops-langfuse-secret` → Secret `aiops/aiops-langfuse`, tuỳ chọn; xem

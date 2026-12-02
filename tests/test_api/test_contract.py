@@ -52,6 +52,8 @@ MVP_ENDPOINTS = {
     ("post", "/api/v1/auth/login"),
     ("post", "/api/v1/auth/logout"),
     ("get", "/api/v1/auth/me"),
+    ("get", "/api/v1/auth/demo-login"),
+    ("post", "/api/v1/auth/demo-login"),
     ("post", "/api/v1/alerts/alertmanager"),
     ("post", "/api/v1/alerts/pagerduty"),
     ("get", "/api/v1/incidents"),
