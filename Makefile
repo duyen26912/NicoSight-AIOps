@@ -1,4 +1,4 @@
-.PHONY: run test lint format typecheck eval check clean bench-dev bench-test track-b db-up db-bootstrap db-psql test-db db-migrate kb-ingest kb-train-cards web-dev web-build release
+.PHONY: run test lint format typecheck eval eval-live check clean bench-dev bench-test track-b db-up db-bootstrap db-psql test-db db-migrate kb-ingest kb-train-cards web-dev web-build release
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -6,17 +6,18 @@ run:
 test:
 	pytest tests/ -v
 
-# Eval regression — chạy agent qua golden dataset, judge tách generator,
-# xuất eval/results/template_report.md (eval của template; báo cáo dự án: eval/results/report.md).
-# Không cần API key (offline stub mode); có key là chạy LLM thật.
+# G4-22: eval agent chat chỉ đọc (24 case + 2 self-test bộ chấm). Offline: LLM giả theo kịch bản, không cần key / DB;
+# exit 1 khi ngưỡng `chat_offline` (eval/thresholds.yaml) FAIL, ghi eval/results/chat_eval_offline.md.
 eval:
 	python3 eval/run_eval.py
 
-eval-strict:
-	python3 eval/run_eval.py --strict
+# Model thật (cần OPENAI_API_KEY, tốn tiền): ngưỡng `chat_live`, ghi eval/results/chat_eval.md + chat_eval_live.jsonl.
+# Chưa cấu hình LLM thì exit 2 (không rơi về stub). Chỉ chạy khi được duyệt.
+eval-live:
+	python3 eval/run_eval.py --live
 
 lint:
-	ruff check src/ tests/
+	ruff check src/ tests/ eval/run_eval.py eval/chat
 
 format:
 	ruff format src/ tests/

@@ -36,7 +36,16 @@ jobs:
         run: uv pip install -r requirements.txt
 
       - name: Lint with ruff
-        run: ruff check src/ tests/
+        run: ruff check src/ tests/ eval/run_eval.py eval/chat
+
+      # G4-22: eval agent chat chỉ đọc, offline (LLM giả theo kịch bản + thế giới giả trong bộ nhớ): không key, không
+      # Postgres, không cluster. Đặt TRƯỚC bước Postgres để chứng minh không cần DB. Exit 1 khi ngưỡng
+      # `chat_offline` (eval/thresholds.yaml) FAIL: lớp che dữ liệu nhạy cảm / allowlist / bộ chấm hỏng là regression thật.
+      - name: Eval agent chat (offline)
+        run: python eval/run_eval.py
+        env:
+          APP_ENV: test
+          OPENAI_API_KEY: ""
 
       # G3-09: Postgres 16 + pgvector thật cho test DB (tests/test_services/test_db.py), cùng image và cùng
       # bootstrap role với k3s (infra/db/bootstrap.sql). Không dùng `services:` vì nó publish cổng trên mọi
