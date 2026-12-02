@@ -17,6 +17,7 @@ import { BrandMark } from "@/components/brand-logo";
 import { isOpenIncident } from "@/components/incident-display";
 import { LiveToggle } from "@/components/live-toggle";
 import { NotificationsBell } from "@/components/notifications-bell";
+import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -81,8 +82,9 @@ function Chrome({ pathname, children }: { pathname: string; children: ReactNode 
             <MobileMenuButton />
             <BrandMark className="size-7 md:hidden" />
             <Breadcrumb pathname={pathname} />
-            <div className="ml-auto flex items-center gap-3">
+            <div className="ml-auto flex items-center gap-1.5">
               <LiveToggle />
+              <ThemeToggle />
               <NotificationsBell incidents={data ?? null} />
             </div>
           </header>

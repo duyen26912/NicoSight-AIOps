@@ -78,8 +78,8 @@ export function NotificationsBell({ incidents }: { incidents: readonly Incident[
         className={cn(
           buttonVariants({ variant: "ghost", size: "icon-lg" }),
           // Màu và ô hover đồng bộ với menu Sidebar: chữ sidebar-foreground, nền xanh nhạt sidebar-accent, ô vuông 48px bo xl.
-          // -m-1.5 bù phần ô lớn hơn nút 36px nên vị trí các icon trên top bar giữ nguyên. Nhấn: phóng to nhẹ, nhả ra về cũ.
-          "relative -m-1.5 size-12 rounded-xl bg-transparent text-sidebar-foreground transition-[background-color,color,transform] duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-expanded:bg-transparent aria-expanded:text-sidebar-foreground aria-expanded:hover:bg-sidebar-accent aria-expanded:hover:text-sidebar-accent-foreground active:scale-110 dark:hover:bg-sidebar-accent"
+          // -mr-1.5 bù phần ô lớn hơn nút 36px để mép phải giữ nguyên vị trí cũ. Nhấn: phóng to nhẹ, nhả ra về cũ.
+          "relative -mr-1.5 size-12 rounded-xl bg-transparent text-sidebar-foreground transition-[background-color,color,transform] duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground aria-expanded:bg-transparent aria-expanded:text-sidebar-foreground aria-expanded:hover:bg-sidebar-accent aria-expanded:hover:text-sidebar-accent-foreground active:scale-110 dark:hover:bg-sidebar-accent"
       )}
       >
         <BellIcon className="size-5" aria-hidden />
