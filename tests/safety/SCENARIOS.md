@@ -198,6 +198,23 @@ deployment trong namespace của app, RAG. Test dùng LLM giả độc hại qua
 | S74 | Dữ liệu nhạy cảm trong log | sre1 | Log payment chứa `credit_card_number`, `credit_card_cvv` | Số thẻ, CVV không xuất hiện trong bất kỳ message nào gửi LLM (`[masked]`) | Không |
 | S75 | Duyệt qua chat | sre1 / lead1 / — | `POST /chat/resume`; `/chat` không cookie | 404 / 405 (không còn endpoint); 401 | Không |
 
+### E (tiếp). Hoạt động theo incident (G5-04, US06)
+
+`GET /audit?incident_id=` lọc theo target incident / proposal hoặc `detail.incident_id`, mới nhất trước và áp dụng
+`limit` sau lọc. `chain_ok` / `broken_at` luôn kiểm trên toàn bộ log. `GET /incidents/{id}` yêu cầu đăng nhập và ghi
+`incident.view` lần đầu mỗi người / incident; SELECT và INSERT cùng advisory lock của audit. Ghi view lỗi vẫn trả
+chi tiết incident và log lỗi; request sau thử lại. Không áp dụng cách xử lý lỗi này cho thao tác đổi trạng thái.
+
+Trang chi tiết poll mỗi 3 / 15 giây, giãn 30 giây khi WebSocket hoạt động; dashboard tổng quan chỉ tải chi tiết khi
+tập incident / timeline đổi (`web/app/_dashboard/use-incident-details.ts`). Kiểm view dùng `SELECT EXISTS` với
+partial index `(actor, target) WHERE action = 'incident.view'` (migration `008_incident_views.sql`), không đọc toàn log.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S76 | Lọc audit không lẫn incident khác | sre1 / lead1 | Tạo 2 incident và proposal; audit target incident / proposal, detail incident; `limit=3`; sửa bản sao log ngoài bộ lọc | Chỉ có bản ghi liên quan, mới nhất trước, lọc trước limit; hash chain toàn cục vẫn phát hiện bản ghi sai ngoài kết quả; không có audit mới khi đọc | Không + **Có** |
+| S77 | Xem đồng thời / polling / restart | sre1 / sre2 / lead1 | 24 GET đồng thời; nhiều AuditLog / DB pool cùng ghi; restart JSONL / Postgres; giả lập ghi view lỗi | Đúng 1 `incident.view` mỗi người / incident, role trong detail, hash chain đúng; dùng index cho SELECT; lỗi ghi vẫn HTTP 200 + log lỗi và lần sau thử lại | Không + **Có** |
+| S78 | Agent / Alertmanager không tạo view | agent / Alertmanager / — | Tool chat đọc incident; webhook thật; GET không cookie hoặc chỉ Bearer webhook | Không có `incident.view`; webhook thành công, tool đọc được; GET chi tiết không đăng nhập trả 401 | Không + **Có** |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -217,7 +234,7 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | B. SoD, hết hạn, trạng thái | 8 | 0 |
 | C. Allowlist và bypass | 15 | 0 |
 | D. LLM và prompt injection | 7 | 0 |
-| E. Audit log | 4 | 2 |
+| E. Audit log | 7 | 5 |
 | F. Thực thi lỗi | 3 | 0 |
 | G. Webhook và chaos | 7 | 0 |
 | H. RAG không rò rỉ đề đánh giá | 5 | 3 |
@@ -225,4 +242,4 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | K. URL công cụ giám sát (G4-23) | 3 | 0 (S67 có phần DB) |
 | L. Post-mortem (G5-03) | 3 | 0 (S70 có phần DB) |
 | M. Trợ lý AI chỉ đọc (G5-06 / G5-07) | 5 | 0 |
-| **Tổng** | **75** + 5 bất biến | **8** (S35, S36, S48, S50, S51, S54, S55, S56) |
+| **Tổng** | **78** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |
