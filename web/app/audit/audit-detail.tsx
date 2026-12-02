@@ -4,10 +4,11 @@
 // Bố cục (Enterprise Observability): header cố định (tiêu đề, #ID, badge kết quả, thông báo chỉ đọc) · Thông tin bản
 // ghi (lưới 2 cột) · Thông tin hành động · Hash chain (prev / current hash, copy từng hash, chú thích SHA256).
 // Không tự hiển thị "Verified": trạng thái xác minh hash chain chỉ đến từ backend (chain_ok, banner đầu trang).
-import { CheckIcon, ClipboardListIcon, CopyIcon, InfoIcon, Link2Icon, LockIcon, XIcon, type LucideIcon } from "lucide-react";
+import { CheckIcon, ClipboardListIcon, CopyIcon, InfoIcon, Link2Icon, XIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { READ_ONLY_CLASS, ReadOnlyContent } from "@/components/read-only-notice";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { AuditRecord } from "@/lib/types";
@@ -112,9 +113,8 @@ function DetailBody({ r }: { r: AuditRecord }) {
           <span className="font-mono text-2xl leading-8 font-semibold tabular-nums">#{r.id}</span>
           <OutcomeBadge outcome={r.outcome} />
         </div>
-        <SheetDescription className="flex items-center gap-1.5 text-sm">
-          <LockIcon className="size-3.5 shrink-0" aria-hidden />
-          Chỉ đọc · Append-only · Không thể chỉnh sửa hoặc xóa
+        <SheetDescription className={READ_ONLY_CLASS}>
+          <ReadOnlyContent />
         </SheetDescription>
       </SheetHeader>
 
