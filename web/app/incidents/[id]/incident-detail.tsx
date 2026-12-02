@@ -7,11 +7,22 @@
 // Bố cục: chỉ TRANG cuộn dọc — không khu vực nào cao cố định / cuộn bên trong (tránh "kẹt cuộn" và nội dung bị che).
 //   [Tiêu đề + badge + meta | làm mới]
 //   [4 KPI chẩn đoán]
-//   Desktop (≥ xl):  [Tabs: Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · Dòng thời gian | Đề xuất khắc phục]
+//   Desktop (≥ xl):  [Tabs: Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · Dòng thời gian · Post-mortem · Hoạt động | Đề xuất khắc phục]
 //                    [  (cao theo nội dung)                                                     | Thông tin incident]
 //   Màn hẹp (< xl):  Đề xuất khắc phục → Tabs → Thông tin incident (một cột).
 // Nút Gửi duyệt / Duyệt / Từ chối nằm NGAY trong card Đề xuất, dưới lệnh đề xuất — quyết định và nội dung ở cùng một chỗ.
-import { ArrowLeftIcon, BellIcon, FileSearchIcon, HistoryIcon, LibraryIcon, RefreshCwIcon, SearchXIcon, SparklesIcon } from "lucide-react";
+import {
+  ActivityIcon,
+  ArrowLeftIcon,
+  BellIcon,
+  ClipboardListIcon,
+  FileSearchIcon,
+  HistoryIcon,
+  LibraryIcon,
+  RefreshCwIcon,
+  SearchXIcon,
+  SparklesIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect } from "react";
 
@@ -28,11 +39,13 @@ import { MetaLine, UpdateStatus } from "@/components/update-status";
 import type { IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { ActivityPanel } from "./activity-panel";
 import { CitationsPanel } from "./citations-panel";
 import { AlertsTable, EvidenceGrid, TimelineList } from "./evidence-cards";
 import { useIncidentDetail } from "./hooks";
 import { IncidentInfoCard } from "./incident-info";
 import { setMockActor } from "./mock-backend";
+import { PostMortemPanel } from "./postmortem-panel";
 import { ProposalSection } from "./proposal-panel";
 import { RcaAnalysis, RcaStats } from "./rca-panel";
 
@@ -184,6 +197,14 @@ function DetailTabs({ incident, className }: { incident: IncidentDetail; classNa
               <HistoryIcon aria-hidden />
               Dòng thời gian <TabCount n={incident.timeline.length} />
             </TabsTrigger>
+            <TabsTrigger value="postmortem" className={TAB_TRIGGER}>
+              <ClipboardListIcon aria-hidden />
+              Post-mortem
+            </TabsTrigger>
+            <TabsTrigger value="activity" className={TAB_TRIGGER}>
+              <ActivityIcon aria-hidden />
+              Hoạt động
+            </TabsTrigger>
           </TabsList>
         </div>
         <TabsContent value="analysis" className={panel}>
@@ -200,6 +221,12 @@ function DetailTabs({ incident, className }: { incident: IncidentDetail; classNa
         </TabsContent>
         <TabsContent value="timeline" className={panel}>
           <TimelineList incident={incident} />
+        </TabsContent>
+        <TabsContent value="postmortem" className={panel}>
+          <PostMortemPanel incident={incident} />
+        </TabsContent>
+        <TabsContent value="activity" className={panel}>
+          <ActivityPanel incidentId={incident.id} />
         </TabsContent>
       </Tabs>
     </Card>

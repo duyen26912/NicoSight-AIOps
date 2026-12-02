@@ -3,13 +3,16 @@
 // NEXT_PUBLIC_USE_MOCKS=1 → `mock-backend.ts`.
 import { api, ApiError } from "@/lib/api";
 import { USE_MOCKS } from "@/lib/auth";
-import type { IncidentDetail, Proposal, ProposalCreate } from "@/lib/types";
+import type { AuditLog, IncidentDetail, PostMortem, PostMortemUpdate, Proposal, ProposalCreate } from "@/lib/types";
 
 import {
   mockApproveProposal,
   mockCreateProposal,
   mockGetIncident,
+  mockGetIncidentAudit,
+  mockGetPostMortem,
   mockRejectProposal,
+  mockSavePostMortem,
   mockSubmitProposal,
 } from "./mock-backend";
 
@@ -58,4 +61,22 @@ export function approveProposal(id: string, comment?: string | null): Promise<Pr
 export function rejectProposal(id: string, reason: string): Promise<Proposal> {
   if (USE_MOCKS) return mock(() => mockRejectProposal(id, reason));
   return post<Proposal>(`/proposals/${enc(id)}/reject`, { reason });
+}
+
+/** GET /incidents/{id}/postmortem (G5-03) — 409 INCIDENT_NOT_ENDED khi incident chưa kết thúc. */
+export function getPostMortem(incidentId: string): Promise<PostMortem> {
+  if (USE_MOCKS) return mock(() => mockGetPostMortem(incidentId));
+  return api<PostMortem>(`/incidents/${enc(incidentId)}/postmortem`);
+}
+
+/** PUT /incidents/{id}/postmortem — chỉ SRE; base_revision lệch → 409 POSTMORTEM_CONFLICT. */
+export function savePostMortem(incidentId: string, body: PostMortemUpdate): Promise<PostMortem> {
+  if (USE_MOCKS) return mock(() => mockSavePostMortem(incidentId, body));
+  return api<PostMortem>(`/incidents/${enc(incidentId)}/postmortem`, { method: "PUT", body: JSON.stringify(body) });
+}
+
+/** GET /audit?incident_id= (G5-04): ai xem, gửi duyệt, duyệt / từ chối, hệ thống thực thi, kể cả lần bị chặn. */
+export function getIncidentAudit(incidentId: string, limit = 200): Promise<AuditLog> {
+  if (USE_MOCKS) return mock(() => mockGetIncidentAudit(incidentId));
+  return api<AuditLog>(`/audit?incident_id=${enc(incidentId)}&limit=${limit}`);
 }

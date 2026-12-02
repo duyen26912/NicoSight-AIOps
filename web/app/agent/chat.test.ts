@@ -127,3 +127,32 @@ describe("chat display", () => {
     ]);
   });
 });
+
+describe("markdown không tin cậy: danh sách lồng và ký tự thoát (G5-05)", () => {
+  it("mục thụt lề thành danh sách con của mục trước", () => {
+    const [list] = parseBlocks("- a\n  - a1\n  - a2\n- b", { untrusted: true });
+    expect(list).toMatchObject({ kind: "list", items: ["a", "b"] });
+    const nested = (list as { nested: ({ items: string[] }[] | null)[] }).nested;
+    expect(nested[0]![0].items).toEqual(["a1", "a2"]);
+    expect(nested[1]).toBeNull();
+  });
+
+  it("dòng thụt không phải danh sách vẫn nối vào mục trước", () => {
+    expect(parseBlocks("- a\n  tiếp", { untrusted: true })).toMatchObject([{ kind: "list", items: ["a tiếp"] }]);
+  });
+
+  it("chế độ runbook giữ nguyên cách cũ (không lồng)", () => {
+    expect(parseBlocks("- a\n  - a1")).toEqual([{ kind: "list", items: ["a", "a1"] }]);
+  });
+
+  it("render danh sách lồng thành ul trong li và bỏ dấu thoát ở chữ thường lẫn code", () => {
+    const bs = String.fromCharCode(92);
+    const source = `- gốc\n  - kube${bs}_pod${bs}_restarts và \`kube${bs}_x\``;
+    const html = renderToStaticMarkup(createElement(MarkdownLite, { untrusted: true, source }));
+    expect(html.match(/<ul/g)).toHaveLength(2);
+    expect(html).toContain("kube_pod_restarts");
+    expect(html).toContain(">kube_x<");
+    expect(html).not.toContain(bs);
+    expect(html).not.toContain("<em");
+  });
+});
