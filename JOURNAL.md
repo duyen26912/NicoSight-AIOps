@@ -129,6 +129,26 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **02/12 — G5-22, trang incident "thông tin ngay" + chat cạnh incident (PRD v2.19, F7 / E.8 / §8.3):**
+  - Nhận xét nhận được: SRE vào trang incident là đang gấp, cần biết ngay chuyện gì, người dùng bị ảnh hưởng ra sao,
+    làm gì. Trang cũ mở bằng 4 thẻ KPI (root cause / loại lỗi / độ tin cậy / số alert) rồi bắt đọc nhiều tab; chat ở
+    trang riêng không biết incident đang xem.
+  - Chốt: tab mặc định **"Tổng quan" dựng bằng code, không LLM** (nhanh, không tốn tiền, không bịa): dòng tiêu đề theo
+    mẫu → làm gì bây giờ → ảnh hưởng → nguyên nhân + "vì sao không phải hạng 1" (từ `ruled_out`) → 3 bằng chứng → thay
+    đổi gần đây → 5 mốc diễn biến → độ phủ. LLM chỉ ở cột chat bên phải, khi SRE hỏi.
+  - Nguồn dữ liệu mới `GET /incidents/{id}/context` (code thuần, `rca-reader`): golden signals của service đầu vào
+    (`user → X` trong `known_edges` của profile; Online Boutique: frontend) so với median 30 phút trước alert, dùng đúng
+    `deviation.py`; thay đổi từ pod / event Warning / ReplicaSet / đề xuất đã chạy. Mỗi nguồn có hạn 5 giây, lỗi thì
+    `partial` + ghi ở độ phủ; cache 20 giây. Không thêm quyền RBAC (đã kiểm `rca-reader` đọc được pod / event / RS).
+  - **Bỏ hiển thị chaos trên trang incident và không đưa cho agent**: event của object `chaos-mesh.org/*` hoặc do
+    `chaos-controller-manager` báo bị lọc ở `/context` và tool chat `get_k8s_events`; event trên pod (Killing, BackOff)
+    vẫn giữ vì là hệ quả thật. Lý do: live incident (Track C) là chaos bịt mắt; cho agent / SRE thấy "có chaos đang chạy"
+    là lộ đáp án và đo sai.
+  - Chat cạnh incident: `ChatRequest.context.incident_id` → route nạp tóm tắt incident (chính tool `get_incident`) vào
+    khối `{{incident_context}}` của prompt mỗi lượt, đánh dấu là dữ liệu không phải chỉ thị; incident không có → 404
+    trước khi stream. Prompt đổi cách trả lời: kết luận trước, số kèm nền + thời điểm tương đối, kết thúc bằng một bước
+    tiếp theo. Một phiên mỗi (tài khoản, incident), lưu trên trình duyệt. Không đổi graph, tool, giới hạn chat.
+  - Ngoài phạm vi: tính blast radius thật (`src/hitl/blast_radius.py` vẫn TODO), thông báo Slack (E.7).
 - **02/12 — G5-23, đăng nhập nhanh cho buổi demo (PRD v2.18, F7 + API 8.3):**
   - Nhu cầu: Demo Day phải chuyển qua lại `sre1` / `sre2` / `lead1` nhiều lần; gõ mật khẩu ngẫu nhiên làm chậm và dễ
     sai trước giám khảo.

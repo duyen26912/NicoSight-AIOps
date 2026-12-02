@@ -7,6 +7,7 @@ import type {
   AuditLog,
   CommanderRequest,
   Incident,
+  IncidentContext,
   IncidentDetail,
   PostMortem,
   PostMortemUpdate,
@@ -19,6 +20,7 @@ import {
   mockCreateProposal,
   mockGetIncident,
   mockGetIncidentAudit,
+  mockGetIncidentContext,
   mockGetPostMortem,
   mockRejectProposal,
   mockSavePostMortem,
@@ -47,6 +49,12 @@ const enc = encodeURIComponent;
 export function getIncident(id: string): Promise<IncidentDetail> {
   if (USE_MOCKS) return mock(() => mockGetIncident(id));
   return api<IncidentDetail>(`/incidents/${enc(id)}`);
+}
+
+/** GET /incidents/{id}/context (G5-22): ảnh hưởng, thay đổi gần đây, độ phủ — backend dựng bằng code, cache 20 s. */
+export function getIncidentContext(id: string): Promise<IncidentContext> {
+  if (USE_MOCKS) return mock(() => mockGetIncidentContext(id));
+  return api<IncidentContext>(`/incidents/${enc(id)}/context`);
 }
 
 /** POST /incidents/{id}/commander (G5-21): nhận / chuyển Incident Commander. Trả incident sau thao tác. */
