@@ -3,7 +3,7 @@
 // Card "Thông tin incident" (cột phải, 35%, dưới khu vực Tabs): bảng Key – Value gọn, một card duy nhất.
 // Chỉ hiển thị dữ liệu backend có — không có trường nào thì hiện "—" (không đoán):
 //   - Namespace: label `namespace` của các alert đã gom (IncidentDetail không có trường namespace riêng).
-//   - Người phụ trách: backend CHƯA có trường phân công cho incident → luôn "—" (có chú thích khi rê chuột).
+//   - Người phụ trách: Incident Commander (G5-21, `commander`); chưa có → "Chưa có người nhận".
 import { CheckIcon, CopyIcon, InfoIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+import { CommanderName } from "./commander-control";
 
 const SOURCE_LABEL: Record<string, string> = {
   alertmanager: "Alertmanager",
@@ -123,7 +125,7 @@ export function IncidentInfoCard({ incident, className }: { incident: IncidentDe
         </Row>
         <Row label="Nguồn">{sources.length ? sources.map((s) => SOURCE_LABEL[s] ?? s).join(", ") : <Empty />}</Row>
         <Row label="Người phụ trách">
-          <Empty title="Backend chưa có trường người phụ trách cho incident" />
+          <CommanderName incident={incident} />
         </Row>
       </dl>
     </Card>

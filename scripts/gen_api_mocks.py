@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  # noqa: E402
 from src.models.auth import User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
+from src.models.context import Change, IncidentContext, SourceCoverage  # noqa: E402
 from src.models.finops import FinOpsSummary  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
 from src.models.knowledge import (  # noqa: E402
@@ -128,12 +129,14 @@ def incident_pending() -> IncidentDetail:
         id=inc_id, status="awaiting_approval", severity="critical",
         services=["paymentservice", "checkoutservice", "frontend"], root_cause="paymentservice", confidence="high",
         alert_ids=[a.id for a in alerts], opened_at=t(-1), last_alert_at=t(1),
+        commander="sre1", commander_since=t(2.5),  # G5-21: tự nhận IC khi gửi duyệt
         timeline=[
             TimelineEvent(at=t(-1), kind="incident_opened", message="Mở incident từ alertmanager: MemoryNearLimit"),
             TimelineEvent(at=t(-1), kind="alert_firing", message="[alertmanager] MemoryNearLimit paymentservice", alert_id="al_1"),
             TimelineEvent(at=t(0.5), kind="alert_firing", message="[alertmanager] ServiceErrorRateHigh checkoutservice", alert_id="al_2"),
             TimelineEvent(at=t(1), kind="alert_firing", message="[alertmanager] ServiceLatencyHigh frontend", alert_id="al_3"),
             TimelineEvent(at=t(1.8), kind="rca_completed", message="Root cause: paymentservice (mem), confidence high"),
+            TimelineEvent(at=t(2.5), kind="commander_assigned", message="sre1 tự nhận Incident Commander khi gửi duyệt đề xuất"),
             TimelineEvent(at=t(2.5), kind="proposal_submitted", message="sre1 gửi duyệt rollout_restart paymentservice"),
         ],
         alerts=alerts, rca=rca, proposals=[proposal],
@@ -273,7 +276,9 @@ def incident_resolved() -> IncidentDetail:
     return IncidentDetail(
         id=inc_id, status="resolved", severity="critical", services=["frontend"], root_cause="cartservice",
         confidence="high", alert_ids=["al_6"], opened_at=t(-59), last_alert_at=t(-59), resolved_at=t(-50),
+        commander="sre2", commander_since=t(-55.4),
         timeline=[TimelineEvent(at=t(-59), kind="incident_opened", message="Mở incident từ alertmanager: ServiceErrorRateHigh"),
+                  TimelineEvent(at=t(-55.4), kind="commander_assigned", message="sre2 nhận làm Incident Commander"),
                   TimelineEvent(at=t(-50), kind="incident_resolved", message="Mọi alert đã resolved")],
         alerts=alerts, rca=rca, proposals=[proposal],
     )
@@ -312,7 +317,8 @@ def incident_audit_rows() -> list[tuple]:
          {"incident_id": inc, "action": "rollout_restart", "target": "cartservice", "replicas": None, "pod": None,
           "dry_run_ok": True}),
         (t(-55.5), "sre2", "incident.view", inc, "ok", {"role": "sre"}),
-        (t(-55), "sre2", "proposal.submit", pid, "ok", {"incident_id": inc, "role": "sre"}),
+        (t(-55.4), "sre2", "incident.commander", inc, "ok", {"op": "claim", "to": "sre2", "role": "sre"}),
+        (t(-55), "sre2", "proposal.submit", pid, "ok", {"incident_id": inc, "commander_assigned": False, "role": "sre"}),
         (t(-54.8), "lead1", "incident.view", inc, "ok", {"role": "lead"}),
         (t(-54.5), "sre2", "proposal.approve", pid, "blocked",
          {"code": "ROLE_FORBIDDEN", "message": "Cần vai trò lead", "role": "sre"}),
@@ -416,6 +422,44 @@ def knowledge_runbooks():
     return summaries, _runbook_detail("rb-02-memory-oom", docs["rb-02-memory-oom"])
 
 
+# ---------------- bối cảnh incident (G5-22): dựng bằng đúng hàm của src/services/incident_context.py ----------------
+def incident_context_pending() -> IncidentContext:
+    import math
+
+    from src.datasources.base import MetricSeries, Sample
+    from src.services.incident_context import impact_series
+
+    inc = incident_pending()
+    alert_time = min(a.starts_at for a in inc.alerts)
+    start, end = alert_time - timedelta(minutes=30), t(12)
+
+    def series(signal, before, after, ramp_min=2.0):
+        pts, ts, i = [], start, 0
+        while ts <= end:
+            k = min(1.0, max(0.0, (ts - alert_time).total_seconds() / 60 / ramp_min))
+            wobble = 1 + 0.04 * math.sin(i * 1.3)  # dao động nhẹ, xác định (file sinh ra ổn định)
+            pts.append(Sample(ts, round((before + (after - before) * k) * wobble, 6)))
+            ts, i = ts + timedelta(seconds=30), i + 1
+        return MetricSeries("frontend", signal, pts, query=f'aiops:service_{signal}:1m{{service="frontend"}}')
+
+    impact = impact_series([series("error_ratio", 0.004, 0.061), series("latency_p99_seconds", 0.24, 1.8),
+                            series("request_rate", 44, 41)], alert_time)
+    changes = [
+        Change(at=t(1.6), kind="oom_killed", service="paymentservice", object="Pod/paymentservice-6d9f7b8c4-x2k9p",
+               message="Container server kết thúc (OOMKilled, exit 137); tổng 2 lần restart từ khi pod chạy"),
+        Change(at=t(1.2), kind="k8s_warning", service="paymentservice", object="Pod/paymentservice-6d9f7b8c4-x2k9p",
+               message="BackOff: Back-off restarting failed container server", count=3),
+        Change(at=t(0.8), kind="k8s_warning", service="frontend", object="Pod/frontend-7c9d8b6f5-q8w2e",
+               message="Unhealthy: Readiness probe failed: context deadline exceeded", count=4),
+    ]
+    coverage = [SourceCoverage(source=src, ok=True) for src in
+                ("prometheus", "k8s_pods", "k8s_events", "k8s_replicasets", "proposals")]
+    return IncidentContext(
+        incident_id=inc.id, generated_at=end, alert_time=alert_time, window_start=start, window_end=end,
+        impact_services=["frontend"], impact=impact, changes=changes, coverage=coverage, untraced=["cartservice"],
+    )
+
+
 def summary(d: IncidentDetail) -> Incident:
     return Incident(**d.model_dump(include=set(Incident.model_fields)))
 
@@ -432,6 +476,7 @@ def build() -> dict[str, object]:
     dump = lambda m: m.model_dump(mode="json")  # noqa: E731
     out: dict[str, object] = {name: dump(d) for name, d in details.items()}
     out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
+    out["context.awaiting_approval"] = dump(incident_context_pending())
     out["me.sre1"] = dump(User(username="sre1", role="sre", display_name="SRE 1"))
     out["me.lead1"] = dump(User(username="lead1", role="lead", display_name="Team Lead"))
     out["chaos.scenarios"] = [dump(s) for s in CHAOS_SCENARIOS]

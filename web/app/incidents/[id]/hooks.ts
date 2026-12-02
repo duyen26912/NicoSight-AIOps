@@ -7,10 +7,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "@/lib/api";
 import { LOGIN_PATH } from "@/lib/auth";
 import { usePolling, usePollInterval } from "@/lib/live-updates";
-import type { IncidentDetail } from "@/lib/types";
+import type { IncidentContext, IncidentDetail } from "@/lib/types";
 import { useIncidentEvents } from "@/lib/use-incident-events";
 
-import { getIncident, toApiError } from "./detail-api";
+import { getIncident, getIncidentContext, toApiError } from "./detail-api";
 
 /** Chu kỳ poll khi KHÔNG có realtime (spec §8): 3 s khi incident đang chẩn đoán / chờ duyệt / thực thi (thấy executing →
  *  executed sớm), 15 s khi yên. G3-20: WebSocket báo thay đổi của incident này thì tải lại ngay và poll giãn ra 30 s. */
@@ -125,3 +125,39 @@ export function useNow(intervalMs = 1000): number {
   }, [intervalMs]);
   return now;
 }
+
+export const CONTEXT_POLL_MS = 30_000;
+
+/** GET /incidents/{id}/context (G5-22): bối cảnh cho tab Tổng quan; làm mới 30 s (backend cache 20 s) và khi incident
+ *  đổi trạng thái (`version`: chuỗi tóm tắt trạng thái, xem `contextVersion`). Lỗi không chặn trang: tab Tổng quan nói
+ *  rõ phần nào thiếu. */
+export function useIncidentContext(id: string, version: string) {
+  const [data, setData] = useState<IncidentContext | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(async () => {
+    try {
+      const ctx = await getIncidentContext(id);
+      setData(ctx);
+      setError(null);
+    } catch (e) {
+      setError(toApiError(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [id]);
+  const pollMs = usePollInterval(CONTEXT_POLL_MS, { realtime: false });
+  usePolling(useCallback(() => void load(), [load]), pollMs);
+  const seen = useRef(version);
+  useEffect(() => {
+    if (seen.current === version) return; // lần đầu: usePolling đã tải
+    seen.current = version;
+    const t = setTimeout(() => void load(), 0);
+    return () => clearTimeout(t);
+  }, [load, version]);
+  return { data, error, loading };
+}
+
+/** Trạng thái incident đáng tải lại bối cảnh: đổi status, có kết quả chẩn đoán, đề xuất đổi trạng thái. */
+export const contextVersion = (d: IncidentDetail | null): string =>
+  d ? [d.status, d.rca?.finished_at ?? "", ...d.proposals.map((p) => `${p.id}:${p.status}`)].join("|") : "";

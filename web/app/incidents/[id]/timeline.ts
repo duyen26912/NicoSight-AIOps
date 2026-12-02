@@ -9,6 +9,8 @@
 //     gian tương ứng gần nhất (lệch ≤ 30 s, vì backend ghi mốc proposal và sự kiện cách nhau vài ms–vài giây).
 //     Không khớp được (vd. mốc đã bị ghi đè khi gửi duyệt lại) → để trống, không đoán.
 //   - proposal_expired · execution_finished · incident_resolved → Hệ thống (backend tự sinh, không do người).
+//   - commander_assigned (G5-21) → IC hiện tại khi `commander_since` khớp mốc (≤ 30 s); commander_transferred → để
+//     trống (người chuyển chỉ có trong audit, tab Hoạt động).
 import { ACTOR_VI, TIMELINE_CATEGORY_VI, TIMELINE_VI } from "@/lib/i18n";
 import type { IncidentDetail, Proposal, TimelineEvent } from "@/lib/types";
 
@@ -28,7 +30,14 @@ export const TIMELINE_CATEGORY_LABEL: Record<TimelineCategory, string> = TIMELIN
 export function categoryOf(kind: string): TimelineCategory {
   if (kind.startsWith("alert_")) return "alert";
   if (kind.startsWith("diagnosis_") || kind.startsWith("rca_")) return "diagnosis";
-  if (kind === "proposal_created" || kind === "proposal_submitted" || kind === "proposal_approved" || kind === "proposal_rejected") {
+  if (
+    kind === "proposal_created" ||
+    kind === "proposal_submitted" ||
+    kind === "proposal_approved" ||
+    kind === "proposal_rejected" ||
+    kind === "commander_assigned" ||
+    kind === "commander_transferred"
+  ) {
     return "approval";
   }
   return "system"; // incident_opened / incident_resolved / proposal_expired / execution_finished / kind lạ
@@ -87,6 +96,8 @@ function actorOf(e: TimelineEvent, incident: IncidentDetail): string | null {
     case "proposal_approved":
     case "proposal_rejected":
       return displayActor(nearestProposal(incident.proposals, "decided_at", at)?.approver);
+    case "commander_assigned":
+      return incident.commander && Math.abs(ts(incident.commander_since) - at) <= ACTOR_MATCH_MS ? incident.commander : null;
     case "proposal_expired":
     case "execution_finished":
     case "incident_resolved":
