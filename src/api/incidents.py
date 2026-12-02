@@ -4,6 +4,8 @@ List + chi tiết đọc từ `IncidentService` trong bộ nhớ (đã chạy). 
 (`services/diagnosis_pipeline.py`) điền, `proposals` do HITL MVP-06; chưa chẩn đoán xong thì `null` / `[]`.
 Tạo proposal (`POST /incidents/{id}/proposals`) nằm ở `api/proposals.py`.
 
+Bối cảnh (G5-22): `GET /incidents/{id}/context` — ảnh hưởng, thay đổi gần đây, độ phủ (`services/incident_context.py`).
+
 Incident Commander (G5-21): `POST /incidents/{id}/commander` nhận (`claim`, SRE) hoặc chuyển (`transfer`, IC hiện tại /
 Team Lead, bắt buộc lý do); luật ở `src/hitl/policy.py`, audit `incident.commander` cho mọi lần gọi kể cả bị chặn
 (chặn trước service — 401, 422 — do `audited_route`). Lỗi: 403 ROLE_FORBIDDEN (Team Lead / agent nhận IC),
@@ -26,6 +28,7 @@ from src.hitl.audit import get_audit_log
 from src.hitl.commander import CommanderError, CommanderService
 from src.hitl.proposals import ProposalService, get_proposal_service
 from src.models.auth import User
+from src.models.context import IncidentContext
 from src.models.incident import (
     CommanderRequest,
     DiagnoseAccepted,
@@ -36,6 +39,7 @@ from src.models.incident import (
 )
 from src.services import auth
 from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
+from src.services.incident_context import IncidentContextService, get_incident_context_service
 from src.services.incident_service import IncidentService, get_incident_service
 
 # Route hành động → action audit cho lỗi chặn trước service (401 / 422). Route đọc không có trong map.
@@ -84,6 +88,21 @@ def get_incident(
         # View là thao tác đọc: audit hỏng không được chặn người dùng xem / xử lý incident.
         logger.exception("Không ghi được incident.view cho actor=%s incident=%s", user.username, incident_id)
     return inc
+
+
+@router.get("/{incident_id}/context", response_model=IncidentContext, responses=error_responses(401, 404))
+async def get_incident_context(
+    incident_id: str,
+    user: User = Depends(current_user),
+    svc: IncidentContextService = Depends(get_incident_context_service),
+) -> IncidentContext:
+    """Bối cảnh tức thời cho trang incident (G5-22): ảnh hưởng tới người dùng (golden signals của service đầu vào so với
+    nền trước alert), thay đổi gần đây (pod / K8s Warning / rollout / đề xuất đã chạy; không có chaos), độ phủ dữ
+    liệu. Dựng bằng code, chỉ đọc (`rca-reader`), cache 20 giây; nguồn lỗi → `partial`, phần còn lại vẫn trả."""
+    ctx = await run_in_threadpool(svc.build, incident_id)
+    if ctx is None:
+        raise ApiError(404, "NOT_FOUND", "incident không tồn tại")
+    return ctx
 
 
 @router.post(

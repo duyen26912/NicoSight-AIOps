@@ -56,6 +56,7 @@ import { useMonitoringUrls } from "@/lib/monitoring-settings";
 import type { Alert, Evidence, EvidenceSource, IncidentDetail, RuledOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { evidenceAnchor } from "./overview";
 import { buildTimeline, TIMELINE_CATEGORY_LABEL, type TimelineCategory, type TimelineRow } from "./timeline";
 
 export function SectionTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
@@ -218,7 +219,7 @@ function EvidenceCard({ ev, onOpen }: { ev: Evidence; onOpen: (ev: Evidence) => 
     .map(([k, v]) => `${k}=${v}`)
     .join(" · ");
   return (
-    <div role="listitem" className="min-w-0">
+    <div role="listitem" id={evidenceAnchor(ev.id)} className="min-w-0 scroll-mt-24 rounded-lg transition-shadow">
       <div
         onClick={() => onOpen(ev)}
         className="group flex h-full w-full min-w-0 cursor-pointer flex-col gap-2 overflow-hidden rounded-lg border bg-card p-3 transition-colors hover:border-primary/40 hover:bg-accent/30"

@@ -20,6 +20,7 @@ sys.path.insert(0, str(ROOT))
 from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  # noqa: E402
 from src.models.auth import User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
+from src.models.context import Change, IncidentContext, SourceCoverage  # noqa: E402
 from src.models.finops import FinOpsSummary  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
 from src.models.knowledge import (  # noqa: E402
@@ -421,6 +422,44 @@ def knowledge_runbooks():
     return summaries, _runbook_detail("rb-02-memory-oom", docs["rb-02-memory-oom"])
 
 
+# ---------------- bối cảnh incident (G5-22): dựng bằng đúng hàm của src/services/incident_context.py ----------------
+def incident_context_pending() -> IncidentContext:
+    import math
+
+    from src.datasources.base import MetricSeries, Sample
+    from src.services.incident_context import impact_series
+
+    inc = incident_pending()
+    alert_time = min(a.starts_at for a in inc.alerts)
+    start, end = alert_time - timedelta(minutes=30), t(12)
+
+    def series(signal, before, after, ramp_min=2.0):
+        pts, ts, i = [], start, 0
+        while ts <= end:
+            k = min(1.0, max(0.0, (ts - alert_time).total_seconds() / 60 / ramp_min))
+            wobble = 1 + 0.04 * math.sin(i * 1.3)  # dao động nhẹ, xác định (file sinh ra ổn định)
+            pts.append(Sample(ts, round((before + (after - before) * k) * wobble, 6)))
+            ts, i = ts + timedelta(seconds=30), i + 1
+        return MetricSeries("frontend", signal, pts, query=f'aiops:service_{signal}:1m{{service="frontend"}}')
+
+    impact = impact_series([series("error_ratio", 0.004, 0.061), series("latency_p99_seconds", 0.24, 1.8),
+                            series("request_rate", 44, 41)], alert_time)
+    changes = [
+        Change(at=t(1.6), kind="oom_killed", service="paymentservice", object="Pod/paymentservice-6d9f7b8c4-x2k9p",
+               message="Container server kết thúc (OOMKilled, exit 137); đã restart 2 lần", count=2),
+        Change(at=t(1.2), kind="k8s_warning", service="paymentservice", object="Pod/paymentservice-6d9f7b8c4-x2k9p",
+               message="BackOff: Back-off restarting failed container server", count=3),
+        Change(at=t(0.8), kind="k8s_warning", service="frontend", object="Pod/frontend-7c9d8b6f5-q8w2e",
+               message="Unhealthy: Readiness probe failed: context deadline exceeded", count=4),
+    ]
+    coverage = [SourceCoverage(source=src, ok=True) for src in
+                ("prometheus", "k8s_pods", "k8s_events", "k8s_replicasets", "proposals")]
+    return IncidentContext(
+        incident_id=inc.id, generated_at=end, alert_time=alert_time, window_start=start, window_end=end,
+        impact_services=["frontend"], impact=impact, changes=changes, coverage=coverage, untraced=["cartservice"],
+    )
+
+
 def summary(d: IncidentDetail) -> Incident:
     return Incident(**d.model_dump(include=set(Incident.model_fields)))
 
@@ -437,6 +476,7 @@ def build() -> dict[str, object]:
     dump = lambda m: m.model_dump(mode="json")  # noqa: E731
     out: dict[str, object] = {name: dump(d) for name, d in details.items()}
     out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
+    out["context.awaiting_approval"] = dump(incident_context_pending())
     out["me.sre1"] = dump(User(username="sre1", role="sre", display_name="SRE 1"))
     out["me.lead1"] = dump(User(username="lead1", role="lead", display_name="Team Lead"))
     out["chaos.scenarios"] = [dump(s) for s in CHAOS_SCENARIOS]

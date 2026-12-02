@@ -7,6 +7,7 @@ import type {
   AuditLog,
   CommanderRequest,
   Incident,
+  IncidentContext,
   IncidentDetail,
   IncidentStatus,
   PostMortem,
@@ -90,6 +91,11 @@ export function mockGetIncident(id: string): IncidentDetail {
   const inc = store.get(id);
   if (!inc) throw new ApiError(404, "NOT_FOUND", "incident không tồn tại");
   return clone(inc);
+}
+
+export function mockGetIncidentContext(id: string): IncidentContext {
+  if (!store.get(id)) throw new ApiError(404, "NOT_FOUND", "incident không tồn tại");
+  return { ...clone(mocks.incidentContext), incident_id: id };
 }
 
 export function mockCreateProposal(incidentId: string, body: ProposalCreate): Proposal {
