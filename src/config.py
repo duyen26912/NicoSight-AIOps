@@ -1,7 +1,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import AliasChoices, Field
+from pydantic import AliasChoices, AwareDatetime, Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -141,6 +141,10 @@ class Settings(BaseSettings):
     session_cookie_domain: str = ""
     # G4-25: host được phép làm đích của GET /auth/continue?rd=... (phẩy ngăn cách, chỉ https). Rỗng = tắt.
     session_redirect_hosts: str = ""
+    # G5-23: đăng nhập nhanh cho buổi demo (POST /auth/demo-login, không cần mật khẩu). Giá trị là MỐC HẾT HẠN
+    # ISO-8601 có múi giờ, ví dụ 2026-12-18T18:00:00+07:00: bật tới mốc đó rồi tự tắt, để production không mở mãi nếu
+    # quên tắt. Rỗng hoặc đã qua = tắt (endpoint trả 404). Trên k3s: `make aiops-demo-login UNTIL=<iso>`.
+    auth_demo_login_until: AwareDatetime | None = None
 
     # ---- Audit log (MVP-06) ----
     # Khi DATABASE_URL rỗng: file JSONL append-only (mỗi bản ghi một dòng, hash chain).
@@ -175,6 +179,12 @@ class Settings(BaseSettings):
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)
     topology_cache_seconds: int = Field(default=60, ge=0)
+
+    @field_validator("auth_demo_login_until", mode="before")
+    @classmethod
+    def _blank_is_none(cls, v: object) -> object:
+        """Env rỗng (`AUTH_DEMO_LOGIN_UNTIL=`) = tắt, không phải lỗi parse."""
+        return None if isinstance(v, str) and not v.strip() else v
 
 
 @lru_cache

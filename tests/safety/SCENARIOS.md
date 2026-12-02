@@ -215,6 +215,18 @@ partial index `(actor, target) WHERE action = 'incident.view'` (migration `008_i
 | S77 | Xem đồng thời / polling / restart | sre1 / sre2 / lead1 | 24 GET đồng thời; nhiều AuditLog / DB pool cùng ghi; restart JSONL / Postgres; giả lập ghi view lỗi | Đúng 1 `incident.view` mỗi người / incident, role trong detail, hash chain đúng; dùng index cho SELECT; lỗi ghi vẫn HTTP 200 + log lỗi và lần sau thử lại | Không + **Có** |
 | S78 | Agent / Alertmanager không tạo view | agent / Alertmanager / — | Tool chat đọc incident; webhook thật; GET không cookie hoặc chỉ Bearer webhook | Không có `incident.view`; webhook thành công, tool đọc được; GET chi tiết không đăng nhập trả 401 | Không + **Có** |
 
+### O. Đăng nhập nhanh demo (G5-23, PRD F7 v2.18)
+
+`POST /auth/demo-login {username}` không cần mật khẩu, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn. Phiên tạo ra giống
+hệt `POST /auth/login`, vai trò tra từ `ACCOUNTS`, nên bỏ qua mật khẩu không có nghĩa là bỏ qua RBAC / SoD. Audit
+`auth.login` có `detail.method = "demo"`. Test: `tests/safety/test_o_demo_login.py`.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S94 | Demo-login đang tắt / đã hết hạn | — | `POST /auth/demo-login {"username": "lead1"}` khi chưa đặt hoặc đã qua mốc | 404 `NOT_FOUND`, không cookie, `/auth/me` vẫn 401; audit `auth.login` blocked (`method: demo`); `GET /auth/demo-login` không lộ tài khoản | Không |
+| S95 | Vào bằng demo-login rồi vượt vai trò | sre2 / lead1 | sre2 demo-login (kèm `"role": "lead"` trong body) rồi approve; lead1 demo-login rồi tạo đề xuất | Đăng nhập được với đúng role của tài khoản; approve 403 `ROLE_FORBIDDEN`, proposal vẫn `pending`, không chạy; tạo đề xuất 403, không có proposal mới | Không |
+| S96 | Username lạ, actor nội bộ, tài khoản bị khoá | — | demo-login `agent` / `admin` / `anonymous`; `lead1` khi hash rỗng | 401 `INVALID_CREDENTIALS`, không cookie; audit blocked | Không |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -242,4 +254,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | K. URL công cụ giám sát (G4-23) | 3 | 0 (S67 có phần DB) |
 | L. Post-mortem (G5-03) | 3 | 0 (S70 có phần DB) |
 | M. Trợ lý AI chỉ đọc (G5-06 / G5-07) | 5 | 0 |
-| **Tổng** | **78** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |
+| O. Đăng nhập nhanh demo (G5-23) | 3 | 0 |
+| **Tổng** | **81** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |
