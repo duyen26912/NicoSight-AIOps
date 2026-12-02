@@ -41,7 +41,7 @@ function Breadcrumb({ pathname }: { pathname: string }) {
       {isDetail ? (
         <>
           <ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate font-mono text-xs font-medium text-foreground">{decodeURIComponent(pathname.split("/").pop() ?? "")}</span>
+          <span className="truncate font-mono text-sm font-medium text-foreground">{decodeURIComponent(pathname.split("/").pop() ?? "")}</span>
         </>
       ) : null}
     </nav>
