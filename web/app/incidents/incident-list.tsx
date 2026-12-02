@@ -20,6 +20,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MetaLine, UpdateStatus } from "@/components/update-status";
+import { useAuth } from "@/lib/auth";
 import type { Incident } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -28,7 +29,7 @@ import { applyFilters, hasActiveFilters, serviceOptions, useFilters } from "./fi
 import { KpiCards } from "./kpi-cards";
 import { useIncidents } from "./use-incidents";
 
-const COLUMNS = 7;
+const COLUMNS = 8;
 /** Số incident mỗi trang. */
 const PAGE_SIZE = 10;
 
@@ -43,7 +44,9 @@ export function IncidentList() {
   const { filters, setFilter, clearFilters } = useFilters();
   const { data, error, loading, fetching, updatedAt, pollMs, refresh } = useIncidents();
 
-  const rows = useMemo(() => applyFilters(data ?? [], filters), [data, filters]);
+  const { user } = useAuth();
+  const me = user?.username ?? null;
+  const rows = useMemo(() => applyFilters(data ?? [], filters, undefined, me), [data, filters, me]);
   const services = useMemo(() => serviceOptions(data ?? []), [data]);
 
   // Phân trang ở client, 10 incident / trang. Đổi bộ lọc → về trang 1.
@@ -82,7 +85,7 @@ export function IncidentList() {
       <Card className="gap-0 py-0">
         {/* Tiêu đề + mô tả bên trái, tìm kiếm bên phải; hàng bộ lọc ở dưới đường kẻ. */}
         <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", FILTER_GRID)}>
-          <div className="flex min-w-0 flex-col gap-1 xl:col-span-5">
+          <div className="flex min-w-0 flex-col gap-1 xl:col-span-6">
             <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
               Incident
               {data ? (
@@ -112,6 +115,7 @@ export function IncidentList() {
               <TableHead className="text-center">Số alert</TableHead>
               <TableHead>Độ tin cậy</TableHead>
               <TableHead>Trạng thái</TableHead>
+              <TableHead>IC</TableHead>
               <TableHead className="pr-4 md:pr-6">Thời gian mở</TableHead>
             </TableRow>
           </TableHeader>
@@ -214,6 +218,15 @@ function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
       </TableCell>
       <TableCell>
         <StatusBadge status={inc.status} needsHuman={needsHumanAction(inc)} />
+      </TableCell>
+      <TableCell className="whitespace-nowrap">
+        {inc.commander ? (
+          <span className="font-mono text-sm">{inc.commander}</span>
+        ) : inc.status === "resolved" ? (
+          <span className="text-muted-foreground">—</span>
+        ) : (
+          <span className="text-xs font-medium text-warning">Chưa nhận</span>
+        )}
       </TableCell>
       <TableCell className="pr-4 whitespace-nowrap tabular-nums md:pr-6">{formatDateTime(inc.opened_at)}</TableCell>
     </TableRow>

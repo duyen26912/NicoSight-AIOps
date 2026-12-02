@@ -144,7 +144,7 @@ def test_public_configmap_is_optional_and_holds_no_secret():
     """G4-25: ConfigMap aiops-public (chỉ production) tuỳ chọn; chỉ chứa biến cookie / host, không bí mật."""
     env_from = BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]
     cms = [e["configMapRef"] for e in env_from if "configMapRef" in e]
-    assert cms == [{"name": "aiops-public", "optional": True}]
+    assert cms == [{"name": "aiops-public", "optional": True}, {"name": "aiops-demo", "optional": True}]
     for env_file in (ROOT / "infra/public").glob("*/backend.env"):
         keys = {ln.split("=", 1)[0] for ln in env_file.read_text().splitlines() if ln and not ln.startswith("#")}
         assert keys <= {"SESSION_COOKIE_DOMAIN", "SESSION_COOKIE_SECURE", "SESSION_REDIRECT_HOSTS"}, env_file

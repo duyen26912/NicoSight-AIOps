@@ -1,4 +1,4 @@
-"""/auth/login, /auth/logout, /auth/me (contract MVP-02; hiện thực MVP-05).
+"""/auth/login, /auth/logout, /auth/me (contract MVP-02; hiện thực MVP-05); /auth/demo-login (G5-23).
 
 Logic (argon2, ký cookie session) ở `services/auth.py`. Sai tài khoản / mật khẩu → 401
 INVALID_CREDENTIALS (không nói rõ sai phần nào); chưa đăng nhập → 401 UNAUTHENTICATED.
@@ -16,7 +16,7 @@ from fastapi.responses import RedirectResponse
 from src.api.deps import current_user
 from src.api.errors import ApiError, error_responses
 from src.hitl.audit import get_audit_log
-from src.models.auth import LoginRequest, User
+from src.models.auth import DemoLoginInfo, DemoLoginRequest, LoginRequest, User
 from src.services import auth
 
 logger = logging.getLogger("itops.api.auth")
@@ -35,6 +35,40 @@ def login(body: LoginRequest, response: Response) -> User:
     auth.set_session_cookie(response, user)
     logger.info("login: %s (%s)", user.username, user.role)
     get_audit_log().append(user.username, "auth.login", None, "ok", role=user.role)
+    return user
+
+
+@router.get("/demo-login", response_model=DemoLoginInfo)
+def demo_login_info() -> DemoLoginInfo:
+    """G5-23: trang login hỏi có hiện nút đăng nhập nhanh không. Công khai (chưa đăng nhập vẫn gọi được).
+
+    Tắt thì không trả danh sách tài khoản.
+    """
+    until = auth.demo_login_until()
+    if until is None:
+        return DemoLoginInfo(enabled=False)
+    return DemoLoginInfo(enabled=True, until=until, accounts=auth.demo_accounts())
+
+
+@router.post("/demo-login", response_model=User, responses=error_responses(401, 404, 422))
+def demo_login(body: DemoLoginRequest, response: Response) -> User:
+    """G5-23: đăng nhập không mật khẩu cho buổi demo, chỉ khi AUTH_DEMO_LOGIN_UNTIL còn hạn.
+
+    Tắt → 404 (như không có endpoint); username lạ / tài khoản bị khoá → 401 INVALID_CREDENTIALS. Phiên giống hệt
+    login thường. Audit `auth.login` có `detail.method = "demo"` để phân biệt với đăng nhập bằng mật khẩu.
+    """
+    log = get_audit_log()
+    if auth.demo_login_until() is None:
+        log.append(body.username, "auth.login", None, "blocked", {"method": "demo", "code": "NOT_FOUND"})
+        raise ApiError(404, "NOT_FOUND", "Không tìm thấy")
+    user = auth.demo_login(body.username)
+    if user is None:
+        logger.info("demo-login thất bại: %s", body.username)
+        log.append(body.username, "auth.login", None, "blocked", {"method": "demo", "code": "INVALID_CREDENTIALS"})
+        raise ApiError(401, "INVALID_CREDENTIALS", "Sai tên đăng nhập hoặc mật khẩu")
+    auth.set_session_cookie(response, user)
+    logger.warning("demo-login: %s (%s), không dùng mật khẩu", user.username, user.role)
+    log.append(user.username, "auth.login", None, "ok", {"method": "demo"}, role=user.role)
     return user
 
 

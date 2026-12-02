@@ -15,6 +15,8 @@
   executing, executed → resolved, rolled_back / escalated → failed, reject → rejected, hết hạn → expired).
 - Agent (MVP-04) gọi `create(..., actor="agent")`: chỉ tạo draft, không bao giờ submit / approve.
 - G3-20: mỗi lần lưu proposal (`_save`) phát `proposal.updated` cho WebSocket dashboard.
+- G5-21: chỉ Incident Commander gửi duyệt được (403 `NOT_COMMANDER`); incident chưa có IC thì người gửi duyệt tự thành
+  IC trong cùng khoá (audit submit có `commander_assigned`, timeline `commander_assigned`).
 """
 
 from __future__ import annotations
@@ -184,6 +186,12 @@ class ProposalService:
             logger.exception("Không đọc được RCA của incident %s", incident_id)
             return None
 
+    def _ensure_commander(self, incident_id: str, actor: str) -> bool:
+        """Chỉ Incident Commander gửi duyệt (G5-21): IC khác → PolicyError 403 NOT_COMMANDER; chưa có IC → giao cho
+        `actor`. Trả True khi vừa giao. Gateway không hỗ trợ (test cũ / không có incident service) → bỏ qua."""
+        ensure = getattr(self.incidents, "ensure_commander", None)
+        return bool(ensure(incident_id, actor)) if ensure is not None else False
+
     def _incident_status(self, incident_id: str) -> str | None:
         return self.incidents.incident_status(incident_id) if self.incidents else "new"
 
@@ -283,6 +291,8 @@ class ProposalService:
                 policy.check_ready(p)  # G4-16: allowlist mới (vd. target bị cấm) + delete_pod đã chốt pod
                 if self._incident_status(p.incident_id) in CLOSED_INCIDENT:
                     raise ProposalError(409, "INVALID_STATE", "Incident đã đóng")
+                # G5-21: kiểm cuối vì có thể đổi incident (chưa có IC → người gửi thành IC, compare-and-set).
+                commander_assigned = self._ensure_commander(p.incident_id, actor)
             except (PolicyError, ProposalError) as e:
                 raise self._fail(actor, role, action, p.id, e, status=p.status) from e
             now = self._clock()
@@ -298,7 +308,12 @@ class ProposalService:
                 action,
                 p.id,
                 "ok",
-                {"incident_id": p.incident_id, "expires_at": p.expires_at.isoformat(), "resubmit": resubmit},
+                {
+                    "incident_id": p.incident_id,
+                    "expires_at": p.expires_at.isoformat(),
+                    "resubmit": resubmit,
+                    "commander_assigned": commander_assigned,
+                },
                 role=role,
             )
             self._incident_event(p, "proposal_submitted", f"{actor} gửi duyệt {p.action} {p.target} ({p.id})")
@@ -454,6 +469,15 @@ class _IncidentServiceGateway:
     def incident_rca(self, incident_id: str):
         inc = self._svc.get_incident(incident_id)
         return inc.rca if inc else None
+
+    def ensure_commander(self, incident_id: str, actor: str) -> bool:
+        def check(inc) -> None:
+            policy.check_submit_commander(actor, inc.commander)
+
+        res = self._svc.change_commander(
+            incident_id, check, actor, "commander_assigned", f"{actor} tự nhận Incident Commander khi gửi duyệt đề xuất"
+        )
+        return bool(res and res[1])
 
 
 @lru_cache

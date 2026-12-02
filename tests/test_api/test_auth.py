@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import time
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from httpx import ASGITransport, AsyncClient
@@ -342,3 +343,134 @@ async def test_continue_round_trip_through_login(dash, tools):
     await login(dash, "sre1")
     r2 = await dash.get(nxt)
     assert r2.status_code == 302 and r2.headers["location"] == "https://c5-prom-t060.example.dev/" + tail
+
+
+# ---------------- G5-23: đăng nhập nhanh demo ----------------
+DEMO = "/api/v1/auth/demo-login"
+
+
+@pytest.fixture
+def audit_log():
+    from src.hitl.audit import AuditLog, set_audit_log
+
+    log = AuditLog()
+    set_audit_log(log)
+    yield log
+    set_audit_log(None)
+
+
+def _demo_until(monkeypatch, delta: timedelta | None):
+    until = None if delta is None else datetime.now(UTC) + delta
+    monkeypatch.setattr(get_settings(), "auth_demo_login_until", until)
+
+
+@pytest.mark.parametrize("delta", [None, timedelta(seconds=-1)], ids=["unset", "expired"])
+async def test_demo_login_off_is_404_and_hides_accounts(api, monkeypatch, audit_log, delta):
+    _demo_until(monkeypatch, delta)
+    info = await api.get(DEMO)
+    assert info.status_code == 200
+    assert info.json() == {"enabled": False, "until": None, "accounts": []}
+
+    r = await api.post(DEMO, json={"username": "lead1"})
+    assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
+    assert "set-cookie" not in r.headers
+    assert (await api.get("/api/v1/auth/me")).status_code == 401
+    rec = audit_log.records()[-1]
+    assert (rec.actor, rec.action, rec.outcome) == ("lead1", "auth.login", "blocked")
+    assert rec.detail["method"] == "demo" and rec.detail["code"] == "NOT_FOUND"
+
+
+async def test_demo_login_info_lists_unlocked_accounts(api, monkeypatch):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    monkeypatch.setattr(get_settings(), "auth_sre2_password_hash", "")
+    body = (await api.get(DEMO)).json()
+    assert body["enabled"] is True and body["until"]
+    assert [a["username"] for a in body["accounts"]] == ["sre1", "lead1"]
+    assert body["accounts"][1] == {"username": "lead1", "role": "lead", "display_name": "Team Lead"}
+
+
+@pytest.mark.parametrize(("username", "role"), [("sre1", "sre"), ("sre2", "sre"), ("lead1", "lead")])
+async def test_demo_login_sets_same_session_as_password_login(api, monkeypatch, audit_log, username, role):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    r = await api.post(DEMO, json={"username": username})
+    assert r.status_code == 200 and r.json()["username"] == username and r.json()["role"] == role
+    set_cookie = r.headers["set-cookie"].lower()
+    assert set_cookie.startswith(f"{auth.SESSION_COOKIE}=") and "httponly" in set_cookie and "samesite=lax" in set_cookie
+
+    me = await api.get("/api/v1/auth/me")
+    assert me.status_code == 200 and me.json() == r.json()
+    rec = audit_log.records()[-1]
+    assert (rec.actor, rec.action, rec.outcome) == (username, "auth.login", "ok")
+    assert rec.detail == {"method": "demo", "role": role}
+
+
+@pytest.mark.parametrize("username", ["admin", "LEAD1", "lead1 ", "agent"])
+async def test_demo_login_unknown_user_is_401(api, monkeypatch, audit_log, username):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    r = await api.post(DEMO, json={"username": username})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    assert "set-cookie" not in r.headers
+    rec = audit_log.records()[-1]
+    assert rec.outcome == "blocked" and rec.detail == {"method": "demo", "code": "INVALID_CREDENTIALS"}
+
+
+async def test_demo_login_locked_account_is_401(api, monkeypatch):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    monkeypatch.setattr(get_settings(), "auth_lead1_password_hash", "")
+    r = await api.post(DEMO, json={"username": "lead1"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+
+async def test_demo_login_ignores_role_in_body(api, monkeypatch):
+    """Vai trò luôn tra từ ACCOUNTS: gửi kèm role lead không nâng quyền sre1."""
+    _demo_until(monkeypatch, timedelta(hours=2))
+    r = await api.post(DEMO, json={"username": "sre1", "role": "lead"})
+    assert r.status_code == 200 and r.json()["role"] == "sre"
+    assert (await api.get("/api/v1/auth/me")).json()["role"] == "sre"
+
+
+async def test_demo_login_empty_body_is_422(api, monkeypatch):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    r = await api.post(DEMO, json={"username": ""})
+    assert r.status_code == 422 and r.json()["error"]["code"] == "VALIDATION_ERROR"
+
+
+def test_demo_login_until_boundary():
+    now = datetime(2026, 12, 18, 11, 0, tzinfo=UTC)
+    s = get_settings().model_copy(update={"auth_demo_login_until": now})
+    assert auth.demo_login_until(s, now=now) is None  # đúng mốc = đã tắt
+    assert auth.demo_login_until(s, now=now - timedelta(seconds=1)) == now
+    assert auth.demo_login("sre1", s, now=now) is None
+
+
+@pytest.mark.parametrize(
+    ("raw", "expected"),
+    [
+        ("", None),
+        ("  ", None),
+        ("2026-12-18T18:00:00+07:00", datetime(2026, 12, 18, 11, 0, tzinfo=UTC)),
+        ("2026-12-18T11:00:00Z", datetime(2026, 12, 18, 11, 0, tzinfo=UTC)),
+    ],
+)
+def test_demo_login_until_env_parsing(monkeypatch, raw, expected):
+    from src.config import Settings
+
+    monkeypatch.setenv("AUTH_DEMO_LOGIN_UNTIL", raw)
+    assert Settings(_env_file=None).auth_demo_login_until == expected
+
+
+def test_demo_login_until_requires_timezone(monkeypatch):
+    from pydantic import ValidationError
+
+    from src.config import Settings
+
+    monkeypatch.setenv("AUTH_DEMO_LOGIN_UNTIL", "2026-12-18T18:00:00")
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
+
+
+def test_warn_when_demo_login_on(monkeypatch, caplog):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    with caplog.at_level("WARNING", logger="itops.auth"):
+        auth.warn_locked_accounts()
+    assert any("demo" in m and "ĐANG BẬT" in m for m in caplog.messages)

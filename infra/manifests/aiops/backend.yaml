@@ -123,6 +123,9 @@ spec:
             # G4-25: SESSION_COOKIE_DOMAIN / SESSION_REDIRECT_HOSTS / SESSION_COOKIE_SECURE cho domain public (chỉ production,
             # `make aiops-public` từ public/<PUBLIC_SITE>/backend.env). Không có ConfigMap = cookie host-only như cũ.
             - configMapRef: { name: aiops-public, optional: true }
+            # G5-23: AUTH_DEMO_LOGIN_UNTIL (đăng nhập nhanh demo, tự tắt theo mốc). Chỉ có trong lúc demo,
+            # `make aiops-demo-login UNTIL=<iso>` tạo / xoá rồi restart backend. Không có = tắt.
+            - configMapRef: { name: aiops-demo, optional: true }
           readinessProbe: { httpGet: { path: /healthz, port: http }, periodSeconds: 10 }
           livenessProbe: { httpGet: { path: /healthz, port: http }, initialDelaySeconds: 20, periodSeconds: 20 }
           resources:

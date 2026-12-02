@@ -30,6 +30,13 @@ export interface LoginRequest {
   password: string;
 }
 
+/** GET /auth/demo-login (G5-23): đăng nhập nhanh cho buổi demo. Tắt thì `until` = null, `accounts` rỗng. */
+export interface DemoLoginInfo {
+  enabled: boolean;
+  until: string | null;
+  accounts: User[];
+}
+
 // ---------- incident ----------
 export type IncidentStatus =
   | "new" | "diagnosing" | "uncertain" | "awaiting_approval"
@@ -74,7 +81,17 @@ export interface Incident {
   opened_at: string;
   last_alert_at: string;
   resolved_at: string | null;
+  /** Incident Commander (G5-21): username SRE chịu trách nhiệm; null = chưa có người nhận. */
+  commander: string | null;
+  commander_since: string | null;
   timeline: TimelineEvent[];
+}
+
+/** POST /incidents/{id}/commander (G5-21): SRE nhận IC, hoặc IC hiện tại / Team Lead chuyển IC (bắt buộc lý do). */
+export interface CommanderRequest {
+  action: "claim" | "transfer";
+  to?: string | null;
+  reason?: string | null;
 }
 
 /** GET /incidents/{id}. */
@@ -360,9 +377,15 @@ export interface FinOpsSummary {
 
 // ---------- chat agent chỉ đọc (G5-06, src/models/schemas.py) ----------
 // POST /chat (SRE + Team Lead). Trả lời một phần vẫn là 200 với partial = true.
+/** G5-22: chat cạnh trang incident — backend nạp sẵn tóm tắt incident vào prompt; incident không có → 404. */
+export interface ChatIncidentRef {
+  incident_id: string;
+}
+
 export interface ChatRequest {
   message: string;
   session_id?: string;
+  context?: ChatIncidentRef | null;
 }
 
 export type ChatToolError = "unknown_tool" | "write_forbidden" | "bad_args" | "source_error";
@@ -559,4 +582,57 @@ export interface MonitoringSettings extends MonitoringUrlsUpdate {
   app_namespace: string | null;
   updated_by: string | null;
   updated_at: string | null;
+}
+
+// ---- Bối cảnh incident (G5-22, GET /incidents/{id}/context): code dựng, chỉ đọc, không chaos ----
+export type ImpactSignal = "request_rate" | "error_ratio" | "latency_p99_seconds";
+export type ChangeKind =
+  | "oom_killed"
+  | "container_restart"
+  | "crash_loop"
+  | "pod_created"
+  | "k8s_warning"
+  | "rollout"
+  | "image_change"
+  | "proposal_executed";
+export type ContextSource = "prometheus" | "k8s_pods" | "k8s_events" | "k8s_replicasets" | "proposals";
+
+export interface ImpactSeries {
+  service: string;
+  signal: ImpactSignal;
+  points: [string, number][]; // (ISO time, giá trị), tăng dần
+  baseline: number | null; // median trước alert_time
+  current: number | null;
+  ratio: number | null; // trung bình sau alert / nền
+  level: number; // 0 bình thường · 1 lệch · 2 lệch rất mạnh
+  query: string | null;
+}
+
+export interface Change {
+  at: string;
+  kind: ChangeKind;
+  service: string | null;
+  object: string;
+  message: string;
+  count: number;
+}
+
+export interface SourceCoverage {
+  source: ContextSource;
+  ok: boolean;
+  detail: string;
+}
+
+export interface IncidentContext {
+  incident_id: string;
+  generated_at: string;
+  alert_time: string;
+  window_start: string;
+  window_end: string;
+  impact_services: string[];
+  impact: ImpactSeries[];
+  changes: Change[]; // mới nhất trước
+  coverage: SourceCoverage[];
+  untraced: string[];
+  partial: boolean;
 }

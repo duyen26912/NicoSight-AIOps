@@ -6,6 +6,7 @@ Session là cookie httpOnly + SameSite; backend (không chỉ UI) chặn SRE app
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -24,3 +25,20 @@ class User(BaseModel):
     username: str
     role: Role
     display_name: str = ""
+
+
+class DemoLoginRequest(BaseModel):
+    """POST /auth/demo-login (G5-23): chỉ username, không mật khẩu; chạy khi AUTH_DEMO_LOGIN_UNTIL còn hạn."""
+
+    username: str = Field(..., min_length=1, max_length=64)
+
+
+class DemoLoginInfo(BaseModel):
+    """GET /auth/demo-login: trang login đọc lúc chạy để biết có hiện nút đăng nhập nhanh không.
+
+    Tắt thì `until` = null và `accounts` rỗng (không lộ danh sách tài khoản).
+    """
+
+    enabled: bool
+    until: datetime | None = None
+    accounts: list[User] = Field(default_factory=list)

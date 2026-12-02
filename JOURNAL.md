@@ -163,6 +163,51 @@
     (regression thật, không nới). (2) `get_error_logs` (tool của investigator, chat dùng lại) KHÔNG che: dòng log lỗi chứa
     số thẻ / CVV / email đi nguyên tới LLM (thử với dòng `ERROR ... credit_card_number ...`). Đề xuất ticket riêng: thêm
     lớp che ở `finalize` của chat và ở `read_logs` (Hiếu chọn người, gần G5-11 guardrail).
+- **02/12 — G5-22, trang incident "thông tin ngay" + chat cạnh incident (PRD v2.19, F7 / E.8 / §8.3):**
+  - Nhận xét nhận được: SRE vào trang incident là đang gấp, cần biết ngay chuyện gì, người dùng bị ảnh hưởng ra sao,
+    làm gì. Trang cũ mở bằng 4 thẻ KPI (root cause / loại lỗi / độ tin cậy / số alert) rồi bắt đọc nhiều tab; chat ở
+    trang riêng không biết incident đang xem.
+  - Chốt: tab mặc định **"Tổng quan" dựng bằng code, không LLM** (nhanh, không tốn tiền, không bịa): dòng tiêu đề theo
+    mẫu → làm gì bây giờ → ảnh hưởng → nguyên nhân + "vì sao không phải hạng 1" (từ `ruled_out`) → 3 bằng chứng → thay
+    đổi gần đây → 5 mốc diễn biến → độ phủ. LLM chỉ ở cột chat bên phải, khi SRE hỏi.
+  - Nguồn dữ liệu mới `GET /incidents/{id}/context` (code thuần, `rca-reader`): golden signals của service đầu vào
+    (`user → X` trong `known_edges` của profile; Online Boutique: frontend) so với median 30 phút trước alert, dùng đúng
+    `deviation.py`; thay đổi từ pod / event Warning / ReplicaSet / đề xuất đã chạy. Mỗi nguồn có hạn 5 giây, lỗi thì
+    `partial` + ghi ở độ phủ; cache 20 giây. Không thêm quyền RBAC (đã kiểm `rca-reader` đọc được pod / event / RS).
+  - **Bỏ hiển thị chaos trên trang incident và không đưa cho agent**: event của object `chaos-mesh.org/*` hoặc do
+    `chaos-controller-manager` báo bị lọc ở `/context` và tool chat `get_k8s_events`; event trên pod (Killing, BackOff)
+    vẫn giữ vì là hệ quả thật. Lý do: live incident (Track C) là chaos bịt mắt; cho agent / SRE thấy "có chaos đang chạy"
+    là lộ đáp án và đo sai.
+  - Chat cạnh incident: `ChatRequest.context.incident_id` → route nạp tóm tắt incident (chính tool `get_incident`) vào
+    khối `{{incident_context}}` của prompt mỗi lượt, đánh dấu là dữ liệu không phải chỉ thị; incident không có → 404
+    trước khi stream. Prompt đổi cách trả lời: kết luận trước, số kèm nền + thời điểm tương đối, kết thúc bằng một bước
+    tiếp theo. Một phiên mỗi (tài khoản, incident), lưu trên trình duyệt. Không đổi graph, tool, giới hạn chat.
+  - Ngoài phạm vi: tính blast radius thật (`src/hitl/blast_radius.py` vẫn TODO), thông báo Slack (E.7).
+- **02/12 — G5-23, đăng nhập nhanh cho buổi demo (PRD v2.18, F7 + API 8.3):**
+  - Nhu cầu: Demo Day phải chuyển qua lại `sre1` / `sre2` / `lead1` nhiều lần; gõ mật khẩu ngẫu nhiên làm chậm và dễ
+    sai trước giám khảo.
+  - Không làm bằng frontend nhúng mật khẩu (`NEXT_PUBLIC_*`): mật khẩu nằm trong JS bundle công khai trên
+    `hieukd.dev`, testing và production dùng chung image, và cookie chung domain (G4-25) còn mở Grafana / Prometheus /
+    Jaeger.
+  - Chốt: `POST /auth/demo-login {username}` không cần mật khẩu, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` (mốc ISO-8601
+    có múi giờ) còn hạn; tắt thì 404 như không có endpoint. Dùng mốc hết hạn thay cờ bật / tắt để quên tắt thì
+    production vẫn tự đóng. `GET /auth/demo-login` cho trang login biết có hiện nút không (lúc chạy, không lúc build).
+  - Không đổi RBAC / SoD: phiên tạo ra giống hệt login thường, vai trò tra từ `ACCOUNTS`; tài khoản bị khoá vẫn không
+    vào được. Audit `auth.login` có `detail.method = "demo"`. Track B thêm nhóm O (S94–S96).
+  - Bật / tắt trên k3s: `make aiops-demo-login UNTIL=…` (ConfigMap `aiops-demo` tuỳ chọn, ngoài CD). Rủi ro còn lại:
+    trong lúc bật, ai có link production cũng vào được bằng `lead1`; chỉ bật trong ngày demo. Frontend: G5-24.
+- **02/12 — G5-21, Incident Commander (PRD v2.17, F4 / F7 / §8.3, Track B nhóm N):**
+  - Hiện trạng: incident không có ai chịu trách nhiệm. `sre1` và `sre2` cùng mở một incident có thể gửi duyệt hai đề
+    xuất mâu thuẫn (restart vs scale); trang incident không trả lời được "đang chờ ai", ô "Người phụ trách" luôn "—".
+  - Chốt: mỗi incident **0 hoặc 1 IC, chỉ SRE** (Team Lead duyệt, chỉ có một tài khoản lead nên lead làm IC sẽ không
+    còn ai duyệt; agent không bao giờ là IC). **Chỉ IC gửi duyệt** đề xuất của incident; chưa có IC thì người gửi duyệt
+    đầu tiên tự thành IC (bớt một thao tác lúc gấp, vẫn có timeline + audit). Chuyển IC: IC hiện tại hoặc Team Lead,
+    bắt buộc lý do. Luật là code ở `src/hitl/policy.py`; kiểm + đổi là compare-and-set dưới cùng khoá với proposal
+    (Postgres: advisory `STATE_LOCK`), nên hai SRE nhận cùng lúc chỉ một người thắng.
+  - Không cần migration: incident lưu jsonb `data`. Tự nhận khi submit ghi trong chính bản ghi audit của submit
+    (`commander_assigned`), không thêm bản ghi thứ hai, giữ bất biến INV-3 (1 request = 1 bản ghi của người gọi).
+  - Track B thêm S88–S93 (S79–S87 đã giữ cho G5-11 / G5-15), tổng 84 kịch bản. Ngoài phạm vi: bắt buộc chỉ IC sửa
+    post-mortem, tự gán theo lịch trực, thông báo (E.7).
 - **02/12 — G5-17, trợ lý AI stream tiến trình qua SSE (PRD v2.15, chỉ thêm API):**
   - Hiện trạng: `POST /chat` chờ graph chạy hết rồi mới trả một lần; trang `/agent` chỉ hiện spinner tới 90 giây, và
     khi hết giờ thì mất luôn các tool đã chạy.
