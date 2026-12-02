@@ -13,6 +13,8 @@
   "opened_at": "2026-11-20T02:30:00Z",
   "last_alert_at": "2026-11-20T02:30:00Z",
   "resolved_at": null,
+  "commander": null,
+  "commander_since": null,
   "timeline": [
     {
       "at": "2026-11-20T02:30:00Z",

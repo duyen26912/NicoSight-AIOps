@@ -17,6 +17,8 @@
   "opened_at": "2026-11-20T01:59:00Z",
   "last_alert_at": "2026-11-20T02:01:00Z",
   "resolved_at": null,
+  "commander": "sre1",
+  "commander_since": "2026-11-20T02:02:30Z",
   "timeline": [
     {
       "at": "2026-11-20T01:59:00Z",
@@ -46,6 +48,12 @@
       "at": "2026-11-20T02:01:48Z",
       "kind": "rca_completed",
       "message": "Root cause: paymentservice (mem), confidence high",
+      "alert_id": null
+    },
+    {
+      "at": "2026-11-20T02:02:30Z",
+      "kind": "commander_assigned",
+      "message": "sre1 tự nhận Incident Commander khi gửi duyệt đề xuất",
       "alert_id": null
     },
     {

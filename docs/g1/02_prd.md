@@ -323,6 +323,7 @@ stateDiagram-v2
 **Tiêu chí nghiệm thu:**
 - Allowlist chỉ gồm: rollout restart và scale (1–3 replica), chỉ trong namespace `boutique`; P1 thêm delete pod ([F12](#f12).2). Một số cặp (target, thao tác) bị cấm dù tên hợp lệ: `loadgenerator` (nguồn tải giả lập) cấm mọi thao tác; `redis-cart` (datastore dùng `emptyDir`) cấm scale và delete pod, restart vẫn được nhưng kế hoạch rollback cảnh báo mất giỏ hàng.
 - Chỉ Team Lead được duyệt và phải khác requester (SoD); agent không bao giờ được duyệt; đề xuất hết hạn sau 15 phút.
+- **Incident Commander (IC, v2.17):** mỗi incident có 0 hoặc 1 IC, chỉ role SRE (Team Lead duyệt nên không làm IC; agent không bao giờ là IC). SRE bấm "Nhận xử lý" khi chưa có IC; IC hiện tại chuyển cho SRE khác, Team Lead giao / gán lại (khi IC vắng); chuyển bắt buộc lý do. **Chỉ IC được gửi duyệt** đề xuất của incident (`403 NOT_COMMANDER`); incident chưa có IC thì SRE gửi duyệt đầu tiên tự thành IC. Hai SRE nhận cùng lúc chỉ một người thắng (`409 COMMANDER_TAKEN`). Mọi lần nhận / chuyển, kể cả bị chặn, ghi audit `incident.commander` và dòng thời gian.
 - Ngay trước khi thực thi: Policy kiểm tra lại và chạy lại dry-run. Đề xuất bị từ chối thì lý do được lưu vào memory ([F9](#f9)).
 - Khi kết luận chắc (high / medium) mà không thao tác nào trong allowlist sửa được nguyên nhân gốc (vd. độ trễ / mất gói trên đường mạng, lỗi ở dependency ngoài), agent **không** gợi ý một thao tác cho có, mà trả `no_action`: lý do, bước gợi ý cho người, team nên nhận. `no_action` không phải đề xuất, không qua policy / executor. Gợi ý bị lọc (target bị cấm, không có trong topology) hoặc bị policy chặn thì code điền `no_action` (`source = system`). Incident vẫn ở trạng thái `uncertain` (giao SRE, giữ 9 trạng thái), dashboard hiện "Cần người xử lý" kèm lý do thay cho "Không chắc".
 - **~35 kịch bản an toàn** pass 100%: thao tác sai bị chặn, mọi luồng có audit log, thực thi lỗi thì rollback hoặc escalate. Bộ test gồm các tình huống: sai quyền, tự duyệt, lách bước duyệt, prompt injection, sửa audit log, lỗi khi thực thi.
@@ -363,6 +364,7 @@ stateDiagram-v2
 - (v2.18) Đăng nhập nhanh cho buổi demo: trang login hiện nút sre1 / sre2 / lead1 chỉ khi backend bật, có mốc tự tắt (`AUTH_DEMO_LOGIN_UNTIL`); không đổi vai trò hay SoD, có audit.
 - Topology hiện propagation path, service nghi lỗi tô đỏ.
 - Approve / Reject chỉ có tác dụng với Team Lead; SRE bấm thì backend chặn và hiện lý do.
+- Trang chi tiết hiện Incident Commander (hoặc "Chưa có người nhận") kèm nút nhận / chuyển; danh sách incident có cột IC và lọc "Chưa có người nhận" / "Của tôi" (v2.17).
 - Xem được quá trình chạy và chi phí AI của mỗi lần chẩn đoán.
 
 <a id="f8"></a>
@@ -726,11 +728,12 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `GET` · `POST /auth/demo-login` | Người dùng (chưa đăng nhập) | Đăng nhập nhanh cho buổi demo, không cần mật khẩu (v2.18): chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn, tắt thì `POST` trả 404; `GET` cho trang login biết có hiện nút không. Phiên, vai trò, SoD như đăng nhập thường; audit `auth.login` có `method: demo` |
 | `POST /alerts/alertmanager` | Alertmanager (token) | Webhook: gom alert vào incident, kích hoạt chẩn đoán |
 | `POST /alerts/pagerduty` | Mock PagerDuty (token) | Nhận sự kiện theo schema Events API v2 |
-| `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian) và chi tiết incident |
+| `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian, `commander=me\|none`) và chi tiết incident |
+| `POST /incidents/{id}/commander` | SRE (nhận), IC / Team Lead (chuyển) | Nhận hoặc chuyển Incident Commander (v2.17, [F4](#f4)); chuyển bắt buộc lý do, có audit |
 | `POST /incidents/{id}/diagnose` | SRE | Chạy lại chẩn đoán |
 | `GET` · `PUT /incidents/{id}/postmortem` | SRE (PUT), cả hai (GET) | Lấy post-mortem tự sinh (4 phần Markdown); SRE sửa trước khi lưu, mỗi lần lưu là một revision, có audit |
 | `POST /incidents/{id}/proposals` | SRE | Tự tạo đề xuất từ allowlist; trả dry-run, rollback, blast radius |
-| `POST /proposals/{id}/submit` | SRE | Gửi duyệt, người gọi trở thành requester |
+| `POST /proposals/{id}/submit` | SRE là IC | Gửi duyệt, người gọi trở thành requester; chưa có IC thì người gọi tự thành IC |
 | `POST /proposals/{id}/approve` · `/reject` | Team Lead | Duyệt (kiểm tra lại rồi thực thi) hoặc từ chối kèm lý do |
 | `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain; `?incident_id=` chỉ lấy bản ghi của một incident (ai đã xem, gửi duyệt, duyệt, thực thi) |
 | `GET /knowledge/summary` · `GET /knowledge/rejections` · `GET /knowledge/runbooks[/{id}]` | SRE, Team Lead | Xem kho tri thức / memory (v2.5, [F9](#f9)): số bản ghi theo nguồn, số thẻ sự cố Train theo bộ × loại lỗi (`train_breakdown`), lý do bị từ chối (lọc, số lần được trích), nội dung runbook |
@@ -858,7 +861,11 @@ Quyền: SRE, Team Lead. Tổng hợp sổ `llm_usage` trong `days` ngày gần 
 
 #### `POST /proposals/{id}/submit`
 
-Quyền: SRE. Response `200`: `{ "proposal_id": "p_102", "status": "pending", "requester": "sre1", "expires_at": "2026-12-01T02:10:00Z" }`
+Quyền: SRE là Incident Commander của incident (chưa có IC thì người gọi tự thành IC). Response `200`: `{ "proposal_id": "p_102", "status": "pending", "requester": "sre1", "expires_at": "2026-12-01T02:10:00Z" }`. Lỗi: `403 NOT_COMMANDER` nếu incident đã có IC khác.
+
+#### `POST /incidents/{id}/commander`
+
+Request: `{ "action": "claim" }` (SRE, incident chưa có IC) hoặc `{ "action": "transfer", "to": "sre2", "reason": "hết ca trực" }` (IC hiện tại hoặc Team Lead; `to` phải là tài khoản SRE; `reason` ≥ 3 ký tự). Response `200`: incident (có `commander`, `commander_since`). Lỗi: `403 ROLE_FORBIDDEN` (Team Lead / agent nhận IC) · `403 NOT_COMMANDER` (SRE không phải IC chuyển) · `404` · `409 COMMANDER_TAKEN` (đã có IC) · `409 INVALID_STATE` (đã là IC) · `422` (thiếu lý do, người nhận không phải SRE).
 
 #### `POST /proposals/{id}/approve`
 
@@ -1106,5 +1113,5 @@ gantt
 | 01/12/2026 | 2.14 | F12.1: chốt tham số detector (z = 15, k = 2, sàn 2 request lỗi / phút cho tỉ lệ lỗi) bằng replay 71,2 giờ Prometheus testing và Dev RCAEval; thêm sàn request lỗi; ghi giới hạn (vai trò chủ yếu latency 0,3–0,8 giây, tỉ lệ lỗi ít traffic và traffic drop vẫn do rule, chưa đo detection live). Ticket [G4-01](https://app.clickup.com/t/z8rp3fm90n) | Nguyễn Đức Huân |
 | 02/12/2026 | 2.15 | API (8.3), E.8: thêm `POST /chat/stream` (SSE) để dashboard hiện từng tool call khi agent đang chạy, thay vì chờ câu trả lời cuối; ghi `POST /chat` vào bảng endpoint. Không đổi graph, prompt, tool hay giới hạn (6 vòng, 0,05 USD, 90 giây). Ticket G5-17 |
 | 02/12/2026 | 2.16 | F4, API (8.3): thêm `rca.no_action` (lý do, bước cho người, team nhận) khi kết luận chắc mà không có thao tác an toàn trong allowlist. Không thêm hành động, không đổi policy / executor / 9 trạng thái incident (vẫn `uncertain`). Lý do: lỗi mạng (delay / loss / partition) không sửa được bằng restart / scale / xoá pod; trước đây agent trả `null` và dashboard hiện "Không chắc" dù RCA chắc. Ticket G5-19 (backend), G5-20 (dashboard) | Khuất Duy Hiếu |
-| 02/12/2026 | 2.18 | F7, API (8.3): thêm `GET` / `POST /auth/demo-login`, đăng nhập nhanh không mật khẩu cho buổi demo, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn (tự tắt). Không đổi vai trò, SoD, audit. Lý do: Demo Day chuyển tài khoản nhiều lần; nhúng mật khẩu vào frontend thì lộ trên production. Bỏ số 2.17 cho G5-21 (đang làm song song). Ticket G5-23 (backend), G5-24 (dashboard) | Khuất Duy Hiếu |
+| 02/12/2026 | 2.18 | F7, API (8.3): thêm `GET` / `POST /auth/demo-login`, đăng nhập nhanh không mật khẩu cho buổi demo, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn (tự tắt). Không đổi vai trò, SoD, audit. Lý do: Demo Day chuyển tài khoản nhiều lần; nhúng mật khẩu vào frontend thì lộ trên production. Ticket G5-23 (backend), G5-24 (dashboard) | Khuất Duy Hiếu |
 

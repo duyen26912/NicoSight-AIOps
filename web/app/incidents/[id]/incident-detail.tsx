@@ -5,7 +5,7 @@
 // 30 s khi có WebSocket; dừng khi Pause (lib/live-updates.tsx). NEXT_PUBLIC_USE_MOCKS=1 → mock.
 //
 // Bố cục: chỉ TRANG cuộn dọc — không khu vực nào cao cố định / cuộn bên trong (tránh "kẹt cuộn" và nội dung bị che).
-//   [Tiêu đề + badge + meta | làm mới]
+//   [Tiêu đề + badge + meta + Incident Commander (G5-21) | làm mới]
 //   [4 KPI chẩn đoán]
 //   Desktop (≥ xl):  [Tabs: Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · Dòng thời gian · Post-mortem · Hoạt động | Đề xuất khắc phục]
 //                    [  (cao theo nội dung)                                                     | Thông tin incident]
@@ -41,6 +41,7 @@ import { cn } from "@/lib/utils";
 
 import { ActivityPanel } from "./activity-panel";
 import { CitationsPanel } from "./citations-panel";
+import { CommanderControl } from "./commander-control";
 import { AlertsTable, EvidenceGrid, TimelineList } from "./evidence-cards";
 import { useIncidentDetail } from "./hooks";
 import { IncidentInfoCard } from "./incident-info";
@@ -113,8 +114,10 @@ function Header({
   fetching,
   pollMs,
   onRefresh,
+  onCommanderChange,
 }: {
   incident: IncidentDetail;
+  onCommanderChange: () => void;
   updatedAt: Date | null;
   loading: boolean;
   fetching: boolean;
@@ -138,6 +141,10 @@ function Header({
           {summary ? <span className="font-medium text-foreground">{summary}</span> : null}
           {summary ? ", p" : "P"}hát hiện lúc {formatShortDateTime(incident.opened_at)}, gồm {alertCountLabel(incident.alert_ids.length)}
         </p>
+        {/* G5-21: Incident Commander — một người chịu trách nhiệm, chỉ IC gửi duyệt đề xuất. */}
+        <div className="mt-2">
+          <CommanderControl incident={incident} onChanged={onCommanderChange} />
+        </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2">
         <MetaLine className="hidden text-xs text-muted-foreground sm:inline-flex">
@@ -288,6 +295,7 @@ export function IncidentDetailView({ id }: { id: string }) {
         fetching={fetching}
         pollMs={pollMs}
         onRefresh={refresh}
+        onCommanderChange={refresh}
       />
 
       {error ? (

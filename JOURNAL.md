@@ -142,6 +142,18 @@
     vào được. Audit `auth.login` có `detail.method = "demo"`. Track B thêm nhóm O (S94–S96).
   - Bật / tắt trên k3s: `make aiops-demo-login UNTIL=…` (ConfigMap `aiops-demo` tuỳ chọn, ngoài CD). Rủi ro còn lại:
     trong lúc bật, ai có link production cũng vào được bằng `lead1`; chỉ bật trong ngày demo. Frontend: G5-24.
+- **02/12 — G5-21, Incident Commander (PRD v2.17, F4 / F7 / §8.3, Track B nhóm N):**
+  - Hiện trạng: incident không có ai chịu trách nhiệm. `sre1` và `sre2` cùng mở một incident có thể gửi duyệt hai đề
+    xuất mâu thuẫn (restart vs scale); trang incident không trả lời được "đang chờ ai", ô "Người phụ trách" luôn "—".
+  - Chốt: mỗi incident **0 hoặc 1 IC, chỉ SRE** (Team Lead duyệt, chỉ có một tài khoản lead nên lead làm IC sẽ không
+    còn ai duyệt; agent không bao giờ là IC). **Chỉ IC gửi duyệt** đề xuất của incident; chưa có IC thì người gửi duyệt
+    đầu tiên tự thành IC (bớt một thao tác lúc gấp, vẫn có timeline + audit). Chuyển IC: IC hiện tại hoặc Team Lead,
+    bắt buộc lý do. Luật là code ở `src/hitl/policy.py`; kiểm + đổi là compare-and-set dưới cùng khoá với proposal
+    (Postgres: advisory `STATE_LOCK`), nên hai SRE nhận cùng lúc chỉ một người thắng.
+  - Không cần migration: incident lưu jsonb `data`. Tự nhận khi submit ghi trong chính bản ghi audit của submit
+    (`commander_assigned`), không thêm bản ghi thứ hai, giữ bất biến INV-3 (1 request = 1 bản ghi của người gọi).
+  - Track B thêm S88–S93 (S79–S87 đã giữ cho G5-11 / G5-15), tổng 84 kịch bản. Ngoài phạm vi: bắt buộc chỉ IC sửa
+    post-mortem, tự gán theo lịch trực, thông báo (E.7).
 - **02/12 — G5-17, trợ lý AI stream tiến trình qua SSE (PRD v2.15, chỉ thêm API):**
   - Hiện trạng: `POST /chat` chờ graph chạy hết rồi mới trả một lần; trang `/agent` chỉ hiện spinner tới 90 giây, và
     khi hết giờ thì mất luôn các tool đã chạy.

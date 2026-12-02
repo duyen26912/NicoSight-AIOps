@@ -1,7 +1,8 @@
 "use client";
 
-// Bộ lọc màn danh sách incident (MVP-11, wireframe §2.3): tìm kiếm · mức độ · service · thời gian · trạng thái.
-// Mọi bộ lọc nằm trên URL (?q=&severity=&service=&range=&status=) để gửi link vẫn giữ đúng bộ lọc.
+// Bộ lọc màn danh sách incident (MVP-11, wireframe §2.3): tìm kiếm · mức độ · service · thời gian · trạng thái ·
+// Incident Commander (G5-21: chưa có người nhận / của tôi).
+// Mọi bộ lọc nằm trên URL (?q=&severity=&service=&range=&status=&ic=) để gửi link vẫn giữ đúng bộ lọc.
 // Lọc ở client trên danh sách đã tải (GET /incidents trả đủ), không gọi thêm API.
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
@@ -31,12 +32,17 @@ export const RANGES = {
 } as const;
 export type RangeKey = keyof typeof RANGES;
 
+/** G5-21: lọc theo Incident Commander. */
+export const COMMANDER_FILTERS = { none: "Chưa có người nhận", me: "Của tôi" } as const;
+export type CommanderFilter = keyof typeof COMMANDER_FILTERS;
+
 export interface Filters {
   q: string;
   severity: Severity | null;
   service: string | null;
   range: RangeKey | null;
   status: IncidentStatus | null;
+  ic: CommanderFilter | null;
 }
 
 type FilterKey = keyof Filters;
@@ -60,6 +66,7 @@ export function useFilters(): {
       service: params.get("service") || null,
       range: pick(params.get("range"), Object.keys(RANGES) as RangeKey[]),
       status: pick(params.get("status"), STATUS_ORDER),
+      ic: pick(params.get("ic"), Object.keys(COMMANDER_FILTERS) as CommanderFilter[]),
     }),
     [params],
   );
@@ -91,10 +98,12 @@ function matchesQuery(inc: Incident, q: string): boolean {
   return haystack.some((s) => s.toLowerCase().includes(needle));
 }
 
-export function applyFilters(incidents: Incident[], f: Filters, nowMs = Date.now()): Incident[] {
+/** `me`: username đang đăng nhập (lọc "Của tôi"); chưa đăng nhập thì "Của tôi" không khớp incident nào. */
+export function applyFilters(incidents: Incident[], f: Filters, nowMs = Date.now(), me: string | null = null): Incident[] {
   return incidents.filter(
     (inc) =>
       matchesQuery(inc, f.q) &&
+      (!f.ic || (f.ic === "none" ? !inc.commander : !!me && inc.commander === me)) &&
       (!f.status || inc.status === f.status) &&
       (!f.severity || inc.severity === f.severity) &&
       (!f.service || inc.root_cause === f.service || inc.services.includes(f.service)) &&
@@ -113,5 +122,5 @@ export function serviceOptions(incidents: Incident[]): string[] {
 }
 
 export function hasActiveFilters(f: Filters): boolean {
-  return Boolean(f.q || f.severity || f.service || f.range || f.status);
+  return Boolean(f.q || f.severity || f.service || f.range || f.status || f.ic);
 }

@@ -3,24 +3,45 @@
 List + chi tiết đọc từ `IncidentService` trong bộ nhớ (đã chạy). `rca` do pipeline MVP-04
 (`services/diagnosis_pipeline.py`) điền, `proposals` do HITL MVP-06; chưa chẩn đoán xong thì `null` / `[]`.
 Tạo proposal (`POST /incidents/{id}/proposals`) nằm ở `api/proposals.py`.
+
+Incident Commander (G5-21): `POST /incidents/{id}/commander` nhận (`claim`, SRE) hoặc chuyển (`transfer`, IC hiện tại /
+Team Lead, bắt buộc lý do); luật ở `src/hitl/policy.py`, audit `incident.commander` cho mọi lần gọi kể cả bị chặn
+(chặn trước service — 401, 422 — do `audited_route`). Lỗi: 403 ROLE_FORBIDDEN (Team Lead / agent nhận IC),
+403 NOT_COMMANDER (SRE không phải IC chuyển), 404 NOT_FOUND, 409 COMMANDER_TAKEN (đã có IC), 409 INVALID_STATE
+(đã là IC), 422 VALIDATION_ERROR (thiếu lý do, người nhận không phải SRE).
 """
 
 from __future__ import annotations
 
 import logging
+from typing import Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Cookie, Depends
+from starlette.concurrency import run_in_threadpool
 
+from src.api.audited import audited_route
 from src.api.deps import current_user, require_role
 from src.api.errors import ApiError, error_responses
 from src.hitl.audit import get_audit_log
+from src.hitl.commander import CommanderError, CommanderService
 from src.hitl.proposals import ProposalService, get_proposal_service
 from src.models.auth import User
-from src.models.incident import DiagnoseAccepted, Incident, IncidentDetail, IncidentStatus, Severity
+from src.models.incident import (
+    CommanderRequest,
+    DiagnoseAccepted,
+    Incident,
+    IncidentDetail,
+    IncidentStatus,
+    Severity,
+)
+from src.services import auth
 from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
 from src.services.incident_service import IncidentService, get_incident_service
 
-router = APIRouter(prefix="/incidents", tags=["incidents"])
+# Route hành động → action audit cho lỗi chặn trước service (401 / 422). Route đọc không có trong map.
+AUDITED_ACTIONS = {"set_commander": "incident.commander"}
+
+router = APIRouter(prefix="/incidents", tags=["incidents"], route_class=audited_route(AUDITED_ACTIONS))
 logger = logging.getLogger("itops.api.incidents")
 
 
@@ -29,10 +50,19 @@ def list_incidents(
     status: IncidentStatus | None = None,
     service: str | None = None,
     severity: Severity | None = None,
+    commander: Literal["me", "none"] | None = None,
+    session: str | None = Cookie(default=None, alias=auth.SESSION_COOKIE),
     svc: IncidentService = Depends(get_incident_service),
 ) -> list[Incident]:
-    """Mới nhất trước. `service` khớp service có alert hoặc root cause."""
-    return svc.list_incidents(status, service, severity)
+    """Mới nhất trước. `service` khớp service có alert hoặc root cause. `commander=me`: incident mình là IC (cần đăng
+    nhập); `commander=none`: chưa có IC (G5-21)."""
+    me = None
+    if commander == "me":
+        user = auth.verify_session(session)
+        if user is None:
+            raise ApiError(401, "UNAUTHENTICATED", "Chưa đăng nhập hoặc phiên đã hết hạn")
+        me = user.username
+    return svc.list_incidents(status, service, severity, commander=me, unassigned=commander == "none")
 
 
 @router.get("/{incident_id}", response_model=IncidentDetail, responses=error_responses(401, 404))
@@ -82,3 +112,31 @@ def rediagnose(
         status = res.incident.status if res.incident else res.outcome
         raise ApiError(409, "INVALID_STATE", f"Không chẩn đoán lại được khi incident đang {status}")
     return DiagnoseAccepted(incident_id=incident_id, status="diagnosing")
+
+
+def get_commander_service(incidents: IncidentService = Depends(get_incident_service)) -> CommanderService:
+    """Dựng theo request để dùng đúng incident service / audit log hiện hành (test override được)."""
+    return CommanderService(incidents)
+
+
+@router.post(
+    "/{incident_id}/commander",
+    response_model=Incident,
+    responses=error_responses(401, 403, 404, 409, 422),
+)
+async def set_commander(
+    incident_id: str,
+    body: CommanderRequest,
+    user: User = Depends(current_user),
+    svc: CommanderService = Depends(get_commander_service),
+) -> Incident:
+    """Nhận (`{"action": "claim"}`, SRE, khi chưa có IC) hoặc chuyển Incident Commander
+    (`{"action": "transfer", "to": "sre2", "reason": "..."}`, IC hiện tại hoặc Team Lead). Trả incident sau thao tác."""
+    try:
+        if body.action == "claim":
+            return await run_in_threadpool(svc.claim, incident_id, user.username, user.role)
+        return await run_in_threadpool(svc.transfer, incident_id, user.username, user.role, body.to, body.reason)
+    except CommanderError as e:
+        err = ApiError(e.status, e.code, e.message)
+        err.audited = True  # service đã ghi audit
+        raise err from e
