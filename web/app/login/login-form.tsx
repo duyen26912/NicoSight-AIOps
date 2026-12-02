@@ -1,11 +1,15 @@
 "use client";
 
 // Form đăng nhập 3 tài khoản cố định (MVP-05). Backend: POST /api/v1/auth/login đặt cookie httpOnly.
-import { EyeIcon, EyeOffIcon, Loader2Icon, LockIcon, ShieldCheckIcon, UserIcon } from "lucide-react";
+// G5-24: khối "Đăng nhập nhanh (demo)" chỉ hiện khi GET /auth/demo-login báo đang bật (G5-23, tự tắt theo mốc `until`).
+import { EyeIcon, EyeOffIcon, Loader2Icon, LockIcon, ShieldCheckIcon, UserIcon, ZapIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { safeNext, useAuth } from "@/lib/auth";
+import { fetchDemoLogin, safeNext, useAuth } from "@/lib/auth";
+import type { DemoLoginInfo } from "@/lib/types";
+
+import { demoAccounts, demoButtonLabel, demoLoginTurnedOff, demoUntilNote } from "./demo-login";
 
 import { hasLoginErrors, loginFailure, validateLogin, type LoginErrors } from "./login-errors";
 
@@ -19,7 +23,7 @@ const FIELD_ERROR = "text-sm leading-5 font-medium text-red-600";
 
 export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
-  const { user, login } = useAuth();
+  const { user, login, demoLogin } = useAuth();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -28,6 +32,9 @@ export function LoginForm({ next }: { next?: string }) {
   /** Tăng mỗi lần đăng nhập không được: đổi key của tiêu đề để chạy lại hiệu ứng rung. */
   const [shakes, setShakes] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [demo, setDemo] = useState<DemoLoginInfo | null>(null);
+  /** Tài khoản demo đang đăng nhập (nút đó có spinner, cả khối bị khoá). */
+  const [demoBusy, setDemoBusy] = useState<string | null>(null);
   const usernameRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
   const target = safeNext(next);
@@ -40,6 +47,37 @@ export function LoginForm({ next }: { next?: string }) {
     if (target.startsWith("/api/")) window.location.assign(target);
     else router.replace(target);
   }, [user, target, router]);
+
+  // G5-24: đọc lúc chạy (cùng image cho testing và production). Lỗi bất kỳ = coi như tắt, form thường vẫn dùng được.
+  useEffect(() => {
+    let cancelled = false;
+    fetchDemoLogin()
+      .then((info) => !cancelled && setDemo(info))
+      .catch(() => !cancelled && setDemo(null));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const quickAccounts = demoAccounts(demo);
+  const untilNote = demoUntilNote(demo?.until ?? null);
+  const pending = busy || demoBusy !== null;
+
+  async function onDemoLogin(name: string) {
+    setDemoBusy(name);
+    setErrors({});
+    try {
+      await demoLogin(name);
+      // điều hướng do effect ở trên (user đổi)
+    } catch (err) {
+      if (demoLoginTurnedOff(err)) {
+        setDemo(null);
+        fail({ banner: "Đăng nhập nhanh vừa tắt. Đăng nhập bằng mật khẩu." });
+      } else fail(loginFailure(err));
+    } finally {
+      setDemoBusy(null);
+    }
+  }
 
   /** Hiện lỗi, rung tiêu đề và đưa con trỏ về ô lỗi đầu tiên. */
   function fail(next: LoginErrors) {
@@ -177,13 +215,42 @@ export function LoginForm({ next }: { next?: string }) {
         </div>
         <button
           type="submit"
-          disabled={busy}
+          disabled={pending}
           className={`flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#3B82F6] text-base font-bold text-white shadow-sm transition-colors hover:bg-[#2F74E8] disabled:cursor-default disabled:opacity-70 ${FOCUS_RING}`}
         >
           {busy && <Loader2Icon className="size-4.5 animate-spin" aria-hidden />}
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
         </button>
       </form>
+
+      {quickAccounts.length > 0 && (
+        <section aria-labelledby="demo-login-title" className="mt-5">
+          <div className="flex items-center gap-3 text-xs font-semibold tracking-wide text-[#6B7280] uppercase">
+            <span className="h-px flex-1 bg-[#E5E7EB]" />
+            <span id="demo-login-title" className="flex items-center gap-1">
+              <ZapIcon className="size-3.5" aria-hidden />
+              Đăng nhập nhanh (demo)
+            </span>
+            <span className="h-px flex-1 bg-[#E5E7EB]" />
+          </div>
+          <div className="mt-3 grid grid-cols-1 gap-2 @[22rem]:grid-cols-3">
+            {quickAccounts.map((acc) => (
+              <button
+                key={acc.username}
+                type="button"
+                disabled={pending}
+                onClick={() => onDemoLogin(acc.username)}
+                aria-busy={demoBusy === acc.username || undefined}
+                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2 text-sm font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE] disabled:cursor-default disabled:opacity-60 ${FOCUS_RING}`}
+              >
+                {demoBusy === acc.username && <Loader2Icon className="size-4 animate-spin" aria-hidden />}
+                {demoButtonLabel(acc)}
+              </button>
+            ))}
+          </div>
+          {untilNote && <p className="mt-2 text-center text-xs text-[#6B7280]">{untilNote}</p>}
+        </section>
+      )}
 
       <p className="mt-4 text-center text-sm leading-5 font-normal text-balance text-[#6B7280] @[25.125rem]:-mx-3 @[25.125rem]:whitespace-nowrap">
         <ShieldCheckIcon className="mr-1.5 inline size-4 align-text-bottom" aria-hidden />

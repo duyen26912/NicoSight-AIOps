@@ -30,6 +30,13 @@ export interface LoginRequest {
   password: string;
 }
 
+/** GET /auth/demo-login (G5-23): đăng nhập nhanh cho buổi demo. Tắt thì `until` = null, `accounts` rỗng. */
+export interface DemoLoginInfo {
+  enabled: boolean;
+  until: string | null;
+  accounts: User[];
+}
+
 // ---------- incident ----------
 export type IncidentStatus =
   | "new" | "diagnosing" | "uncertain" | "awaiting_approval"
