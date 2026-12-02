@@ -261,6 +261,7 @@
       "replicas": null,
       "rationale": "Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"
     },
+    "no_action": null,
     "runs": [
       {
         "ranking": [
@@ -295,6 +296,7 @@
           "re1-ob-0002"
         ],
         "recommendation": null,
+        "no_action": null,
         "cost_usd": 0.04,
         "tokens": 9800,
         "iterations": 1

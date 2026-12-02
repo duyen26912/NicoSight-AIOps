@@ -42,7 +42,7 @@ from src.models.knowledge import (
 )
 from src.models.postmortem import PostMortem, PostMortemSections, PostMortemUpdate
 from src.models.proposal import Proposal, ProposalCreate
-from src.models.rca import Evidence, RCAResult, Recommendation, Suspect
+from src.models.rca import Evidence, NoAction, RCAResult, Recommendation, Suspect
 
 ROOT = Path(__file__).resolve().parents[2]
 MOCKS = ROOT / "web" / "lib" / "mocks"
@@ -201,6 +201,7 @@ TS_TO_MODEL = {
     "Evidence": Evidence,
     "RCAResult": RCAResult,
     "Recommendation": Recommendation,
+    "NoAction": NoAction,
     "ProposalCreate": ProposalCreate,
     "Proposal": Proposal,
     "User": User,

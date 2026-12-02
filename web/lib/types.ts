@@ -123,6 +123,24 @@ export interface Recommendation {
   rationale: string;
 }
 
+/** G5-19: kết luận chắc nhưng không có thao tác an toàn trong allowlist (không phải Proposal, không thực thi gì).
+ *  `source = "system"`: code điền (gợi ý bị lọc, policy chặn, LLM bỏ trống); `"agent"`: LLM tự nêu. */
+export type NoActionReason =
+  | "no_safe_action"
+  | "network_path"
+  | "external_dependency"
+  | "protected_target"
+  | "policy_blocked"
+  | "rejected_before";
+
+export interface NoAction {
+  reason: NoActionReason;
+  explanation: string; // ≤ 500
+  suggested_steps: string[]; // ≤ 5, bước cho người
+  handoff: string | null; // team nên nhận
+  source: "agent" | "system";
+}
+
 /** Tài liệu RAG kết luận dựa vào (G4-08), đã qua Verifier: chỉ ID có trong kết quả tra cứu của lượt chạy.
  *  Không phải bằng chứng của sự cố. Dashboard hiện ở trang chi tiết incident (G4-13). */
 export interface Citation {
@@ -150,6 +168,9 @@ export interface RCAResult {
   references: string[]; // = citations[].ref
   citations: Citation[];
   recommendation: Recommendation | null; // luôn null khi uncertain
+  // G5-19: luôn null khi uncertain, không bao giờ cùng recommendation. Status incident vẫn `uncertain` (phương án A).
+  // Tuỳ chọn vì RCA lưu trước G5-19 không có trường này.
+  no_action?: NoAction | null;
   runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
   cost_usd: number;
   elapsed_s: number;

@@ -185,6 +185,13 @@ def _remediation(inc: IncidentDetail, records: list[AuditRecord]) -> str:
     if inc.rca and inc.rca.recommendation and not proposals:
         rec = inc.rca.recommendation
         out += f"\n\nAgent khuyến nghị {_code(rec.action)} {_code(rec.target)} nhưng chưa có đề xuất nào được tạo."
+    na = inc.rca.no_action if inc.rca else None
+    if na is not None:  # G5-19: kết luận chắc nhưng không có thao tác an toàn trong allowlist
+        who = "hệ thống" if na.source == "system" else "agent"
+        out += f"\n\n**Không có thao tác an toàn** ({_code(na.reason)}, {who}): {_md(na.explanation)}"
+        out += "".join(f"\n- {_md(step, 200)}" for step in na.suggested_steps)
+        if na.handoff:
+            out += f"\n\nChuyển cho: {_md(na.handoff, 100)}"
     if records:
         out += "\n\n**Nhật ký thao tác (audit):**\n\n" + "\n".join(
             f"- **{_ts(r.at)}** · {_code(r.actor)} · {_code(r.action)} · {_code(r.target or '-')} · {r.outcome}"

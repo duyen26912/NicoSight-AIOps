@@ -6,6 +6,7 @@ import importlib.util
 import json
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -190,3 +191,11 @@ def test_report_lists_stages_resets_and_unsettled_cases(tmp_path):
     assert "c02: tiêm khi chưa về nền (paymentservice.cpu_cores" in text and "không đáng tin" in text
     out = json.loads((b / "score.json").read_text(encoding="utf-8"))
     assert out["metrics"]["n"] == 2 and out["rows"][1]["settle_s"] == 1200.0  # chưa về nền không bị loại
+
+
+@pytest.mark.parametrize(("fault", "action", "expected"), [
+    ("delay", None, True), ("loss", "rollout_restart", False),
+    ("mem", "rollout_restart", True), ("pod_failure", None, False), ("code", None, None),
+])
+def test_action_appropriate_by_label_fault(fault, action, expected):
+    assert measure.action_appropriate(fault, action) is expected

@@ -179,13 +179,13 @@ async def finalize_node(state: DiagnosisState) -> dict:
     if reason == "path_invalid" and report.bad_edges:
         summary += " (Cạnh không có trong topology: " + ", ".join(f"{c}→{s}" for c, s in report.bad_edges) + ")"
 
-    recommendation = None
+    recommendation = no_action = None
     # Replay (bench RCAEval) dừng sau kết luận (PRD Hình 5, bước 6): không gợi ý khắc phục, không HITL;
     # bỏ cả gợi ý thô trong `runs` để file kết quả bench không mang đề xuất nào.
     if state["mode"] == "replay":
-        run = run.model_copy(update={"recommendation": None})
+        run = run.model_copy(update={"recommendation": None, "no_action": None})
     elif confidence != "uncertain":
-        recommendation = dg._check_recommendation(run.recommendation, run.root_cause, state["graph"], state["top5"])
+        recommendation, no_action = dg._decide_action(run, state["graph"], state["top5"])
     return {"result": _result(
         state,
         confidence=confidence,
@@ -201,6 +201,7 @@ async def finalize_node(state: DiagnosisState) -> dict:
         references=report.cited_refs,
         citations=state["citations"],
         recommendation=recommendation,
+        no_action=no_action,
         runs=[run],
         cost_usd=run.cost_usd,
     )}

@@ -11,7 +11,7 @@ from src.hitl.audit import AuditLog
 from src.hitl.executor import FakeExecutor
 from src.hitl.proposals import ProposalService, _IncidentServiceGateway
 from src.models.incident import Alert, Incident
-from src.models.rca import Evidence, RCAResult, Recommendation
+from src.models.rca import Evidence, NoAction, RCAResult, Recommendation
 from src.services.diagnosis_pipeline import DiagnosisPipeline, diagnose_timeout, incident_window
 from src.services.incident_service import IncidentService
 
@@ -130,6 +130,25 @@ def test_confident_without_recommendation_is_uncertain_status_but_keeps_rca():
     assert detail.status == "uncertain"
     assert detail.rca.confidence == "high"
     assert env.proposals.list_for_incident(inc_id) == []
+    # G5-19: RCA thiếu cả gợi ý lẫn no_action (vd. lưu trước G5-19) → pipeline điền no_safe_action
+    assert (detail.rca.no_action.reason, detail.rca.no_action.source) == ("no_safe_action", "system")
+    assert "không có thao tác an toàn (no_safe_action)" in detail.timeline[-1].message
+
+
+def test_confident_with_agent_no_action_keeps_it_and_says_why():
+    na = NoAction(reason="network_path", explanation="Độ trễ trên đường mạng.", handoff="team network")
+    env = Env(lambda i: confident(i, None, no_action=na))
+    inc_id = env.open()
+    env.pipeline.on_incident_created(inc_id)
+
+    detail = env.incidents.get_incident(inc_id)
+    assert detail.status == "uncertain"  # phương án A: giữ 9 trạng thái
+    assert detail.rca.no_action == na
+    assert detail.timeline[-1].message == (
+        "Giao SRE: đã xác định nguyên nhân, không có thao tác an toàn (network_path)"
+    )
+    assert env.proposals.list_for_incident(inc_id) == []
+    assert env.audit.records() == [] or all(r.action != "proposal.create" for r in env.audit.records())
 
 
 def test_no_double_run_while_diagnosing():
@@ -207,6 +226,10 @@ def test_agent_proposal_blocked_by_policy_ends_uncertain():
     assert env.proposals.list_for_incident(inc_id) == []
     last = env.audit.records()[-1]
     assert (last.actor, last.action, last.outcome) == ("agent", "proposal.create", "blocked")
+    rca = env.incidents.get_incident(inc_id).rca
+    assert rca.recommendation is None
+    assert (rca.no_action.reason, rca.no_action.source) == ("policy_blocked", "system")
+    assert "Bad_Name" in rca.no_action.explanation
 
 
 def test_without_datasource_auto_skips_but_manual_ends_uncertain():

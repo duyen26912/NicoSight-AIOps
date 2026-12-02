@@ -28,7 +28,7 @@ from src.config import get_settings
 from src.evidence.grouping import find_incident
 from src.evidence.topology import ServiceGraph
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent, utcnow
-from src.models.rca import RCAResult
+from src.models.rca import NoAction, RCAResult
 from src.services import events
 from src.services.db import STATE_LOCK, IncidentRepository, get_database
 
@@ -321,6 +321,20 @@ class IncidentService:
             )
             self._emit("incident.updated", incident_id)
             return inc.status
+
+    def attach_no_action(self, incident_id: str, generation: int, no_action: NoAction) -> bool:
+        """Ghi `no_action` vào RCA đã lưu (G5-19): policy chặn đề xuất của agent SAU khi RCA đã lưu.
+        Chỉ khi vẫn đúng lần chẩn đoán này, RCA kết luận chắc và chưa có `no_action`."""
+        with self._state():
+            inc = self._incidents.get(incident_id)
+            rca = self._rca.get(incident_id)
+            if inc is None or rca is None or self._diag_gen.get(incident_id) != generation:
+                return False
+            if rca.is_uncertain or rca.no_action is not None:
+                return False
+            self._rca[incident_id] = rca.model_copy(update={"recommendation": None, "no_action": no_action}, deep=True)
+            self._emit("incident.updated", incident_id)
+            return True
 
     def set_diagnosis_status(self, incident_id: str, generation: int, status: str, message: str | None = None) -> bool:
         """Kết thúc `diagnosing` → `status`. Chỉ đổi khi incident VẪN đang diagnosing của đúng lần chạy này:

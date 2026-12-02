@@ -24,7 +24,7 @@ from src.agents.llm_client import ChatFn
 from src.agents.prompts import load_prompt, render_app_context
 from src.agents.tools.rag import retrieve_for_prompt
 from src.evidence.topology import ServiceGraph
-from src.models.rca import Recommendation, RunResult
+from src.models.rca import NoAction, Recommendation, RunResult
 from src.services import tracing
 
 logger = logging.getLogger("itops.agents.investigator")
@@ -111,6 +111,7 @@ def parse_run(content: str) -> RunResult:
         data["propagation_path"] = []
         data["fault_type"] = None
         data["recommendation"] = None
+        data["no_action"] = None
     rec = data.get("recommendation")
     if rec is not None:
         try:
@@ -118,6 +119,18 @@ def parse_run(content: str) -> RunResult:
         except ValidationError as e:  # gợi ý sai không làm hỏng kết luận RCA
             logger.info("Bỏ recommendation không hợp lệ: %s", _short_error(e))
             data["recommendation"] = None
+    no_action = data.get("no_action")
+    if no_action is not None:
+        if data.get("recommendation") is not None:  # LLM nêu cả hai: gợi ý thắng (G5-19)
+            logger.info("Bỏ no_action vì đã có recommendation")
+            data["no_action"] = None
+        else:
+            try:  # sai schema → bỏ trường; finalize tự điền no_safe_action
+                data["no_action"] = NoAction.model_validate({**no_action, "source": "agent"}) \
+                    if isinstance(no_action, dict) else NoAction.model_validate(no_action)
+            except ValidationError as e:
+                logger.info("Bỏ no_action không hợp lệ: %s", _short_error(e))
+                data["no_action"] = None
     return RunResult.model_validate(data)
 
 
