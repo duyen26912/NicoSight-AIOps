@@ -233,7 +233,8 @@ class KnowledgeStore:
             out.append({"id": inc_id, "resolved_at": data.get("resolved_at"), "root_cause": rca.get("root_cause"),
                         "fault_type": rca.get("fault_type"), "confidence": rca.get("confidence"),
                         "summary": (rca.get("summary") or "")[:300],
-                        "recommendation": rca.get("recommendation")})
+                        "recommendation": rca.get("recommendation"),
+                        "no_action": rca.get("no_action")})
         return out
 
     def _vector(self, vec: Sequence[float], model: str, k: int, tables: list[tuple[str, str]]) -> list[KnowledgeHit]:

@@ -296,6 +296,9 @@ def render_memory(rejections: list[KnowledgeHit], resolved: list[dict]) -> str:
         for r in resolved:
             rec = r.get("recommendation") or {}
             act = f"; đề xuất {rec.get('action')} {rec.get('target')}" if rec else ""
+            na = r.get("no_action") or {}
+            if na and not rec:  # G5-19: lần đó kết luận không có thao tác an toàn
+                act = f"; không có thao tác an toàn ({na.get('reason')})"
             parts.append(f"- {r['id']} (resolved {str(r.get('resolved_at') or '?')[:16]}): {r.get('root_cause')} / "
                          f"{r.get('fault_type') or '?'}{act}. {r.get('summary', '')}")
         parts.append("")

@@ -80,6 +80,11 @@ def _get_incident(ctx: ChatContext, incident_id: str) -> str:
             out.append("Top nghi phạm: " + ", ".join(f"{s.service} ({s.score:.2f})" for s in rca.top5))
         out += [f"- [{e.id}] {e.source} {e.service or ''}: {_one_line(e.text, 200)}" for e in rca.evidence[:8]]
         out += [f"- Đã loại trừ {r.service}: {_one_line(r.reason, 160)}" for r in rca.ruled_out[:5]]
+        if rca.no_action is not None:  # G5-19
+            na = rca.no_action
+            out.append(f"Không có thao tác an toàn ({na.reason}, {'hệ thống' if na.source == 'system' else 'agent'}): "
+                       f"{_one_line(na.explanation, 300)}" + (f"; chuyển cho {_one_line(na.handoff, 100)}" if na.handoff else ""))
+            out += [f"  - {_one_line(step, 160)}" for step in na.suggested_steps]
     out.append(f"Đề xuất ({len(proposals)}):" if proposals else "Đề xuất: không có.")
     for p in proposals[:5]:
         who = ", ".join(x for x in (f"gửi {p.requester}" if p.requester else "", f"duyệt / từ chối {p.approver}"

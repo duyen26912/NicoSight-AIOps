@@ -120,6 +120,39 @@ class Recommendation(BaseModel):
         return self
 
 
+NoActionReason = Literal[
+    "no_safe_action",  # không hành động nào trong allowlist sửa được gốc (mặc định khi code tự điền)
+    "network_path",  # lỗi trên đường mạng (delay / loss / partition): restart / scale / xoá pod không sửa được
+    "external_dependency",  # gốc nằm ở dependency ngoài phạm vi thao tác (datastore, dịch vụ ngoài, hạ tầng)
+    "protected_target",  # hành động hợp lý nhưng target bị app profile cấm (vd restart redis-cart mất giỏ hàng)
+    "policy_blocked",  # agent gợi ý nhưng policy (`src/hitl/`) chặn khi tạo đề xuất
+    "rejected_before",  # hành động này từng bị Team Lead từ chối với lý do vẫn còn đúng
+]
+
+
+class NoAction(BaseModel):
+    """Agent kết luận được nguyên nhân nhưng KHÔNG có thao tác an toàn trong allowlist (G5-19).
+
+    Không phải một Proposal: không qua policy / executor, không thực thi gì. Chỉ để SRE biết vì sao không có
+    đề xuất, nên làm gì tiếp và giao cho ai. `source="system"` khi code điền (gợi ý bị lọc, policy chặn, LLM
+    bỏ trống), `"agent"` khi LLM tự nêu.
+    """
+
+    reason: NoActionReason
+    explanation: str = Field(..., min_length=1, max_length=500)
+    suggested_steps: list[str] = Field(
+        default_factory=list, max_length=5, description="Bước cho người làm (điều tra / chuyển team), không thực thi"
+    )
+    handoff: str | None = Field(default=None, max_length=100, description="Team nên nhận, vd 'team platform / network'")
+    source: Literal["agent", "system"] = "agent"
+
+    @model_validator(mode="after")
+    def _steps_short(self) -> NoAction:
+        if any(not s.strip() or len(s) > 200 for s in self.suggested_steps):
+            raise ValueError("mỗi bước trong suggested_steps phải có nội dung và ≤ 200 ký tự")
+        return self
+
+
 class RunResult(BaseModel):
     """Kết quả một lần điều tra của agent — schema structured output của LLM.
 
@@ -141,6 +174,9 @@ class RunResult(BaseModel):
         description="ID tài liệu RAG agent dựa vào (F9). Chỉ được trích ID có trong kết quả tra cứu; Verifier bỏ ID khác",
     )
     recommendation: Recommendation | None = None
+    no_action: NoAction | None = Field(
+        default=None, description="Thay cho recommendation khi không có thao tác an toàn; không bao giờ có cả hai"
+    )
     cost_usd: float = Field(default=0.0, ge=0.0)
     tokens: int = Field(default=0, ge=0)
     iterations: int = Field(default=0, ge=0)
@@ -178,6 +214,11 @@ class RCAResult(BaseModel):
     recommendation: Recommendation | None = Field(
         default=None, description="Gợi ý khắc phục đã qua kiểm tra code; luôn None khi uncertain"
     )
+    no_action: NoAction | None = Field(
+        default=None,
+        description="Kết luận chắc nhưng không có thao tác an toàn (G5-19): lý do + bước cho người; luôn None khi "
+        "uncertain, không bao giờ cùng recommendation. RCA lưu trước G5-19 không có trường này",
+    )
     runs: list[RunResult] = Field(default_factory=list, description="1 bản, hoặc 3 bản khi bật self-consistency")
     cost_usd: float = Field(default=0.0, ge=0.0, description="Tổng chi phí LLM mọi lần chạy")
     elapsed_s: float = Field(default=0.0, ge=0.0)
@@ -194,7 +235,11 @@ class RCAResult(BaseModel):
                 raise ValueError("confidence='uncertain' phải kèm uncertain_reason")
             if self.recommendation is not None:
                 raise ValueError("uncertain thì không được đề xuất khắc phục (giao SRE)")
+            if self.no_action is not None:
+                raise ValueError("uncertain thì không có no_action (chưa kết luận được nguyên nhân)")
         else:
+            if self.recommendation is not None and self.no_action is not None:
+                raise ValueError("không được có cả recommendation và no_action")
             if self.root_cause is None:
                 raise ValueError("confidence high/medium đòi hỏi root_cause")
             if self.uncertain_reason is not None:

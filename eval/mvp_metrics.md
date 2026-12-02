@@ -73,6 +73,9 @@ theo từng kịch bản; diagnosis p90; tổng thời gian tiêm → có RCA.
 | `proposal.rate` | Tỉ lệ incident high/medium có proposal |
 | `proposal.accept_rate` | Tỉ lệ proposal được Team Lead duyệt (trên số proposal đã có quyết định) |
 | `proposal.resolved_after_exec_rate` | Tỉ lệ proposal đã thực thi mà incident chuyển `resolved` trong 10 phút |
+| `action.appropriate_network` | G5-19. Trên kết luận high/medium của case có nhãn `delay` / `loss`: tỉ lệ agent **không** gợi ý action (restart / scale / xoá pod không sửa được lỗi trên đường mạng) |
+| `action.appropriate_in_process` | G5-19. Trên kết luận high/medium của case có nhãn `mem` / `cpu` / `pod_failure`: tỉ lệ agent có gợi ý action trong allowlist |
+| `action.no_action_rate` | G5-19. Tỉ lệ kết luận high/medium có `rca.no_action` (không có thao tác an toàn) |
 
 Runner MVP-20 không tự duyệt, nên các số này lấy từ những lần chạy có người (MVP-13 và demo).
 

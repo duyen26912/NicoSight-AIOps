@@ -141,6 +141,31 @@
   - Không stream token câu trả lời cuối: agent trả JSON `{"answer": ...}` / `{"tool_calls": ...}` trên `gpt-6-luna`,
     stream token phải parse JSON dở dang; để sau nếu cần. Không đổi graph, prompt, tool, giới hạn nên không ảnh hưởng
     eval chat / Dev / Test.
+- **02/12 — G5-19, agent nói rõ "không có thao tác an toàn" (`rca.no_action`, PRD v2.16):**
+  - Hiện trạng: lỗi mạng (delay / loss / partition) không sửa được bằng `rollout_restart` / `scale` / `delete_pod`
+    (pod mới đi qua cùng đường mạng). Agent trả `recommendation: null`, pipeline đưa incident về `uncertain`, dashboard
+    hiện "Không chắc" dù RCA high / medium. Gợi ý bị lọc (target cấm / lạ) hoặc bị policy chặn cũng chỉ còn trong log.
+  - Chốt: **không thêm hành động** (thêm `escalate` vào allowlist kéo theo policy, executor, kịch bản track B). Thêm
+    `NoAction` (lý do, ≤ 5 bước cho người, team nhận, `source` agent / system) vào `RunResult` / `RCAResult`, loại trừ
+    với `recommendation`; code tự điền khi gợi ý bị lọc / chặn hoặc LLM bỏ trống. Phương án A: **giữ 9 trạng thái**
+    (status vẫn `uncertain`), message "đã xác định nguyên nhân, không có thao tác an toàn (lý do)"; dashboard (G5-20)
+    đọc `rca.no_action` để hiện "Cần người xử lý". Validator không ép "đúng một" để RCA đã lưu Postgres vẫn load.
+  - Prompt `rca_react.md` / `rca_mvp.md` bước 7: nguyên tắc chung (lỗi trong tiến trình vs trên đường mạng / dependency
+    ngoài), không nêu service / kịch bản. Runbook RAG rb-03/04/05/07 vốn đã khuyên "đưa cho người", khớp.
+  - Regression Dev (19 recording b1, 14 có nhãn, `gpt-6-luna` react, mỗi bản chạy 1 lần):
+
+    | | `develop` | G5-19 |
+    |---|---|---|
+    | AC@1 service | 0.571 | 0.714 |
+    | AC@1 service + fault | 0.500 | 0.571 |
+    | `action.appropriate_network` (nhãn delay / loss) | 1.0 | 1.0 |
+    | `action.appropriate_in_process` (mem / cpu / pod_failure) | 0.75 | 1.0 |
+    | `action.no_action_rate` | 0 (chưa có trường) | 0.429 |
+    | Chi phí median / max (USD) | 0.0028 / 0.0043 | 0.0032 / 0.0052 |
+
+    AC@1 không tụt; chênh +0.14 là 2 case trên n = 14, một lần chạy, coi là nhiễu LLM, không phải cải thiện. Lỗi mạng:
+    cả hai bản đều không gợi ý action, khác ở chỗ bản mới nói lý do (6 `network_path`, 1 `external_dependency` cho
+    redis-loss). Chi phí +~14% do prompt dài hơn, vẫn xa trần 0,10 USD.
 - **30/11 — G4-11, chỉnh `fault_hint` bằng debate trên Train, rồi chạy Dev một lần:**
   - Chỉnh gợi ý loại lỗi bằng hai session Claude Code tranh luận (A sửa code, B phản biện chỉ đọc), chấm bằng proxy
     tất định trên 215 case **Train** (BARO top-1 + gợi ý, kèm toàn bộ pytest). Vòng debate không dùng Dev / Test.

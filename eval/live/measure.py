@@ -143,7 +143,27 @@ def score_case(snap: dict) -> dict:
         baro_ac3=label in top5[:3],
         proposal=proposals[0]["status"] if proposals else None,
     )
+    if conf != "uncertain":  # G5-19: agent gợi ý gì / nói không có thao tác an toàn
+        rec, na = rca.get("recommendation"), rca.get("no_action")
+        row["action"] = rec.get("action") if rec else None
+        row["no_action"] = na.get("reason") if na else None
+        row["action_appropriate"] = action_appropriate(fault, row["action"])
     return row
+
+
+# G5-19: lỗi trên đường mạng không sửa được bằng restart / scale / xoá pod (pod mới đi qua cùng đường mạng);
+# lỗi trong tiến trình thì có. Chấm theo loại lỗi của NHÃN (đã tiêm), không theo kết luận của agent.
+NETWORK_FAULTS = frozenset({"delay", "loss"})
+IN_PROCESS_FAULTS = frozenset({"mem", "cpu", "pod_failure"})
+
+
+def action_appropriate(label_fault: str, action: str | None) -> bool | None:
+    """True nếu gợi ý hợp với loại lỗi đã tiêm: mạng → không gợi ý action; trong tiến trình → có gợi ý. None: không chấm."""
+    if label_fault in NETWORK_FAULTS:
+        return action is None
+    if label_fault in IN_PROCESS_FAULTS:
+        return action is not None
+    return None
 
 
 # ---------------- tổng hợp ----------------
@@ -199,6 +219,12 @@ def aggregate(rows: list[dict], quiet: dict | None) -> tuple[dict, dict]:
         "proposal.rate": _rate([bool(r.get("proposal")) for r in confident]),
         "proposal.statuses": {s: sum(r.get("proposal") == s for r in proposals)
                               for s in sorted({r["proposal"] for r in proposals})},
+        # G5-19, chỉ trên kết luận chắc: lỗi mạng → không gợi ý action; lỗi trong tiến trình → có gợi ý.
+        "action.appropriate_network": _rate([r["action_appropriate"] for r in confident
+                                             if r.get("label_fault") in NETWORK_FAULTS]),
+        "action.appropriate_in_process": _rate([r["action_appropriate"] for r in confident
+                                                if r.get("label_fault") in IN_PROCESS_FAULTS]),
+        "action.no_action_rate": _rate([bool(r.get("no_action")) for r in confident]),
     }
     return m, extra
 

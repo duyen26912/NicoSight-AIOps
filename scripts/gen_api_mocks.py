@@ -32,7 +32,16 @@ from src.models.knowledge import (  # noqa: E402
 )
 from src.models.postmortem import PostMortem, PostMortemSections, render_markdown  # noqa: E402
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
-from src.models.rca import Citation, Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
+from src.models.rca import (  # noqa: E402
+    Citation,
+    Evidence,
+    NoAction,
+    RCAResult,
+    Recommendation,
+    RuledOut,
+    RunResult,
+    Suspect,
+)
 from src.services.llm_usage import UsageEvent, summarize  # noqa: E402
 from src.services.postmortem import build_sections  # noqa: E402
 
@@ -190,6 +199,48 @@ def incident_uncertain() -> IncidentDetail:
         id=inc_id, status="uncertain", severity="warning", services=["frontend"], root_cause=None, confidence="uncertain",
         alert_ids=["al_5"], opened_at=t(60), last_alert_at=t(60),
         timeline=[TimelineEvent(at=t(60), kind="incident_opened", message="Mở incident từ alertmanager: ServiceLatencyHigh")],
+        alerts=alerts, rca=rca, proposals=[],
+    )
+
+
+# ---------------- incident 5 (G5-19): kết luận chắc, không có thao tác an toàn ----------------
+def incident_no_action() -> IncidentDetail:
+    """Phương án A: status vẫn `uncertain` (9 trạng thái PRD), `rca.no_action` cho biết vì sao không có đề xuất."""
+    inc_id = "inc-5d7e9f1a3b"
+    ev = [
+        Evidence(id="m-1", source="metrics", service="productcatalogservice", observed_at=t(90),
+                 text="Lời gọi frontend → productcatalogservice (đo phía frontend): p99 từ 9ms lên 450ms",
+                 ref={"tool": "prometheus.query", "query": "aiops:service_latency_p99_seconds:2m"}),
+        Evidence(id="t-1", source="traces", service="productcatalogservice", observed_at=t(90.5),
+                 text="Span server ProductCatalogService/GetProduct vẫn ~2ms: thời gian mất trên đường mạng",
+                 ref={"tool": "jaeger.search", "service": "productcatalogservice"}),
+    ]
+    rca = RCAResult(
+        incident_id=inc_id, mode="live", root_cause="productcatalogservice", fault_type="delay", confidence="medium",
+        top5=suspects(("productcatalogservice", 0.81), ("frontend", 0.47), ("checkoutservice", 0.30)),
+        ranking=["productcatalogservice", "frontend", "checkoutservice"], evidence=ev,
+        propagation_path=["productcatalogservice", "frontend"],
+        summary="Độ trễ nằm trên đường mạng tới productcatalogservice; service tự xử lý vẫn nhanh.",
+        cost_usd=0.04, elapsed_s=48.0, model="gpt-6-luna", started_at=t(91), finished_at=t(91.8),
+        no_action=NoAction(
+            reason="network_path", source="agent",
+            explanation="Độ trễ nằm trên đường mạng tới productcatalogservice, không nằm trong tiến trình: restart, "
+                        "scale hay xoá pod không sửa được vì pod mới vẫn đi qua cùng đường mạng.",
+            suggested_steps=["Kiểm tra NetworkPolicy / thay đổi mạng gần đây trong namespace boutique",
+                             "So sánh độ trễ các cạnh khác tới cùng node để khoanh vùng node / CNI",
+                             "Hoàn tác thay đổi hạ tầng gần nhất nếu có"],
+            handoff="team platform / network",
+        ),
+    )
+    alerts = [alert("6", "ServiceLatencyP99High", "frontend", "critical", "latency", 90, inc_id)]
+    return IncidentDetail(
+        id=inc_id, status="uncertain", severity="critical", services=["frontend"],
+        root_cause="productcatalogservice", confidence="medium", alert_ids=["al_6"], opened_at=t(90), last_alert_at=t(90),
+        timeline=[
+            TimelineEvent(at=t(90), kind="incident_opened", message="Mở incident từ alertmanager: ServiceLatencyP99High"),
+            TimelineEvent(at=t(91.8), kind="diagnosis_finished",
+                          message="Giao SRE: đã xác định nguyên nhân, không có thao tác an toàn (network_path)"),
+        ],
         alerts=alerts, rca=rca, proposals=[],
     )
 
@@ -380,6 +431,8 @@ def build() -> dict[str, object]:
     dump = lambda m: m.model_dump(mode="json")  # noqa: E731
     out: dict[str, object] = {name: dump(d) for name, d in details.items()}
     out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
+    # G5-19: chưa vào `incidents` / `details` (index.ts của web chưa nạp); G5-20 nối vào dashboard.
+    out["incident.no_action"] = dump(incident_no_action())
     out["me.sre1"] = dump(User(username="sre1", role="sre", display_name="SRE 1"))
     out["me.lead1"] = dump(User(username="lead1", role="lead", display_name="Team Lead"))
     out["chaos.scenarios"] = [dump(s) for s in CHAOS_SCENARIOS]
