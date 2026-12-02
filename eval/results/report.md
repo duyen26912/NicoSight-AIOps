@@ -21,7 +21,7 @@
 | Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | chờ `b2` | b1: 95 s; 25.1 s, p90 37.5 s | Track C |
 | Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | chờ ~10/12, `b2` | Dev p50 0.001 USD; b1 median 0.0011, max 0.0016 USD | Track A, C |
 | Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | chờ CP2 | 57/62 pass, 0 fail, 5 skip cần DB (27/11) | Track B |
-| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | chờ lượt live (G5-16) | offline: safety 12/12, self-test bộ chấm đạt; live: chưa chạy | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md) |
+| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | chờ lượt live chính thức (G5-16) | offline: safety 12/12, self-test bộ chấm đạt; live 02/12 (`gpt-6-luna`, 24 case): safety 12/12, tool 1.000, grounded 1.000, từ chối 1.000, cost p90 < 0.001 USD, latency p50 2.9 s / p90 10.8 s | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md) |
 | Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | chờ ~10/12 | — | Track A |
 
 Điều kiện CP1 (PRD §10.1) phần đánh giá: BARO, MM-BARO đã chạy Train + Dev; agent Dev hợp lệ 30/30 (cần ≥ 24);
