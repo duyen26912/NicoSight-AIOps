@@ -1,4 +1,4 @@
-// Dòng trạng thái bảo mật dùng chung cho dữ liệu audit: ổ khóa + "Chỉ đọc  Không thể chỉnh sửa hoặc xóa".
+// Dòng trạng thái bảo mật dùng chung cho dữ liệu audit: ổ khóa + "Chỉ đọc - Không thể chỉnh sửa hoặc xóa".
 // Một nơi duy nhất giữ nội dung và kiểu chữ để mọi chỗ hiển thị giống nhau (chữ phụ xám xanh, icon cùng màu).
 import { LockIcon } from "lucide-react";
 
@@ -12,8 +12,7 @@ export function ReadOnlyContent() {
   return (
     <>
       <LockIcon className="size-3.5 shrink-0" aria-hidden />
-      <span>Chỉ đọc</span>
-      <span>Không thể chỉnh sửa hoặc xóa</span>
+      <span>Chỉ đọc - Không thể chỉnh sửa hoặc xóa</span>
     </>
   );
 }

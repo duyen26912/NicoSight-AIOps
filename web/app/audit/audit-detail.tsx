@@ -44,11 +44,11 @@ function Section({ icon: Icon, title, description, children }: { icon: LucideIco
   );
 }
 
-/** Ô thông tin trong lưới 2 cột: nhãn xám 12px trên, giá trị 14px dưới. */
+/** Ô thông tin trong lưới 2 cột: nhãn và giá trị cùng cỡ chữ 14px với khu vực Thông tin hành động (Row). */
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="mt-1 text-sm text-foreground">{children}</dd>
     </div>
   );
@@ -123,16 +123,16 @@ function DetailBody({ r }: { r: AuditRecord }) {
         <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
           <Field label="Thời gian">
             <span className="tabular-nums">{formatFull(r.at)}</span>
-            <span className="mt-0.5 block font-mono text-xs text-muted-foreground">{r.at}</span>
+            <span className="mt-0.5 block text-sm text-muted-foreground">{r.at}</span>
           </Field>
           <Field label="Người thực hiện">
-            <span className="font-mono">{r.actor}</span>
+            {r.actor}
           </Field>
           <Field label="Vai trò">{role ?? <Muted />}</Field>
           <Field label="Đối tượng">{RESOURCE_LABEL[resourceType(r)]}</Field>
           {incident ? (
             <Field label="Incident">
-              <Link href={`/incidents/${incident}`} className="font-mono text-primary underline-offset-4 hover:underline">
+              <Link href={`/incidents/${incident}`} className="text-primary underline-offset-4 hover:underline">
                 {incident}
               </Link>
             </Field>
@@ -145,10 +145,10 @@ function DetailBody({ r }: { r: AuditRecord }) {
           <Row label="Hành động">
             <span className="flex flex-wrap items-center gap-2">
               <ActionBadge action={r.action} />
-              <span className="font-mono text-xs text-muted-foreground">{r.action}</span>
+              <span className="text-sm text-muted-foreground">{r.action}</span>
             </span>
           </Row>
-          <Row label="Mã đối tượng">{r.target ? <span className="font-mono break-all">{r.target}</span> : <Muted />}</Row>
+          <Row label="Mã đối tượng">{r.target ? <span className="break-all">{r.target}</span> : <Muted />}</Row>
           <Row label="Kết quả">
             <OutcomeBadge outcome={r.outcome} />
           </Row>
