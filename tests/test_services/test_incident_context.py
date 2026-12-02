@@ -175,6 +175,8 @@ def test_changes_pods_events_replicasets_and_proposals_without_chaos():
     assert "v0.10.7 → frontend:v0.10.8" in next(c for c in ctx.changes if c.kind == "image_change").message
     assert "rollout restart" in next(c for c in ctx.changes if c.kind == "rollout").message
     assert [c.at for c in ctx.changes] == sorted((c.at for c in ctx.changes), reverse=True)
+    oom = next(c for c in ctx.changes if c.kind == "oom_killed")
+    assert oom.count == 1 and "tổng 3 lần restart" in oom.message  # restart_count cả đời pod không phải số lần trong cửa sổ
 
 
 def test_failed_and_slow_sources_give_partial_result():

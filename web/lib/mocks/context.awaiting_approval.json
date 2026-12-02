@@ -1092,8 +1092,8 @@
       "kind": "oom_killed",
       "service": "paymentservice",
       "object": "Pod/paymentservice-6d9f7b8c4-x2k9p",
-      "message": "Container server kết thúc (OOMKilled, exit 137); đã restart 2 lần",
-      "count": 2
+      "message": "Container server kết thúc (OOMKilled, exit 137); tổng 2 lần restart từ khi pod chạy",
+      "count": 1
     },
     {
       "at": "2026-11-20T02:01:12Z",

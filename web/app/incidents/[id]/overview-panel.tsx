@@ -170,7 +170,7 @@ function Impact({ ctx, error, loading }: { ctx: IncidentContext | null; error: A
             <p className={cn("mt-1 text-xl font-semibold tabular-nums", bad && "text-critical")}>{formatSignal(s.signal, s.current)}</p>
             <p className="text-xs text-muted-foreground tabular-nums">
               {s.baseline === null ? "chưa đủ nền trước alert" : `nền ${formatSignal(s.signal, s.baseline)}`}
-              {s.ratio !== null && bad ? ` · ×${s.ratio}` : ""}
+              {s.ratio !== null && bad ? ` · TB sau alert ×${s.ratio}` : ""}
             </p>
             <Sparkline
               points={s.points}

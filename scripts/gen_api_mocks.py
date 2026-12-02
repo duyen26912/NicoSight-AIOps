@@ -446,7 +446,7 @@ def incident_context_pending() -> IncidentContext:
                             series("request_rate", 44, 41)], alert_time)
     changes = [
         Change(at=t(1.6), kind="oom_killed", service="paymentservice", object="Pod/paymentservice-6d9f7b8c4-x2k9p",
-               message="Container server kết thúc (OOMKilled, exit 137); đã restart 2 lần", count=2),
+               message="Container server kết thúc (OOMKilled, exit 137); tổng 2 lần restart từ khi pod chạy"),
         Change(at=t(1.2), kind="k8s_warning", service="paymentservice", object="Pod/paymentservice-6d9f7b8c4-x2k9p",
                message="BackOff: Back-off restarting failed container server", count=3),
         Change(at=t(0.8), kind="k8s_warning", service="frontend", object="Pod/frontend-7c9d8b6f5-q8w2e",
