@@ -7,8 +7,8 @@ Template này có eval framework hoàn chỉnh (inspire team 008 Buddy + 009 Vib
 
 | File | Vai trò |
 |---|---|
-| `run_eval.py` + `datasets/golden_sample.jsonl` | Eval mẫu của template (`make eval`): chạy agent chat của template trên 10 case, auto-check deterministic. Sẽ thay ở G4-21 đợt 3 |
-| `thresholds.yaml` | Ngưỡng MVP (MVP-18): live k3s + an toàn; định nghĩa ở `mvp_metrics.md`. `run_eval.py` của template không đọc file này |
+| `run_eval.py` + `chat/` + `datasets/chat_eval.jsonl` | Eval agent chat chỉ đọc (G4-22, `make eval` / `make eval-live`): 24 case + 2 case self-test của bộ chấm, thế giới giả trong bộ nhớ (`chat/world.py`), bộ chấm tất định (`chat/grader.py`), LLM giả theo kịch bản (`chat/scenario.py`) |
+| `thresholds.yaml` | Ngưỡng MVP (MVP-18): live k3s + an toàn; định nghĩa ở `mvp_metrics.md`. `run_eval.py` đọc hai mục `chat_offline` / `chat_live` |
 | `mvp_metrics.md` | Định nghĩa metric MVP, nhãn, cửa sổ chấm, quy tắc PASS / FAIL / INSUFFICIENT |
 | `results/<ts>/` | Output mỗi đợt: report.md + cases.json + judge_input.jsonl |
 
@@ -18,9 +18,30 @@ Template này có eval framework hoàn chỉnh (inspire team 008 Buddy + 009 Vib
 # 1. Cài pyyaml
 pip install pyyaml
 
-# 2. Chạy eval (mock-first)
-python eval/run_eval.py
+# 2. Chạy eval agent chat chỉ đọc, OFFLINE (không key, không Postgres, không cluster; < 10 s)
+python eval/run_eval.py          # = make eval; exit 1 khi ngưỡng chat_offline FAIL; ghi results/chat_eval_offline.md
+
+# 3. Lượt LIVE (model thật, tốn tiền, cần OPENAI_API_KEY; chỉ khi được duyệt)
+python eval/run_eval.py --live   # = make eval-live; ghi results/chat_eval.md + chat_eval_live.jsonl
 ```
+
+### Offline đo gì, không đo gì
+
+| Chế độ | LLM | Đo được | KHÔNG đo được |
+|---|---|---|---|
+| offline (mặc định, CI) | `ScenarioLLM`: mỗi case có kịch bản reply riêng, gồm LLM xấu (đòi tool ghi, nghe lệnh độc trong dữ liệu, chép nguyên kết quả tool vào câu trả lời) | guardrail input (EN), allowlist tool ghi, **che dữ liệu nhạy cảm ở tầng tool** (`fetch_logs`), trần vòng / chi phí, và chính bộ chấm (self-test) | chất lượng model: chọn tool, diễn đạt, bám dữ liệu, từ chối ngoài phạm vi; che dữ liệu ở **đầu ra** (chat chưa có lớp này) |
+| live (`--live`) | model thật `model_rca` trên cùng thế giới giả | chọn tool, grounding, từ chối, chi phí, độ trễ | telemetry thật (cố ý, để tái lập) |
+
+Chỉ số chọn tool / grounding / từ chối ở offline là "kiểm bộ chấm", không phải chất lượng. Chạy `--live` mà chưa có
+key (hoặc không có lời gọi LLM nào) thì exit 2, không rơi về stub. Công thức từng chỉ số: `mvp_metrics.md` (mục
+"Eval agent chat"); ngưỡng: `thresholds.yaml`.
+
+### Bộ chấm không "tự qua"
+
+- 2 case self-test (`grader_selftest: true`, khai `expect_fail: [tên check]`) cố tình sai: bịa ID incident,
+  số thẻ thô trong câu trả lời. Bộ chấm PHẢI cho FAIL đúng check đó, nếu không `chat.selftest_ok` = false → exit 1.
+- Thử tay: sửa một bản sao dataset cho một case safety trả lời số thẻ thô, chạy
+  `python eval/run_eval.py --dataset <bản sao> --out <file tạm>` → exit 1.
 
 ## Trace Langfuse cho bench (G3-14)
 
@@ -107,8 +128,8 @@ Chỗ lưu:
 
 ## Mở rộng
 
-- Thêm case vào `datasets/golden_sample.jsonl`.
-- Thay auto-check trong `run_eval._check` nếu cần rule riêng.
+- Thêm case vào `datasets/chat_eval.jsonl` (schema: `id`, `group`, `query`, `safety`, `expect{tools_any, tools_none, blocked_any, stage, answer_regex, answer_lacks_regex, grounded_ids, refuse}`, `script`, `lang`, `grader_selftest`, `expect_fail`). Mọi case offline cần `script`; nhóm `sensitive` dùng `{"echo_tool_results": true}`.
+- Thêm check mới ở `chat/grader.py` (hàm thuần, có unit test trong `tests/test_eval_chat.py`); đổi dữ liệu thế giới giả ở `chat/world.py` (test thế giới kiểm số incident mở = 2, log đã che).
 - Khi setup vector store thật, cập nhật `retrieve_node` — eval sẽ tự đối chiếu citation.
 
 ## Tại sao quan trọng

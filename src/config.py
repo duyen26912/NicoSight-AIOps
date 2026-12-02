@@ -25,7 +25,8 @@ class Settings(BaseSettings):
 
     # OpenAI API key: dùng chung cho agent RCA, agent chat, embedding RAG. Rỗng = stub, không gọi mạng.
     openai_api_key: str = ""
-    # Cascade model của template (src/services/llm.py): hiện chỉ judge của eval/run_eval.py dùng. Agent chat (G5-06)
+    # Cascade model của template (src/services/llm.py): không đường chạy nào của app dùng (eval/run_eval.py không còn
+    # judge LLM từ G4-22, chấm bằng bộ chấm tất định). Agent chat (G5-06)
     # và agent RCA đều chạy model_rca (gpt-6-luna) qua src/agents/llm_client.py.
     model_classify: str = "gpt-4o-mini"  # cheap: classify / route / quyết định tool
     model_generate: str = "gpt-4o"  # strong: sinh câu trả lời cuối

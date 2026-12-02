@@ -110,7 +110,7 @@ repo/
 │                                  cột prev_hash/hash), extension pgvector
 │
 ├── eval/
-│   ├── run_eval.py, datasets/     (giữ) eval mẫu của template (make eval)
+│   ├── run_eval.py, chat/, datasets/chat_eval.jsonl   (G4-22) eval agent chat chỉ đọc (make eval / eval-live)
 │   ├── thresholds.yaml            (mở rộng) ngưỡng MVP
 │   ├── splits/rcaeval.json        (mới) chia Train / Dev / Test, commit trước dòng prompt đầu tiên
 │   ├── bench/                     (mới) Track A
