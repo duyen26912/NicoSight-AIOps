@@ -97,11 +97,10 @@ async def test_diagnose_is_implemented_and_sre_only(api):
 
 
 async def test_not_found_and_validation_use_error_shape(api):
-    r = await api.get("/api/v1/incidents/khong-co")
-    assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
-
     app.dependency_overrides[current_user] = lambda: LEAD
     try:
+        r = await api.get("/api/v1/incidents/khong-co")
+        assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
         r = await api.post("/api/v1/proposals/p_x/reject", json={})
     finally:
         app.dependency_overrides.clear()

@@ -20,8 +20,8 @@ from pathlib import Path
 from typing import Any
 
 from src.config import get_settings
-from src.models.audit import GENESIS_HASH, AuditOutcome, AuditRecord, record_hash, verify_chain
-from src.services.db import AuditRepository, get_database
+from src.models.audit import ACTION_INCIDENT_VIEW, GENESIS_HASH, AuditOutcome, AuditRecord, record_hash, verify_chain
+from src.services.db import AUDIT_LOCK, AuditRepository, get_database
 
 logger = logging.getLogger("itops.hitl.audit")
 
@@ -33,7 +33,7 @@ def _now() -> datetime:
 class AuditLog:
     def __init__(self, path: str | Path | None = None, clock=_now, *, repository: AuditRepository | None = None):
         self._repository = repository
-        self._lock = threading.Lock()
+        self._lock = threading.RLock()
         self._records: list[AuditRecord] = []
         self._path = Path(path) if path else None
         self._clock = clock
@@ -80,6 +80,33 @@ class AuditLog:
             self._records.append(record)
         logger.info("audit #%d %s %s %s %s", record.id, actor, action, target or "-", outcome)
         return record
+
+    def record_incident_view(self, actor: str, incident_id: str, *, role: str) -> AuditRecord | None:
+        """Chỉ ghi lần xem đầu của mỗi người / incident, kể cả qua restart và nhiều worker.
+
+        Postgres: SELECT và append cùng transaction / AUDIT_LOCK với mọi audit writer.
+        Polling chỉ cần SELECT EXISTS có partial index (migration 008), không nạp toàn bộ log.
+        JSONL / memory: kiểm tra và append dưới cùng RLock; JSONL được nạp lại khi restart.
+        Caller HTTP bắt lỗi để đọc incident vẫn thành công khi kho audit không ghi được.
+        """
+        if role not in ("sre", "lead") or actor in ("agent", "alertmanager", "system", "anonymous"):
+            return None
+        if self._repository is not None:
+            with self._repository.database.transaction(AUDIT_LOCK) as conn:
+                seen = conn.execute(
+                    "SELECT EXISTS (SELECT 1 FROM audit_log "
+                    "WHERE action = 'incident.view' AND actor = %s AND target = %s)",
+                    (actor, incident_id),
+                ).fetchone()[0]
+                if seen:
+                    return None
+                return self.append(actor, ACTION_INCIDENT_VIEW, incident_id, role=role)
+        with self._lock:
+            if any(
+                r.actor == actor and r.action == ACTION_INCIDENT_VIEW and r.target == incident_id for r in self._records
+            ):
+                return None
+            return self.append(actor, ACTION_INCIDENT_VIEW, incident_id, role=role)
 
     def __call__(self, actor: str, action: str, target: str | None, outcome: AuditOutcome, detail: dict) -> None:
         """Cùng chữ ký `AuditFn` của `services/chaos.py`."""

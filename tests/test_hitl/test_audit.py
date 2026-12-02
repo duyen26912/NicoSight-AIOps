@@ -96,3 +96,15 @@ def test_verify_script_detects_removed_line(tmp_path):
 
 def test_verify_script_missing_file(tmp_path):
     assert _run_script(tmp_path / "khong-co.jsonl").returncode == 2
+
+
+def test_first_view_survives_jsonl_restart(tmp_path):
+    path = tmp_path / "views.jsonl"
+    log = AuditLog(path)
+    first = log.record_incident_view("sre1", "inc-1", role="sre")
+    assert first is not None
+    restarted = AuditLog(path)
+    assert restarted.record_incident_view("sre1", "inc-1", role="sre") is None
+    assert restarted.record_incident_view("sre1", "inc-2", role="sre") is not None
+    assert restarted.record_incident_view("lead1", "inc-1", role="lead") is not None
+    assert len(restarted) == 3 and restarted.verify() is None

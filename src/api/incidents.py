@@ -7,10 +7,13 @@ Tạo proposal (`POST /incidents/{id}/proposals`) nằm ở `api/proposals.py`.
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, Depends
 
-from src.api.deps import require_role
+from src.api.deps import current_user, require_role
 from src.api.errors import ApiError, error_responses
+from src.hitl.audit import get_audit_log
 from src.hitl.proposals import ProposalService, get_proposal_service
 from src.models.auth import User
 from src.models.incident import DiagnoseAccepted, Incident, IncidentDetail, IncidentStatus, Severity
@@ -18,6 +21,7 @@ from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pip
 from src.services.incident_service import IncidentService, get_incident_service
 
 router = APIRouter(prefix="/incidents", tags=["incidents"])
+logger = logging.getLogger("itops.api.incidents")
 
 
 @router.get("", response_model=list[Incident], responses=error_responses(401))
@@ -34,6 +38,7 @@ def list_incidents(
 @router.get("/{incident_id}", response_model=IncidentDetail, responses=error_responses(401, 404))
 def get_incident(
     incident_id: str,
+    user: User = Depends(current_user),
     svc: IncidentService = Depends(get_incident_service),
     proposals: ProposalService = Depends(get_proposal_service),
 ) -> IncidentDetail:
@@ -43,6 +48,11 @@ def get_incident(
     inc.proposals = proposals.list_for_incident(incident_id)  # MVP-06, mới nhất trước
     if inc.proposals:  # trạng thái incident có thể vừa đổi do đề xuất hết hạn (tính lười)
         inc.status = svc.get_incident(incident_id).status
+    try:
+        get_audit_log().record_incident_view(user.username, incident_id, role=user.role)
+    except Exception:
+        # View là thao tác đọc: audit hỏng không được chặn người dùng xem / xử lý incident.
+        logger.exception("Không ghi được incident.view cho actor=%s incident=%s", user.username, incident_id)
     return inc
 
 
