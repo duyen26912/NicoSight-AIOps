@@ -27,7 +27,7 @@ import Link from "next/link";
 import { useCallback, useEffect } from "react";
 
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { alertCountLabel, formatShortDateTime, incidentSummary } from "@/components/incident-display";
+import { alertCountLabel, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorBanner, errorMessage, ErrorState } from "@/components/states/error-state";
@@ -131,7 +131,7 @@ function Header({
             Incident <span className="font-mono">{incident.id}</span>
           </h1>
           <SeverityBadge severity={incident.severity} />
-          <StatusBadge status={incident.status} />
+          <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
         </div>
         {/* Dạng gọn: "ServiceLatencyHigh, phát hiện lúc 20 Th11, 09:30, gồm 1 alert" (không giây, không nguồn alert). */}
         <p className="mt-1 truncate text-sm text-muted-foreground">

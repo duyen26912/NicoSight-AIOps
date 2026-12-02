@@ -10,7 +10,7 @@ import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
 import { ConfidenceBadge, ProposalStatusBadge, SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { describeAction, incidentSummary, relativeTime } from "@/components/incident-display";
+import { describeAction, incidentSummary, needsHumanAction, relativeTime } from "@/components/incident-display";
 import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -243,7 +243,7 @@ export function SreWorkCard({
                       <MetaItem icon={ClockIcon}>{relativeTime(inc.opened_at, now)}</MetaItem>
                     </p>
                   </div>
-                  <StatusBadge status={inc.status} />
+                  <StatusBadge status={inc.status} needsHuman={needsHumanAction(inc)} />
                   <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </RowLink>
               ))}

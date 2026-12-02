@@ -13,6 +13,7 @@ import errors from "./errors.json";
 import finopsSummary from "./finops.summary.json";
 import awaitingApproval from "./incident.awaiting_approval.json";
 import draftProposal from "./incident.draft_proposal.json";
+import noAction from "./incident.no_action.json";
 import resolved from "./incident.resolved.json";
 import uncertain from "./incident.uncertain.json";
 import incidents from "./incidents.json";
@@ -25,11 +26,11 @@ import sre1 from "./me.sre1.json";
 import postmortemDraft from "./postmortem.draft.json";
 import postmortemSaved from "./postmortem.saved.json";
 
-const details = [awaitingApproval, draftProposal, uncertain, resolved] as unknown as IncidentDetail[];
+const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved] as unknown as IncidentDetail[];
 
 export const mocks = {
   incidents: incidents as unknown as Incident[],
-  /** Chi tiết theo id: awaiting_approval (proposal pending), draft_proposal, uncertain, resolved. */
+  /** Chi tiết theo id: awaiting_approval (proposal pending), draft_proposal, uncertain, no_action (G5-20), resolved. */
   incidentById: Object.fromEntries(details.map((d) => [d.id, d])) as Record<string, IncidentDetail>,
   me: { sre1: sre1 as User, lead1: lead1 as User },
   chaosScenarios: chaosScenarios as unknown as ChaosScenario[],

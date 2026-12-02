@@ -9,9 +9,11 @@ import type {
   FaultType,
   Incident,
   IncidentStatus,
+  NoActionReason,
   Proposal,
   ProposalAction,
   ProposalStatus,
+  RCAResult,
   Severity,
   UncertainReason,
 } from "@/lib/types";
@@ -135,6 +137,40 @@ export const UNCERTAIN_REASON_LABEL: Record<UncertainReason, string> = {
   error: "Agent gặp lỗi khi chẩn đoán",
   not_implemented: "Chẩn đoán chưa được bật",
 };
+
+/** G5-20: kết luận chắc nhưng không có thao tác an toàn (rca.no_action). Status vẫn `uncertain` (phương án A). */
+export const NEEDS_HUMAN_LABEL = "Cần người xử lý";
+export const NEEDS_HUMAN_CLASS = TONE.info; // thông tin (xanh dương), không dùng xám / cảnh báo của "Không chắc"
+
+export const NO_ACTION_REASON_LABEL: Record<NoActionReason, string> = {
+  no_safe_action: "Không có thao tác nào trong danh sách cho phép phù hợp",
+  network_path: "Lỗi nằm trên đường mạng, restart / scale không sửa được",
+  external_dependency: "Nguyên nhân nằm ở dịch vụ hoặc hạ tầng bên ngoài",
+  protected_target: "Đối tượng nằm trong danh sách được bảo vệ, không tự thao tác",
+  policy_blocked: "Chính sách an toàn chặn thao tác",
+  rejected_before: "Thao tác tương tự đã bị từ chối trước đó",
+};
+
+/**
+ * Incident `uncertain` nhưng đã xác định nguyên nhân (có `rca.no_action`) → hiện "Cần người xử lý", không phải "Không chắc".
+ * Danh sách / thông báo không có `rca`: RCA uncertain luôn có confidence = uncertain, nên status uncertain mà confidence
+ * high / medium chỉ có thể là no_action.
+ */
+export function needsHumanAction(inc: Pick<Incident, "status" | "confidence"> & { rca?: Pick<RCAResult, "no_action"> | null }): boolean {
+  if (inc.status !== "uncertain") return false;
+  if (inc.rca) return !!inc.rca.no_action;
+  return inc.confidence === "high" || inc.confidence === "medium";
+}
+
+/** Câu thay "Chưa có đề xuất" ở panel đề xuất khi RCA đã có kết quả. */
+export function emptyProposalMessage(rca: Pick<RCAResult, "confidence" | "no_action"> | null | undefined): string {
+  if (!rca) return "Chưa có đề xuất. Agent sẽ tạo bản nháp sau khi chẩn đoán xong (MVP-04), hoặc SRE tự tạo.";
+  if (rca.no_action) {
+    return `Agent không đề xuất thao tác: ${NO_ACTION_REASON_LABEL[rca.no_action.reason]}. SRE có thể tự tạo đề xuất nếu thấy phù hợp.`;
+  }
+  if (rca.confidence === "uncertain") return "AI không chắc nên không có đề xuất tự động. SRE có thể tự tạo đề xuất.";
+  return "Chưa có đề xuất cho incident này.";
+}
 
 export const EVIDENCE_SOURCE_LABEL: Record<EvidenceSource, string> = EVIDENCE_SOURCE_VI;
 

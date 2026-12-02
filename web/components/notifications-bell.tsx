@@ -2,7 +2,7 @@
 
 // Chuông thông báo + popover trên top bar. Thông báo dựng từ incident (lib/notifications.ts); đã đọc / chưa đọc lưu trong
 // localStorage nên giữ nguyên sau khi tải lại trang. Chấm đỏ trên chuông và cạnh tiêu đề tắt khi đã đọc.
-import { BellIcon, CheckIcon, CircleHelpIcon, OctagonAlertIcon, ShieldQuestionIcon, type LucideIcon } from "lucide-react";
+import { BellIcon, CheckIcon, CircleHelpIcon, OctagonAlertIcon, ShieldQuestionIcon, UserRoundCogIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
 
@@ -61,6 +61,7 @@ const KIND_STYLE: Record<NotificationKind, { icon: LucideIcon; className: string
   failed: { icon: OctagonAlertIcon, className: "bg-critical/15 text-critical" },
   resolved: { icon: CheckIcon, className: "bg-success/15 text-success" },
   uncertain: { icon: CircleHelpIcon, className: "bg-info/15 text-info" },
+  needs_human: { icon: UserRoundCogIcon, className: "bg-info/15 text-info" },
 };
 
 export function NotificationsBell({ incidents }: { incidents: readonly Incident[] | null }) {
