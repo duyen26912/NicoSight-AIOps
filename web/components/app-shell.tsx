@@ -81,7 +81,7 @@ function Chrome({ pathname, children }: { pathname: string; children: ReactNode 
             <MobileMenuButton />
             <BrandMark className="size-7 md:hidden" />
             <Breadcrumb pathname={pathname} />
-            <div className="ml-auto flex items-center gap-1.5">
+            <div className="ml-auto flex items-center gap-3">
               <LiveToggle />
               <NotificationsBell incidents={data ?? null} />
             </div>
