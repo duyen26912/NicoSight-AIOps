@@ -6,9 +6,12 @@ import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
+from src.api.deps import current_user
 from src.datasources.base import EdgeSample
 from src.evidence.topology import build_service_graph
+from src.hitl.audit import AuditLog, set_audit_log
 from src.main import app
+from src.models.auth import User
 from src.services.incident_service import IncidentService, get_incident_service
 from tests.test_evidence.test_topology import LIVE_EDGES
 
@@ -57,8 +60,13 @@ def service():
 
 @pytest_asyncio.fixture
 async def api(service, webhook_auth):
+    # G5-04: xem chi tiết incident cần user đăng nhập; Bearer chỉ dùng cho webhook.
+    app.dependency_overrides[current_user] = lambda: User(username="sre1", role="sre")
+    set_audit_log(AuditLog())
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers=webhook_auth) as ac:
         yield ac
+    app.dependency_overrides.pop(current_user, None)
+    set_audit_log(None)
 
 
 # ---------------- Alertmanager ----------------

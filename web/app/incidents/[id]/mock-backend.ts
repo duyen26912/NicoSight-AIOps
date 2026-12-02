@@ -3,7 +3,16 @@
 // để dựng được cả nhánh lỗi 403 / 409 / 410 / 422 mà không cần backend. Không phải nơi chứa luật thật.
 import { ApiError } from "@/lib/api";
 import { mocks } from "@/lib/mocks";
-import type { IncidentDetail, IncidentStatus, Proposal, ProposalCreate, User } from "@/lib/types";
+import type {
+  AuditLog,
+  IncidentDetail,
+  IncidentStatus,
+  PostMortem,
+  PostMortemUpdate,
+  Proposal,
+  ProposalCreate,
+  User,
+} from "@/lib/types";
 
 const TTL_MS = 15 * 60 * 1000;
 const EXECUTION_MS = 4000; // mô phỏng rollout ~ vài giây
@@ -204,4 +213,70 @@ export function mockRejectProposal(id: string, reason: string): Proposal {
   } satisfies Partial<Proposal>);
   event(inc, p, "proposal_rejected", `${user.username} từ chối ${p.id}: ${p.reject_reason}`);
   return clone(p);
+}
+
+// ---------- Post-mortem + Hoạt động (G5-05) ----------
+// Mô phỏng src/api/postmortem.py: GET sinh bản nháp (revision 0) lần đầu, PUT kiểm vai trò → base_revision → lưu.
+// Để dựng nhánh 409 POSTMORTEM_CONFLICT mà không cần hai người: gõ "/409" vào phần Dòng thời gian rồi Lưu — mock coi như
+// một SRE khác vừa lưu bản mới (revision tăng, chữ của họ khác chữ bạn).
+const ENDED_STATUSES: IncidentStatus[] = ["resolved", "failed", "rejected", "expired"];
+const postmortems = new Map<string, PostMortem>();
+
+function requireEnded(id: string): IncidentDetail {
+  const inc = store.get(id);
+  if (!inc) throw new ApiError(404, "NOT_FOUND", "incident không tồn tại");
+  if (!ENDED_STATUSES.includes(inc.status)) {
+    throw new ApiError(409, "INCIDENT_NOT_ENDED", "Incident chưa kết thúc, chưa có post-mortem");
+  }
+  return inc;
+}
+
+export function mockGetPostMortem(id: string): PostMortem {
+  requireActor();
+  requireEnded(id);
+  let pm = postmortems.get(id);
+  if (!pm) {
+    pm = { ...clone(mocks.postmortem.draft), incident_id: id };
+    postmortems.set(id, pm);
+  }
+  return clone(pm);
+}
+
+export function mockSavePostMortem(id: string, body: PostMortemUpdate): PostMortem {
+  const user = requireActor();
+  requireRole(user, "sre", "sửa post-mortem");
+  requireEnded(id);
+  const current = mockGetPostMortem(id);
+  if (body.sections.timeline.includes("/409")) {
+    const other: PostMortem = {
+      ...current,
+      status: "saved",
+      revision: current.revision + 1,
+      saved_by: "sre2",
+      saved_at: nowIso(),
+      sections: { ...current.sections, outcome: `${current.sections.outcome}\n\n(bản do sre2 vừa lưu)` },
+    };
+    postmortems.set(id, other);
+    throw new ApiError(409, "POSTMORTEM_CONFLICT", "Post-mortem đã được người khác lưu, hãy tải lại bản mới");
+  }
+  if (body.base_revision !== current.revision) {
+    throw new ApiError(409, "POSTMORTEM_CONFLICT", "Post-mortem đã được người khác lưu, hãy tải lại bản mới");
+  }
+  const saved: PostMortem = {
+    ...current,
+    status: "saved",
+    revision: current.revision + 1,
+    sections: clone(body.sections),
+    markdown: ["# Post-mortem " + id, ...Object.values(body.sections)].join("\n\n") + "\n",
+    saved_by: user.username,
+    saved_at: nowIso(),
+  };
+  postmortems.set(id, saved);
+  return clone(saved);
+}
+
+/** GET /audit?incident_id=: mock chỉ có bản ghi cho incident đã giải quyết; incident khác trả danh sách rỗng. */
+export function mockGetIncidentAudit(id: string): AuditLog {
+  requireActor();
+  return clone(mocks.auditByIncident[id] ?? { items: [], chain_ok: true, broken_at: null });
 }

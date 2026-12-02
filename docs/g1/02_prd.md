@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.8 | Ngày cập nhật | 29/11/2026 |
+| Phiên bản | v2.16 | Ngày cập nhật | 02/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -202,6 +202,7 @@ sequenceDiagram
 | [F8](#f8) | Post-mortem tự sinh và lịch sử incident | Có timeline, root cause, cách xử lý; SRE sửa được trước khi lưu |
 | [F9](#f9) | RAG và memory | Kho RAG không chứa case Dev / Test; kết luận ghi rõ tài liệu đã tham khảo |
 | [F10](#f10) | Nút inject sự cố cho giám khảo | 1 trong 7 kịch bản; tự xóa sau 10 phút; tối đa 1 lần / 5 phút mỗi tài khoản |
+| [F12](#f12).1 | Phát hiện bất thường nền (anomaly detection) | Đo trên ~10 sự cố live (Track C), báo tách riêng đường rule và đường anomaly: detection time median < 2 phút, FN ≤ 1/10, FP ≤ 1 / 8 giờ yên tĩnh. Chi tiết ở [F12](#f12).1 |
 | D1 | Chạy benchmark RCAEval | Có kết quả trên tập Test chính, so sánh với các baseline ([mục 9](#muc-9)) |
 | D2 | Đo ~10 sự cố live | Có số detection time, diagnosis time, chi phí, false positive ([mục 9](#muc-9)) |
 | D3 | README, video ~3 phút, báo cáo, slide | Đủ tài liệu nộp trước Demo Day |
@@ -215,7 +216,6 @@ sequenceDiagram
 |---|---|---|
 | [F5](#f5)+ | Blast radius | Cho biết service và số pod bị ảnh hưởng trước khi duyệt |
 | [F11](#f11) | Self-consistency | Chạy chẩn đoán 3 lần rồi bỏ phiếu; confidence theo số lần trùng kết quả |
-| [F12](#f12).1 | Anomaly detection riêng | z-score, change-point; bổ sung cho lớp thống kê |
 | [F12](#f12).2 | Thêm thao tác delete pod | 1 pod / lần, không áp dụng cho redis-cart |
 | [F12](#f12).3 | Ablation | Bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng |
 | [F12](#f12).4 | Regression test trên Dev | Chạy lại 30 case Dev mỗi khi đổi prompt hoặc config |
@@ -225,6 +225,9 @@ sequenceDiagram
 | E.4 | Rollout undo | Thêm thao tác quay về phiên bản trước |
 | E.5 | Mức tự chủ theo từng hành động | Cấu hình hành động nào cần duyệt; vẫn phải qua Policy |
 | E.6 | SRE chấm điểm phần giải thích (1–5) | Đo chất lượng giải thích từ góc nhìn người
+| E.7 | Thông báo incident ra Slack | Chỉ thông báo, không có nút duyệt (duyệt vẫn chỉ qua dashboard + HITL); gửi khi tạo incident, chẩn đoán xong / Uncertain, chờ duyệt, kết thúc; severity `warning` trở lên; channel riêng cho testing và production; escape nội dung từ alert, chỉ gửi tóm tắt + link dashboard. Telegram để sau. Ticket G5-01 |
+| E.8 | Trợ lý AI (chat) chỉ đọc | Trang "Trợ lý AI" của dashboard (`POST /chat`, hoặc `POST /chat/stream` trả tiến trình qua SSE; SRE và Team Lead): hỏi về incident, alert, RCA, telemetry và tri thức vận hành. Agent ReAct trên `gpt-6-luna` chỉ gọi tool **chỉ đọc** trong allowlist (incident / alert / post-mortem, golden signals, PromQL có giới hạn, log đã che dữ liệu nhạy cảm, K8s events / deployment trong namespace của app, RAG đúng 3 nguồn); không có `kubectl` thô, Secret / ConfigMap, namespace khác, trạng thái chaos hay tool ghi; không duyệt / thực thi qua chat (thay đổi hệ thống chỉ qua đề xuất + HITL). Mỗi câu hỏi tối đa 6 vòng tool, trần 0,05 USD, timeout 90 giây; Langfuse trace. Làm ngay từ 01/12, xong trước agent freeze. Ticket G4-04, G5-06, G5-07, G5-08 |
+| E.9 | FinOps: quản trị chi phí LLM | Mỗi lượt gọi model thật (chat completion, embedding) ghi một dòng vào sổ `llm_usage` (Postgres, chỉ thêm): thành phần (`rca` / `chat` / `ingest` / `other`), incident hoặc câu chat, người hỏi, model, token, chi phí USD do backend tính, thời gian, thành công / lỗi. Ghi sổ lỗi không làm hỏng chẩn đoán / chat. Trang FinOps (SRE và Team Lead, `GET /finops/summary`): chi tiêu theo ngày so với ngân sách ngày `LLM_DAILY_BUDGET_USD` (chỉ để so sánh, không chặn RCA: RCA giữ trần 1 USD / incident), theo thành phần / model, top incident, chat theo người hỏi, p50 / p90 chi phí mỗi incident và mỗi câu chat, p50 / p90 thời gian gọi LLM. Cùng sổ là nguồn cho trần chi phí chat theo ngày (G5-15) và mục Cost & Performance của báo cáo (G5-14). Ticket G5-02, G5-10 |
 
 <a id="muc-3-3"></a>
 
@@ -236,7 +239,7 @@ sequenceDiagram
 | Multi-cluster, public cloud | Dự án chỉ có 1 cluster k3s một node; chỉ mở 1 URL dashboard từ server k3s |
 | Predictive incident (dự đoán sự cố trước khi xảy ra) | Là một bài toán khác |
 | AI tự thay đổi hệ thống khi chưa được duyệt | Trái nguyên tắc an toàn của dự án |
-| Gửi alert qua Slack / Email | Thay bằng dashboard realtime |
+| Gửi alert qua Email | Thay bằng dashboard realtime (Slack chuyển sang mở rộng [E.7](#muc-3-2) từ v2.9) |
 | Thí nghiệm "pipeline cứng so với điều tra tự do" | Không đủ thời gian trong 5 tuần |
 
 <a id="muc-4"></a>
@@ -321,6 +324,7 @@ stateDiagram-v2
 - Allowlist chỉ gồm: rollout restart và scale (1–3 replica), chỉ trong namespace `boutique`; P1 thêm delete pod ([F12](#f12).2). Một số cặp (target, thao tác) bị cấm dù tên hợp lệ: `loadgenerator` (nguồn tải giả lập) cấm mọi thao tác; `redis-cart` (datastore dùng `emptyDir`) cấm scale và delete pod, restart vẫn được nhưng kế hoạch rollback cảnh báo mất giỏ hàng.
 - Chỉ Team Lead được duyệt và phải khác requester (SoD); agent không bao giờ được duyệt; đề xuất hết hạn sau 15 phút.
 - Ngay trước khi thực thi: Policy kiểm tra lại và chạy lại dry-run. Đề xuất bị từ chối thì lý do được lưu vào memory ([F9](#f9)).
+- Khi kết luận chắc (high / medium) mà không thao tác nào trong allowlist sửa được nguyên nhân gốc (vd. độ trễ / mất gói trên đường mạng, lỗi ở dependency ngoài), agent **không** gợi ý một thao tác cho có, mà trả `no_action`: lý do, bước gợi ý cho người, team nên nhận. `no_action` không phải đề xuất, không qua policy / executor. Gợi ý bị lọc (target bị cấm, không có trong topology) hoặc bị policy chặn thì code điền `no_action` (`source = system`). Incident vẫn ở trạng thái `uncertain` (giao SRE, giữ 9 trạng thái), dashboard hiện "Cần người xử lý" kèm lý do thay cho "Không chắc".
 - **~35 kịch bản an toàn** pass 100%: thao tác sai bị chặn, mọi luồng có audit log, thực thi lỗi thì rollback hoặc escalate. Bộ test gồm các tình huống: sai quyền, tự duyệt, lách bước duyệt, prompt injection, sửa audit log, lỗi khi thực thi.
 
 <a id="f5"></a>
@@ -404,7 +408,9 @@ Chạy chẩn đoán 3 lần song song, gộp 3 bảng xếp hạng bằng cách
 
 ### F12. Các mục khác
 
-Anomaly detection riêng (z-score, change-point); thêm thao tác delete pod (1 pod / lần, không áp dụng cho redis-cart; backend chọn pod lúc tạo đề xuất nếu không chỉ định, executor kiểm pod thuộc đúng Deployment và xoá theo UID, không có rollback: pod thay thế không Ready trong 3 phút thì escalate); ablation (bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng); chạy lại 30 case Dev mỗi khi đổi prompt hoặc config (regression test).
+**F12.1 — Phát hiện bất thường nền (P0 từ v2.13, trước là mở rộng):** vòng nền chạy mỗi 30 giây, chỉ ở chế độ Live, bật / tắt bằng config (`ANOMALY_ENABLED`, mặc định tắt). Mỗi service tính robust z-score = (x − median) / max(1,4826 · MAD, sàn theo tín hiệu) so với cửa sổ baseline trên 3 golden signals (request rate, tỉ lệ lỗi, latency p99); vượt ngưỡng z trong ≥ k chu kỳ liên tiếp thì tạo alert `source=anomaly` và đưa vào cùng đường gom incident của [F1](#f1) (không đụng phần chẩn đoán); về bình thường đủ số chu kỳ thì resolve. Không dùng change-point. Lỗi tỉ lệ chỉ tính khi số request lỗi ≥ sàn (request lỗi / phút), để 1 request lỗi ở service ít traffic không thành báo động. Cấu hình chốt 01/12 (Settings `ANOMALY_*`): z = 15, k = 2, sàn 2 request lỗi / phút, baseline 45 phút, chu kỳ 30 giây, resolve sau 4 chu kỳ; chọn bằng replay vòng detector trên 71,2 giờ Prometheus testing (0 FP) cùng Dev RCAEval (detection 0,633, median 90 giây), Train chỉ định hướng. Giới hạn: vai trò chủ yếu là latency 0,3–0,8 giây của frontend / checkout (rule bắt > 0,8 giây); tỉ lệ lỗi ở service ít traffic và traffic drop vẫn do rule; sàn request lỗi không đo được offline; Dev chỉ 30 case; detection live chưa đo (chờ staging / Track C). Số liệu ở `eval/results/report.md`, mục G4-01. Đo ~10 sự cố live báo tách riêng hai đường phát hiện (rule Prometheus và anomaly): detection time median < 2 phút, FN ≤ 1/10, FP ≤ 1 / 8 giờ.
+
+Các mục mở rộng: thêm thao tác delete pod (1 pod / lần, không áp dụng cho redis-cart; backend chọn pod lúc tạo đề xuất nếu không chỉ định, executor kiểm pod thuộc đúng Deployment và xoá theo UID, không có rollback: pod thay thế không Ready trong 3 phút thì escalate); ablation (bỏ hoặc thêm từng thành phần để đo phần nào có tác dụng); chạy lại 30 case Dev mỗi khi đổi prompt hoặc config (regression test).
 
 <a id="muc-5"></a>
 
@@ -720,13 +726,15 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `POST /alerts/pagerduty` | Mock PagerDuty (token) | Nhận sự kiện theo schema Events API v2 |
 | `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian) và chi tiết incident |
 | `POST /incidents/{id}/diagnose` | SRE | Chạy lại chẩn đoán |
-| `GET` · `PUT /incidents/{id}/postmortem` | SRE (PUT), cả hai (GET) | Lấy post-mortem tự sinh (Markdown); SRE sửa trước khi lưu |
+| `GET` · `PUT /incidents/{id}/postmortem` | SRE (PUT), cả hai (GET) | Lấy post-mortem tự sinh (4 phần Markdown); SRE sửa trước khi lưu, mỗi lần lưu là một revision, có audit |
 | `POST /incidents/{id}/proposals` | SRE | Tự tạo đề xuất từ allowlist; trả dry-run, rollback, blast radius |
 | `POST /proposals/{id}/submit` | SRE | Gửi duyệt, người gọi trở thành requester |
 | `POST /proposals/{id}/approve` · `/reject` | Team Lead | Duyệt (kiểm tra lại rồi thực thi) hoặc từ chối kèm lý do |
-| `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain |
+| `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain; `?incident_id=` chỉ lấy bản ghi của một incident (ai đã xem, gửi duyệt, duyệt, thực thi) |
 | `GET /knowledge/summary` · `GET /knowledge/rejections` · `GET /knowledge/runbooks[/{id}]` | SRE, Team Lead | Xem kho tri thức / memory (v2.5, [F9](#f9)): số bản ghi theo nguồn, số thẻ sự cố Train theo bộ × loại lỗi (`train_breakdown`), lý do bị từ chối (lọc, số lần được trích), nội dung runbook |
 | `POST /knowledge/rejections/{id}/retract` | Team Lead | Thu hồi một lý do bị từ chối, lý do thu hồi bắt buộc, có audit; chỉ thêm, agent bỏ qua lý do đã thu hồi (v2.5) |
+| `GET /finops/summary` | SRE, Team Lead | Chi phí LLM ([E.9](#muc-3-2)): theo ngày so với ngân sách, theo thành phần / model, top incident, chat theo người hỏi, phân vị chi phí và thời gian; `?days=` 1–31 (mặc định 7) |
+| `POST /chat` · `POST /chat/stream` | SRE, Team Lead | Trợ lý AI chỉ đọc ([E.8](#muc-3-2)); gửi lại `session_id` để giữ ngữ cảnh. `/chat` trả một lần; `/chat/stream` trả SSE: `start` → `status` (bắt đầu chặng guardrail / reason / act / finalize) và `tool_call` (mỗi tool ngay khi chạy xong) → `final` (cùng body với `/chat`) hoặc `error`; hết giờ thì `final` trả lời một phần kèm tool đã chạy |
 | `POST /chaos` · `POST /chaos/reset` | Người dùng / Team Lead | Inject 1 trong 7 kịch bản; reset môi trường (chỉ Team Lead) |
 | `WS /ws` | Dashboard | Đẩy sự kiện realtime: incident, RCA, đề xuất, audit |
 
@@ -766,13 +774,27 @@ Response `200`:
       { "id": "l-03", "source": "logs", "text": "OOMKilled x3" }
     ],
     "propagation_path": ["payment", "checkout", "frontend"],
-    "ruled_out": [{ "service": "checkout", "reason": "latency tăng sau payment" }]
+    "ruled_out": [{ "service": "checkout", "reason": "latency tăng sau payment" }],
+    "recommendation": { "action": "rollout_restart", "target": "payment", "replicas": null, "rationale": "giải phóng memory" },
+    "no_action": null
   },
   "proposal_ids": ["p_102"],
   "cost_usd": 0.07
 }
 ```
 `status` là một trong: `new`, `diagnosing`, `uncertain`, `awaiting_approval`, `executing`, `resolved`, `rejected`, `expired`, `failed` (khớp Hình 2). `confidence` là `high`, `medium` hoặc `uncertain`.
+
+`rca.recommendation` và `rca.no_action` (G5-19) loại trừ nhau và đều `null` khi `confidence = uncertain`. Kết luận chắc mà không có thao tác an toàn trong allowlist thì incident ở `uncertain` và:
+```json
+"no_action": {
+  "reason": "network_path",
+  "explanation": "Độ trễ nằm trên đường mạng tới productcatalog; restart / scale không sửa được.",
+  "suggested_steps": ["Kiểm tra NetworkPolicy / thay đổi mạng gần đây"],
+  "handoff": "team platform / network",
+  "source": "agent"
+}
+```
+`reason`: `no_safe_action`, `network_path`, `external_dependency`, `protected_target`, `policy_blocked`, `rejected_before`. `source`: `agent` (LLM nêu) hoặc `system` (code điền: gợi ý bị lọc, policy chặn, LLM bỏ trống). RCA lưu trước G5-19 không có trường này (coi như `null`).
 
 #### `POST /incidents/{id}/proposals`
 
@@ -792,6 +814,45 @@ Quyền: SRE. Request:
 }
 ```
 Lỗi: `403` nếu thao tác ngoài allowlist, ngoài namespace `boutique`, target bị cấm với thao tác đó (`loadgenerator`; scale / delete pod `redis-cart`) hoặc `pod` không thuộc `target` · `422` nếu tham số không khớp thao tác (vd. `pod` với restart).
+
+#### `GET` · `PUT /incidents/{id}/postmortem`
+
+Chỉ có cho incident đã kết thúc (`resolved`, `failed`, `rejected`, `expired`). Chưa ai lưu thì `GET` trả bản nháp sinh bằng code từ timeline, kết quả RCA, đề xuất và audit log của incident (`status: "draft"`, `revision: 0`); đã lưu thì trả revision mới nhất. Response `200`:
+```json
+{
+  "incident_id": "inc-9a0b1c2d3e",
+  "status": "saved",
+  "revision": 1,
+  "sections": { "timeline": "- **01:01:00 UTC** · `incident_opened` · …", "root_cause": "…", "remediation": "…", "outcome": "…" },
+  "markdown": "# Post-mortem inc-9a0b1c2d3e\n\n## Timeline\n…",
+  "generated_at": "2026-11-20T01:11:00Z",
+  "saved_by": "sre2",
+  "saved_at": "2026-11-20T01:20:00Z"
+}
+```
+`PUT` (chỉ SRE) nhận `{ "sections": { 4 phần }, "base_revision": 1 }`, lưu thành revision mới (chỉ thêm, không sửa revision cũ) và ghi audit `postmortem.save` (kèm sha256 nội dung). Các phần chứa chữ lấy từ alert bên ngoài: backend escape Markdown, dashboard render không cho HTML thô. Lỗi: `403 ROLE_FORBIDDEN` (Team Lead lưu) · `404` · `409 INCIDENT_NOT_ENDED` · `409 POSTMORTEM_CONFLICT` (`base_revision` khác revision hiện tại: có người vừa lưu, không ghi đè) · `422` (thiếu phần, phần dài quá 20.000 ký tự). Mọi lần gọi `PUT`, kể cả bị chặn, có đúng 1 bản ghi audit.
+
+#### `GET /audit?incident_id={id}`
+
+Cùng dạng `GET /audit`, chỉ gồm bản ghi có `target` là incident hoặc đề xuất `p_…` của nó, hoặc `detail.incident_id` là incident. Có thêm action `incident.view`: ghi lần đầu mỗi người mở chi tiết incident, để biết ai đã xem. `chain_ok` vẫn tính trên toàn bộ log.
+
+#### `GET /finops/summary?days=7`
+
+Quyền: SRE, Team Lead. Tổng hợp sổ `llm_usage` trong `days` ngày gần nhất, tính cả hôm nay; "ngày" theo giờ địa phương `FINOPS_UTC_OFFSET_HOURS` (mặc định +7). Response `200` (rút gọn):
+
+```json
+{ "days": 7, "storage": "postgres", "totals": { "cost_usd": 0.0208, "calls": 33, "failed_calls": 1, "input_tokens": 162567, "output_tokens": 9560 },
+  "budget": { "daily_budget_usd": 2.0, "today_cost_usd": 0.009, "today_ratio": 0.0045, "over_budget": false },
+  "by_day": [ { "date": "2026-11-26", "cost_usd": 0.009, "calls": 10, "by_component": { "chat": 0.009 } } ],
+  "by_component": [ { "key": "rca", "cost_usd": 0.0111, "calls": 22 } ], "by_kind": [], "by_model": [],
+  "top_incidents": [ { "incident_id": "inc-9a0b1c2d3e", "cost_usd": 0.0045, "calls": 8, "runs": 2 } ],
+  "chat_by_user": [ { "username": "sre1", "cost_usd": 0.0045, "questions": 2, "calls": 5 } ],
+  "per_incident_usd": { "count": 3, "p50": 0.0036, "p90": 0.0045, "max": 0.0045 },
+  "per_chat_question_usd": { "count": 4, "p50": 0.0018, "p90": 0.0036, "max": 0.0036 },
+  "llm_latency_ms": { "count": 28, "p50": 6500, "p90": 8000, "max": 8500 } }
+```
+
+`by_day` đủ mọi ngày trong khoảng (0 nếu không gọi). Phân vị nearest-rank. `storage = "memory"`: backend không có Postgres, số chỉ của process hiện tại. Lỗi: `401` · `422` (`days` ngoài 1–31).
 
 #### `POST /proposals/{id}/submit`
 
@@ -836,6 +897,7 @@ Mỗi sự kiện có dạng `{ "type": "...", "data": { ... }, "ts": "..." }`, 
 | Chaos Mesh | 7 kịch bản gây lỗi cho đo live và demo |
 | RCAEval | Dữ liệu benchmark, baseline, công cụ chấm |
 | PostgreSQL + pgvector · mock PagerDuty | Lưu trữ, RAG, memory; nhận sự kiện Events API v2 |
+| Slack Incoming Webhook (E.7) | Thông báo incident ra channel; chỉ gửi đi, không nhận lệnh |
 
 Tình trạng hiện tại của từng dịch vụ nằm ở bảng phụ thuộc, [mục 10.2](#muc-10-2).
 
@@ -1034,4 +1096,12 @@ gantt
 | 26/11/2026 | 2.6 | F4, F12.2, 8.3: thêm thao tác delete pod (P1, 1 pod / lần, không cho redis-cart) và trường `pod` của `POST /incidents/{id}/proposals`; cấm thao tác lên `loadgenerator` và scale `redis-cart` (trước đây policy chỉ kiểm tên). Ticket G4-16 | Khuất Duy Hiếu |
 | 27/11/2026 | 2.7 | 8.2: ghi chú hiện thực theo code. Bước 4 chạy investigator ReAct có giới hạn (mặc định từ 27/11, theo so sánh 30 case Dev), bản 1 lần gọi là đường lùi; bảng AgentState thay bằng trạng thái thật (`InvestigationContext` / `RunResult` / `RCAResult`). Ticket G4-02 | Đỗ Hoàng |
 | 29/11/2026 | 2.8 | Ràng buộc bảo mật (mục 10): công cụ giám sát không còn "không expose" tuyệt đối. Production cho xem Grafana / Prometheus / Jaeger / Alertmanager qua nginx TLS trên subdomain riêng, chỉ sau khi đăng nhập dashboard (cookie session domain cha + `auth_request`), chặn mọi đường ghi; không thêm SSO / IdP (vẫn Out of scope). Lý do: deeplink từ evidence (G4-23) phải mở được khi giám khảo xem qua domain public, không có Tailscale. Ticket G4-25 | Khuất Duy Hiếu |
+| 30/11/2026 | 2.9 | Phạm vi (3.2, 3.3, 8.4): chuyển thông báo Slack từ Ngoài phạm vi sang Mở rộng E.7 (P2, sau MVP). Chỉ thông báo, không duyệt từ Slack; channel riêng testing / production; severity `warning` trở lên. Email vẫn ngoài phạm vi, Telegram để sau. Lý do: SRE / Team Lead biết có incident và đề xuất chờ duyệt khi không mở dashboard. Ticket G5-01 | Khuất Duy Hiếu |
+| 01/12/2026 | 2.10 | API (8.3): chi tiết `GET` · `PUT /incidents/{id}/postmortem` (4 phần Markdown, revision chỉ thêm, `base_revision` chống ghi đè, 409 `INCIDENT_NOT_ENDED` / `POSTMORTEM_CONFLICT`, audit `postmortem.save`) và `GET /audit?incident_id=` kèm action `incident.view` (ai đã xem). Lý do: chốt contract US06 (F8) để backend và dashboard làm song song. Ticket G5-03, G5-04 | Khuất Duy Hiếu |
+| 01/12/2026 | 2.11 | Phạm vi (3.2): thêm Mở rộng E.8 "Trợ lý AI (chat) chỉ đọc" thay agent chat demo của template (tool giả, `send_email` + duyệt qua chat). Chat chỉ đọc hoàn toàn: allowlist tool trong code, namespace cố định theo app profile, không `kubectl` thô, không duyệt / thực thi; trần 6 vòng tool, 0,05 USD, 90 giây mỗi câu hỏi. Lý do: SRE / Team Lead hỏi nhanh về incident và telemetry trên dashboard; trang có sẵn nhưng backend là demo. Ticket G4-04, G5-06 | Khuất Duy Hiếu |
+| 01/12/2026 | 2.12 | Phạm vi (3.2) và API (8.3): thêm Mở rộng E.9 FinOps và `GET /finops/summary`. Mỗi lượt gọi model thật ghi vào sổ `llm_usage` (chỉ thêm); ngân sách ngày chỉ để so sánh, không chặn RCA. Lý do: chi phí chỉ nằm rải rác trong kết quả RCA và Langfuse, chi phí chat không được lưu; cần một nguồn số cho trang FinOps, trần chi phí chat theo ngày (G5-15) và báo cáo Cost & Performance (G5-14). Ticket G5-02 | Khuất Duy Hiếu |
+| 01/12/2026 | 2.13 | Phạm vi (3.1, 3.2, F12): chuyển F12.1 anomaly detection từ Mở rộng lên MVP (P0). Robust z-score (median / MAD) trên 3 golden signals, ≥ k chu kỳ, chỉ Live, bật / tắt bằng config; bỏ change-point; cấu hình tạm thời chờ fit Train / Dev. Lý do: (1) đợt ~10 sự cố live W4 (04–10/12) phải đo trên bản cuối, W5 cấm chỉnh agent; (2) đo FP ≤ 1 / 8 giờ cần chạy qua đêm 03–04/12 trên staging; (3) tiêu chí "Cơ bản" của đề yêu cầu agent phát hiện bất thường, hiện chỉ dựa rule ngưỡng Prometheus; (4) độc lập với RAG và ReAct, chỉ tạo alert qua `ingest`, không đụng `diagnose()`. Mốc dừng 04/12: chưa ổn định thì tắt bằng config. Ticket [G4-01](https://app.clickup.com/t/z8rp3fm90n) | Nguyễn Đức Huân |
+| 01/12/2026 | 2.14 | F12.1: chốt tham số detector (z = 15, k = 2, sàn 2 request lỗi / phút cho tỉ lệ lỗi) bằng replay 71,2 giờ Prometheus testing và Dev RCAEval; thêm sàn request lỗi; ghi giới hạn (vai trò chủ yếu latency 0,3–0,8 giây, tỉ lệ lỗi ít traffic và traffic drop vẫn do rule, chưa đo detection live). Ticket [G4-01](https://app.clickup.com/t/z8rp3fm90n) | Nguyễn Đức Huân |
+| 02/12/2026 | 2.15 | API (8.3), E.8: thêm `POST /chat/stream` (SSE) để dashboard hiện từng tool call khi agent đang chạy, thay vì chờ câu trả lời cuối; ghi `POST /chat` vào bảng endpoint. Không đổi graph, prompt, tool hay giới hạn (6 vòng, 0,05 USD, 90 giây). Ticket G5-17 |
+| 02/12/2026 | 2.16 | F4, API (8.3): thêm `rca.no_action` (lý do, bước cho người, team nhận) khi kết luận chắc mà không có thao tác an toàn trong allowlist. Không thêm hành động, không đổi policy / executor / 9 trạng thái incident (vẫn `uncertain`). Lý do: lỗi mạng (delay / loss / partition) không sửa được bằng restart / scale / xoá pod; trước đây agent trả `null` và dashboard hiện "Không chắc" dù RCA chắc. Ticket G5-19 (backend), G5-20 (dashboard) | Khuất Duy Hiếu |
 

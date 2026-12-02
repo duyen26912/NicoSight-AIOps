@@ -23,9 +23,10 @@ class Settings(BaseSettings):
     git_sha: str = "unknown"
     git_commit_date: str = ""
 
-    # OpenAI API key: dùng chung cho agent RCA, embedding RAG và agent chat của template. Rỗng = stub, không gọi mạng.
+    # OpenAI API key: dùng chung cho agent RCA, agent chat, embedding RAG. Rỗng = stub, không gọi mạng.
     openai_api_key: str = ""
-    # Agent chat của template (trang "AI Agent", POST /chat; src/services/llm.py, chat_graph.py). Agent RCA không dùng.
+    # Cascade model của template (src/services/llm.py): hiện chỉ judge của eval/run_eval.py dùng. Agent chat (G5-06)
+    # và agent RCA đều chạy model_rca (gpt-6-luna) qua src/agents/llm_client.py.
     model_classify: str = "gpt-4o-mini"  # cheap: classify / route / quyết định tool
     model_generate: str = "gpt-4o"  # strong: sinh câu trả lời cuối
     model_judge: str = "gpt-4o-mini"  # judge: khác model_generate mặc định
@@ -64,8 +65,17 @@ class Settings(BaseSettings):
     langfuse_base_url: str = "https://jp.cloud.langfuse.com"
     langfuse_tracing_environment: str = "development"
 
-    # Số vòng ReAct tối đa của agent chat template (chat_graph.py). Agent RCA dùng DiagnoseConfig.max_iterations.
-    agent_max_iterations: int = Field(default=8, ge=1, le=50)
+    # Agent chat chỉ đọc (G5-06, PRD E.8; chat_graph.py, trang "Trợ lý AI"). Agent RCA dùng DiagnoseConfig.
+    agent_max_iterations: int = Field(default=6, ge=1, le=20)  # số vòng gọi tool tối đa mỗi câu hỏi
+    chat_budget_usd: float = Field(default=0.05, ge=0)  # trần chi phí LLM mỗi câu hỏi; chạm trần → trả lời một phần
+    chat_timeout_s: float = Field(default=90.0, gt=0)  # thời gian tối đa mỗi câu hỏi
+    chat_window_minutes: int = Field(default=60, ge=5, le=360)  # cửa sổ telemetry mặc định của tool chat
+    chat_history_turns: int = Field(default=6, ge=0, le=20)  # số lượt hỏi / đáp trước đưa lại cho LLM
+
+    # FinOps (G5-02, PRD E.9): sổ chi phí `llm_usage`, `GET /finops/summary`. Ngân sách ngày chỉ để so sánh trên
+    # dashboard, không chặn RCA (RCA giữ trần 1 USD / incident). "Ngày" tính theo giờ địa phương UTC+offset.
+    llm_daily_budget_usd: float = Field(default=2.0, ge=0)
+    finops_utc_offset_hours: int = Field(default=7, ge=-12, le=14)
 
     # Database (G3-09): PostgreSQL 16 + pgvector, postgresql://<role>@<host>:5432/aiops. Rỗng = không dùng DB.
     # Backend chạy bằng role aiops_runtime (k3s: Secret aiops-db; local: docker compose, make db-up).
@@ -142,6 +152,25 @@ class Settings(BaseSettings):
     # Thư mục ghi `<incident_id>.json.gz` (mọi lời gọi datasource + alert + RCA) để chạy lại offline bằng
     # eval/live/regress.py. Rỗng = không ghi. Bật trong đợt benchmark (vd. data/recordings).
     recordings_dir: str = ""
+
+    # ---- G4-01: detector bất thường ----
+    # Vòng nền robust z-score (services/anomaly_monitor.py, evidence/anomaly.py) mở alert source=anomaly qua
+    # IncidentService.ingest. Chỉ chạy khi DATASOURCE_MODE=live. Đây là NGUỒN SỰ THẬT tham số live (monitor dựng
+    # AnomalyParams từ các trường này; mặc định của AnomalyParams chỉ là mặc định thuật toán cho test / eval).
+    # Mặc định chốt 01/12 (cấu hình A): z = 15, k = 2, sàn 2 request lỗi / phút, chọn bằng replay 71,2 h Prometheus
+    # testing (eval/live/anomaly_replay.py: 0 FP, CI95 ≤ 0,052/h) + Dev RCAEval (phát hiện 0,633, median 90 s);
+    # số liệu và giới hạn ở eval/results/report.md, mục G4-01. rel_floor / latency_min_delta không có setting (no-op).
+    # resolve_cycles: số chu kỳ bình thường liên tiếp trước khi resolve.
+    anomaly_enabled: bool = False
+    anomaly_interval_seconds: int = Field(default=30, ge=10, le=300)
+    anomaly_z_threshold: float = Field(default=15.0, ge=1.0, le=20.0)
+    anomaly_consecutive: int = Field(default=2, ge=1, le=10)
+    anomaly_baseline_minutes: int = Field(default=45, ge=5, le=180)
+    anomaly_resolve_cycles: int = Field(default=4, ge=1, le=60)
+    anomaly_max_alerts_per_cycle: int = Field(default=5, ge=1, le=50)
+    # sàn request lỗi / phút cho error_ratio (evidence/anomaly.scan): bỏ báo động do 1 request lỗi ở service ít
+    # traffic (checkout / payment ~5–9 req/phút trên testing). 0 = tắt.
+    anomaly_min_failed_per_min: float = Field(default=2.0, ge=0.0, le=1000.0)
 
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)

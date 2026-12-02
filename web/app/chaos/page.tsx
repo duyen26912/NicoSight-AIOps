@@ -338,7 +338,7 @@ export default function ChaosPage() {
         title="Tạo sự cố"
         description={
           <MetaLine>
-            <UpdateStatus pollMs={pollMs} realtime={false} updatedAt={updatedAt} fetching={fetching && status !== null} />
+            <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && status !== null} />
           </MetaLine>
         }
         actions={

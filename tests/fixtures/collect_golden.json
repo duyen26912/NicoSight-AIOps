@@ -208,6 +208,72 @@
       "trace-1"
      ]
     }
+   },
+   {
+    "id": "m-16",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Gợi ý thống kê loại lỗi cho checkoutservice: delay (net ×100) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 4.605
+     }
+    }
+   },
+   {
+    "id": "m-17",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "Gợi ý thống kê loại lỗi cho currencyservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   },
+   {
+    "id": "m-18",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "Gợi ý thống kê loại lỗi cho frontend: delay (net ×50) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 3.912
+     }
+    }
+   },
+   {
+    "id": "m-19",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "Gợi ý thống kê loại lỗi cho paymentservice: delay (net ×300) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 5.704
+     }
+    }
+   },
+   {
+    "id": "m-20",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "Gợi ý thống kê loại lỗi cho productcatalogservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
    }
   ],
   "notes": [
@@ -221,7 +287,8 @@
    "metrics": 15,
    "logs": 0,
    "traces": 2,
-   "topology": 0
+   "topology": 0,
+   "fault_hint": 5
   },
   "calls": [
    [
@@ -578,6 +645,72 @@
     "ref": {
      "tool": "k8s.logs"
     }
+   },
+   {
+    "id": "m-16",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Gợi ý thống kê loại lỗi cho checkoutservice: delay (net ×100) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 4.605
+     }
+    }
+   },
+   {
+    "id": "m-17",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "Gợi ý thống kê loại lỗi cho currencyservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   },
+   {
+    "id": "m-18",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "Gợi ý thống kê loại lỗi cho frontend: delay (net ×50) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 3.912
+     }
+    }
+   },
+   {
+    "id": "m-19",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "Gợi ý thống kê loại lỗi cho paymentservice: delay (net ×300) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 5.704
+     }
+    }
+   },
+   {
+    "id": "m-20",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "Gợi ý thống kê loại lỗi cho productcatalogservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
    }
   ],
   "notes": [],
@@ -585,7 +718,8 @@
    "metrics": 15,
    "logs": 5,
    "traces": 2,
-   "topology": 0
+   "topology": 0,
+   "fault_hint": 5
   },
   "calls": [
    [
@@ -954,6 +1088,72 @@
     "ref": {
      "tool": "k8s.logs"
     }
+   },
+   {
+    "id": "m-17",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Gợi ý thống kê loại lỗi cho checkoutservice: delay (net ×100) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 4.605
+     }
+    }
+   },
+   {
+    "id": "m-18",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "Gợi ý thống kê loại lỗi cho currencyservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   },
+   {
+    "id": "m-19",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "Gợi ý thống kê loại lỗi cho frontend: delay (net ×50) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 3.912
+     }
+    }
+   },
+   {
+    "id": "m-20",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "Gợi ý thống kê loại lỗi cho paymentservice: delay (net ×300) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 5.704
+     }
+    }
+   },
+   {
+    "id": "m-21",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "Gợi ý thống kê loại lỗi cho productcatalogservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
    }
   ],
   "notes": [],
@@ -961,7 +1161,8 @@
    "metrics": 15,
    "logs": 5,
    "traces": 2,
-   "topology": 0
+   "topology": 0,
+   "fault_hint": 5
   },
   "calls": [
    [
@@ -1529,6 +1730,73 @@
     "ref": {
      "tool": "k8s.logs"
     }
+   },
+   {
+    "id": "m-28",
+    "source": "metrics",
+    "service": "checkoutservice",
+    "text": "Gợi ý thống kê loại lỗi cho checkoutservice: delay (net ×100) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 4.605
+     }
+    }
+   },
+   {
+    "id": "m-29",
+    "source": "metrics",
+    "service": "currencyservice",
+    "text": "Gợi ý thống kê loại lỗi cho currencyservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
+   },
+   {
+    "id": "m-30",
+    "source": "metrics",
+    "service": "frontend",
+    "text": "Gợi ý thống kê loại lỗi cho frontend: delay (net ×50) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "delay",
+     "strengths": {
+      "net": 3.912
+     }
+    }
+   },
+   {
+    "id": "m-31",
+    "source": "metrics",
+    "service": "paymentservice",
+    "text": "Gợi ý thống kê loại lỗi cho paymentservice: mem (net ×300, mem ×2.37) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": "mem",
+     "strengths": {
+      "mem": 0.863,
+      "net": 5.704
+     }
+    }
+   },
+   {
+    "id": "m-32",
+    "source": "metrics",
+    "service": "productcatalogservice",
+    "text": "Gợi ý thống kê loại lỗi cho productcatalogservice: không rõ (không nhóm tín hiệu nào tăng rõ) — chỉ là gợi ý, kiểm với bằng chứng khác",
+    "observed_at": null,
+    "ref": {
+     "tool": "fault_hint",
+     "fault": null,
+     "strengths": {}
+    }
    }
   ],
   "notes": [],
@@ -1539,7 +1807,8 @@
    "pods": 5,
    "logs": 5,
    "traces": 2,
-   "topology": 0
+   "topology": 0,
+   "fault_hint": 5
   },
   "calls": [
    [

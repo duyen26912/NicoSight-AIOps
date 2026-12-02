@@ -2,7 +2,7 @@
 
 // Dòng trạng thái dưới tiêu đề trang, KHÔNG dùng dấu "·" để ngăn: mỗi cụm thông tin là một nhóm icon + chữ, các cụm
 // cách nhau bằng khoảng trắng (16px); icon cho biết cụm đó nói về gì.
-//   [📅 24 giờ qua]   [● Dữ liệu mẫu, đã tạm dừng]   [🕒 Cập nhật 18:23:49]
+//   [📅 24 giờ qua]   [● Đang cập nhật, mỗi 30s]   [🕒 Cập nhật 18:23:49]
 // Dùng chung: Tổng quan, Incidents, Audit, Chaos, header Chi tiết incident.
 import { ClockIcon, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
@@ -10,7 +10,8 @@ import type { ReactNode } from "react";
 import { formatClock } from "@/components/incident-display";
 import { LiveDot } from "@/components/live-toggle";
 import { RefreshIndicator } from "@/components/states/refresh-indicator";
-import { useUpdateModeLabel } from "@/lib/live-updates";
+import { USE_MOCKS } from "@/lib/auth";
+import { updateModeLabel } from "@/lib/live-updates";
 import { cn } from "@/lib/utils";
 
 /** Hàng các cụm thông tin, cách nhau 16px, tự xuống dòng khi hẹp. */
@@ -31,16 +32,14 @@ export function MetaItem({ icon: Icon, children }: { icon: LucideIcon; children:
 /** Chế độ cập nhật (chấm trạng thái + mô tả) · giờ cập nhật · chỉ báo đang tải. Trả về các cụm để đặt trong MetaLine. */
 export function UpdateStatus({
   pollMs,
-  realtime = true,
   updatedAt,
   fetching,
 }: {
   pollMs: number | null;
-  realtime?: boolean;
   updatedAt: Date | null;
   fetching: boolean;
 }) {
-  const mode = useUpdateModeLabel(pollMs, { realtime });
+  const mode = updateModeLabel(pollMs, USE_MOCKS);
   return (
     <>
       <span className="inline-flex items-center gap-1.5 whitespace-nowrap">

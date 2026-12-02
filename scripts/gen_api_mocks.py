@@ -20,8 +20,8 @@ sys.path.insert(0, str(ROOT))
 from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  # noqa: E402
 from src.models.auth import User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
+from src.models.finops import FinOpsSummary  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
-from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
 from src.models.knowledge import (  # noqa: E402
     KnowledgeSummary,
     RejectionMemoryItem,
@@ -30,7 +30,20 @@ from src.models.knowledge import (  # noqa: E402
     SourceStats,
     TrainBucket,
 )
-from src.models.rca import Citation, Evidence, RCAResult, Recommendation, RuledOut, RunResult, Suspect  # noqa: E402
+from src.models.postmortem import PostMortem, PostMortemSections, render_markdown  # noqa: E402
+from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
+from src.models.rca import (  # noqa: E402
+    Citation,
+    Evidence,
+    NoAction,
+    RCAResult,
+    Recommendation,
+    RuledOut,
+    RunResult,
+    Suspect,
+)
+from src.services.llm_usage import UsageEvent, summarize  # noqa: E402
+from src.services.postmortem import build_sections  # noqa: E402
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
 T0 = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)  # mốc giả cố định để file sinh ra ổn định
@@ -190,6 +203,48 @@ def incident_uncertain() -> IncidentDetail:
     )
 
 
+# ---------------- incident 5 (G5-19): kết luận chắc, không có thao tác an toàn ----------------
+def incident_no_action() -> IncidentDetail:
+    """Phương án A: status vẫn `uncertain` (9 trạng thái PRD), `rca.no_action` cho biết vì sao không có đề xuất."""
+    inc_id = "inc-5d7e9f1a3b"
+    ev = [
+        Evidence(id="m-1", source="metrics", service="productcatalogservice", observed_at=t(90),
+                 text="Lời gọi frontend → productcatalogservice (đo phía frontend): p99 từ 9ms lên 450ms",
+                 ref={"tool": "prometheus.query", "query": "aiops:service_latency_p99_seconds:2m"}),
+        Evidence(id="t-1", source="traces", service="productcatalogservice", observed_at=t(90.5),
+                 text="Span server ProductCatalogService/GetProduct vẫn ~2ms: thời gian mất trên đường mạng",
+                 ref={"tool": "jaeger.search", "service": "productcatalogservice"}),
+    ]
+    rca = RCAResult(
+        incident_id=inc_id, mode="live", root_cause="productcatalogservice", fault_type="delay", confidence="medium",
+        top5=suspects(("productcatalogservice", 0.81), ("frontend", 0.47), ("checkoutservice", 0.30)),
+        ranking=["productcatalogservice", "frontend", "checkoutservice"], evidence=ev,
+        propagation_path=["productcatalogservice", "frontend"],
+        summary="Độ trễ nằm trên đường mạng tới productcatalogservice; service tự xử lý vẫn nhanh.",
+        cost_usd=0.04, elapsed_s=48.0, model="gpt-6-luna", started_at=t(91), finished_at=t(91.8),
+        no_action=NoAction(
+            reason="network_path", source="agent",
+            explanation="Độ trễ nằm trên đường mạng tới productcatalogservice, không nằm trong tiến trình: restart, "
+                        "scale hay xoá pod không sửa được vì pod mới vẫn đi qua cùng đường mạng.",
+            suggested_steps=["Kiểm tra NetworkPolicy / thay đổi mạng gần đây trong namespace boutique",
+                             "So sánh độ trễ các cạnh khác tới cùng node để khoanh vùng node / CNI",
+                             "Hoàn tác thay đổi hạ tầng gần nhất nếu có"],
+            handoff="team platform / network",
+        ),
+    )
+    alerts = [alert("6", "ServiceLatencyP99High", "frontend", "critical", "latency", 90, inc_id)]
+    return IncidentDetail(
+        id=inc_id, status="uncertain", severity="critical", services=["frontend"],
+        root_cause="productcatalogservice", confidence="medium", alert_ids=["al_6"], opened_at=t(90), last_alert_at=t(90),
+        timeline=[
+            TimelineEvent(at=t(90), kind="incident_opened", message="Mở incident từ alertmanager: ServiceLatencyP99High"),
+            TimelineEvent(at=t(91.8), kind="diagnosis_finished",
+                          message="Giao SRE: đã xác định nguyên nhân, không có thao tác an toàn (network_path)"),
+        ],
+        alerts=alerts, rca=rca, proposals=[],
+    )
+
+
 # ---------------- incident 4: đã xử lý xong ----------------
 def incident_resolved() -> IncidentDetail:
     inc_id = "inc-9a0b1c2d3e"
@@ -233,6 +288,11 @@ def audit_log() -> AuditLog:
         (t(-2), "sre1", "chaos.inject", "payment-memory-leak", "ok", {"chaos_id": "ch_0f1e2d3c"}),
         (t(2.5), "sre1", "proposal.submit", "p_1a2b3c4d", "ok", {}),
     ]
+    return chain(rows)
+
+
+def chain(rows: list[tuple]) -> AuditLog:
+    """Dựng hash chain đúng cho các dòng (at, actor, action, target, outcome, detail); trả mới nhất trước."""
     records, prev = [], GENESIS_HASH
     for i, (at, actor, action, target, outcome, detail) in enumerate(rows, start=1):
         body = {"id": i, "at": at.isoformat().replace("+00:00", "Z"), "actor": actor, "action": action,
@@ -241,6 +301,46 @@ def audit_log() -> AuditLog:
         records.append(rec)
         prev = rec.hash
     return AuditLog(items=list(reversed(records)), chain_ok=True)
+
+
+# ---------------- US06: audit theo incident (contract G5-04) + post-mortem (G5-03) ----------------
+def incident_audit_rows() -> list[tuple]:
+    """Audit của incident đã xử lý (`incident.resolved`): đúng action / target mà backend ghi thật."""
+    inc, pid = "inc-9a0b1c2d3e", "p_9c0d1e2f"
+    return [
+        (t(-56), "agent", "proposal.create", pid, "ok",
+         {"incident_id": inc, "action": "rollout_restart", "target": "cartservice", "replicas": None, "pod": None,
+          "dry_run_ok": True}),
+        (t(-55.5), "sre2", "incident.view", inc, "ok", {"role": "sre"}),
+        (t(-55), "sre2", "proposal.submit", pid, "ok", {"incident_id": inc, "role": "sre"}),
+        (t(-54.8), "lead1", "incident.view", inc, "ok", {"role": "lead"}),
+        (t(-54.5), "sre2", "proposal.approve", pid, "blocked",
+         {"code": "ROLE_FORBIDDEN", "message": "Cần vai trò lead", "role": "sre"}),
+        (t(-54), "lead1", "proposal.approve", pid, "ok",
+         {"incident_id": inc, "recheck": {"policy": "pass", "dry_run": "pass"}, "role": "lead"}),
+        (t(-53), "system", "executor.run", pid, "ok", {"incident_id": inc, "action": "rollout_restart",
+                                                       "target": "cartservice", "status": "executed"}),
+    ]
+
+
+def incident_audit() -> AuditLog:
+    """`GET /audit?incident_id=inc-9a0b1c2d3e` (mock: chuỗi riêng; log thật thì id lấy từ log chung, không liên tục)."""
+    return chain(incident_audit_rows())
+
+
+def postmortems() -> tuple[PostMortem, PostMortem]:
+    inc = incident_resolved()
+    sections = build_sections(inc, incident_audit().items)
+    draft = PostMortem(incident_id=inc.id, status="draft", revision=0, sections=sections,
+                       markdown=render_markdown(inc.id, sections), generated_at=t(-49))
+    edited = PostMortemSections(**{
+        **sections.model_dump(),
+        "outcome": sections.outcome + "\n\n**Ghi chú của SRE:** cartservice chạy lại bình thường sau restart; "
+                                      "theo dõi thêm 1 giờ không thấy lỗi lặp lại.",
+    })
+    saved = PostMortem(incident_id=inc.id, status="saved", revision=1, sections=edited,
+                       markdown=render_markdown(inc.id, edited), generated_at=t(-49), saved_by="sre2", saved_at=t(-40))
+    return draft, saved
 
 
 def chaos_status() -> ChaosStatus:
@@ -326,6 +426,7 @@ def build() -> dict[str, object]:
         "incident.awaiting_approval": incident_pending(),
         "incident.draft_proposal": incident_draft(),
         "incident.uncertain": incident_uncertain(),
+        "incident.no_action": incident_no_action(),  # G5-20: vào danh sách để UI thấy badge "Cần người xử lý"
         "incident.resolved": incident_resolved(),
     }
     dump = lambda m: m.model_dump(mode="json")  # noqa: E731
@@ -336,6 +437,11 @@ def build() -> dict[str, object]:
     out["chaos.scenarios"] = [dump(s) for s in CHAOS_SCENARIOS]
     out["chaos.status"] = dump(chaos_status())
     out["audit"] = dump(audit_log())
+    out["audit.incident.resolved"] = dump(incident_audit())
+    draft, saved = postmortems()
+    out["postmortem.draft"] = dump(draft)
+    out["postmortem.saved"] = dump(saved)
+    out["finops.summary"] = dump(finops_summary())
     out["knowledge.summary"] = dump(knowledge_summary())
     out["knowledge.rejections"] = dump(knowledge_rejections())
     runbooks, runbook = knowledge_runbooks()
@@ -358,9 +464,45 @@ def build() -> dict[str, object]:
             ("ALREADY_RETRACTED", "Lý do reject này đã được thu hồi"),
             ("KNOWLEDGE_LEAK", "Lý do thu hồi nhắc case đề đánh giá hoặc inject_time, không được lưu"),
             ("KNOWLEDGE_UNAVAILABLE", "Chưa cấu hình cơ sở dữ liệu nên chưa có kho tri thức"),
+            ("INCIDENT_NOT_ENDED", "Incident đang ở trạng thái awaiting_approval, chỉ có post-mortem khi đã kết thúc"),
+            ("POSTMORTEM_CONFLICT", "Post-mortem đã được lưu ở revision 2 (đang sửa từ 1); tải lại rồi sửa tiếp"),
         ]
     }
     return out
+
+
+def finops_summary() -> FinOpsSummary:
+    """7 ngày (G5-02): chẩn đoán 3 incident (1 chạy lại), embedding tìm runbook, 4 câu chat của 2 người, 1 lượt timeout."""
+    from src.config import Settings
+
+    now = t(60 * 24 * 6 + 90)  # 26/11 03:30 UTC = 10:30 giờ VN, ngày thứ 7 tính từ 20/11
+    luna, emb = "gpt-6-luna", "text-embedding-3-small"
+
+    def ev(minutes: float, cost: float, component: str, *, kind="llm", model=luna, ok=True, tin=0, tout=0, ms=None,
+           **ctx) -> UsageEvent:
+        return UsageEvent(kind=kind, model=model, ok=ok, component=component, at=t(minutes), cost_usd=cost,
+                          input_tokens=tin, output_tokens=tout, latency_ms=ms, error=None if ok else "TimeoutError",
+                          **ctx)
+
+    events = []
+    for day, inc, rounds in ((0, "inc-7f3a9c21d0", 5), (2, "inc-9a0b1c2d3e", 4), (5, "inc-2b4c6d8e0f", 6)):
+        base = day * 60 * 24
+        for r in range(rounds):
+            events.append(ev(base + r, 0.0006, "rca", tin=4200, tout=380, ms=6000 + 500 * r, incident_id=inc,
+                             request_id=f"{inc}:1"))
+        events.append(ev(base + 0.5, 0.000001, "rca", kind="embedding", model=emb, tin=60, ms=180, incident_id=inc,
+                         request_id=f"{inc}:1"))
+    events += [ev(60 * 24 * 2 + 30 + r, 0.0007, "rca", tin=4600, tout=420, ms=7000, incident_id="inc-9a0b1c2d3e",
+                  request_id="inc-9a0b1c2d3e:2") for r in range(3)]  # SRE chạy lại chẩn đoán
+    events.append(ev(60 * 24 * 5 + 7, 0.0, "rca", ok=False, ms=120000, incident_id="inc-2b4c6d8e0f",
+                     request_id="inc-2b4c6d8e0f:1"))
+    for i, (user, q, calls) in enumerate((("sre1", "q1", 3), ("sre1", "q2", 2), ("lead1", "q3", 4), ("sre2", "q4", 1))):
+        for c in range(calls):
+            events.append(ev(60 * 24 * 6 + 10 * i + c, 0.0009, "chat", tin=5200, tout=260, ms=3500 + 400 * c,
+                             session_id=f"s-{user}", request_id=q, username=user))
+    events.append(ev(-60, 0.0007, "ingest", kind="embedding", model=emb, tin=33587, ms=2400))  # init container
+    return summarize(events, now=now, days=7, settings=Settings(_env_file=None, llm_daily_budget_usd=2.0,
+                                                                finops_utc_offset_hours=7), storage="postgres")
 
 
 def render(data: object) -> str:

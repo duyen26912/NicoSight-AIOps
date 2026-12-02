@@ -29,6 +29,9 @@ sys.path.insert(0, str(ROOT))
 from src.agents.diagnose import DiagnoseConfig, diagnose  # noqa: E402
 from src.datasources.recording import RecordedDataSource  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from measure import IN_PROCESS_FAULTS, NETWORK_FAULTS, action_appropriate  # noqa: E402  G5-19, một định nghĩa
+
 
 async def replay_one(path: Path, config: DiagnoseConfig) -> dict:
     ds = RecordedDataSource.load(path)
@@ -48,6 +51,9 @@ async def replay_one(path: Path, config: DiagnoseConfig) -> dict:
         "cost_usd": rca.cost_usd,
         "elapsed_s": rca.elapsed_s,
         "model": rca.model,
+        "action": rca.recommendation.action if rca.recommendation else None,
+        "action_target": rca.recommendation.target if rca.recommendation else None,
+        "no_action": rca.no_action.reason if rca.no_action else None,
         "live": None if live is None else {
             "root_cause": live.root_cause, "fault_type": live.fault_type, "confidence": live.confidence,
             "top5": live_top5, "model": live.model,
@@ -77,7 +83,23 @@ def score(rows: list[dict], labels: dict[str, dict]) -> dict:
         "baro.ac1_service": rate(lambda r, lab: r["top5"][:1] == [lab["service"]]),
         "baro.ac3_service": rate(lambda r, lab: lab["service"] in r["top5"][:3]),
         "rca.uncertain_rate": rate(lambda r, lab: r["confidence"] == "uncertain"),
+        **action_scores(scored),
     }
+
+
+def action_scores(scored: list[tuple[dict, dict]]) -> dict:
+    """G5-19 (eval/mvp_metrics.md): trên kết luận chắc, gợi ý có hợp loại lỗi đã tiêm không."""
+    confident = [(r, lab) for r, lab in scored if r["confidence"] != "uncertain"]
+
+    def rate(faults: frozenset[str]) -> float | None:
+        xs = [action_appropriate(lab.get("fault_type"), r.get("action")) for r, lab in confident
+              if lab.get("fault_type") in faults]
+        return round(sum(xs) / len(xs), 3) if xs else None
+
+    return {"action.appropriate_network": rate(NETWORK_FAULTS),
+            "action.appropriate_in_process": rate(IN_PROCESS_FAULTS),
+            "action.no_action_rate": round(sum(bool(r.get("no_action")) for r, _ in confident) / len(confident), 3)
+            if confident else None}
 
 
 def summarize(rows: list[dict], labels: dict[str, dict]) -> dict:
@@ -104,7 +126,7 @@ def load_labels(path: Path | None) -> dict[str, dict]:
 
 
 def print_table(rows: list[dict], labels: dict, baseline: dict[str, dict]) -> None:
-    print(f"{'incident':<16} {'nhãn':<24} {'live':<24} {'replay':<24} {'trước':<24} top5=live misses")
+    print(f"{'incident':<16} {'nhãn':<24} {'live':<24} {'replay':<24} {'trước':<24} top5=live misses  gợi ý")
     for r in rows:
         lab = labels.get(r["incident_id"])
         live = r["live"] or {}
@@ -117,7 +139,8 @@ def print_table(rows: list[dict], labels: dict, baseline: dict[str, dict]) -> No
             f"{r['incident_id']:<16} {fmt(lab and lab['service'], lab and lab.get('fault_type')):<24} "
             f"{fmt(live.get('root_cause'), live.get('fault_type')):<24} {fmt(r['root_cause'], r['fault_type']):<24} "
             f"{fmt(prev.get('root_cause'), prev.get('fault_type')) if prev else '':<24} "
-            f"{'ok' if r['top5_matches_live'] else 'KHÁC':<9} {r['replay_misses']}"
+            f"{'ok' if r['top5_matches_live'] else 'KHÁC':<9} {r['replay_misses']:<6} "
+            f"{(r.get('action') or '') + (' ' + r['action_target'] if r.get('action_target') else '') or 'no_action:' + str(r.get('no_action'))}"
         )
 
 

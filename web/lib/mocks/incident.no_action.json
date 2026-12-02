@@ -1,0 +1,149 @@
+{
+  "id": "inc-5d7e9f1a3b",
+  "status": "uncertain",
+  "severity": "critical",
+  "services": [
+    "frontend"
+  ],
+  "root_cause": "productcatalogservice",
+  "confidence": "medium",
+  "alert_ids": [
+    "al_6"
+  ],
+  "opened_at": "2026-11-20T03:30:00Z",
+  "last_alert_at": "2026-11-20T03:30:00Z",
+  "resolved_at": null,
+  "timeline": [
+    {
+      "at": "2026-11-20T03:30:00Z",
+      "kind": "incident_opened",
+      "message": "Mở incident từ alertmanager: ServiceLatencyP99High",
+      "alert_id": null
+    },
+    {
+      "at": "2026-11-20T03:31:48Z",
+      "kind": "diagnosis_finished",
+      "message": "Giao SRE: đã xác định nguyên nhân, không có thao tác an toàn (network_path)",
+      "alert_id": null
+    }
+  ],
+  "alerts": [
+    {
+      "id": "al_6",
+      "source": "alertmanager",
+      "dedup_key": "fp6",
+      "status": "firing",
+      "acknowledged": false,
+      "service": "frontend",
+      "name": "ServiceLatencyP99High",
+      "severity": "critical",
+      "signal": "latency",
+      "summary": "ServiceLatencyP99High trên frontend",
+      "starts_at": "2026-11-20T03:30:00Z",
+      "ends_at": null,
+      "received_at": "2026-11-20T03:30:12Z",
+      "labels": {
+        "alertname": "ServiceLatencyP99High",
+        "service": "frontend",
+        "severity": "critical",
+        "namespace": "boutique"
+      },
+      "incident_id": "inc-5d7e9f1a3b"
+    }
+  ],
+  "rca": {
+    "incident_id": "inc-5d7e9f1a3b",
+    "mode": "live",
+    "root_cause": "productcatalogservice",
+    "fault_type": "delay",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "top5": [
+      {
+        "service": "productcatalogservice",
+        "score": 0.81,
+        "rank": 1,
+        "first_anomaly_at": "2026-11-20T02:00:30Z",
+        "per_method": {
+          "baro": 0.81
+        }
+      },
+      {
+        "service": "frontend",
+        "score": 0.47,
+        "rank": 2,
+        "first_anomaly_at": "2026-11-20T02:01:00Z",
+        "per_method": {
+          "baro": 0.47
+        }
+      },
+      {
+        "service": "checkoutservice",
+        "score": 0.3,
+        "rank": 3,
+        "first_anomaly_at": "2026-11-20T02:01:30Z",
+        "per_method": {
+          "baro": 0.3
+        }
+      }
+    ],
+    "ranking": [
+      "productcatalogservice",
+      "frontend",
+      "checkoutservice"
+    ],
+    "evidence": [
+      {
+        "id": "m-1",
+        "source": "metrics",
+        "service": "productcatalogservice",
+        "text": "Lời gọi frontend → productcatalogservice (đo phía frontend): p99 từ 9ms lên 450ms",
+        "observed_at": "2026-11-20T03:30:00Z",
+        "ref": {
+          "tool": "prometheus.query",
+          "query": "aiops:service_latency_p99_seconds:2m"
+        }
+      },
+      {
+        "id": "t-1",
+        "source": "traces",
+        "service": "productcatalogservice",
+        "text": "Span server ProductCatalogService/GetProduct vẫn ~2ms: thời gian mất trên đường mạng",
+        "observed_at": "2026-11-20T03:30:30Z",
+        "ref": {
+          "tool": "jaeger.search",
+          "service": "productcatalogservice"
+        }
+      }
+    ],
+    "propagation_path": [
+      "productcatalogservice",
+      "frontend"
+    ],
+    "ruled_out": [],
+    "summary": "Độ trễ nằm trên đường mạng tới productcatalogservice; service tự xử lý vẫn nhanh.",
+    "references": [],
+    "citations": [],
+    "recommendation": null,
+    "no_action": {
+      "reason": "network_path",
+      "explanation": "Độ trễ nằm trên đường mạng tới productcatalogservice, không nằm trong tiến trình: restart, scale hay xoá pod không sửa được vì pod mới vẫn đi qua cùng đường mạng.",
+      "suggested_steps": [
+        "Kiểm tra NetworkPolicy / thay đổi mạng gần đây trong namespace boutique",
+        "So sánh độ trễ các cạnh khác tới cùng node để khoanh vùng node / CNI",
+        "Hoàn tác thay đổi hạ tầng gần nhất nếu có"
+      ],
+      "handoff": "team platform / network",
+      "source": "agent"
+    },
+    "runs": [],
+    "cost_usd": 0.04,
+    "elapsed_s": 48.0,
+    "model": "gpt-6-luna",
+    "started_at": "2026-11-20T03:31:00Z",
+    "finished_at": "2026-11-20T03:31:48Z",
+    "trace_id": null,
+    "trace_url": null
+  },
+  "proposals": []
+}

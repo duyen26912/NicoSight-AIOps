@@ -12,6 +12,7 @@ import {
   GaugeIcon,
   LoaderCircleIcon,
   SparklesIcon,
+  UserRoundCogIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -20,6 +21,7 @@ import {
   EVIDENCE_SOURCE_LABEL,
   FAULT_TYPE_LABEL,
   formatDateTime,
+  NO_ACTION_REASON_LABEL,
   UNCERTAIN_REASON_LABEL,
 } from "@/components/incident-display";
 import { StatCard } from "@/components/stat-card";
@@ -232,7 +234,7 @@ function RuledOutCards({ items }: { items: RCAResult["ruled_out"] }) {
     <section>
       <SectionTitle>Giả thuyết đã loại</SectionTitle>
       {items.length ? (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-3 @xl:grid-cols-2 @4xl:grid-cols-3">
           {items.map((r) => (
             <li key={r.service} className="flex flex-col gap-2 rounded-lg border bg-card p-3">
               <p className="flex items-center gap-2">
@@ -292,6 +294,35 @@ function UncertainBox({ rca }: { rca: RCAResult }) {
   );
 }
 
+/** G5-20: kết luận chắc nhưng không có thao tác an toàn trong allowlist. Tông thông tin, không dùng style cảnh báo của "Không chắc". */
+export function NoActionBox({ rca }: { rca: RCAResult }) {
+  const na = rca.no_action;
+  if (!na) return null;
+  return (
+    <div className="rounded-lg border border-info/30 bg-info/5 p-3 text-sm">
+      <p className="flex items-center gap-2 font-semibold text-info">
+        <UserRoundCogIcon className="size-4" aria-hidden />
+        Đã xác định nguyên nhân · Không có thao tác an toàn trong allowlist
+      </p>
+      <p className="mt-1 text-xs font-medium text-muted-foreground">{NO_ACTION_REASON_LABEL[na.reason] ?? na.reason}</p>
+      <p className="mt-2 leading-relaxed text-foreground">{na.explanation}</p>
+      {na.suggested_steps.length ? (
+        <ol className="mt-2 list-decimal space-y-1 pl-5 text-foreground">
+          {na.suggested_steps.map((s, i) => (
+            <li key={i}>{s}</li>
+          ))}
+        </ol>
+      ) : null}
+      {na.handoff ? (
+        <p className="mt-2">
+          <span className="text-muted-foreground">Chuyển cho:</span> <span className="font-medium">{na.handoff}</span>
+        </p>
+      ) : null}
+      {na.source === "system" ? <p className="mt-2 text-xs text-muted-foreground">Hệ thống chặn / lọc: gợi ý do hệ thống điền.</p> : null}
+    </div>
+  );
+}
+
 export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
   const rca = incident.rca;
   if (!rca) {
@@ -306,11 +337,12 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
 
   // Bố cục tab Phân tích AI:
   //   [kết luận AI] [đường lan truyền]                         — trên cùng, giữ nguyên
-  //   [TOP-5 NGHI PHẠM 75%] | [THÔNG TIN CHẨN ĐOÁN 25%]         — giữa (màn < lg: xếp dọc)
+  //   [TOP-5 NGHI PHẠM 75%] | [THÔNG TIN CHẨN ĐOÁN 25%]         — giữa (card Tabs < 56rem: xếp dọc)
   //   [GIẢ THUYẾT ĐÃ LOẠI — card ngang, 100%]                   — dưới cả hai cột
   return (
     <div className="space-y-5 p-4">
       {uncertain ? <UncertainBox rca={rca} /> : null}
+      {!uncertain && rca.no_action ? <NoActionBox rca={rca} /> : null}
       {rca.summary ? (
         <p className="rounded-lg bg-accent/60 p-3 text-sm leading-relaxed text-foreground">
           <SparklesIcon className="mr-1.5 inline size-4 align-[-3px] text-primary" aria-hidden />
@@ -319,7 +351,9 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
       ) : null}
       <PropagationPath incident={incident} />
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
+      {/* Theo bề rộng card Tabs (@container ở incident-detail.tsx), không theo màn hình: cột chính hẹp lại khi có cột
+          Đề xuất bên phải. */}
+      <div className="grid gap-5 @4xl:grid-cols-[minmax(0,3fr)_minmax(0,1fr)]">
         {rca.top5.length ? (
           <SuspectsTable suspects={rca.top5} root={rca.root_cause} />
         ) : (

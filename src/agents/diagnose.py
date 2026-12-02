@@ -33,7 +33,7 @@ from src.evidence.ledger import EvidenceLedger
 from src.evidence.topology import ROOT_CLIENT, ServiceGraph
 from src.models.incident import Alert
 from src.models.proposal import allowed_namespace, protected_reason
-from src.models.rca import DiagnoseMode, RCAResult, Recommendation, RunResult, Suspect, utcnow
+from src.models.rca import DiagnoseMode, NoAction, RCAResult, Recommendation, RunResult, Suspect, utcnow
 from src.services import tracing
 
 if TYPE_CHECKING:
@@ -220,6 +220,41 @@ def _check_recommendation(
         logger.info("Bỏ recommendation %s %s: %s", rec.action, rec.target, reason)
         return None
     return rec
+
+
+def _decide_action(
+    run: RunResult, graph: ServiceGraph, top5: list[Suspect]
+) -> tuple[Recommendation | None, NoAction | None]:
+    """Kết luận chắc → đúng một trong (gợi ý hợp lệ, no_action) (G5-19). Gọi chỉ khi không uncertain.
+
+    - Gợi ý qua `_check_recommendation` → giữ, bỏ `no_action` của LLM nếu có (gợi ý thắng).
+    - Gợi ý bị lọc → no_action do code điền (`protected_target` / `no_safe_action`, source `system`): SRE thấy vì sao.
+    - Không gợi ý: dùng `no_action` của LLM; LLM bỏ trống cả hai → `no_safe_action` (`system`).
+    """
+    rec = run.recommendation
+    if rec is not None:
+        kept = _check_recommendation(rec, run.root_cause, graph, top5)
+        if kept is not None:
+            return kept, None
+        reason = protected_reason(rec.action, rec.target)
+        if reason:
+            return None, NoAction(
+                reason="protected_target", source="system",
+                explanation=f"Agent gợi ý {rec.action} {rec.target} nhưng bị cấm: {reason}"[:500],
+                suggested_steps=["SRE đánh giá thao tác khác trong allowlist hoặc xử lý thủ công ngoài hệ thống"],
+            )
+        return None, NoAction(
+            reason="no_safe_action", source="system",
+            explanation=f"Agent gợi ý {rec.action} {rec.target} nhưng target không có trong topology / top-5 "
+                        f"(namespace {allowed_namespace()}), nên gợi ý bị bỏ."[:500],
+        )
+    if run.no_action is not None:
+        return None, run.no_action.model_copy(update={"source": "agent"})
+    return None, NoAction(
+        reason="no_safe_action", source="system",
+        explanation="Agent không đề xuất thao tác nào trong allowlist (rollout_restart, scale, delete_pod) cho "
+                    "nguyên nhân này. SRE xử lý tiếp.",
+    )
 
 
 async def _investigate_stub(ctx: InvestigationContext) -> RunResult:

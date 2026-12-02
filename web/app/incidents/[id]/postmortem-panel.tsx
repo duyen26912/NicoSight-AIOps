@@ -1,0 +1,293 @@
+"use client";
+
+// Tab "Post-mortem" (G5-05, F10): bản tự sinh từ timeline / RCA / đề xuất / audit, SRE sửa 4 phần rồi lưu kèm
+// base_revision; Team Lead chỉ xem. 409 POSTMORTEM_CONFLICT (người khác vừa lưu): tải bản mới nhưng GIỮ chữ đang gõ.
+import { ClipboardCheckIcon, FileClockIcon, PencilIcon, RefreshCwIcon, SaveIcon, TriangleAlertIcon } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+
+import { MarkdownLite } from "@/components/markdown-lite";
+import { EmptyState } from "@/components/states/empty-state";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { type ApiError } from "@/lib/api";
+import { formatDateTime } from "@/components/incident-display";
+import { useAuth } from "@/lib/auth";
+import type { IncidentDetail, PostMortem, PostMortemSections } from "@/lib/types";
+
+import { getPostMortem, savePostMortem, toApiError } from "./detail-api";
+import {
+  INCIDENT_NOT_ENDED,
+  isIncidentEnded,
+  overLimitKeys,
+  POSTMORTEM_CONFLICT,
+  SECTION_KEYS,
+  SECTION_LABEL,
+  SECTION_MAX,
+  sectionsEqual,
+} from "./postmortem";
+
+const NOT_ENDED_TEXT = "Chưa có post-mortem: incident chưa kết thúc.";
+
+/** Nhãn Bản nháp / Đã lưu + người sửa cuối + giờ lưu. */
+function StatusLine({ pm }: { pm: PostMortem }) {
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+      <Badge variant={pm.status === "saved" ? "secondary" : "outline"}>{pm.status === "saved" ? "Đã lưu" : "Bản nháp"}</Badge>
+      {pm.status === "saved" && pm.saved_by ? (
+        <span>
+          Sửa lần cuối bởi <span className="font-medium text-foreground">{pm.saved_by}</span>
+          {pm.saved_at ? `, ${formatDateTime(pm.saved_at)}` : ""}
+        </span>
+      ) : (
+        <span>Tự sinh lúc {formatDateTime(pm.generated_at)}, chưa ai lưu</span>
+      )}
+      <span className="tabular-nums">Phiên bản {pm.revision}</span>
+    </div>
+  );
+}
+
+function ReadView({ pm }: { pm: PostMortem }) {
+  return (
+    <div className="space-y-5">
+      {SECTION_KEYS.map((k) => (
+        <section key={k} aria-label={SECTION_LABEL[k]} className="space-y-2">
+          <h3 className="text-sm font-semibold">{SECTION_LABEL[k]}</h3>
+          {pm.sections[k].trim() ? (
+            <MarkdownLite untrusted source={pm.sections[k]} />
+          ) : (
+            <p className="text-sm text-muted-foreground">Chưa có nội dung.</p>
+          )}
+        </section>
+      ))}
+    </div>
+  );
+}
+
+function EditView({
+  values,
+  onChange,
+  disabled,
+}: {
+  values: PostMortemSections;
+  onChange: (key: (typeof SECTION_KEYS)[number], value: string) => void;
+  disabled: boolean;
+}) {
+  return (
+    <div className="space-y-4">
+      {SECTION_KEYS.map((k) => {
+        const over = values[k].length > SECTION_MAX;
+        return (
+          <div key={k} className="space-y-1.5">
+            <label htmlFor={`pm-${k}`} className="text-sm font-semibold">
+              {SECTION_LABEL[k]}
+            </label>
+            <Textarea
+              id={`pm-${k}`}
+              value={values[k]}
+              onChange={(e) => onChange(k, e.target.value)}
+              disabled={disabled}
+              aria-invalid={over}
+              className="min-h-32 font-mono text-xs leading-5 md:text-xs"
+            />
+            <p className={over ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+              {values[k].length.toLocaleString("vi-VN")} / {SECTION_MAX.toLocaleString("vi-VN")} ký tự, Markdown
+            </p>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
+  const { user } = useAuth();
+  const canEdit = user?.role === "sre";
+  const ended = isIncidentEnded(incident.status);
+
+  const [pm, setPm] = useState<PostMortem | null>(null);
+  const [error, setError] = useState<ApiError | null>(null);
+  const [loading, setLoading] = useState(ended);
+  const [editing, setEditing] = useState(false);
+  const [values, setValues] = useState<PostMortemSections | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  /** Bản mới do người khác lưu, hiện bên cạnh chữ của bạn sau khi gặp 409. */
+  const [conflict, setConflict] = useState<PostMortem | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setPm(await getPostMortem(incident.id));
+      setError(null);
+    } catch (e) {
+      setError(toApiError(e));
+    } finally {
+      setLoading(false);
+    }
+  }, [incident.id]);
+
+  const reload = () => {
+    setLoading(true);
+    void load();
+  };
+
+  useEffect(() => {
+    if (!ended) return;
+    const t = setTimeout(() => void load(), 0); // trong callback hẹn giờ: tránh setState đồng bộ trong effect
+    return () => clearTimeout(t);
+  }, [ended, load]);
+
+  if (!ended || error?.code === INCIDENT_NOT_ENDED) {
+    return (
+      <EmptyState icon={FileClockIcon} className="px-4">
+        {NOT_ENDED_TEXT}
+      </EmptyState>
+    );
+  }
+
+  if (!pm) {
+    if (loading) {
+      return (
+        <div className="space-y-3 p-4" aria-busy>
+          <Skeleton className="h-5 w-48" />
+          <Skeleton className="h-24 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      );
+    }
+    return (
+      <EmptyState
+        icon={TriangleAlertIcon}
+        className="px-4"
+        action={
+          <Button variant="outline" size="sm" onClick={() => reload()}>
+            <RefreshCwIcon aria-hidden />
+            Thử lại
+          </Button>
+        }
+      >
+        {error?.status === 403 ? "Bạn không có quyền xem post-mortem." : `Không tải được post-mortem: ${error?.message ?? "lỗi không xác định"}`}
+      </EmptyState>
+    );
+  }
+
+  const startEdit = () => {
+    setValues({ ...pm.sections });
+    setSaveError(null);
+    setConflict(null);
+    setEditing(true);
+  };
+  const cancelEdit = () => {
+    setEditing(false);
+    setValues(null);
+    setSaveError(null);
+    setConflict(null);
+  };
+
+  const dirty = editing && values !== null && !sectionsEqual(values, pm.sections);
+  const tooLong = values ? overLimitKeys(values).length > 0 : false;
+
+  const save = async () => {
+    if (!values) return;
+    setSaving(true);
+    setSaveError(null);
+    try {
+      const saved = await savePostMortem(incident.id, { sections: values, base_revision: pm.revision });
+      setPm(saved);
+      setEditing(false);
+      setValues(null);
+      setConflict(null);
+    } catch (e) {
+      const err = toApiError(e);
+      if (err.code === POSTMORTEM_CONFLICT) {
+        // Tải bản mới nhưng không đụng tới `values`: chữ đang gõ còn nguyên để chép sang; lần Lưu sau dùng revision mới.
+        try {
+          const latest = await getPostMortem(incident.id);
+          setPm(latest);
+          setConflict(latest);
+        } catch (e2) {
+          setSaveError(toApiError(e2).message);
+        }
+      } else {
+        setSaveError(err.message);
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4 p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <StatusLine pm={pm} />
+        <div className="flex items-center gap-2">
+          {editing ? (
+            <>
+              <Button variant="outline" size="sm" onClick={cancelEdit} disabled={saving}>
+                Hủy
+              </Button>
+              <Button size="sm" onClick={() => void save()} disabled={saving || !dirty || tooLong}>
+                <SaveIcon aria-hidden />
+                {saving ? "Đang lưu..." : "Lưu"}
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button variant="outline" size="sm" onClick={() => reload()} disabled={loading}>
+                <RefreshCwIcon className={loading ? "animate-spin" : undefined} aria-hidden />
+                Tải lại
+              </Button>
+              {canEdit ? (
+                <Button size="sm" onClick={startEdit}>
+                  <PencilIcon aria-hidden />
+                  Sửa
+                </Button>
+              ) : null}
+            </>
+          )}
+        </div>
+      </div>
+
+      {!canEdit ? (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ClipboardCheckIcon className="size-3.5" aria-hidden />
+          Chỉ SRE được sửa post-mortem; Team Lead chỉ xem.
+        </p>
+      ) : null}
+
+      {saveError ? (
+        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          {saveError}
+        </p>
+      ) : null}
+
+      {conflict ? (
+        <div role="alert" className="space-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          <p className="font-medium">
+            {conflict.saved_by ?? "Người khác"} vừa lưu phiên bản {conflict.revision}. Đã tải bản mới.
+          </p>
+          <p>
+            Chữ bạn đang gõ vẫn được giữ trong các ô bên dưới để chép sang. Bấm Lưu sẽ ghi đè bản mới, hãy so sánh trước (bản mới
+            nhất nằm ở phần &ldquo;Bản mới nhất&rdquo; dưới cùng).
+          </p>
+        </div>
+      ) : null}
+
+      {editing && values ? (
+        <EditView values={values} onChange={(k, v) => setValues({ ...values, [k]: v })} disabled={saving} />
+      ) : (
+        <ReadView pm={pm} />
+      )}
+
+      {editing && conflict ? (
+        <details open className="rounded-lg border bg-muted/30 p-3">
+          <summary className="cursor-pointer text-sm font-semibold">Bản mới nhất (phiên bản {conflict.revision})</summary>
+          <div className="mt-3">
+            <ReadView pm={conflict} />
+          </div>
+        </details>
+      ) : null}
+    </div>
+  );
+}

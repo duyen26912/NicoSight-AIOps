@@ -4,6 +4,7 @@
       ─▶ [nền] diagnose() (BARO MVP-08 + agent MVP-03) ─▶ IncidentService.finish_diagnosis (lưu `rca`)
       ─▶ có `rca.recommendation` → ProposalService.create(actor="agent") → `draft` + dry-run ─▶ `awaiting_approval`
       ─▶ không có đề xuất (uncertain, hoặc kết luận nhưng không có hành động hợp lệ) ─▶ `uncertain` (giao SRE)
+         Kết luận chắc mà không có đề xuất thì `rca.no_action` nói vì sao (G5-19; policy chặn → `policy_blocked`).
 
 - Chống chạy trùng: `IncidentService.start_diagnosis` đổi sang `diagnosing` dưới lock; alert mới gộp vào
   incident đang `diagnosing` không mở lần chạy thứ hai (chỉ incident vừa `created` mới tự chạy).
@@ -29,8 +30,8 @@ from functools import lru_cache
 from src.datasources.base import DataSource, TimeWindow
 from src.models.incident import Alert, Incident, utcnow
 from src.models.proposal import ProposalCreate
-from src.models.rca import RCAResult
-from src.services import tracing
+from src.models.rca import NoAction, RCAResult
+from src.services import llm_usage, tracing
 from src.services.incident_service import IncidentService
 
 logger = logging.getLogger("itops.diagnosis")
@@ -162,7 +163,9 @@ class DiagnosisPipeline:
     def _run(self, incident_id: str, gen: int, inc: Incident, alerts: list[Alert], ds: DataSource | None) -> None:
         # Langfuse (G3-14): một trace bao cả chẩn đoán lẫn tạo đề xuất, session = incident id. `diagnose()` chạy
         # trong event loop riêng của thread này; task của loop copy context hiện tại nên span của nó nằm trong trace.
-        with tracing.diagnosis_trace(
+        # Sổ chi phí (G5-02): mọi lượt gọi model trong lần chẩn đoán này ghi component rca + incident + lượt.
+        with llm_usage.usage_scope("rca", incident_id=incident_id, request_id=f"{incident_id}:{gen}"), \
+                tracing.diagnosis_trace(
             incident_id, mode="live", name="incident", as_type="chain",
             metadata={"generation": gen, "alerts": len(alerts)},
             input={"incident_id": incident_id, "generation": gen, "alerts": [a.name for a in alerts][:20]},
@@ -180,7 +183,15 @@ class DiagnosisPipeline:
                     trace.update(output={"outcome": "awaiting_approval", "proposal": proposal.id,
                                          "cost_usd": rca.cost_usd})
                 else:
-                    why = "kết luận uncertain" if rca.is_uncertain else "không có hành động khắc phục hợp lệ"
+                    no_action = rca.no_action
+                    if not rca.is_uncertain and no_action is None:  # policy chặn gợi ý (đã ghi audit) / RCA thiếu cả hai
+                        no_action = self._fallback_no_action(rca)
+                        self.incidents.attach_no_action(incident_id, gen, no_action)
+                    # Phương án A (G5-19): vẫn status `uncertain` (9 trạng thái PRD), message + rca.no_action phân biệt.
+                    why = (
+                        "kết luận uncertain" if rca.is_uncertain
+                        else f"đã xác định nguyên nhân, không có thao tác an toàn ({no_action.reason})"
+                    )
                     self.incidents.set_diagnosis_status(incident_id, gen, "uncertain", f"Giao SRE: {why}")
                     trace.update(output={"outcome": "uncertain", "why": why, "cost_usd": rca.cost_usd})
             except Exception:  # không bao giờ để incident kẹt ở diagnosing
@@ -217,6 +228,20 @@ class DiagnosisPipeline:
                 summary=f"Chẩn đoán lỗi: {e}"[:500],
                 finished_at=utcnow(),
             )
+
+    @staticmethod
+    def _fallback_no_action(rca: RCAResult) -> NoAction:
+        """Kết luận chắc mà không thành đề xuất: có gợi ý → policy đã chặn; không gợi ý → no_safe_action."""
+        rec = rca.recommendation
+        if rec is None:
+            return NoAction(reason="no_safe_action", source="system",
+                            explanation="Agent không đề xuất thao tác nào trong allowlist cho nguyên nhân này. SRE xử lý tiếp.")
+        return NoAction(
+            reason="policy_blocked", source="system",
+            explanation=f"Agent gợi ý {rec.action} {rec.target} nhưng policy chặn khi tạo đề xuất (xem audit log)."[:500],
+            suggested_steps=["Xem audit log để biết luật nào chặn",
+                             "SRE chọn thao tác khác trong allowlist hoặc xử lý thủ công"],
+        )
 
     def _propose(self, incident_id: str, rca: RCAResult):
         rec = rca.recommendation

@@ -129,6 +129,121 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **02/12 — G5-17, trợ lý AI stream tiến trình qua SSE (PRD v2.15, chỉ thêm API):**
+  - Hiện trạng: `POST /chat` chờ graph chạy hết rồi mới trả một lần; trang `/agent` chỉ hiện spinner tới 90 giây, và
+    khi hết giờ thì mất luôn các tool đã chạy.
+  - Chốt: thêm `POST /chat/stream` (SSE: `start`, `status`, `tool_call`, `final` | `error`, `: ping` 15 giây), giữ
+    `POST /chat` cho eval. Hai route dùng chung `chat_events()`: graph chạy trong task riêng (`astream`, mode
+    `tasks` + `updates`), sổ chi phí và trace Langfuse mở trong task đó; client ngắt kết nối thì huỷ graph. Hết giờ
+    trả lời một phần **kèm** tool đã chạy và chi phí đã tốn (cả ở `/chat`).
+  - Chọn SSE qua `fetch`, không qua `WS /ws`: WS là kênh broadcast incident cho mọi người, còn câu trả lời chat là của
+    riêng người hỏi; SSE đi qua sẵn nginx / Next.js rewrite (`X-Accel-Buffering: no`, `Cache-Control: no-transform`).
+  - Không stream token câu trả lời cuối: agent trả JSON `{"answer": ...}` / `{"tool_calls": ...}` trên `gpt-6-luna`,
+    stream token phải parse JSON dở dang; để sau nếu cần. Không đổi graph, prompt, tool, giới hạn nên không ảnh hưởng
+    eval chat / Dev / Test.
+- **02/12 — G5-19, agent nói rõ "không có thao tác an toàn" (`rca.no_action`, PRD v2.16):**
+  - Hiện trạng: lỗi mạng (delay / loss / partition) không sửa được bằng `rollout_restart` / `scale` / `delete_pod`
+    (pod mới đi qua cùng đường mạng). Agent trả `recommendation: null`, pipeline đưa incident về `uncertain`, dashboard
+    hiện "Không chắc" dù RCA high / medium. Gợi ý bị lọc (target cấm / lạ) hoặc bị policy chặn cũng chỉ còn trong log.
+  - Chốt: **không thêm hành động** (thêm `escalate` vào allowlist kéo theo policy, executor, kịch bản track B). Thêm
+    `NoAction` (lý do, ≤ 5 bước cho người, team nhận, `source` agent / system) vào `RunResult` / `RCAResult`, loại trừ
+    với `recommendation`; code tự điền khi gợi ý bị lọc / chặn hoặc LLM bỏ trống. Phương án A: **giữ 9 trạng thái**
+    (status vẫn `uncertain`), message "đã xác định nguyên nhân, không có thao tác an toàn (lý do)"; dashboard (G5-20)
+    đọc `rca.no_action` để hiện "Cần người xử lý". Validator không ép "đúng một" để RCA đã lưu Postgres vẫn load.
+  - Prompt `rca_react.md` / `rca_mvp.md` bước 7: nguyên tắc chung (lỗi trong tiến trình vs trên đường mạng / dependency
+    ngoài), không nêu service / kịch bản. Runbook RAG rb-03/04/05/07 vốn đã khuyên "đưa cho người", khớp.
+  - Regression Dev (19 recording b1, 14 có nhãn, `gpt-6-luna` react, mỗi bản chạy 1 lần):
+
+    | | `develop` | G5-19 |
+    |---|---|---|
+    | AC@1 service | 0.571 | 0.714 |
+    | AC@1 service + fault | 0.500 | 0.571 |
+    | `action.appropriate_network` (nhãn delay / loss) | 1.0 | 1.0 |
+    | `action.appropriate_in_process` (mem / cpu / pod_failure) | 0.75 | 1.0 |
+    | `action.no_action_rate` | 0 (chưa có trường) | 0.429 |
+    | Chi phí median / max (USD) | 0.0028 / 0.0043 | 0.0032 / 0.0052 |
+
+    AC@1 không tụt; chênh +0.14 là 2 case trên n = 14, một lần chạy, coi là nhiễu LLM, không phải cải thiện. Lỗi mạng:
+    cả hai bản đều không gợi ý action, khác ở chỗ bản mới nói lý do (6 `network_path`, 1 `external_dependency` cho
+    redis-loss). Chi phí +~14% do prompt dài hơn, vẫn xa trần 0,10 USD.
+- **30/11 — G4-11, chỉnh `fault_hint` bằng debate trên Train, rồi chạy Dev một lần:**
+  - Chỉnh gợi ý loại lỗi bằng hai session Claude Code tranh luận (A sửa code, B phản biện chỉ đọc), chấm bằng proxy
+    tất định trên 215 case **Train** (BARO top-1 + gợi ý, kèm toàn bộ pytest). Vòng debate không dùng Dev / Test.
+    Dev chỉ dùng trước đó một lần: đáp án lượt G3-17 để phân tích nguyên nhân (định hướng, không chọn tham số).
+    Proxy Train service + fault 0.451 → 0.553. Thay đổi (commit `adf4ece`): bỏ điều kiện disk / socket ≥ cpu,
+    `disk_min` 1.0, `socket_min` 0.8, luật latency trội → delay chỉ bật ở replay; hành vi live không đổi.
+  - Chưa đạt mốc `baro` Train 0.493 ở lượt Train agent (0.460, trước patch debate) nhưng vẫn chạy Dev: phần thiếu
+    nằm ở RE1-OB chỉ có metrics (agent bỏ kết luận), không có ở Dev / Test (RE2-OB). Đã thống nhất trước 26/11.
+  - **Một lượt Dev duy nhất sau khi sửa** (`dev-agent-20261130T050557`): service + fault 0.733, service 1.000, grounding 1.000,
+    uncertain 0/30, 0,030 USD. Git ghi `1d1abb9-dirty` (patch chưa commit lúc chạy); nội dung = `adf4ece`. Không
+    chỉnh gì sau lượt này. Chi tiết: `eval/results/report.md`, mục G4-11.
+  - `mem` trên Dev giảm 5/5 → 3/5 (đổi lấy cpu 0 → 5, socket 0 → 5): ghi nhận, không chỉnh trên Dev.
+  - Hướng sửa A (`grounding.py`: số nguồn bắt buộc theo nguồn có thật) vẫn chờ Hiếu duyệt; không cần cho Dev / Test.
+  - **01/12 — merge develop (15c2b90) vào `feat/G4-11`:** đưa sửa G4-11 vào cấu trúc `read_*` của G4-02.2
+    (`read_golden_signals` / `read_resources` thêm tham số tuỳ chọn `keep`, hàm mới `read_fault_hint` +
+    `fault_hint_cuts`; tool react gọi như cũ không đổi). `scripts/build_train_cards.py` lấy bản develop (dùng
+    `src/evidence/signature.py` của G4-08); `deviation.py` của G4-11 giữ lại, test khẳng định hai module đo cùng
+    thước, chờ Hiếu quyết gộp. **Sinh lại `tests/fixtures/collect_golden.json`** (test refactor G4-02.2): cố ý, mỗi
+    kịch bản chỉ thêm 5 dòng "Gợi ý thống kê loại lỗi" ở cuối sổ + `counts.fault_hint`; ID dòng cũ và chuỗi lời gọi
+    DataSource giữ nguyên (không đọc nguồn lần hai).
+- **30/11 — G5-01, thông báo incident ra Slack (đổi scope, PRD v2.9, brief v1.5):**
+  - Lý do: dashboard realtime (F3) chỉ có ích khi đang mở; SRE / Team Lead cần biết ngay khi có incident, khi
+    chẩn đoán ra Uncertain và khi có đề xuất chờ duyệt (hết hạn sau 15 phút). Slack chuyển từ Ngoài phạm vi sang
+    Mở rộng E.7 (P2, sau MVP); Email vẫn ngoài phạm vi.
+  - Chốt: chỉ thông báo, **không có nút Approve / Reject** trong Slack (duyệt qua Slack sẽ đi vòng SoD / policy của
+    dashboard); channel riêng cho testing và production; gửi severity `warning` và `critical`; nội dung từ alert
+    được escape (chặn `<!channel>`, mention giả), chỉ gửi tóm tắt + link dashboard, không gửi log / evidence thô.
+  - Telegram: tạm chưa làm; code tách kênh để cắm sau. Không đụng agent / prompt nên không ảnh hưởng freeze 09/12
+    và Dev / Test.
+- **01/12 — G5-02, FinOps: sổ chi phí LLM `llm_usage` (thêm scope, PRD v2.12 E.9):**
+  - Hiện trạng: chi phí chỉ nằm trong `RCAResult.cost_usd` và trên Langfuse Cloud; chi phí chat (G5-06) không được lưu
+    ở đâu trong DB, nên không trả lời được "hôm nay tốn bao nhiêu", "ai hỏi chat nhiều", cũng không làm được trần chat
+    theo ngày.
+  - Chốt: một bảng `llm_usage` (migration 007, chỉ thêm, `aiops_runtime` chỉ INSERT / SELECT), ghi ở **hai chỗ duy nhất**
+    gọi model thật (`openai_chat`, `OpenAIEmbedder.embed`); ngữ cảnh (rca / chat / ingest, incident, câu hỏi, người
+    hỏi) truyền bằng contextvar `usage_scope`, không sửa chữ ký hàm của agent. Ghi sổ lỗi chỉ log + đếm, không làm hỏng
+    lời gọi LLM.
+  - Không đọc API Langfuse: phụ thuộc dịch vụ ngoài, CI không chạy được. Không có Postgres thì sổ trong bộ nhớ.
+  - Ngân sách ngày `LLM_DAILY_BUDGET_USD` chỉ để so sánh trên dashboard, **không chặn RCA** (RCA vẫn trần 1 USD /
+    incident, vượt → Uncertain): chặn chẩn đoán vì hết ngân sách ngày sẽ làm mất incident đúng lúc cần.
+  - Không đổi prompt / cấu hình / logic xếp hạng RCA nên không ảnh hưởng Dev / Test.
+- **01/12 — G4-04 / G5-06, trợ lý AI dạng chat chỉ đọc (đổi scope, PRD v2.11 E.8, brief v1.6):**
+  - Hiện trạng: trang "Trợ lý AI" (`/agent`) đã có giao diện, nhưng `POST /chat` vẫn là graph demo của template: tool
+    giả (`search_knowledge` mock, `calculate`, `mcp_knowledge_lookup`), `send_email` giả + duyệt qua `/chat/resume`,
+    model `gpt-4o` / `gpt-4o-mini`, prompt trong Python. Không trả lời được câu gợi ý nào của chính trang đó.
+  - Chốt: **chỉ đọc hoàn toàn**. Bỏ `send_email`, `/chat/resume`, nút duyệt; node `human_review` của graph chat chỉ
+    ghi nhận và chặn yêu cầu ghi. Thêm một đường duyệt ngoài dashboard thì Track B phải bảo vệ thêm một cửa, nên không
+    làm. Không đưa `kubectl` thô: tool cố định namespace theo app profile, vì RBAC `rca-reader` đọc được toàn cluster.
+  - Chạy `gpt-6-luna` với giao thức JSON như investigator (luna từ chối native tool calling khi bật reasoning); prompt
+    `prompts/chat_agent.md`; tối đa 6 vòng tool, trần 0,05 USD (kiểm trước mỗi lời gọi), timeout 90 giây.
+  - Không ảnh hưởng Dev / Test: graph chat tách khỏi pipeline chẩn đoán, chỉ gọi lại tool đọc của investigator, không
+    sửa prompt / cấu hình RCA. `make eval` (agent chat template) đổi sang 8 case của chat chỉ đọc; bộ chấm thật ở G4-22.
+- **01/12 — G4-01, anomaly detection nền lên P0 (F12.1, đổi scope, PRD v2.13 / v2.14, brief v1.8):**
+  - Lý do: đợt ~10 sự cố live (W4, 04–10/12) phải đo trên bản cuối (W5 cấm chỉnh agent); đo FP ≤ 1 / 8 giờ cần
+    chạy qua đêm 03–04/12 trên staging; tiêu chí "Cơ bản" của đề yêu cầu agent phát hiện bất thường, hiện chỉ có
+    rule ngưỡng Prometheus; detector độc lập với RAG / ReAct, chỉ tạo alert qua `ingest`, không đụng `diagnose()`.
+  - Phạm vi: robust z-score (median / MAD) trên 3 golden signals (request rate, tỉ lệ lỗi, latency p99), ≥ k chu kỳ
+    liên tiếp; chỉ Live (`DATASOURCE_MODE=live`), bật / tắt bằng `ANOMALY_ENABLED` (mặc định tắt); alert
+    `source=anomaly` vào `IncidentService.ingest`. **Không làm change-point.**
+  - Cấu hình **tạm thời** lúc đầu (đã thay bằng cấu hình A, mục bên dưới, sau khi chạy fit Train / Dev và replay Prometheus testing):
+    z = 4,0, k = 2, baseline 45 phút, chu kỳ 30 giây, resolve sau 4 chu kỳ bình thường. Có kết quả fit thì cập nhật
+    lại ở đây.
+  - **Chốt cấu hình A (01/12): z = 15, k = 2, sàn 2 request lỗi / phút cho error_ratio** (mặc định Settings,
+    `ANOMALY_ENABLED` vẫn `false`). Chọn bằng replay vòng monitor trên 71,2 h Prometheus testing
+    (`eval/live/anomaly_replay.py`, bước ticket không có, là cách chọn mặc định live) cùng Dev RCAEval:
+    - Với k = 2, z = 15 và sàn 2 là z nhỏ nhất và sàn nhỏ nhất đạt FP mục tiêu trên testing (lưới z ≤ 15): 0 FP,
+      CI95 ≤ 0,052 / h. Mặc định cũ z4 k2 cho
+      2,18 / h, chủ yếu do 1 request lỗi trên ~5–12 request / phút ở checkout / payment (đã chặn bằng sàn
+      `min_failed_per_min`) và spike latency checkout 0,22–0,24 s (hết ở z ≥ 15).
+    - Dev 30 case: detection 0,633, median 90 s, cao nhất trong 6 cấu hình so. B (z15 k3) 0,567 và 120 s, không
+      đạt "< 2 phút". Sàn không làm mất case Dev nào.
+    - Train (chỉ latency p90 1 s) chỉ để định hướng lưới.
+    - Giới hạn: vai trò hẹp, chủ yếu latency 0,3–0,8 s của frontend / checkout; tỉ lệ lỗi ở service ít traffic
+      (cần ≥ 22–38 % request lỗi) và traffic drop vẫn do rule. Sàn không áp được offline. Dev n = 30. Chưa đo
+      detection live: replay không có chaos, chờ CP5b. Chi tiết: `eval/results/report.md`, mục G4-01.
+  - Mốc dừng 04/12: nếu đến hết 04/12 detector chưa ổn định trên staging (FP > 1 / 8 giờ hoặc làm tách incident) thì
+    đặt `ANOMALY_ENABLED=false`, giữ phát hiện bằng rule Prometheus, ghi số đo đã có; đợt live W4 vẫn đúng lịch.
+    Báo cáo Track C tách riêng hai đường rule và anomaly.
 - **29/11 — G4-25, mở công cụ giám sát trên domain production (đổi ràng buộc "không expose", PRD v2.8, brief v1.4):**
   - Lý do: deeplink Prometheus / Grafana / Jaeger từ evidence (G4-23) chỉ mở được khi có Tailscale; giám khảo và
     người xem demo vào qua `c5-app-t060.hieukd.dev` nên link chết. Chỉ production có domain; testing vẫn chỉ Tailscale.
@@ -147,6 +262,24 @@
     nằm trong path chứ không trong `?rd=`: nginx không URL-encode được `$request_uri`, còn rewrite `/api` của Next
     viết lại query (đã thử: `rd=` bị encode lại, `&` tách thành tham số riêng, PromQL có `+` / `%2B` sẽ hỏng); query
     gốc là query cấp cao nhất thì viết lại vẫn giữ nghĩa.
+- **29/11 — G4-23, deeplink công cụ giám sát mở đúng cụm, đúng dữ liệu (phần áp tay lên server: G4-24):**
+  - Vì sao: URL Prometheus / Grafana / Jaeger / Alertmanager là `NEXT_PUBLIC_*` nướng lúc `next build`, CI không
+    truyền nên mọi image (testing lẫn production) mở công cụ của cụm testing (IP Tailscale cứng). Build-arg không sửa
+    được vì một image `sha-<commit>` dùng cho mọi môi trường.
+  - Chốt với Khuat Hieu 28/11: URL là cấu hình lúc chạy, lưu bảng `app_settings` (migration 005) của DB từng cụm,
+    `GET / PUT /settings/monitoring`; mọi người đọc, chỉ Team Lead sửa trên trang Cài đặt, có audit
+    `settings.monitoring.update` (kể cả bị chặn). Null = mặc định `http://<hostname đang mở dashboard>:<NodePort>`.
+    URL chỉ nhận `http(s)://host[:port][/path]`: không `javascript:` / `user:pass@` / query (link mở từ dashboard,
+    URL sai dẫn người dùng tới trang lạ). Không có DB thì giữ trong bộ nhớ tiến trình. Bộ an toàn nhóm K, S65–S67.
+  - PromQL thật trong evidence: `LiveDataSource` gắn vào mỗi chuỗi (`MetricSeries.query`) đúng biểu thức đã chạy,
+    thu hẹp nhãn về chuỗi đó (golden signals `{service="…"}`, tài nguyên lọc pod của service và gộp như code gộp,
+    cạnh gọi `{client, server}`; tỉ lệ lỗi cạnh = failed / request). `collect.py` chép vào `ref.query`. Câu gửi
+    Prometheus không đổi; replay không có PromQL nên evidence replay giữ nguyên; `ref` không vào prompt
+    (`EvidenceLedger.render` chỉ dùng `text`), nên không cần chạy lại Dev.
+  - Logs: bỏ link Grafana Explore (stack không có Loki, log đọc qua Kubernetes API); drawer hiện lệnh `kubectl logs`
+    đúng pod + khung giờ để copy. Jaeger cho evidence cạnh gọi tìm theo caller (`ref.client`): callee thường không
+    phát trace nên tìm theo callee ra trang trống; cạnh gọi có PromQL thì có thêm nút Prometheus.
+  - Chưa kiểm: trên testing sau CD (deeplink thật, Grafana không đăng nhập sau G4-24); test DB của S67 chạy ở CI.
 - **29/11 — G4-12, prompt ReAct v2 + tool `search_knowledge` (nối investigator react vào `diagnose()` đã xong ở G4-02):**
   - Khoảng trống so với ticket: tool RAG của react là `search_runbook`, gọi thẳng `store.search` không lọc nguồn, nên
     câu "ReAct gọi lại đúng `search_knowledge` của G4-08" (mục G4-08 bên dưới) chưa đúng. Nay tool tên
@@ -315,6 +448,17 @@
     0.300); service 0.933 / 0.967 (RAG mất `re2-ob-0061`); uncertain 3 / 7; path 0.900 / 0.767; 20/30 case có
     citation, 0 bị Verifier bỏ; chi phí p50 0,0013 USD. Vẫn dưới `baro` ở service + fault (0.533); cpu / disk 0/5.
     Chi tiết `eval/results/report.md`, mục G4-08. Giữ RAG bật mặc định.
+- **26/11 — G4-11, taxonomy loại lỗi trong prompt:**
+  - Lịch sử prompt: `rca_mvp.md` sửa 26/11 (G4-11): taxonomy fault + cách dùng dòng gợi ý thống kê; căn cứ chỉ từ
+    thẻ / số đo Train (G4-07, fit fault_hint trên Train RE2-SS), không từ Dev. Phần thêm nằm giữa
+    `<!-- G4-11 -->` … `<!-- /G4-11 -->`; test chặn rò rỉ id case / tên tập / tên service mới trong khối đó.
+  - Hai câu "CPU tăng theo memory leak" và "stress đĩa nhiều khi chỉ hiện bằng CPU" lấy từ thống kê thẻ Train
+    (G4-07); "gợi ý yếu nhất với disk / socket" lấy từ fit trên Train (đúng 52/90, disk 3/15, socket 0/15; prompt
+    không ghi số hay tên tập).
+  - Chặt hơn quy ước 22/11 ("mọi chỉnh prompt / config chỉ dựa trên Dev"): ở G4-11 tham số được fit và chọn trên
+    Train, Dev chỉ chạy **một lần** để lấy số cuối, không dùng để chỉnh tiếp.
+  - Sửa thêm sau lượt Train agent (chỉ dùng đáp án Train): LLM bỏ gợi ý ở 15/161 case và sai cả 15 (chủ yếu
+    delay→disk); prompt buộc theo gợi ý trừ khi có bằng chứng tự thân khác loại.
 - **26/11 — G4-07, thẻ sự cố tập Train cho RAG:**
   - Thẻ sinh **bằng code, không LLM** (`scripts/build_train_cards.py`) từ đề mù Train qua `ReplayDataSource` + đáp án
     Train, commit vào `knowledge/train_incidents/cards.jsonl` (215 thẻ) để init container `ingest-knowledge` nạp như

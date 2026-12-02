@@ -13,7 +13,8 @@ export type ErrorCode =
   | "ROLE_FORBIDDEN" | "SELF_APPROVAL_FORBIDDEN" | "ACTION_NOT_ALLOWED" | "FORBIDDEN"
   | "NOT_FOUND" | "INVALID_STATE" | "CHAOS_ALREADY_RUNNING"
   | "PROPOSAL_EXPIRED" | "CHAOS_COOLDOWN" | "VALIDATION_ERROR" | "NOT_IMPLEMENTED"
-  | "ALREADY_RETRACTED" | "KNOWLEDGE_LEAK" | "KNOWLEDGE_UNAVAILABLE";
+  | "ALREADY_RETRACTED" | "KNOWLEDGE_LEAK" | "KNOWLEDGE_UNAVAILABLE"
+  | "INCIDENT_NOT_ENDED" | "POSTMORTEM_CONFLICT";
 
 // ---------- auth ----------
 export type Role = "sre" | "lead";
@@ -38,7 +39,7 @@ export type Severity = "critical" | "error" | "warning" | "info";
 
 export interface Alert {
   id: string;
-  source: "alertmanager" | "pagerduty";
+  source: "alertmanager" | "pagerduty" | "anomaly"; // anomaly: detector nền G4-01
   dedup_key: string;
   status: "firing" | "resolved";
   acknowledged: boolean;
@@ -122,6 +123,24 @@ export interface Recommendation {
   rationale: string;
 }
 
+/** G5-19: kết luận chắc nhưng không có thao tác an toàn trong allowlist (không phải Proposal, không thực thi gì).
+ *  `source = "system"`: code điền (gợi ý bị lọc, policy chặn, LLM bỏ trống); `"agent"`: LLM tự nêu. */
+export type NoActionReason =
+  | "no_safe_action"
+  | "network_path"
+  | "external_dependency"
+  | "protected_target"
+  | "policy_blocked"
+  | "rejected_before";
+
+export interface NoAction {
+  reason: NoActionReason;
+  explanation: string; // ≤ 500
+  suggested_steps: string[]; // ≤ 5, bước cho người
+  handoff: string | null; // team nên nhận
+  source: "agent" | "system";
+}
+
 /** Tài liệu RAG kết luận dựa vào (G4-08), đã qua Verifier: chỉ ID có trong kết quả tra cứu của lượt chạy.
  *  Không phải bằng chứng của sự cố. Dashboard hiện ở trang chi tiết incident (G4-13). */
 export interface Citation {
@@ -149,6 +168,9 @@ export interface RCAResult {
   references: string[]; // = citations[].ref
   citations: Citation[];
   recommendation: Recommendation | null; // luôn null khi uncertain
+  // G5-19: luôn null khi uncertain, không bao giờ cùng recommendation. Status incident vẫn `uncertain` (phương án A).
+  // Tuỳ chọn vì RCA lưu trước G5-19 không có trường này.
+  no_action?: NoAction | null;
   runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
   cost_usd: number;
   elapsed_s: number;
@@ -224,6 +246,157 @@ export interface AuditLog {
   chain_ok: boolean;
   broken_at: number | null;
 }
+
+// GET /audit?incident_id=<id> (G5-04): cùng shape AuditLog, chỉ bản ghi thuộc incident — target là incident hoặc
+// proposal `p_…` của nó, hoặc detail.incident_id. Action "incident.view" = lần đầu một người mở chi tiết incident.
+// chain_ok / broken_at vẫn tính trên toàn bộ log.
+
+// ---------- post-mortem (G5-03, src/models/postmortem.py) ----------
+// GET /incidents/{id}/postmortem (SRE + Team Lead), PUT (chỉ SRE). Chỉ incident đã kết thúc
+// (resolved | failed | rejected | expired), còn lại 409 INCIDENT_NOT_ENDED.
+// Các phần là Markdown có chữ lấy từ alert bên ngoài: render KHÔNG cho HTML thô.
+export type PostMortemStatus = "draft" | "saved";
+
+export interface PostMortemSections {
+  timeline: string;
+  root_cause: string;
+  remediation: string;
+  outcome: string; // mỗi phần ≤ 20.000 ký tự
+}
+
+export interface PostMortemUpdate {
+  sections: PostMortemSections;
+  base_revision: number; // = revision đang sửa; lệch → 409 POSTMORTEM_CONFLICT
+}
+
+export interface PostMortem {
+  incident_id: string;
+  status: PostMortemStatus; // draft = bản tự sinh chưa ai lưu (revision 0)
+  revision: number;
+  sections: PostMortemSections;
+  markdown: string; // cả bài ghép từ 4 phần
+  generated_at: string;
+  saved_by: string | null;
+  saved_at: string | null;
+}
+
+// ---------- FinOps (G5-02, src/models/finops.py) ----------
+// GET /finops/summary?days=7 (SRE + Team Lead; days 1–31, gồm hôm nay). Chi phí LLM từ sổ llm_usage, USD do
+// backend tính từ token. "Ngày" theo giờ địa phương utc_offset_hours (mặc định +7). by_day đủ mọi ngày (0 nếu
+// không gọi). Phân vị nearest-rank. storage = "memory": backend không có Postgres, số mất khi restart.
+export type UsageComponent = "rca" | "chat" | "ingest" | "other";
+export type UsageKind = "llm" | "embedding";
+
+export interface UsageTotals {
+  cost_usd: number;
+  calls: number;
+  failed_calls: number; // lượt gọi lỗi (timeout, 5xx…)
+  input_tokens: number;
+  cached_input_tokens: number;
+  output_tokens: number;
+}
+
+export interface UsageGroup extends UsageTotals {
+  key: string; // tên thành phần / loại / model
+}
+
+export interface DayUsage {
+  date: string; // YYYY-MM-DD theo giờ địa phương
+  cost_usd: number;
+  calls: number;
+  by_component: Partial<Record<UsageComponent, number>>;
+}
+
+export interface Distribution {
+  count: number;
+  p50: number;
+  p90: number;
+  max: number;
+}
+
+export interface IncidentCost {
+  incident_id: string;
+  cost_usd: number;
+  calls: number;
+  runs: number; // số lần chẩn đoán
+  last_at: string;
+}
+
+export interface UserChatCost {
+  username: string;
+  cost_usd: number;
+  questions: number;
+  calls: number;
+}
+
+export interface BudgetStatus {
+  daily_budget_usd: number; // 0 = không đặt
+  today_cost_usd: number;
+  today_ratio: number | null;
+  over_budget: boolean;
+}
+
+export interface FinOpsSummary {
+  generated_at: string;
+  start: string;
+  end: string;
+  days: number;
+  utc_offset_hours: number;
+  currency: "USD";
+  storage: "postgres" | "memory";
+  totals: UsageTotals;
+  budget: BudgetStatus;
+  by_day: DayUsage[];
+  by_component: UsageGroup[];
+  by_kind: UsageGroup[];
+  by_model: UsageGroup[];
+  top_incidents: IncidentCost[]; // tối đa 10, component rca
+  chat_by_user: UserChatCost[];
+  per_incident_usd: Distribution;
+  per_chat_question_usd: Distribution;
+  llm_latency_ms: Distribution; // lượt gọi chat completion thành công
+  unrecorded_events: number;
+}
+
+// ---------- chat agent chỉ đọc (G5-06, src/models/schemas.py) ----------
+// POST /chat (SRE + Team Lead). Trả lời một phần vẫn là 200 với partial = true.
+export interface ChatRequest {
+  message: string;
+  session_id?: string;
+}
+
+export type ChatToolError = "unknown_tool" | "write_forbidden" | "bad_args" | "source_error";
+
+/** Một lần agent gọi tool chỉ đọc. */
+export interface ChatToolCall {
+  name: string;
+  args: Record<string, unknown>;
+  ok: boolean;
+  error: ChatToolError | null;
+}
+
+export interface ChatResponse {
+  response: string; // Markdown, có thể chứa chữ lấy từ log / alert: render chế độ không tin cậy
+  analysis: string; // tóm tắt một dòng; dashboard dùng tool_calls
+  session_id: string;
+  tool_calls: ChatToolCall[];
+  partial: boolean; // hết vòng tool / chạm trần chi phí / timeout
+  cost_usd: number;
+}
+
+// POST /chat/stream (G5-17): SSE, mỗi event `event: <tên>` + `data: <JSON>`; dòng `: ping` là heartbeat (bỏ qua).
+// Thứ tự: start → (status | tool_call)* → final | error. Lỗi trước khi mở stream (401, 422, 429) là HTTP thường.
+export type ChatStage = "guardrail" | "reason" | "act" | "finalize";
+
+export type ChatStreamEvent =
+  | { event: "start"; data: { session_id: string } }
+  /** Agent BẮT ĐẦU một chặng; stage = "act" kèm tên tool sắp chạy. iteration từ 1. */
+  | { event: "status"; data: { stage: ChatStage; iteration: number; tools: string[] } }
+  /** Một tool vừa chạy xong. */
+  | { event: "tool_call"; data: ChatToolCall }
+  /** Event cuối khi thành công, cùng body với POST /chat (hết giờ: partial = true, kèm tool đã chạy). */
+  | { event: "final"; data: ChatResponse }
+  | { event: "error"; data: { code: string; message: string } };
 
 // ---------- chaos ----------
 export type ScenarioId =
@@ -366,4 +539,24 @@ export interface RunbookDetail {
   with_vector: boolean;
   updated_at: string | null;
   markdown: string; // toàn văn dựng lại, để hiển thị nhanh
+}
+
+// ---------------- Cài đặt: URL công cụ giám sát (G4-23) ----------------
+export type MonitoringTool = "prometheus" | "grafana" | "jaeger" | "alertmanager";
+
+/** Body của PUT /settings/monitoring: thay cả bộ; null / "" = dùng mặc định http://<hostname>:<NodePort>. */
+export interface MonitoringUrlsUpdate {
+  prometheus_url: string | null;
+  grafana_url: string | null;
+  jaeger_url: string | null;
+  alertmanager_url: string | null;
+}
+
+/** GET /settings/monitoring (mọi người đã đăng nhập). */
+export interface MonitoringSettings extends MonitoringUrlsUpdate {
+  default_ports: Record<MonitoringTool, number>;
+  /** Namespace của app đang chẩn đoán (app profile), để dựng lệnh kubectl logs. */
+  app_namespace: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
 }

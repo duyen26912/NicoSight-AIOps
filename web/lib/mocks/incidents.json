@@ -1,5 +1,35 @@
 [
   {
+    "id": "inc-5d7e9f1a3b",
+    "status": "uncertain",
+    "severity": "critical",
+    "services": [
+      "frontend"
+    ],
+    "root_cause": "productcatalogservice",
+    "confidence": "medium",
+    "alert_ids": [
+      "al_6"
+    ],
+    "opened_at": "2026-11-20T03:30:00Z",
+    "last_alert_at": "2026-11-20T03:30:00Z",
+    "resolved_at": null,
+    "timeline": [
+      {
+        "at": "2026-11-20T03:30:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: ServiceLatencyP99High",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-20T03:31:48Z",
+        "kind": "diagnosis_finished",
+        "message": "Giao SRE: đã xác định nguyên nhân, không có thao tác an toàn (network_path)",
+        "alert_id": null
+      }
+    ]
+  },
+  {
     "id": "inc-c41d0e9b52",
     "status": "uncertain",
     "severity": "warning",

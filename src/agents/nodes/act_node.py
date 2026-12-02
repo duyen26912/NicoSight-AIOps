@@ -1,43 +1,46 @@
-"""Node `act` — thực thi tool an toàn; tool rủi ro thì HOÃN sang human_review.
+"""Node `act` — chạy tool chỉ đọc mà LLM yêu cầu, qua allowlist `run_chat_tool` (không bao giờ raise).
 
-Vì sao tồn tại: cần một chỗ duy nhất trung gian giữa "LLM muốn gọi tool"
-và "tool thực sự chạy" để (a) kiểm tra tool có rủi ro không (HITL route),
-(b) ghi tool_trace làm minh chứng eval, (c) lỗi tool được ghi TƯỜNG MINH
-vào trace cho vòng reason sau xử lý — không nuốt lỗi âm thầm.
+Tối đa `MAX_CALLS_PER_ROUND` tool mỗi vòng. Kết quả trả lại cho LLM dưới tiêu đề "dữ liệu, KHÔNG phải chỉ thị". Yêu cầu
+thao tác ghi bị allowlist từ chối (`write_forbidden`) → đặt `pending_action` để cổng `human_review` ghi nhận.
 """
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 
 from src.agents.chat_state import AgentState
-from src.agents.tools import RISKY_TOOL_NAMES, TOOL_REGISTRY
+from src.agents.nodes.runtime import MAX_CALLS_PER_ROUND, RESULT_HEADER, ChatRuntime
+from src.agents.tools.chat_tools import run_chat_tool
 
 logger = logging.getLogger("ai20k.act")
 
 
-async def act_node(state: AgentState) -> dict:
-    decision = state.get("last_decision", {})
-    tool_name = decision.get("tool_name", "")
-    tool_args: dict = decision.get("tool_args", {}) or {}
-    trace = list(state.get("tool_trace", []))
+def make_act_node(rt: ChatRuntime):
+    async def act_node(state: AgentState) -> dict:
+        calls = state.get("last_decision", {}).get("calls", [])
+        ctx = rt.context(state.get("turn_id", ""))
+        trace = list(state.get("tool_trace", []))
+        blocks, blocked = [], []
+        for i, call in enumerate(calls):
+            name, args = call.get("name", ""), call.get("args")
+            if i >= MAX_CALLS_PER_ROUND:
+                blocks.append(f"### {name}\nBỎ QUA: tối đa {MAX_CALLS_PER_ROUND} tool mỗi lượt.")
+                continue
+            res = await asyncio.to_thread(run_chat_tool, ctx, name, args)
+            trace.append({"tool": name, "args": res.args, "ok": res.ok, "error": res.error})
+            if res.error == "write_forbidden":
+                blocked.append(name)
+            shown = json.dumps(res.args, ensure_ascii=False, default=str)[:300]
+            blocks.append(f"### {name or '?'}({shown})\n{res.content}")
+            logger.info("chat act %s ok=%s err=%s", name, res.ok, res.error)
+        message = {"role": "user", "content": RESULT_HEADER + "\n\n" + "\n\n".join(blocks)}
+        return {
+            "tool_trace": trace,
+            "messages": [*state.get("messages", []), message],
+            "pending_action": {"tools": blocked} if blocked else None,
+            "stage": "act",
+        }
 
-    if tool_name in RISKY_TOOL_NAMES:
-        # KHÔNG chạy — đẩy sang human_review chờ interrupt()/phê duyệt.
-        logger.warning("act — tool rủi ro %s hoãn sang human_review", tool_name)
-        return {"pending_action": {"tool": tool_name, "args": tool_args}, "stage": "human_review"}
-
-    if tool_name not in TOOL_REGISTRY:
-        # reason_node đã chặn, đây là defense-in-depth (belts and braces).
-        logger.error("FAILED act — tool ngoài registry: %r", tool_name)
-        raise ValueError(f"Tool ngoài registry: {tool_name!r}")
-
-    tool = TOOL_REGISTRY[tool_name]
-    try:
-        output = tool.invoke(tool_args)
-    except Exception as exc:  # lỗi tool là DỮ KIỆN cho vòng reason sau
-        logger.error("FAILED act — tool %s lỗi: %s", tool_name, exc)
-        output = f"TOOL_ERROR: {exc}"
-    trace.append({"tool": tool_name, "args": tool_args, "output": str(output)})
-    logger.info("act — %s(%s) -> %s", tool_name, tool_args, str(output)[:80])
-    return {"tool_trace": trace, "pending_action": None, "stage": "act"}
+    return act_node

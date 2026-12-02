@@ -8,13 +8,17 @@ import { CheckIcon, CopyIcon, InfoIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { alertCountLabel, formatDateTime, incidentSummary } from "@/components/incident-display";
+import { alertCountLabel, formatDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-const SOURCE_LABEL: Record<string, string> = { alertmanager: "Alertmanager", pagerduty: "PagerDuty" };
+const SOURCE_LABEL: Record<string, string> = {
+  alertmanager: "Alertmanager",
+  pagerduty: "PagerDuty",
+  anomaly: "Detector bất thường",
+};
 
 const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
 
@@ -97,7 +101,7 @@ export function IncidentInfoCard({ incident, className }: { incident: IncidentDe
           <SeverityBadge severity={incident.severity} />
         </Row>
         <Row label="Trạng thái">
-          <StatusBadge status={incident.status} />
+          <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
         </Row>
         {incident.resolved_at ? (
           <Row label="Xử lý xong">

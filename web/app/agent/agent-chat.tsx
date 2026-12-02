@@ -1,30 +1,34 @@
 "use client";
 
-// Trang AI Agent: chat với agent ReAct của backend (POST /api/v1/chat, src/api/routes.py).
+// Trang AI Agent: chat với agent ReAct của backend (POST /api/v1/chat/stream, src/api/routes.py).
+// - G5-18: đọc SSE (chat-stream.ts): chữ trạng thái theo chặng, tool call hiện ngay khi chạy xong, nút Dừng (AbortController).
+//   Tin đang chạy nằm ở state `live`, KHÔNG nằm trong `messages` nên không bị lưu vào lịch sử; xong mới thêm tin cuối.
+//   Backend cũ (404) tự lùi về POST /chat.
 // - session_id giữ trong state, gửi lại mỗi lượt để agent nhớ ngữ cảnh (thread của checkpointer).
-// - Agent dừng ở HITL interrupt (phản hồi bắt đầu bằng "[CẦN PHÊ DUYỆT]") → hiện nút Duyệt / Từ chối CHO TEAM LEAD,
-//   gọi POST /api/v1/chat/resume với resume = "approve" | "reject". Backend route này chưa kiểm đăng nhập / vai trò
-//   (gap backend, đã báo) nên giao diện ẩn nút với vai trò khác; lỗi khi gửi thì giữ nút để thử lại.
-// - "analysis" (tóm tắt tool trace) hiện dạng thu gọn dưới câu trả lời.
-// - NEXT_PUBLIC_USE_MOCKS=1: không gọi backend, trả lời mẫu sau ~0.8 s.
+// - Chat CHỈ ĐỌC (G5-06): không có nút duyệt; thay đổi hệ thống chỉ qua đề xuất trên trang incident.
+// - Câu trả lời render Markdown chế độ `untrusted` (không HTML thô, ảnh, link ngoài); tool đã gọi thu gọn mặc định.
+// - NEXT_PUBLIC_USE_MOCKS=1: không gọi backend, giả lập stream có độ trễ (mockChatStream; "/429", "/error" để thử lỗi).
 // - Lịch sử (cột trái / Sheet trên màn hẹp): lưu trên trình duyệt theo tài khoản (chat-history.ts) vì backend không có
-//   API lịch sử. Mở lại cuộc cũ = dùng lại session_id. Yêu cầu phê duyệt của cuộc mở lại từ lịch sử KHÔNG hiện nút
-//   (thread agent có thể đã mất khi backend khởi động lại) — chỉ cuộc phát sinh yêu cầu trong lần mở trang này mới duyệt được.
-import { BotIcon, CheckIcon, ChevronDownIcon, HistoryIcon, LoaderCircleIcon, PlusIcon, SendHorizontalIcon, UserIcon, XIcon } from "lucide-react";
+//   API lịch sử. Mở lại cuộc cũ = dùng lại session_id.
+import { BotIcon, HistoryIcon, LoaderCircleIcon, PlusIcon, SendHorizontalIcon, SquareIcon, UserIcon } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 
 import { formatClock } from "@/components/incident-display";
+import { MarkdownLite } from "@/components/markdown-lite";
 import { PageHeader } from "@/components/page-header";
 import { errorCode, errorMessage } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
-import { api, ApiError } from "@/lib/api";
+import { ApiError } from "@/lib/api";
 import { USE_MOCKS, useAuth } from "@/lib/auth";
+import type { ChatRequest, ChatToolCall } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { isRateLimited, RATE_LIMITED_MESSAGE, SUGGESTIONS } from "./chat";
+import { AnswerMeta, PartialNotice, ToolCallList } from "./chat-details";
 import {
   clearConversations,
   loadConversations,
@@ -36,13 +40,17 @@ import {
   type Conversation,
   type StoredMessage,
 } from "./chat-history";
+import {
+  failStream,
+  initialStreamState,
+  mockChatStream,
+  reduceStream,
+  stageLabel,
+  stopStream,
+  streamChat,
+  type StreamState,
+} from "./chat-stream";
 import { HistoryPanel } from "./history-panel";
-
-interface ChatResponse {
-  response: string;
-  analysis: string;
-  session_id: string;
-}
 
 type Role = "user" | "agent" | "error";
 
@@ -50,34 +58,26 @@ interface Message {
   id: number;
   role: Role;
   text: string;
-  analysis?: string;
   at: Date;
-  /** Agent đang chờ phê duyệt hành động rủi ro (HITL). */
-  needsApproval?: boolean;
+  toolCalls?: ChatToolCall[];
+  partial?: boolean;
+  costUsd?: number;
 }
 
-const APPROVAL_PREFIX = "[CẦN PHÊ DUYỆT]";
-
-const toStored = (m: Message): StoredMessage => ({
-  role: m.role,
-  text: m.text,
-  analysis: m.analysis,
-  at: m.at.toISOString(),
-  needsApproval: m.needsApproval,
+const toStored = ({ role, text, at, toolCalls, partial, costUsd }: Message): StoredMessage => ({
+  role,
+  text,
+  at: at.toISOString(),
+  toolCalls,
+  partial,
+  costUsd,
 });
 const fromStored = (m: StoredMessage, id: number): Message => ({ ...m, id, at: new Date(m.at) });
 
-const SUGGESTIONS = [
-  "Tóm tắt các incident đang mở",
-  "Vì sao productcatalogservice bị chậm?",
-  "Đề xuất cách xử lý khi CPU của cartservice tăng cao",
-  "Giải thích quy trình phê duyệt đề xuất khắc phục",
-];
-
 /** ID phiên chat (32 ký tự hex). `crypto.randomUUID` chỉ có trong secure context (HTTPS / localhost); dashboard testing
  *  chạy HTTP qua IP Tailscale nên dùng `getRandomValues` (có cả khi không phải secure context). */
-/** Icon agent (robot 3D, nền trong suốt): avatar bên trái tin của agent; bản lớn ở màn hình chưa chat. */
-const AGENT_ICON = "/brand/agent-robot-blue.png";
+/** Icon agent (robot đeo tai nghe, nền trong suốt): avatar bên trái tin của agent; bản lớn ở màn hình chưa chat. */
+const AGENT_ICON = "/brand/agent-robot-glow.png";
 
 function AgentAvatar({ className }: { className?: string }) {
   return (
@@ -92,45 +92,12 @@ const newSessionId = () => {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 };
 
-async function mockChat(message: string, session_id: string, resume?: string): Promise<ChatResponse> {
-  await new Promise((r) => setTimeout(r, 800));
-  if (resume) {
-    return {
-      response: resume === "approve" ? "Đã thực hiện hành động sau khi được phê duyệt (dữ liệu mock)." : "Đã huỷ hành động theo yêu cầu (dữ liệu mock).",
-      analysis: "",
-      session_id,
-    };
-  }
-  if (/khởi động lại|restart|rollback/i.test(message)) {
-    return { response: `${APPROVAL_PREFIX} restart deployment cartservice (namespace demo)`, analysis: "HITL interrupt", session_id };
-  }
-  return {
-    response: `Đây là câu trả lời mẫu cho: "${message}". Khi chạy với backend thật, agent sẽ tra cứu knowledge base và các công cụ để trả lời.`,
-    analysis: "search_knowledge({'query': '…'}) -> 3 tài liệu liên quan",
-    session_id,
-  };
-}
-
-function Bubble({
-  m,
-  onDecide,
-  deciding,
-  canDecide,
-  stale = false,
-}: {
-  m: Message;
-  onDecide: (resume: "approve" | "reject") => void;
-  deciding: boolean;
-  /** Chỉ Team Lead: POST /chat/resume ở backend CHƯA kiểm đăng nhập / vai trò, nên giao diện phải chặn. */
-  canDecide: boolean;
-  /** Yêu cầu phê duyệt mở lại từ lịch sử (không phát sinh trong lần mở trang này): không cho duyệt. */
-  stale?: boolean;
-}) {
-  const [showTrace, setShowTrace] = useState(false);
+function Bubble({ m }: { m: Message }) {
   const mine = m.role === "user";
+  const agent = m.role === "agent";
   return (
     <li className={cn("flex gap-3", mine && "flex-row-reverse")}>
-      {m.role === "agent" ? (
+      {agent ? (
         <AgentAvatar />
       ) : (
         <span
@@ -146,50 +113,16 @@ function Bubble({
       <div className={cn("flex max-w-[80%] min-w-0 flex-col gap-1", mine && "items-end")}>
         <div
           className={cn(
-            "rounded-2xl px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap",
-            mine && "rounded-tr-sm bg-primary text-primary-foreground",
-            m.role === "agent" && "rounded-tl-sm bg-muted text-foreground",
-            m.role === "error" && "rounded-tl-sm border border-destructive/30 bg-destructive/5 text-destructive",
+            "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words",
+            mine && "rounded-tr-sm bg-primary whitespace-pre-wrap text-primary-foreground",
+            agent && "rounded-tl-sm bg-muted text-foreground",
+            m.role === "error" && "rounded-tl-sm border border-destructive/30 bg-destructive/5 whitespace-pre-wrap text-destructive",
           )}
         >
-          {m.text}
+          {agent ? <MarkdownLite source={m.text} untrusted /> : m.text}
         </div>
-        {m.needsApproval && stale ? (
-          <p className="px-1 text-sm text-muted-foreground">
-            Yêu cầu phê duyệt từ phiên trước, không còn duyệt được ở đây. Gửi lại yêu cầu để agent hỏi duyệt lại.
-          </p>
-        ) : null}
-        {m.needsApproval && !stale && !canDecide ? (
-          <p className="px-1 text-sm text-muted-foreground">Chỉ Team Lead được duyệt hành động rủi ro của agent.</p>
-        ) : null}
-        {m.needsApproval && !stale && canDecide ? (
-          <div className="flex gap-2">
-            <Button size="sm" onClick={() => onDecide("approve")} disabled={deciding}>
-              <CheckIcon aria-hidden /> Duyệt
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => onDecide("reject")} disabled={deciding}>
-              <XIcon aria-hidden /> Từ chối
-            </Button>
-          </div>
-        ) : null}
-        <div className="flex items-center gap-2 px-1 text-xs text-muted-foreground">
-          <span>{formatClock(m.at)}</span>
-          {m.analysis && !m.needsApproval ? (
-            <button
-              type="button"
-              onClick={() => setShowTrace((v) => !v)}
-              className="inline-flex items-center gap-0.5 rounded hover:text-foreground"
-              aria-expanded={showTrace}
-            >
-              Các bước agent <ChevronDownIcon className={cn("size-3.5 transition-transform", showTrace && "rotate-180")} aria-hidden />
-            </button>
-          ) : null}
-        </div>
-        {showTrace && m.analysis ? (
-          <pre className="max-w-full overflow-x-auto rounded-lg bg-muted/60 p-2.5 font-mono text-xs whitespace-pre-wrap text-muted-foreground">
-            {m.analysis.split("; ").join("\n")}
-          </pre>
-        ) : null}
+        {m.partial ? <PartialNotice /> : null}
+        <AnswerMeta time={formatClock(m.at)} toolCalls={m.toolCalls} costUsd={m.costUsd} />
       </div>
     </li>
   );
@@ -197,10 +130,11 @@ function Bubble({
 
 export function AgentChat() {
   const { user } = useAuth();
-  const isLead = user?.role === "lead";
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  const [live, setLive] = useState<StreamState | null>(null); // tin agent đang chạy (stream)
+  const abortRef = useRef<AbortController | null>(null);
   const [sessionId, setSessionId] = useState(newSessionId);
   const nextId = useRef(1);
 
@@ -209,8 +143,6 @@ export function AgentChat() {
   const [saved, setSaved] = useState<Conversation[]>([]);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false); // Sheet trên màn hẹp
-  /** Các phiên có yêu cầu phê duyệt phát sinh trong lần mở trang này (duyệt được). */
-  const [liveApprovals, setLiveApprovals] = useState<ReadonlySet<string>>(() => new Set());
 
   // Đọc lịch sử khi biết tài khoản (callback hẹn giờ: không setState trực tiếp trong effect).
   useEffect(() => {
@@ -237,57 +169,67 @@ export function AgentChat() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, sending]);
+  }, [messages, sending, live]);
+
+  // Rời trang khi đang chạy: huỷ stream để backend huỷ graph.
+  useEffect(() => () => abortRef.current?.abort(), []);
 
   const push = (m: Omit<Message, "id" | "at">) => setMessages((prev) => [...prev, { ...m, id: nextId.current++, at: new Date() }]);
 
-  const handle = async (call: () => Promise<ChatResponse>, onSuccess?: () => void) => {
+  const send = async (text: string) => {
+    const message = text.trim();
+    if (!message || sending) return;
+    setInput("");
+    push({ role: "user", text: message });
     setSending(true);
-    try {
-      const res = await call();
-      onSuccess?.();
-      const needsApproval = res.response.startsWith(APPROVAL_PREFIX);
-      if (needsApproval) setLiveApprovals((prev) => new Set(prev).add(sessionId));
+    const body: ChatRequest = { message, session_id: sessionId };
+    const pushError = (err: ApiError, toolCalls?: ChatToolCall[]) =>
       push({
-        role: "agent",
-        text: needsApproval ? `Agent cần phê duyệt trước khi thực hiện: ${res.response.slice(APPROVAL_PREFIX.length).split(". POST")[0].trim()}` : res.response || "(Agent không trả lời)",
-        analysis: res.analysis,
-        needsApproval,
+        role: "error",
+        text: isRateLimited(err) ? RATE_LIMITED_MESSAGE : `Không gửi được tin nhắn (${errorCode(err)}): ${errorMessage(err)}`,
+        toolCalls,
       });
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+    try {
+      let st = initialStreamState;
+      setLive(st);
+      try {
+        const events = USE_MOCKS ? mockChatStream(message, sessionId, ctrl.signal) : streamChat(body, ctrl.signal);
+        for await (const ev of events) {
+          st = reduceStream(st, ev);
+          setLive(st);
+        }
+      } catch (e) {
+        if (!ctrl.signal.aborted) throw e; // lỗi HTTP trước khi mở stream: xử lý ở catch ngoài
+        st = stopStream(st);
+      }
+      st = failStream(st, { code: "STREAM_ENDED", message: "Stream kết thúc sớm" }); // chỉ đổi nếu vẫn "running"
+      if (st.phase === "done" && st.response) {
+        push({
+          role: "agent",
+          text: st.response.response || "(Agent không trả lời)",
+          toolCalls: st.toolCalls,
+          partial: st.response.partial,
+          costUsd: st.response.cost_usd,
+        });
+      } else if (st.phase === "stopped") {
+        push({ role: "agent", text: "Đã dừng: agent chưa trả lời xong.", toolCalls: st.toolCalls });
+      } else {
+        const e = st.error;
+        push({ role: "error", text: `Agent gặp lỗi${e ? ` (${e.code}): ${e.message}` : ""}`, toolCalls: st.toolCalls });
+      }
     } catch (e) {
-      const err = e instanceof ApiError ? e : new ApiError(0, "NETWORK_ERROR", "không kết nối được backend");
-      push({ role: "error", text: `Không gửi được tin nhắn (${errorCode(err)}): ${errorMessage(err)}` });
+      pushError(e instanceof ApiError ? e : new ApiError(0, "NETWORK_ERROR", "không kết nối được backend"));
     } finally {
+      abortRef.current = null;
+      setLive(null);
       setSending(false);
       inputRef.current?.focus();
     }
   };
 
-  const send = (text: string) => {
-    const message = text.trim();
-    if (!message || sending) return;
-    setInput("");
-    push({ role: "user", text: message });
-    void handle(() =>
-      USE_MOCKS
-        ? mockChat(message, sessionId)
-        : api<ChatResponse>("/chat", { method: "POST", body: JSON.stringify({ message, session_id: sessionId }) }),
-    );
-  };
-
-  const decide = (resume: "approve" | "reject") => {
-    if (sending || !isLead || !liveApprovals.has(sessionId)) return;
-    // Ghi lại lựa chọn như một lượt của người dùng. Nút ở tin đang chờ CHỈ bỏ khi backend nhận lệnh; lỗi (500 / mất
-    // mạng) thì nút còn nguyên để thử lại — thread LangGraph vẫn đang dừng ở interrupt.
-    push({ role: "user", text: resume === "approve" ? "Duyệt" : "Từ chối" });
-    void handle(
-      () =>
-        USE_MOCKS
-          ? mockChat("", sessionId, resume)
-          : api<ChatResponse>("/chat/resume", { method: "POST", body: JSON.stringify({ session_id: sessionId, resume }) }),
-      () => setMessages((prev) => prev.map((m) => (m.needsApproval ? { ...m, needsApproval: false } : m))),
-    );
-  };
+  const stop = () => abortRef.current?.abort();
 
   const reset = () => {
     setSaved(loadConversations(key));
@@ -340,13 +282,13 @@ export function AgentChat() {
 
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
-    send(input);
+    void send(input);
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      send(input);
+      void send(input);
     }
   };
 
@@ -392,7 +334,8 @@ export function AgentChat() {
                 <div>
                   <h2 className="text-lg font-semibold">Bạn cần agent hỗ trợ gì?</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    Agent có thể tra cứu tài liệu vận hành và đề xuất hành động. Hành động rủi ro luôn cần bạn duyệt trước.
+                    Agent tra cứu incident, alert, metrics, log và tài liệu vận hành. Agent chỉ đọc: muốn khắc phục thì tạo đề
+                    xuất trên trang incident.
                   </p>
                 </div>
                 <div className="grid w-full gap-2 sm:grid-cols-2">
@@ -400,7 +343,7 @@ export function AgentChat() {
                     <button
                       key={s}
                       type="button"
-                      onClick={() => send(s)}
+                      onClick={() => void send(s)}
                       className="rounded-xl border bg-card px-3.5 py-2.5 text-left text-sm transition-colors outline-none hover:border-primary/40 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       {s}
@@ -411,20 +354,18 @@ export function AgentChat() {
             ) : (
               <ul className="mx-auto flex max-w-3xl flex-col gap-5">
                 {messages.map((m) => (
-                  <Bubble
-                    key={m.id}
-                    m={m}
-                    onDecide={decide}
-                    deciding={sending}
-                    canDecide={isLead}
-                    stale={!liveApprovals.has(sessionId)}
-                  />
+                  <Bubble key={m.id} m={m} />
                 ))}
                 {sending ? (
-                  <li className="flex items-center gap-3 text-sm text-muted-foreground">
+                  <li className="flex gap-3 text-sm text-muted-foreground">
                     <AgentAvatar />
-                    <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />
-                    Agent đang xử lý…
+                    <div className="flex min-w-0 max-w-[80%] flex-col gap-2 pt-1.5">
+                      <p className="flex items-center gap-2">
+                        <LoaderCircleIcon className="size-4 shrink-0 animate-spin" aria-hidden />
+                        {live ? stageLabel(live) : "Agent đang xử lý…"}
+                      </p>
+                      {live?.toolCalls.length ? <ToolCallList calls={live.toolCalls} /> : null}
+                    </div>
                   </li>
                 ) : null}
               </ul>
@@ -446,9 +387,15 @@ export function AgentChat() {
                 className="max-h-40 min-h-11 resize-none rounded-2xl px-4 py-2.5"
                 autoFocus
               />
-              <Button type="submit" size="icon-lg" className="size-11 rounded-full" disabled={sending || !input.trim()} aria-label="Gửi">
-                <SendHorizontalIcon aria-hidden />
-              </Button>
+              {live ? (
+                <Button type="button" size="icon-lg" variant="outline" className="size-11 rounded-full" onClick={stop} aria-label="Dừng">
+                  <SquareIcon aria-hidden />
+                </Button>
+              ) : (
+                <Button type="submit" size="icon-lg" className="size-11 rounded-full" disabled={sending || !input.trim()} aria-label="Gửi">
+                  <SendHorizontalIcon aria-hidden />
+                </Button>
+              )}
             </div>
           </form>
         </Card>

@@ -5,7 +5,7 @@ Agent MVP không tự gọi tool: code đọc sẵn mọi nguồn cho 5 nghi ph�
 - mọi evidence trong kết luận đều truy ngược được dữ liệu thật (grounding đo tự động);
 - số lời gọi LLM cố định (1, tối đa 2 khi phải sửa JSON) → chi phí và thời gian dự đoán được.
 
-Nguồn: golden signals (`ds.metrics`), tài nguyên + số restart (`ds.resources`, chỉ live), trạng thái pod
+Nguồn: golden signals (`ds.metrics`), tài nguyên (`ds.resources`: live cpu_cores / memory / restart…; replay cpu / memory / diskio / socket / workload), trạng thái pod
 (`ds.pods`, chỉ live), log lỗi (`ds.logs`), trace (`ds.traces`), cạnh gọi lỗi (service graph: tổng lỗi cả cửa sổ, p99 theo cạnh `ds.edge_latency`,
 tỉ lệ lỗi theo cạnh có so nền `ds.edge_errors`), alert.
 Lỗi đọc một nguồn không chặn các nguồn khác: ghi vào `notes` để LLM biết thiếu gì.
@@ -26,6 +26,8 @@ from statistics import fmean, median
 from typing import Protocol
 
 from src.datasources.base import DataSource, LogLine, MetricSeries, TimeWindow
+from src.evidence.deviation import SIGNAL_LABELS, deviations, raised
+from src.evidence.fault_hint import hint_evidence
 from src.evidence.topology import ServiceGraph, uninstrumented
 from src.models.incident import Alert
 from src.models.rca import Evidence, EvidenceSource, Suspect
@@ -88,9 +90,10 @@ def collect_evidence(
         report.counts[name.split(" ")[0]] = report.counts.get(name.split(" ")[0], 0) + len(ledger) - before
 
     read_alerts(alerts, ledger)
-    guarded("metrics", lambda: read_golden_signals(ds, window, services, split, ledger))
+    kept: list[MetricSeries] = []  # chuỗi đã đọc, dùng lại cho gợi ý loại lỗi (không đọc nguồn lần 2)
+    guarded("metrics", lambda: read_golden_signals(ds, window, services, split, ledger, keep=kept))
     if getattr(ds, "resources", None) is not None:
-        guarded("resources", lambda: read_resources(ds, window, services, split, ledger))
+        guarded("resources", lambda: read_resources(ds, window, services, split, ledger, keep=kept))
     if getattr(ds, "edge_latency", None) is not None:
         guarded("edges", lambda: read_edge_latency(ds, window, services, split, ledger))
     if getattr(ds, "edge_errors", None) is not None:
@@ -105,6 +108,7 @@ def collect_evidence(
         else:
             guarded(f"traces {svc}", lambda svc=svc: read_traces(ds, svc, window, ledger))
     guarded("topology", lambda: read_edge_errors(graph, set(services), ledger))
+    guarded("fault_hint", lambda: read_fault_hint(kept, fault_hint_cuts(ds, services, split), ledger))
     return report
 
 
@@ -122,19 +126,39 @@ def read_alerts(alerts: list[Alert], sink: EvidenceSink) -> None:
 
 
 def read_golden_signals(ds: DataSource, window: TimeWindow, services: list[str], split: dict[str, datetime],
-                        sink: EvidenceSink) -> None:
-    """Golden signals (error ratio / p99 / request rate) nền → gần đây. Chỉ ghi service có mốc trong `split`."""
-    _series_evidence(ds.metrics(window, services), split, sink, "metrics.golden")
+                        sink: EvidenceSink, keep: list[MetricSeries] | None = None) -> None:
+    """Golden signals (error ratio / p99 / request rate) nền → gần đây. Chỉ ghi service có mốc trong `split`.
+    `keep`: nếu có, nối các chuỗi đã đọc vào đó (G4-11: gợi ý loại lỗi dùng lại, không đọc nguồn lần 2)."""
+    series = ds.metrics(window, services)
+    if keep is not None:
+        keep.extend(series)
+    _series_evidence(series, split, sink, "metrics.golden")
 
 
 def read_resources(ds: DataSource, window: TimeWindow, services: list[str], split: dict[str, datetime],
-                   sink: EvidenceSink) -> bool:
-    """CPU / memory / throttle / restart. False khi datasource không có `resources` (không đọc gì)."""
+                   sink: EvidenceSink, keep: list[MetricSeries] | None = None) -> bool:
+    """CPU / memory / throttle / restart (live); cpu / memory / diskio / socket / workload (replay). False khi
+    datasource không có `resources` (không đọc gì). `keep` như `read_golden_signals`."""
     resources = getattr(ds, "resources", None)
     if resources is None:
         return False
-    _series_evidence(resources(window, services), split, sink, "metrics.resources")
+    series = resources(window, services)
+    if keep is not None:
+        keep.extend(series)
+    _series_evidence(series, split, sink, "metrics.resources")
     return True
+
+
+def fault_hint_cuts(ds: DataSource, services: list[str], split: dict[str, datetime]) -> dict[str, datetime]:
+    """Mốc đo gợi ý loại lỗi (G4-11): replay = `alert_time` như thẻ sự cố Train; live = mốc chia của từng nghi phạm."""
+    alert_time = getattr(ds, "alert_time", None)
+    return {svc: alert_time for svc in services} if alert_time else {s: split[s] for s in services if s in split}
+
+
+def read_fault_hint(series: list[MetricSeries], cuts: dict[str, datetime], sink: EvidenceSink) -> None:
+    """Một dòng "Gợi ý thống kê loại lỗi" / service trong `cuts` (G4-11, `src/evidence/fault_hint.py`), từ chuỗi đã đọc
+    bằng `read_golden_signals` / `read_resources` (truyền `keep`)."""
+    hint_evidence(series, cuts, sink)
 
 
 def read_edge_latency(ds: DataSource, window: TimeWindow, services: list[str], split: dict[str, datetime],
@@ -220,7 +244,49 @@ def _is_anomalous(signal: str, base: float, recent: float, peak: float) -> bool:
 _MIN_ABS = {"latency_p99_seconds": 0.05, "cpu_cores": 0.05, "memory_bytes": 20 * 2**20}
 
 
+def _with_query(ref: dict, query: str | None) -> dict:
+    """Thêm PromQL đã chạy (`MetricSeries.query`, G4-23) vào ref cho deeplink Prometheus. Không có (replay) thì giữ
+    nguyên ref: evidence replay không đổi. `ref` không vào prompt (`EvidenceLedger.render` chỉ dùng `text`)."""
+    return {**ref, "query": query} if query else ref
+
+
+# Tín hiệu tài nguyên của replay RCAEval (`src/datasources/replay.py` giữ nguyên tên indicator, đơn vị chưa rõ nên
+# không gắn đơn vị; nhãn lấy từ `SIGNAL_LABELS` cho khớp thẻ Train). `error` của RCAEval không đưa vào: đã có
+# `error_ratio` từ trace.
+# Đo trên Train (4aeb3fc, trước khi thêm `ZERO_BASE_MIN` của src/evidence/deviation.py): tín hiệu đúng loại lỗi ở service gốc được đánh dấu —
+# re1-ob cpu 25/25, mem 25/25; re2-ss cpu 15/15, disk 9/14, mem 15/15, socket 5/15. Tín hiệu thô của service không
+# phải gốc bị đánh dấu — cpu 76/838, diskio 5/239, socket 29/361, workload 18/449.
+_RAW_FMT = {
+    "cpu": (SIGNAL_LABELS["cpu"], lambda v: f"{v:.2f}"),
+    "diskio": (SIGNAL_LABELS["diskio"], lambda v: f"{v:.3g}"),
+    "socket": (SIGNAL_LABELS["socket"], lambda v: f"{v:.0f}"),
+    "workload": (SIGNAL_LABELS["workload"], lambda v: f"{v:.3g}"),
+}
+
+
+def _raw_anomaly(ms: MetricSeries, cut: datetime) -> tuple[bool, str]:
+    """Dấu `[bất thường]` và chuỗi `(×tỉ lệ)` cho tín hiệu replay, theo `raised()` của `src.evidence.deviation`.
+
+    Cùng thước với thẻ sự cố Train (G4-07): z theo IQR của nền VÀ lệch tương đối ≥ 10%, nên không ăn theo ngưỡng
+    tuyệt đối của tín hiệu live (đơn vị replay khác). Cố ý chỉ xét trung bình sau mốc chia (không xét giá trị
+    "hiện tại" như nhánh live), để cùng thước với thẻ Train. Nền ~0 (không có tỉ lệ) → theo `ZERO_BASE_MIN`.
+    Nền < MIN_NORMAL điểm thì không đo được → không dấu, không tỉ lệ (dòng vẫn được ghi, vì `_series_evidence`
+    chỉ cần ≥ 2 điểm nền).
+    """
+    devs = deviations([ms], cut)
+    if not devs:
+        return False, ""
+    d = devs[0]
+    anomalous = raised(d, fmean(s.value for s in ms.samples if s.ts >= cut))
+    return anomalous, (f" (×{d.ratio:g})" if d.ratio is not None and d.ratio > 0 else "")
+
+
 def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], ledger: EvidenceSink, tool: str) -> None:
+    """Một dòng evidence / (service, tín hiệu): nền (median trước mốc chia) → gần đây (trung bình), hiện tại, đỉnh.
+
+    Tín hiệu live (`_FMT`) đánh dấu theo `_is_anomalous`; tín hiệu tài nguyên của replay (`_RAW_FMT`: cpu, diskio,
+    socket, workload) đánh dấu theo `raised()` (xem `_raw_anomaly`) và ghi thêm `(×tỉ lệ)` sau giá trị gần đây.
+    """
     for ms in sorted(series, key=lambda m: (m.service, m.signal)):
         cut = split.get(ms.service)
         if cut is None:
@@ -233,23 +299,30 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
             delta = max(0.0, recent[-1].value - base[0])
             if delta >= 1:
                 ledger.add("metrics", f"{ms.service} restart {delta:.0f} lần trong cửa sổ", service=ms.service,
-                           observed_at=recent[-1].ts, ref={"tool": tool, "signal": "restarts"})
+                           observed_at=recent[-1].ts, ref=_with_query({"tool": tool, "signal": "restarts"}, ms.query))
             continue
-        if ms.signal not in _FMT:
+        if ms.signal in _FMT:
+            label, fmt = _FMT[ms.signal]
+        elif ms.signal in _RAW_FMT:
+            label, fmt = _RAW_FMT[ms.signal]
+        else:
             continue
-        label, fmt = _FMT[ms.signal]
         b, r, last = median(base), fmean(s.value for s in recent), recent[-1].value
         peak = max(recent, key=lambda s: s.value)
-        # Xét cả giá trị mới nhất: lỗi đang tăng dần (rò rỉ memory) bị trung bình "gần đây" che mất.
-        anomalous = _is_anomalous(ms.signal, b, r, peak.value) or _is_anomalous(ms.signal, b, last, peak.value)
+        ratio = ""
+        if ms.signal in _FMT:
+            # Xét cả giá trị mới nhất: lỗi đang tăng dần (rò rỉ memory) bị trung bình "gần đây" che mất.
+            anomalous = _is_anomalous(ms.signal, b, r, peak.value) or _is_anomalous(ms.signal, b, last, peak.value)
+        else:
+            anomalous, ratio = _raw_anomaly(ms, cut)
         tag = " [bất thường]" if anomalous else ""
         ledger.add(
             "metrics",
-            f"{ms.service} {label}: nền {fmt(b)} → gần đây {fmt(r)}, hiện tại {fmt(last)}, "
+            f"{ms.service} {label}: nền {fmt(b)} → gần đây {fmt(r)}{ratio}, hiện tại {fmt(last)}, "
             f"đỉnh {fmt(peak.value)} lúc {peak.ts:%H:%M:%S}{tag}",
             service=ms.service,
             observed_at=peak.ts,
-            ref={"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()},
+            ref=_with_query({"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()}, ms.query),
         )
 
 
@@ -284,7 +357,8 @@ def _edge_latency_evidence(series: list[MetricSeries], split: dict[str, datetime
             f"hiện tại {ms_(last)}, đỉnh {ms_(peak.value)} lúc {peak.ts:%H:%M:%S} [bất thường]",
             service=server,
             observed_at=peak.ts,
-            ref={"tool": "service_graph.client_latency", "client": client, "server": server, "split_at": cut.isoformat()},
+            ref=_with_query({"tool": "service_graph.client_latency", "client": client, "server": server,
+                             "split_at": cut.isoformat()}, ms.query),
         )
 
 
@@ -338,7 +412,9 @@ def _edge_error_evidence(series: list[MetricSeries], split: dict[str, datetime],
             f"(khoảng {n_failed:.0f} lời gọi lỗi), đỉnh {peak_ratio:.1%} lúc {peak[0]:%H:%M:%S} [bất thường]",
             service=server,
             observed_at=peak[0],
-            ref={"tool": "service_graph.edge_errors", "client": client, "server": server, "split_at": cut.isoformat()},
+            ref=_with_query({"tool": "service_graph.edge_errors", "client": client, "server": server,
+                             "split_at": cut.isoformat()},
+                            f"{failed.query} / {req.query}" if failed.query and req.query else None),
         )
 
 

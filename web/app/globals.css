@@ -193,3 +193,28 @@
     @apply tracking-tight;
   }
 }
+
+/* Rung ngang ngắn (tiêu đề trang đăng nhập khi đăng nhập không được). Dùng kèm motion-reduce:animate-none. */
+@keyframes shake {
+  10%,
+  90% {
+    transform: translateX(-1px);
+  }
+  20%,
+  80% {
+    transform: translateX(3px);
+  }
+  30%,
+  50%,
+  70% {
+    transform: translateX(-6px);
+  }
+  40%,
+  60% {
+    transform: translateX(6px);
+  }
+}
+
+@utility animate-shake {
+  animation: shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}

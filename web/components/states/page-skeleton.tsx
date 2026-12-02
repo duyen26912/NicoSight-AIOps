@@ -71,7 +71,7 @@ export function ListPageSkeleton({
   );
 }
 
-/** Trang chi tiết incident: tiêu đề · 4 KPI chẩn đoán · khu vực Tabs (cao cố định) · đề xuất. `back` = nút quay lại thật. */
+/** Trang chi tiết incident: tiêu đề · 4 KPI chẩn đoán · Tabs | (Đề xuất · Thông tin incident). `back` = nút quay lại thật. */
 export function DetailPageSkeleton({ back, className }: { back?: ReactNode; className?: string }) {
   return (
     <div className={cn("flex min-h-0 flex-1 flex-col gap-6", className)} aria-busy="true" aria-label="Đang tải incident">
@@ -87,9 +87,14 @@ export function DetailPageSkeleton({ back, className }: { back?: ReactNode; clas
           <Skeleton key={i} className="h-30 rounded-xl" />
         ))}
       </div>
-      {/* Cùng chiều cao cố định với khu vực Tabs thật (incident-detail.tsx: TABS_HEIGHT). */}
-      <Skeleton className="h-120 rounded-xl lg:h-140" />
-      <Skeleton className="h-48 rounded-xl" />
+      {/* Cùng lưới với trang thật (incident-detail.tsx): desktop Tabs trái | Đề xuất + Thông tin incident phải. */}
+      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_26rem]">
+        <Skeleton className="h-120 rounded-xl" />
+        <div className="grid gap-6">
+          <Skeleton className="h-72 rounded-xl" />
+          <Skeleton className="h-48 rounded-xl" />
+        </div>
+      </div>
     </div>
   );
 }

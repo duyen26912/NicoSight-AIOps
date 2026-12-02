@@ -12,7 +12,7 @@ LEAD = User(username="lead1", role="lead")
 
 @pytest.fixture
 def as_user():
-    """Đăng nhập giả cho agent chat (G4-21.3: /chat cần đăng nhập, /chat/resume chỉ Team Lead)."""
+    """Đăng nhập giả cho agent chat (/chat cần đăng nhập, SRE hoặc Team Lead)."""
 
     def login(user: User) -> None:
         app.dependency_overrides[current_user] = lambda: user
@@ -43,65 +43,62 @@ async def test_agent_status(client):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("user", [SRE, LEAD])
+async def test_chat_returns_tool_calls_cost_and_keeps_session(client, monkeypatch, as_user, user):
+    as_user(user)
+    from src.api import routes
+    from tests.conftest import ScriptedChat, make_test_graph
+
+    chat = ScriptedChat([{"tool_calls": [{"name": "list_services", "args": {}}, {"name": "scale", "args": {}}]},
+                         {"answer": "Xong."}, {"answer": "Lần 2."}])
+    monkeypatch.setattr(routes, "agent", make_test_graph(chat))
+    first = (await client.post("/api/v1/chat", json={"message": "Service nào?"})).json()
+    assert first["response"] == "Xong." and first["partial"] is False and first["cost_usd"] == pytest.approx(0.002)
+    assert first["tool_calls"] == [{"name": "list_services", "args": {}, "ok": True, "error": None},
+                                   {"name": "scale", "args": {}, "ok": False, "error": "write_forbidden"}]
+    assert first["analysis"] == "list_services, scale (write_forbidden)"
+    second = (await client.post("/api/v1/chat", json={"message": "Tiếp", "session_id": first["session_id"]})).json()
+    assert second["session_id"] == first["session_id"]
+    assert [m["content"] for m in chat.calls[-1][1:3]] == ["Service nào?", "Xong."]  # nhớ lượt trước
+
+
+@pytest.mark.asyncio
 async def test_chat_without_session_id_gets_own_session(client, monkeypatch, as_user):
     as_user(SRE)
     from src.api import routes
-    from src.models.schemas import AgentDecision
-    from tests.conftest import ScriptedReasoner, make_test_graph
+    from tests.conftest import ScriptedChat, make_test_graph
 
-    final = AgentDecision(thought="t", action="final", enough_data=True, final_answer="ok")
-    monkeypatch.setattr(routes, "agent", make_test_graph(ScriptedReasoner([final, final])))
-
+    monkeypatch.setattr(routes, "agent", make_test_graph(ScriptedChat([{"answer": "ok"}, {"answer": "ok"}])))
     first = (await client.post("/api/v1/chat", json={"message": "Chào"})).json()
     second = (await client.post("/api/v1/chat", json={"message": "Chào"})).json()
-
-    assert first["session_id"] and second["session_id"]
-    assert first["session_id"] != second["session_id"]
+    assert first["session_id"] and second["session_id"] and first["session_id"] != second["session_id"]
 
 
 @pytest.mark.asyncio
-async def test_resume_requires_session_id(client, as_user):
-    as_user(LEAD)
-    response = await client.post("/api/v1/chat/resume", json={"resume": "approve"})
-    assert response.status_code == 422
+async def test_chat_timeout_returns_partial_answer(client, monkeypatch, as_user):
+    import asyncio
 
-
-@pytest.mark.asyncio
-async def test_resume_surfaces_second_interrupt(client, monkeypatch, as_user):
-    as_user(LEAD)
-    from src.api import routes
-    from src.models.schemas import AgentDecision
-    from tests.conftest import ScriptedReasoner, make_test_graph
-
-    email = AgentDecision(
-        thought="gửi", action="tool", tool_name="send_email",
-        tool_args={"to": "a@example.com", "subject": "s", "body": "b"},
-    )
-    monkeypatch.setattr(routes, "agent", make_test_graph(ScriptedReasoner([email, email])))
-
-    first = (await client.post("/api/v1/chat", json={"message": "Gửi 2 email"})).json()
-    resumed = await client.post(
-        "/api/v1/chat/resume", json={"session_id": first["session_id"], "resume": "approve"}
-    )
-
-    assert resumed.status_code == 200
-    assert resumed.json()["response"].startswith("[CẦN PHÊ DUYỆT]")
-
-
-@pytest.mark.asyncio
-async def test_chat_requires_login(client):
-    assert (await client.post("/api/v1/chat", json={"message": "Chào"})).status_code == 401
-    resume = {"session_id": "s", "resume": "approve"}
-    assert (await client.post("/api/v1/chat/resume", json=resume)).status_code == 401
-
-
-@pytest.mark.asyncio
-async def test_chat_resume_only_lead(client, as_user):
-    """Duyệt tool rủi ro của agent chat là việc của Team Lead: backend chặn SRE, không chỉ giao diện."""
     as_user(SRE)
-    resp = await client.post("/api/v1/chat/resume", json={"session_id": "s", "resume": "approve"})
-    assert resp.status_code == 403
-    assert resp.json()["error"]["code"]
+    from src.api import routes
+    from src.config import get_settings
+
+    class Slow:
+        async def astream(self, *a, **k):
+            await asyncio.sleep(5)
+            yield "updates", {}
+
+    monkeypatch.setattr(routes, "agent", Slow())
+    monkeypatch.setattr(get_settings(), "chat_timeout_s", 0.05)
+    r = await client.post("/api/v1/chat", json={"message": "?"})
+    assert r.status_code == 200 and r.json()["partial"] is True and "Chưa trả lời kịp" in r.json()["response"]
+
+
+@pytest.mark.asyncio
+async def test_chat_requires_login_and_resume_is_gone(client, as_user):
+    assert (await client.post("/api/v1/chat", json={"message": "Chào"})).status_code == 401
+    as_user(LEAD)
+    resume = {"session_id": "s", "resume": "approve"}
+    assert (await client.post("/api/v1/chat/resume", json=resume)).status_code in (404, 405)
 
 
 @pytest.mark.asyncio

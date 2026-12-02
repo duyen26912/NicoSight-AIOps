@@ -5,6 +5,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   devIndicators: { position: "bottom-right" }, // bản thử: chừa góc trái dưới cho công tắc sáng/tối
   output: "standalone", // image nhỏ: chỉ server.js + node_modules cần thiết
+  // Rewrite /api mặc định cắt sau 30 s; POST /chat được trả lời tới 90 s (CHAT_TIMEOUT_S) nên chờ lâu hơn backend.
+  experimental: { proxyTimeout: 100_000 },
   async rewrites() {
     return [
       {

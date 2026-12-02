@@ -1,0 +1,153 @@
+{
+  "n": 30,
+  "covered": 30,
+  "service": {
+    "ac@1": 1.0,
+    "ac@3": 1.0,
+    "ac@5": 1.0,
+    "avg@5": 1.0,
+    "ac@1_ci95": [
+      1.0,
+      1.0
+    ],
+    "ac@3_ci95": [
+      1.0,
+      1.0
+    ]
+  },
+  "indicator": {
+    "ac@1": 0.7333333333333333,
+    "ac@3": 0.7333333333333333,
+    "ac@5": 0.7333333333333333,
+    "avg@5": 0.7333333333333333,
+    "ac@1_ci95": [
+      0.5666666666666667,
+      0.8666666666666667
+    ],
+    "ac@3_ci95": [
+      0.5666666666666667,
+      0.8666666666666667
+    ]
+  },
+  "avg@5_by_fault": {
+    "cpu": 1.0,
+    "delay": 1.0,
+    "disk": 1.0,
+    "loss": 1.0,
+    "mem": 1.0,
+    "socket": 1.0
+  },
+  "errors": 0,
+  "by_dataset": {
+    "re2-ob": {
+      "n": 30,
+      "covered": 30,
+      "service": {
+        "ac@1": 1.0,
+        "ac@3": 1.0,
+        "ac@5": 1.0,
+        "avg@5": 1.0,
+        "ac@1_ci95": [
+          1.0,
+          1.0
+        ],
+        "ac@3_ci95": [
+          1.0,
+          1.0
+        ]
+      },
+      "indicator": {
+        "ac@1": 0.7333333333333333,
+        "ac@3": 0.7333333333333333,
+        "ac@5": 0.7333333333333333,
+        "avg@5": 0.7333333333333333,
+        "ac@1_ci95": [
+          0.5666666666666667,
+          0.8666666666666667
+        ],
+        "ac@3_ci95": [
+          0.5666666666666667,
+          0.8666666666666667
+        ]
+      },
+      "avg@5_by_fault": {
+        "cpu": 1.0,
+        "delay": 1.0,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "errors": 0
+    }
+  },
+  "split": "dev",
+  "method": "agent",
+  "git": "1d1abb9-dirty",
+  "created": "20261130T050557",
+  "predictions": "dev-agent-20261130T050557.jsonl",
+  "limit": null,
+  "cost_usd_total": 0.02954,
+  "stopped": null,
+  "agent": {
+    "n": 30,
+    "valid_outputs": 30,
+    "grounding_mean": 1.0,
+    "path_valid_rate": 1.0,
+    "cost_usd": {
+      "total": 0.02954,
+      "p50": 0.000937,
+      "p90": 0.001128
+    },
+    "elapsed_s": {
+      "total": 426.972,
+      "p50": 13.395,
+      "p90": 16.465
+    },
+    "uncertain_reasons": {
+      "none": 30
+    }
+  },
+  "vs": {
+    "baro": {
+      "p": 0.125,
+      "agent_only": 4,
+      "baseline_only": 0,
+      "baseline_predictions": "dev-baro-20261123T062900.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 0.125
+    },
+    "baro-rcaeval": {
+      "p": 2.9802322387695312e-08,
+      "agent_only": 26,
+      "baseline_only": 0,
+      "baseline_predictions": "dev-baro-rcaeval-20261123T062956.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 8.940696716308594e-08
+    },
+    "mmbaro": {
+      "p": 2.9802322387695312e-08,
+      "agent_only": 26,
+      "baseline_only": 0,
+      "baseline_predictions": "dev-mmbaro-20261123T062959.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 8.940696716308594e-08
+    }
+  },
+  "vs_missing": [],
+  "vs_rejected": {},
+  "config": {
+    "runs": 1,
+    "budget_usd": 1.0,
+    "timeout_s": 150.0,
+    "max_iterations": 12,
+    "top_k": 5,
+    "use_rag": true,
+    "model": "gpt-6-luna"
+  },
+  "prompts_sha256": {
+    "rca_mvp.md": "c5b82b33058115bf9a510c5a6955374910a20dbceecb99421cd19c15284c58d7",
+    "rca_mvp_context.md": "b267830838d1543ea59bcae875ccd79de45063cd820fca473ffc8e261db4259a",
+    "rca_output.md": "48e7076b4a609f98a6b66786b0a961aebc7b02f7c708aa9f620ad76259dd71c4"
+  }
+}

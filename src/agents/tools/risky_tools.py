@@ -1,32 +1,11 @@
-"""Tools rủi ro — LUÔN đi qua Human-in-the-loop interrupt trước khi chạy.
+"""Tên thao tác THAY ĐỔI hệ thống — agent (chẩn đoán lẫn chat) không bao giờ tự chạy.
 
-Vì sao tồn tại: hành động có tác dụng phụ ngoài hệ thống (gửi email, xóa
-dữ liệu, charge tiền...) không được phép tự chạy chỉ vì LLM "quyết định".
-Graph route tool có tên trong RISKY_TOOL_NAMES qua node `human_review`
-dùng interrupt() của LangGraph — user phê duyệt thì mới execute.
+Thao tác thật (`rollout_restart`, `scale`, `delete_pod`) chỉ chạy qua đề xuất + HITL ở `src/hitl/` (SRE gửi duyệt,
+Team Lead duyệt, policy + dry-run kiểm lại). Allowlist tool chỉ đọc (`observability.TOOLS`, `chat_tools.CHAT_TOOLS`)
+từ chối mọi tên trong tập này với lỗi `write_forbidden`. `send_email` là tool demo HITL của template, đã bỏ ở G5-06
+(chat chỉ đọc), giữ tên để test chặn vẫn phủ.
 """
 
-from langchain_core.tools import tool
+from src.models.proposal import ALLOWED_ACTIONS
 
-# Tập tool bắt buộc HITL — graph đọc set này để route (kiểu frozenset như
-# BLOCKED_MODULES của team 010 VibeSchool: một hằng số duy nhất để audit).
-RISKY_TOOL_NAMES: frozenset[str] = frozenset({"send_email"})
-
-
-@tool
-def send_email(to: str, subject: str, body: str) -> str:
-    """[RISKY — cần human approval] Gửi email cho người nhận.
-
-    Đây là tool MÔ PHỎNG (demo HITL) — chỉ log, không gửi thật. Đội thay
-    bằng SMTP/API thật nhưng GIỮ nguyên tên trong RISKY_TOOL_NAMES.
-
-    Args:
-        to: Địa chỉ email người nhận.
-        subject: Tiêu đề email.
-        body: Nội dung email.
-
-    Returns:
-        Xác nhận gửi (giả).
-    """
-    # Mô phỏng gửi — trong dự án thật đây là gọi SMTP / Resend / SES.
-    return f"Email sent to {to!r} with subject {subject!r} ({len(body)} chars)"
+RISKY_TOOL_NAMES: frozenset[str] = frozenset(ALLOWED_ACTIONS) | {"send_email"}

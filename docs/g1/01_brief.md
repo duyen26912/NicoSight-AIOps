@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v1.4 (cập nhật 29/11/2026) | Ngày nộp | 15/11/2026 |
+| Phiên bản | v1.8 (cập nhật 01/12/2026) | Ngày nộp | 15/11/2026 |
 | GitHub | https://github.com/AI20K-Build-Phase-Cohort-5/P-060 | | |
 
 | Thành viên | Vai trò | Student ID |
@@ -131,6 +131,7 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 **MVP (P0) - phần bắt buộc**
 
 - Nhận alert từ Alertmanager và mock PagerDuty, gom các alert liên quan thành 1 incident.
+- Phát hiện bất thường nền (từ 01/12): robust z-score (median / MAD) trên 3 golden signals, vượt ngưỡng ≥ k chu kỳ liên tiếp thì tạo alert, đi qua cùng đường gom incident; chỉ chạy ở Live, bật / tắt bằng config; không dùng change-point. Cấu hình chốt 01/12: z = 15, k = 2, sàn 2 request lỗi / phút (mặc định tắt); xem `eval/results/report.md` mục G4-01.
 - Agent tìm root cause: chọn 5 service đáng ngờ nhất rồi điều tra bằng read-only tools. Kết quả có evidence và confidence; nếu thiếu căn cứ thì báo Uncertain.
 - **Cổng HITL:** đề xuất khắc phục kèm dry-run và rollback; chỉ Team Lead được duyệt, người duyệt khác người gửi (SoD), chỉ hành động trong allowlist; thực thi trên k3s sau khi duyệt; audit log không sửa được.
 - Dashboard realtime cho 2 vai SRE và Team Lead; post-mortem tự sinh.
@@ -140,8 +141,10 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 
 **Mở rộng - theo thứ tự ưu tiên**
 
-- **P1 (nên có):** blast radius cho mỗi đề xuất; self-consistency (chạy chẩn đoán 3 lần rồi bỏ phiếu); anomaly detection riêng; thao tác delete pod; ablation.
-- **P2 (có thì tốt):** ITBench-AA / OpenRCA; so sánh với HolmesGPT; sự kiện deploy giả lập; rollout undo; SRE chấm điểm phần giải thích.
+- **P1 (nên có):** blast radius cho mỗi đề xuất; self-consistency (chạy chẩn đoán 3 lần rồi bỏ phiếu); thao tác delete pod; ablation.
+- **Làm ngay (chốt 01/12):** trợ lý AI dạng chat trên dashboard, **chỉ đọc** (hỏi về incident, telemetry, runbook; không duyệt / thực thi qua chat), xong trước khi chốt agent.
+- **Làm ngay (chốt 01/12):** FinOps: ghi chi phí mỗi lượt gọi LLM và trang xem chi phí theo ngày / thành phần / incident / người hỏi chat so với ngân sách ngày (chỉ để theo dõi, không chặn chẩn đoán).
+- **P2 (có thì tốt):** ITBench-AA / OpenRCA; so sánh với HolmesGPT; sự kiện deploy giả lập; rollout undo; SRE chấm điểm phần giải thích; thông báo incident ra Slack (chỉ thông báo, duyệt vẫn qua dashboard).
 
 **Out of Scope**
 

@@ -1,75 +1,228 @@
-"""Agent chat của template (trang "AI Agent" của dashboard): `POST /chat`, `POST /chat/resume`, `GET /status`.
+"""Agent chat chỉ đọc (G5-06, PRD E.8; trang "Trợ lý AI" của dashboard): `POST /chat`, `POST /chat/stream`,
+`GET /status`.
 
-Graph ở `src/agents/chat_graph.py` (compile với MemorySaver, nên invoke phải có
-`config={"configurable": {"thread_id": ...}}`). Client giữ session_id, gửi lại kèm Command(resume=...) khi duyệt /
-từ chối tool rủi ro (chỉ có `send_email` giả, không chạm cluster). Pipeline chẩn đoán thật không đi qua đây.
+Graph ở `src/agents/chat_graph.py` (checkpointer MemorySaver, `thread_id` = `session_id`: gửi lại để giữ ngữ cảnh).
+Cần đăng nhập (SRE hoặc Team Lead). Chat chỉ đọc nên không có endpoint duyệt / resume (đã bỏ `POST /chat/resume`
+của template ở G5-06): thay đổi hệ thống chỉ qua đề xuất + HITL (`src/hitl/`). Mỗi câu hỏi tối đa `CHAT_TIMEOUT_S`
+giây; quá giờ trả lời một phần (kèm các tool đã chạy xong), không treo request. Pipeline chẩn đoán không đi qua đây.
 
-G4-21.3: `/chat` cần đăng nhập; `/chat/resume` chỉ Team Lead (trước đây không kiểm, giao diện tự chặn).
+Streaming (G5-17): `POST /chat/stream` trả `text/event-stream` (SSE) theo tiến trình graph — `start`, `status` (bắt đầu
+một chặng), `tool_call` (mỗi tool ngay khi chạy xong), `final` (= body của `POST /chat`) hoặc `error`; dòng `: ping`
+mỗi `HEARTBEAT_S` giây khi model chậm. Hai route dùng chung `chat_events()`: graph chạy trong task riêng, đẩy chunk
+vào hàng đợi; bên đọc giữ hạn chót. Client ngắt kết nối → huỷ task graph (không gọi model tiếp). Lỗi trước khi stream
+mở (401, 422, sau này 429 của G5-11 / G5-15 nếu làm bằng dependency) vẫn trả HTTP status thường.
 """
 
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import json
 import logging
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
+from typing import Any
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
-from langgraph.types import Command
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from src.agents.chat_graph import agent
-from src.api.deps import current_user, require_role
+from src.agents.nodes.runtime import MAX_CALLS_PER_ROUND
+from src.api.deps import current_user
+from src.config import get_settings
 from src.models.auth import User
-from src.models.schemas import ChatRequest, ChatResponse
+from src.models.schemas import (
+    ChatRequest,
+    ChatResponse,
+    ChatStreamError,
+    ChatStreamStart,
+    ChatStreamStatus,
+    ChatToolCall,
+)
+from src.services import llm_usage, tracing
 
 logger = logging.getLogger("ai20k.api")
 
 router = APIRouter()
+
+TIMEOUT_ANSWER = ("Chưa trả lời kịp trong {s:.0f} giây (telemetry hoặc model phản hồi chậm). Hãy hỏi hẹp hơn (một "
+                  "service, một khung giờ) hoặc thử lại sau.")
+ERROR_MESSAGE = "Trợ lý AI gặp lỗi, thử lại sau"
+HEARTBEAT_S = 15.0  # dòng `: ping` khi chưa có event: proxy không cắt kết nối im lặng (nginx read timeout 60–120 s)
+
+# Node của graph → chặng báo cho client. `entry`, `assess`, `human_review` là nội bộ / tức thì nên không báo.
+STATUS_STAGES = {
+    "guardrail_check": "guardrail",
+    "reason": "reason",
+    "act": "act",
+    "finalize": "finalize",
+    "finalize_with_partial": "finalize",
+}
 
 
 def _config(session_id: str) -> dict:
     return {"configurable": {"thread_id": session_id}}
 
 
-def _to_chat_response(result: dict, session_id: str) -> ChatResponse:
-    # Cả /chat lẫn /chat/resume đều có thể dừng ở interrupt (vd agent muốn gửi email thứ 2)
-    if "__interrupt__" in result:
-        interrupts = result["__interrupt__"]
-        payload = getattr(interrupts[0], "value", interrupts[0])
-        return ChatResponse(
-            response=f"[CẦN PHÊ DUYỆT] {payload}. POST /chat/resume với resume='approve' hoặc 'reject'.",
-            analysis="HITL interrupt",
-            session_id=session_id,
-        )
-    trace = result.get("tool_trace", [])
-    analysis = "; ".join(f"{t['tool']}({t['args']}) -> {str(t['output'])[:60]}" for t in trace)
-    return ChatResponse(response=result.get("response", ""), analysis=analysis, session_id=session_id)
+def _tool_call(t: dict) -> ChatToolCall:
+    return ChatToolCall(name=t["tool"] or "?", args=t.get("args") or {}, ok=t.get("ok", False), error=t.get("error"))
+
+
+def to_chat_response(result: dict, session_id: str) -> ChatResponse:
+    calls = [_tool_call(t) for t in result.get("tool_trace", [])]
+    analysis = ", ".join(f"{c.name}{'' if c.ok else f' ({c.error})'}" for c in calls)
+    return ChatResponse(
+        response=result.get("response", ""),
+        analysis=analysis,
+        session_id=session_id,
+        tool_calls=calls,
+        partial=result.get("stage") == "partial",
+        cost_usd=round(result.get("cost_usd", 0.0), 6),
+    )
+
+
+def _merge(state: dict, chunk: dict) -> None:
+    """Gộp một chunk `updates` ({node: giá trị trả về}) vào state đang dựng (AgentState không có reducer)."""
+    for values in chunk.values():
+        if isinstance(values, dict):
+            state.update(values)
+
+
+@dataclass(frozen=True)
+class ChatEvent:
+    """Một event của câu hỏi. `ping`: không có data (heartbeat)."""
+
+    name: str  # start | status | tool_call | final | error | ping
+    data: BaseModel | None = None
+
+
+async def chat_events(request: ChatRequest, user: User, *, heartbeat_s: float = HEARTBEAT_S) -> AsyncIterator[ChatEvent]:
+    """Chạy một câu hỏi, phát event theo tiến trình; luôn kết thúc bằng `final` hoặc `error`."""
+    session_id = request.session_id
+    timeout = get_settings().chat_timeout_s
+    queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+    stop = {"reason": ""}  # bên đọc đặt "timeout" / "disconnect" trước khi huỷ task graph
+
+    async def produce() -> None:
+        # Sổ chi phí (G5-02) + trace Langfuse mở TRONG task graph: contextvar theo task, bao trọn mọi lượt gọi model.
+        scope = llm_usage.usage_scope("chat", session_id=session_id, request_id=uuid4().hex, username=user.username)
+        seen: dict = {}
+        with scope, tracing.diagnosis_trace(session_id, mode="chat", name="chat", as_type="agent",
+                                            metadata={"user": user.username, "role": user.role},
+                                            input=request.message) as obs:
+            try:
+                async for mode, chunk in agent.astream({"query": request.message}, config=_config(session_id),
+                                                       stream_mode=["tasks", "updates"]):
+                    if mode == "updates":
+                        _merge(seen, chunk)
+                    await queue.put((mode, chunk))
+            except asyncio.CancelledError:
+                obs.update(level="WARNING", status_message=stop["reason"] or "cancelled",
+                           metadata={"tools": [t["tool"] for t in seen.get("tool_trace", [])]})
+                raise
+            except Exception as exc:
+                logger.error("FAILED /chat — %s", exc)
+                obs.update(level="ERROR", status_message=str(exc)[:200])
+                await queue.put(("error", exc))
+                return
+            out = to_chat_response(seen, session_id)
+            obs.update(output=out.response, metadata={"tools": [c.name for c in out.tool_calls],
+                                                      "cost_usd": out.cost_usd, "partial": out.partial})
+        await queue.put(("done", None))
+
+    loop = asyncio.get_running_loop()
+    deadline = loop.time() + timeout
+    state: dict = {}  # state dựng theo thứ tự event bên đọc đã phát
+    sent = 0  # số phần tử tool_trace đã phát thành `tool_call`
+    task = asyncio.create_task(produce())
+    try:
+        yield ChatEvent("start", ChatStreamStart(session_id=session_id))
+        while True:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                break
+            try:
+                kind, chunk = await asyncio.wait_for(queue.get(), min(remaining, heartbeat_s))
+            except TimeoutError:
+                if loop.time() < deadline:
+                    yield ChatEvent("ping")
+                continue
+            if kind == "done":
+                yield ChatEvent("final", to_chat_response(state, session_id))
+                return
+            if kind == "error":
+                yield ChatEvent("error", ChatStreamError(code="INTERNAL_ERROR", message=ERROR_MESSAGE))
+                return
+            if kind == "tasks":
+                stage = STATUS_STAGES.get(chunk.get("name", ""))
+                if stage and "result" not in chunk:  # task bắt đầu (task xong có khoá `result`)
+                    tools = ([c.get("name") or "?" for c in state.get("last_decision", {}).get("calls", [])]
+                             [:MAX_CALLS_PER_ROUND] if stage == "act" else [])
+                    yield ChatEvent("status", ChatStreamStatus(stage=stage, iteration=state.get("iteration_count", 0)
+                                                               + 1, tools=tools))
+                continue
+            _merge(state, chunk)
+            trace = state.get("tool_trace", [])
+            for t in trace[sent:]:
+                yield ChatEvent("tool_call", _tool_call(t))
+            sent = len(trace)
+        # Hết giờ: huỷ graph, trả lời một phần kèm các tool đã chạy xong và chi phí đã tốn.
+        logger.warning("chat timeout %.0fs session=%s", timeout, session_id)
+        stop["reason"] = "timeout"
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
+        partial = to_chat_response(state, session_id).model_copy(
+            update={"response": TIMEOUT_ANSWER.format(s=timeout), "partial": True})
+        yield ChatEvent("final", partial)
+    finally:
+        if not task.done():  # client ngắt kết nối giữa chừng (hoặc bên gọi bỏ dở): không chạy tiếp tốn tiền
+            stop["reason"] = stop["reason"] or "client_disconnected"
+            logger.info("chat huỷ graph (%s) session=%s", stop["reason"], session_id)
+            task.cancel()
+
+
+def sse(event: ChatEvent) -> str:
+    if event.data is None:
+        return ": ping\n\n"
+    data = json.dumps(event.data.model_dump(mode="json"), ensure_ascii=False)
+    return f"event: {event.name}\ndata: {data}\n\n"
 
 
 @router.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest, user: User = Depends(current_user)) -> ChatResponse:
-    """Chat với AI agent. Nếu agent đang chờ human review, response chứa hướng dẫn resume."""
-    try:
-        result = await agent.ainvoke({"query": request.message}, config=_config(request.session_id))
-        return _to_chat_response(result, request.session_id)
-    except Exception as exc:
-        logger.error("FAILED /chat — %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    """Hỏi trợ lý AI (chỉ đọc), trả một lần. Gửi lại `session_id` của câu trả lời trước để giữ ngữ cảnh hội thoại."""
+    async with contextlib.aclosing(chat_events(request, user)) as events:
+        async for event in events:
+            if event.name == "final":
+                return event.data
+            if event.name == "error":
+                raise HTTPException(status_code=500, detail=ERROR_MESSAGE)
+    raise HTTPException(status_code=500, detail=ERROR_MESSAGE)  # không tới được: chat_events luôn có final / error
 
 
-class ResumeRequest(BaseModel):
-    session_id: str  # bắt buộc — lấy từ ChatResponse.session_id của /chat
-    resume: str  # "approve" | "reject"
+@router.post(
+    "/chat/stream",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}},
+                     "description": "SSE: start → (status | tool_call | `: ping`)* → final | error"}},
+)
+async def chat_stream(request: ChatRequest, user: User = Depends(current_user)) -> StreamingResponse:
+    """Hỏi trợ lý AI (chỉ đọc), stream tiến trình qua SSE (G5-17). `final` có cùng nội dung với body của POST /chat."""
 
+    async def body() -> AsyncIterator[str]:
+        async with contextlib.aclosing(chat_events(request, user)) as events:
+            async for event in events:
+                yield sse(event)
 
-@router.post("/chat/resume", response_model=ChatResponse)
-async def chat_resume(request: ResumeRequest, user: User = Depends(require_role("lead"))) -> ChatResponse:
-    """Resume sau HITL interrupt — phê duyệt hoặc từ chối hành động rủi ro."""
-    try:
-        result = await agent.ainvoke(Command(resume=request.resume), config=_config(request.session_id))
-        return _to_chat_response(result, request.session_id)
-    except Exception as exc:
-        logger.error("FAILED /chat/resume — %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+    # no-transform: middleware nén (Next.js rewrite) không gom stream; X-Accel-Buffering: nginx không buffer.
+    headers = {"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"}
+    return StreamingResponse(body(), media_type="text/event-stream", headers=headers)
 
 
 @router.get("/status")
 async def agent_status():
     """Kiểm tra trạng thái agent."""
-    return {"status": "ready", "agent": "LangGraph Agent v2.0"}
+    return {"status": "ready", "agent": "chat chỉ đọc (G5-06), stream SSE (G5-17)"}
