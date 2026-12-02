@@ -131,6 +131,8 @@ def warn_locked_accounts(settings: Settings | None = None) -> list[str]:
         logger.warning(
             "Đăng nhập nhanh demo ĐANG BẬT tới %s (POST /auth/demo-login không cần mật khẩu, G5-23)", until.isoformat()
         )
+    if bool(settings.turnstile_site_key.strip()) != bool(settings.turnstile_secret_key.strip()):
+        logger.warning("Turnstile TẮT: chỉ đặt một trong TURNSTILE_SITE_KEY / TURNSTILE_SECRET_KEY (cần cả hai, G5-25)")
     if not settings.session_secret:
         logger.warning("SESSION_SECRET rỗng: dùng khoá ngẫu nhiên, restart backend là mất mọi phiên đăng nhập")
     return locked

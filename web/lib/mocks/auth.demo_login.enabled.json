@@ -1,0 +1,21 @@
+{
+  "enabled": true,
+  "until": "2026-12-18T16:59:00Z",
+  "accounts": [
+    {
+      "username": "sre1",
+      "role": "sre",
+      "display_name": "SRE 1"
+    },
+    {
+      "username": "sre2",
+      "role": "sre",
+      "display_name": "SRE 2"
+    },
+    {
+      "username": "lead1",
+      "role": "lead",
+      "display_name": "Team Lead"
+    }
+  ]
+}

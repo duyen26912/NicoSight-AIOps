@@ -1,6 +1,8 @@
 // Lỗi đăng nhập hiển thị: đỏ trên ô nhập kèm câu ngay dưới ô, hoặc một khung chung khi lỗi không thuộc ô nào.
 import { ApiError } from "@/lib/api";
 
+import { CAPTCHA_FAILED } from "./turnstile";
+
 /** Chuỗi rỗng = ô bị tô đỏ nhưng không có câu riêng; undefined = ô không lỗi. */
 export interface LoginErrors {
   username?: string;
@@ -25,6 +27,7 @@ export function validateLogin(username: string, password: string): LoginErrors {
 export function loginFailure(e: unknown): LoginErrors {
   if (e instanceof ApiError) {
     if (e.code === "INVALID_CREDENTIALS") return { username: "", password: INVALID_CREDENTIALS };
+    if (e.code === "CAPTCHA_FAILED") return { banner: CAPTCHA_FAILED }; // G5-25
     if (e.code === "VALIDATION_ERROR") return { banner: "Nhập tên đăng nhập và mật khẩu." };
     if (e.status >= 500) return { banner: "Backend đang lỗi hoặc chưa chạy. Thử lại sau." };
     return { banner: e.message };

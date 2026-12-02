@@ -474,3 +474,107 @@ def test_warn_when_demo_login_on(monkeypatch, caplog):
     with caplog.at_level("WARNING", logger="itops.auth"):
         auth.warn_locked_accounts()
     assert any("demo" in m and "ĐANG BẬT" in m for m in caplog.messages)
+
+
+# ---------------- G5-25: Cloudflare Turnstile ----------------
+LOGIN = "/api/v1/auth/login"
+GOOD_TOKEN = "good-token"
+
+
+@pytest.fixture
+def captcha(monkeypatch):
+    """Bật Turnstile; siteverify giả: GOOD_TOKEN → OK, "down" → UNAVAILABLE, còn lại → FAILED. Ghi lại các lần gọi."""
+    from src.services import turnstile
+
+    s = get_settings()
+    monkeypatch.setattr(s, "turnstile_site_key", "site-key-public")
+    monkeypatch.setattr(s, "turnstile_secret_key", "secret-key")
+    calls: list[tuple[str | None, str | None]] = []
+
+    def fake_verify(token, remote_ip=None, settings=None, client=None):
+        calls.append((token, remote_ip))
+        if token == GOOD_TOKEN:
+            return turnstile.Verdict.OK
+        if token == "down":
+            return turnstile.Verdict.UNAVAILABLE
+        return turnstile.Verdict.FAILED
+
+    monkeypatch.setattr(turnstile, "verify", fake_verify)
+    return calls
+
+
+async def test_turnstile_info_off_by_default(api, monkeypatch):
+    monkeypatch.setattr(get_settings(), "turnstile_site_key", "site-key-public")  # thiếu secret = tắt
+    assert (await api.get("/api/v1/auth/turnstile")).json() == {"enabled": False, "site_key": None}
+
+
+async def test_turnstile_info_on_exposes_only_site_key(api, captcha):
+    body = (await api.get("/api/v1/auth/turnstile")).json()
+    assert body == {"enabled": True, "site_key": "site-key-public"}
+    assert "secret-key" not in str(body)
+
+
+async def test_turnstile_off_login_unchanged(api, audit_log):
+    r = await api.post(LOGIN, json={"username": "sre1", "password": PASSWORDS["sre1"]})
+    assert r.status_code == 200
+    assert audit_log.records()[-1].detail == {"role": "sre"}
+
+
+@pytest.mark.parametrize("token", [None, "", "bad-token"], ids=["missing", "empty", "bad"])
+async def test_turnstile_bad_token_blocks_before_password(api, captcha, audit_log, monkeypatch, token):
+    checked: list[str] = []
+    monkeypatch.setattr(auth, "authenticate", lambda u, p: checked.append(u))
+    body = {"username": "sre1", "password": PASSWORDS["sre1"]}
+    if token is not None:
+        body["turnstile_token"] = token
+    r = await api.post(LOGIN, json=body)
+    assert r.status_code == 401 and r.json()["error"]["code"] == "CAPTCHA_FAILED"
+    assert "set-cookie" not in r.headers and checked == []
+    rec = audit_log.records()[-1]
+    assert (rec.actor, rec.action, rec.outcome) == ("sre1", "auth.login", "blocked")
+    assert rec.detail == {"code": "CAPTCHA_FAILED"}
+
+
+async def test_turnstile_good_token_logs_in_and_forwards_client_ip(api, captcha, audit_log):
+    r = await api.post(
+        LOGIN,
+        json={"username": "lead1", "password": PASSWORDS["lead1"], "turnstile_token": GOOD_TOKEN},
+        headers={"CF-Connecting-IP": "203.0.113.7"},
+    )
+    assert r.status_code == 200 and r.json()["role"] == "lead"
+    assert captcha == [(GOOD_TOKEN, "203.0.113.7")]
+    assert audit_log.records()[-1].detail == {"captcha": "ok", "role": "lead"}
+
+
+async def test_turnstile_good_token_wrong_password_still_401(api, captcha, audit_log):
+    r = await api.post(LOGIN, json={"username": "sre1", "password": "sai", "turnstile_token": GOOD_TOKEN})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CREDENTIALS"
+    assert audit_log.records()[-1].detail == {"captcha": "ok", "code": "INVALID_CREDENTIALS"}
+
+
+async def test_turnstile_cloudflare_down_is_fail_open(api, captcha, audit_log):
+    r = await api.post(LOGIN, json={"username": "sre1", "password": PASSWORDS["sre1"], "turnstile_token": "down"})
+    assert r.status_code == 200
+    assert audit_log.records()[-1].detail == {"captcha": "unavailable", "role": "sre"}
+
+
+async def test_turnstile_token_too_long_is_422(api, captcha):
+    r = await api.post(LOGIN, json={"username": "sre1", "password": "x", "turnstile_token": "t" * 2049})
+    assert r.status_code == 422 and captcha == []
+
+
+async def test_turnstile_demo_login(api, captcha, audit_log, monkeypatch):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    r = await api.post(DEMO, json={"username": "lead1"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "CAPTCHA_FAILED"
+    assert audit_log.records()[-1].detail == {"method": "demo", "code": "CAPTCHA_FAILED"}
+
+    r = await api.post(DEMO, json={"username": "lead1", "turnstile_token": GOOD_TOKEN})
+    assert r.status_code == 200 and r.json()["role"] == "lead"
+    assert audit_log.records()[-1].detail == {"method": "demo", "captcha": "ok", "role": "lead"}
+
+
+async def test_turnstile_demo_login_off_is_404_without_calling_cloudflare(api, captcha, monkeypatch):
+    _demo_until(monkeypatch, None)
+    r = await api.post(DEMO, json={"username": "lead1", "turnstile_token": GOOD_TOKEN})
+    assert r.status_code == 404 and captcha == []

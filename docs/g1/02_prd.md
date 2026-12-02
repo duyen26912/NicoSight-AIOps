@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.19 | Ngày cập nhật | 02/12/2026 |
+| Phiên bản | v2.20 | Ngày cập nhật | 03/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -362,6 +362,7 @@ stateDiagram-v2
 **Tiêu chí nghiệm thu:**
 - Tài khoản cố định sre1, sre2, lead1; vai trò gắn với tài khoản.
 - (v2.18) Đăng nhập nhanh cho buổi demo: trang login hiện nút sre1 / sre2 / lead1 chỉ khi backend bật, có mốc tự tắt (`AUTH_DEMO_LOGIN_UNTIL`); không đổi vai trò hay SoD, có audit.
+- (v2.20) Trang login trên production có Cloudflare Turnstile: backend kiểm token trước mật khẩu cho cả đăng nhập thường và đăng nhập nhanh; token sai / thiếu thì chặn và ghi audit; Cloudflare không trả lời thì cho qua (fail-open) và audit ghi lại. Testing / dev không bật.
 - Topology hiện propagation path, service nghi lỗi tô đỏ.
 - Approve / Reject chỉ có tác dụng với Team Lead; SRE bấm thì backend chặn và hiện lý do.
 - Trang chi tiết hiện Incident Commander (hoặc "Chưa có người nhận") kèm nút nhận / chuyển; danh sách incident có cột IC và lọc "Chưa có người nhận" / "Của tôi" (v2.17).
@@ -727,6 +728,7 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `GET /health` | Mọi người | Health check |
 | `POST /auth/login` · `POST /auth/logout` | Người dùng | Đăng nhập tài khoản cố định, trả vai trò |
 | `GET` · `POST /auth/demo-login` | Người dùng (chưa đăng nhập) | Đăng nhập nhanh cho buổi demo, không cần mật khẩu (v2.18): chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn, tắt thì `POST` trả 404; `GET` cho trang login biết có hiện nút không. Phiên, vai trò, SoD như đăng nhập thường; audit `auth.login` có `method: demo` |
+| `GET /auth/turnstile` | Người dùng (chưa đăng nhập) | Trang login hỏi có cần widget Cloudflare Turnstile không (v2.20): `{enabled, site_key}`. Khi bật, `POST /auth/login` và `POST /auth/demo-login` cần `turnstile_token`; sai / thiếu → 401 `CAPTCHA_FAILED`; Cloudflare không trả lời → cho qua, audit `captcha: "unavailable"` |
 | `POST /alerts/alertmanager` | Alertmanager (token) | Webhook: gom alert vào incident, kích hoạt chẩn đoán |
 | `POST /alerts/pagerduty` | Mock PagerDuty (token) | Nhận sự kiện theo schema Events API v2 |
 | `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian, `commander=me\|none`) và chi tiết incident |
@@ -1117,4 +1119,5 @@ gantt
 | 02/12/2026 | 2.16 | F4, API (8.3): thêm `rca.no_action` (lý do, bước cho người, team nhận) khi kết luận chắc mà không có thao tác an toàn trong allowlist. Không thêm hành động, không đổi policy / executor / 9 trạng thái incident (vẫn `uncertain`). Lý do: lỗi mạng (delay / loss / partition) không sửa được bằng restart / scale / xoá pod; trước đây agent trả `null` và dashboard hiện "Không chắc" dù RCA chắc. Ticket G5-19 (backend), G5-20 (dashboard) | Khuất Duy Hiếu |
 | 02/12/2026 | 2.18 | F7, API (8.3): thêm `GET` / `POST /auth/demo-login`, đăng nhập nhanh không mật khẩu cho buổi demo, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn (tự tắt). Không đổi vai trò, SoD, audit. Lý do: Demo Day chuyển tài khoản nhiều lần; nhúng mật khẩu vào frontend thì lộ trên production. Ticket G5-23 (backend), G5-24 (dashboard) | Khuất Duy Hiếu |
 | 02/12/2026 | 2.19 | F7, E.8, API (8.3): trang chi tiết incident mở ra là tab "Tổng quan" dựng bằng code (dòng tiêu đề theo mẫu, làm gì bây giờ, ảnh hưởng người dùng so với nền, nguyên nhân + vì sao không phải hạng 1, 3 bằng chứng, thay đổi gần đây, diễn biến, độ phủ) thay 4 thẻ KPI; thêm tab "Top-5 & đã loại"; thêm `GET /incidents/{id}/context`; chat chỉ đọc có ở cột phải trang incident, gửi `context.incident_id` để nạp sẵn tóm tắt incident. Bỏ hiển thị chaos trên trang incident và lọc event Chaos Mesh khỏi tool chat. Không đổi pipeline chẩn đoán, HITL, policy. Lý do: SRE mở trang incident khi đang gấp, cần ngay "chuyện gì, ảnh hưởng ra sao, làm gì"; trang cũ bắt đọc nhiều tab, chat ở trang riêng không biết incident đang xem. Ticket G5-22 | Khuất Duy Hiếu |
+| 03/12/2026 | 2.20 | F7, API (8.3): Cloudflare Turnstile cho trang login production: thêm `GET /auth/turnstile`, trường `turnstile_token` của `POST /auth/login` và `POST /auth/demo-login`, mã lỗi `CAPTCHA_FAILED`. Fail-open khi Cloudflare không trả lời. Chỉ bật trên production. Không đổi vai trò, SoD. Lý do: trang login công khai trên Internet, chưa có gì chặn bot dò mật khẩu / bấm đăng nhập nhanh. Ticket G5-25 | Khuất Duy Hiếu |
 
