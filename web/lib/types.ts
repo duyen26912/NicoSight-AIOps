@@ -74,7 +74,17 @@ export interface Incident {
   opened_at: string;
   last_alert_at: string;
   resolved_at: string | null;
+  /** Incident Commander (G5-21): username SRE chịu trách nhiệm; null = chưa có người nhận. */
+  commander: string | null;
+  commander_since: string | null;
   timeline: TimelineEvent[];
+}
+
+/** POST /incidents/{id}/commander (G5-21): SRE nhận IC, hoặc IC hiện tại / Team Lead chuyển IC (bắt buộc lý do). */
+export interface CommanderRequest {
+  action: "claim" | "transfer";
+  to?: string | null;
+  reason?: string | null;
 }
 
 /** GET /incidents/{id}. */

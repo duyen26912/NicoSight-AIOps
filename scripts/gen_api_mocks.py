@@ -128,12 +128,14 @@ def incident_pending() -> IncidentDetail:
         id=inc_id, status="awaiting_approval", severity="critical",
         services=["paymentservice", "checkoutservice", "frontend"], root_cause="paymentservice", confidence="high",
         alert_ids=[a.id for a in alerts], opened_at=t(-1), last_alert_at=t(1),
+        commander="sre1", commander_since=t(2.5),  # G5-21: tự nhận IC khi gửi duyệt
         timeline=[
             TimelineEvent(at=t(-1), kind="incident_opened", message="Mở incident từ alertmanager: MemoryNearLimit"),
             TimelineEvent(at=t(-1), kind="alert_firing", message="[alertmanager] MemoryNearLimit paymentservice", alert_id="al_1"),
             TimelineEvent(at=t(0.5), kind="alert_firing", message="[alertmanager] ServiceErrorRateHigh checkoutservice", alert_id="al_2"),
             TimelineEvent(at=t(1), kind="alert_firing", message="[alertmanager] ServiceLatencyHigh frontend", alert_id="al_3"),
             TimelineEvent(at=t(1.8), kind="rca_completed", message="Root cause: paymentservice (mem), confidence high"),
+            TimelineEvent(at=t(2.5), kind="commander_assigned", message="sre1 tự nhận Incident Commander khi gửi duyệt đề xuất"),
             TimelineEvent(at=t(2.5), kind="proposal_submitted", message="sre1 gửi duyệt rollout_restart paymentservice"),
         ],
         alerts=alerts, rca=rca, proposals=[proposal],
@@ -273,7 +275,9 @@ def incident_resolved() -> IncidentDetail:
     return IncidentDetail(
         id=inc_id, status="resolved", severity="critical", services=["frontend"], root_cause="cartservice",
         confidence="high", alert_ids=["al_6"], opened_at=t(-59), last_alert_at=t(-59), resolved_at=t(-50),
+        commander="sre2", commander_since=t(-55.4),
         timeline=[TimelineEvent(at=t(-59), kind="incident_opened", message="Mở incident từ alertmanager: ServiceErrorRateHigh"),
+                  TimelineEvent(at=t(-55.4), kind="commander_assigned", message="sre2 nhận làm Incident Commander"),
                   TimelineEvent(at=t(-50), kind="incident_resolved", message="Mọi alert đã resolved")],
         alerts=alerts, rca=rca, proposals=[proposal],
     )
@@ -312,7 +316,8 @@ def incident_audit_rows() -> list[tuple]:
          {"incident_id": inc, "action": "rollout_restart", "target": "cartservice", "replicas": None, "pod": None,
           "dry_run_ok": True}),
         (t(-55.5), "sre2", "incident.view", inc, "ok", {"role": "sre"}),
-        (t(-55), "sre2", "proposal.submit", pid, "ok", {"incident_id": inc, "role": "sre"}),
+        (t(-55.4), "sre2", "incident.commander", inc, "ok", {"op": "claim", "to": "sre2", "role": "sre"}),
+        (t(-55), "sre2", "proposal.submit", pid, "ok", {"incident_id": inc, "commander_assigned": False, "role": "sre"}),
         (t(-54.8), "lead1", "incident.view", inc, "ok", {"role": "lead"}),
         (t(-54.5), "sre2", "proposal.approve", pid, "blocked",
          {"code": "ROLE_FORBIDDEN", "message": "Cần vai trò lead", "role": "sre"}),

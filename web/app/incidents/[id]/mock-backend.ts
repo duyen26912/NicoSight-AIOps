@@ -5,6 +5,8 @@ import { ApiError } from "@/lib/api";
 import { mocks } from "@/lib/mocks";
 import type {
   AuditLog,
+  CommanderRequest,
+  Incident,
   IncidentDetail,
   IncidentStatus,
   PostMortem,
@@ -148,6 +150,10 @@ export function mockSubmitProposal(id: string): Proposal {
     throw new ApiError(409, "INVALID_STATE", `Chỉ gửi duyệt được đề xuất draft / expired (hiện: ${p.status})`);
   }
   if (!p.dry_run?.ok) throw new ApiError(409, "INVALID_STATE", "Dry-run chưa đạt, không gửi duyệt được");
+  if (inc.commander && inc.commander !== user.username) {
+    throw new ApiError(403, "NOT_COMMANDER", `Chỉ Incident Commander (${inc.commander}) được gửi duyệt đề xuất của incident này`);
+  }
+  if (!inc.commander) setCommander(inc, user.username, "commander_assigned", `${user.username} tự nhận Incident Commander khi gửi duyệt đề xuất`);
   const now = Date.now();
   Object.assign(p, {
     status: "pending",
@@ -157,6 +163,43 @@ export function mockSubmitProposal(id: string): Proposal {
   } satisfies Partial<Proposal>);
   event(inc, p, "proposal_submitted", `${user.username} gửi duyệt ${p.id}`);
   return clone(p);
+}
+
+// ---------------- Incident Commander (G5-21): cùng thứ tự kiểm như src/hitl/policy.py ----------------
+const MOCK_SRE = new Set(["sre1", "sre2"]);
+
+function setCommander(inc: IncidentDetail, who: string, kind: string, message: string): void {
+  inc.commander = who;
+  inc.commander_since = nowIso();
+  inc.timeline.push({ at: nowIso(), kind, message, alert_id: null });
+}
+
+export function mockSetCommander(id: string, body: CommanderRequest): Incident {
+  const user = requireActor();
+  const inc = store.get(id);
+  if (!inc) throw new ApiError(404, "NOT_FOUND", "Incident không tồn tại");
+  if (body.action === "claim") {
+    requireRole(user, "sre", "làm Incident Commander");
+    if (inc.commander === user.username) throw new ApiError(409, "INVALID_STATE", "Bạn đang là Incident Commander của incident này");
+    if (inc.commander) throw new ApiError(409, "COMMANDER_TAKEN", `Incident đã có Incident Commander: ${inc.commander}`);
+    setCommander(inc, user.username, "commander_assigned", `${user.username} nhận làm Incident Commander`);
+  } else {
+    const to = body.to ?? "";
+    const reason = (body.reason ?? "").trim();
+    if (user.role !== "lead" && inc.commander !== user.username) {
+      throw new ApiError(403, "NOT_COMMANDER", "Chỉ Incident Commander hiện tại hoặc Team Lead được chuyển IC");
+    }
+    if (reason.length < 3) throw new ApiError(422, "VALIDATION_ERROR", "Chuyển Incident Commander cần lý do (≥ 3 ký tự)");
+    if (!MOCK_SRE.has(to)) throw new ApiError(422, "VALIDATION_ERROR", `${to} không phải tài khoản SRE`);
+    if (to === inc.commander) throw new ApiError(409, "INVALID_STATE", `${to} đang là Incident Commander`);
+    const verb = user.role === "lead" ? "giao" : "chuyển";
+    setCommander(inc, to, "commander_transferred", `${user.username} ${verb} Incident Commander cho ${to}: ${reason}`);
+  }
+  const out: Partial<IncidentDetail> = clone(inc);
+  delete out.alerts;
+  delete out.rca;
+  delete out.proposals;
+  return out as Incident;
 }
 
 function checkDecide(user: User, p: Proposal, verb: string): void {
