@@ -145,6 +145,15 @@ class Settings(BaseSettings):
     # ISO-8601 có múi giờ, ví dụ 2026-12-18T18:00:00+07:00: bật tới mốc đó rồi tự tắt, để production không mở mãi nếu
     # quên tắt. Rỗng hoặc đã qua = tắt (endpoint trả 404). Trên k3s: `make aiops-demo-login UNTIL=<iso>`.
     auth_demo_login_until: AwareDatetime | None = None
+    # G5-25: Cloudflare Turnstile cho POST /auth/login và /auth/demo-login. Chỉ bật khi có CẢ HAI key (thiếu một =
+    # tắt, tránh backend đòi token trong khi trang login không hiện widget). Chỉ production đặt: site key + hostname
+    # trong ConfigMap aiops-public, secret trong Secret aiops-turnstile (`make aiops-turnstile-secret`).
+    turnstile_site_key: str = ""
+    turnstile_secret_key: str = ""
+    # Hostname được phép trong kết quả siteverify (phẩy ngăn cách). Rỗng = không kiểm hostname.
+    turnstile_hostnames: str = ""
+    # Quá thời gian / Cloudflare lỗi → cho qua (fail-open, quyết định 02/12) và audit ghi captcha=unavailable.
+    turnstile_timeout_seconds: float = Field(default=3.0, gt=0, le=10)
 
     # ---- Audit log (MVP-06) ----
     # Khi DATABASE_URL rỗng: file JSONL append-only (mỗi bản ghi một dòng, hash chain).

@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { api, ApiError } from "@/lib/api";
 import { mocks } from "@/lib/mocks";
-import type { DemoLoginInfo, Role, User } from "@/lib/types";
+import type { DemoLoginInfo, Role, TurnstileInfo, User } from "@/lib/types";
 
 export const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "1";
 export const LOGIN_PATH = "/login";
@@ -27,6 +27,12 @@ export function fetchDemoLogin(): Promise<DemoLoginInfo> {
   return USE_MOCKS ? Promise.resolve(mocks.demoLogin.enabled) : api<DemoLoginInfo>("/auth/demo-login");
 }
 
+/** G5-25: có cần widget Cloudflare Turnstile không, đọc lúc chạy (chỉ production bật). Chế độ mock dùng site key thử
+ *  của Cloudflare (luôn qua) để dựng UI. */
+export function fetchTurnstile(): Promise<TurnstileInfo> {
+  return USE_MOCKS ? Promise.resolve(mocks.turnstile.enabled) : api<TurnstileInfo>("/auth/turnstile");
+}
+
 /** Chỉ nhận đường dẫn nội bộ (chống open redirect qua ?next=https://...). */
 export function safeNext(next: string | null | undefined): string {
   if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return "/";
@@ -38,9 +44,10 @@ interface AuthContextValue {
   user: User | null;
   /** true khi chưa biết đã đăng nhập hay chưa (đang gọi /auth/me lần đầu). */
   loading: boolean;
-  login: (username: string, password: string) => Promise<User>;
+  /** `turnstileToken` (G5-25): token Cloudflare Turnstile khi trang login có widget; null khi tắt. */
+  login: (username: string, password: string, turnstileToken?: string | null) => Promise<User>;
   /** G5-24: POST /auth/demo-login, không mật khẩu; backend trả 404 khi tính năng đã tắt. */
-  demoLogin: (username: string) => Promise<User>;
+  demoLogin: (username: string, turnstileToken?: string | null) => Promise<User>;
   logout: () => Promise<void>;
 }
 
@@ -71,18 +78,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     router.replace(`${LOGIN_PATH}?next=${encodeURIComponent(here)}`);
   }, [loading, user, pathname, router]);
 
-  const login = useCallback(async (username: string, password: string) => {
+  const login = useCallback(async (username: string, password: string, turnstileToken?: string | null) => {
+    const body = { username, password, turnstile_token: turnstileToken ?? null };
     const u = USE_MOCKS
       ? mockUser(username)
-      : await api<User>("/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
+      : await api<User>("/auth/login", { method: "POST", body: JSON.stringify(body) });
     setUser(u);
     return u;
   }, []);
 
-  const demoLogin = useCallback(async (username: string) => {
+  const demoLogin = useCallback(async (username: string, turnstileToken?: string | null) => {
+    const body = { username, turnstile_token: turnstileToken ?? null };
     const u = USE_MOCKS
       ? mockUser(username)
-      : await api<User>("/auth/demo-login", { method: "POST", body: JSON.stringify({ username }) });
+      : await api<User>("/auth/demo-login", { method: "POST", body: JSON.stringify(body) });
     setUser(u);
     return u;
   }, []);

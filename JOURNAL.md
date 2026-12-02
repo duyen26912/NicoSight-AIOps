@@ -129,6 +129,19 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **03/12 — G5-25, Cloudflare Turnstile trên trang login production (PRD v2.20, F7 + API 8.3, Track B nhóm P):**
+  - Hiện trạng: `c5-app-t060.hieukd.dev/login` mở ra Internet, chỉ có mật khẩu; trong ngày demo còn có đăng nhập nhanh
+    không mật khẩu (G5-23). Không có gì chặn bot dò mật khẩu hay bấm demo-login hàng loạt.
+  - Chốt: widget Turnstile (managed) trên trang login; backend kiểm token bằng siteverify **trước** argon2, cho cả
+    `POST /auth/login` và `POST /auth/demo-login`. Token hợp lệ khi `success`, `action == "login"`, `hostname` thuộc
+    `TURNSTILE_HOSTNAMES`. Sai / thiếu token → 401 `CAPTCHA_FAILED` + audit blocked.
+  - **Fail-open** khi Cloudflare không trả lời được (timeout 3 s, lỗi mạng, HTTP ≠ 200, `internal-error`, secret bị từ
+    chối): cho qua, log WARNING, audit ghi `captcha: "unavailable"`. Lý do: dashboard là công cụ trực sự cố, khoá cả
+    SRE ngoài vì Cloudflare lỗi tệ hơn mất một lớp chống bot; mật khẩu argon2 vẫn còn. Thiếu token thì **không**
+    fail-open (nếu không bot chỉ cần bỏ trường token).
+  - Chỉ bật trên production: bật khi có cả site key (ConfigMap `aiops-public`) và secret key (Secret tuỳ chọn
+    `aiops-turnstile`, `make aiops-turnstile-secret`, ngoài CD). Testing / bench / dev không đổi. Trang login đọc
+    `GET /auth/turnstile` lúc chạy (testing và production chung image). Không đổi RBAC / SoD; Track B thêm S97–S99.
 - **02/12 — G5-22, trang incident "thông tin ngay" + chat cạnh incident (PRD v2.19, F7 / E.8 / §8.3):**
   - Nhận xét nhận được: SRE vào trang incident là đang gấp, cần biết ngay chuyện gì, người dùng bị ảnh hưởng ra sao,
     làm gì. Trang cũ mở bằng 4 thẻ KPI (root cause / loại lỗi / độ tin cậy / số alert) rồi bắt đọc nhiều tab; chat ở

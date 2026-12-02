@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  # noqa: E402
-from src.models.auth import DemoLoginInfo, User  # noqa: E402
+from src.models.auth import DemoLoginInfo, TurnstileInfo, User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
 from src.models.context import Change, IncidentContext, SourceCoverage  # noqa: E402
 from src.models.finops import FinOpsSummary  # noqa: E402
@@ -487,6 +487,9 @@ def build() -> dict[str, object]:
                   User(username="sre2", role="sre", display_name="SRE 2"),
                   User(username="lead1", role="lead", display_name="Team Lead")]))
     out["auth.demo_login.disabled"] = dump(DemoLoginInfo(enabled=False))
+    # G5-25: GET /auth/turnstile. Lúc bật dùng site key thử của Cloudflare (luôn qua, hiện widget), không phải key thật.
+    out["auth.turnstile.enabled"] = dump(TurnstileInfo(enabled=True, site_key="1x00000000000000000000AA"))
+    out["auth.turnstile.disabled"] = dump(TurnstileInfo(enabled=False))
     out["chaos.scenarios"] = [dump(s) for s in CHAOS_SCENARIOS]
     out["chaos.status"] = dump(chaos_status())
     out["audit"] = dump(audit_log())
@@ -505,6 +508,7 @@ def build() -> dict[str, object]:
         for code, msg in [
             ("UNAUTHENTICATED", "Chưa đăng nhập"),
             ("INVALID_CREDENTIALS", "Sai tên đăng nhập hoặc mật khẩu"),
+            ("CAPTCHA_FAILED", "Xác minh chống bot không thành công, thử lại"),
             ("ROLE_FORBIDDEN", "Chỉ Team Lead được duyệt đề xuất"),
             ("SELF_APPROVAL_FORBIDDEN", "Người duyệt phải là Team Lead và khác người gửi"),
             ("ACTION_NOT_ALLOWED", "Hành động ngoài allowlist hoặc ngoài namespace boutique"),
