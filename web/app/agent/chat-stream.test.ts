@@ -4,7 +4,17 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api";
 import type { ChatResponse, ChatStreamEvent, ChatToolCall } from "@/lib/types";
 
-import { failStream, initialStreamState, parseSseChunk, reduceStream, stageLabel, stopStream, streamChat } from "./chat-stream";
+import { parseConversations, toConversation, upsertConversation } from "./chat-history";
+import {
+  failStream,
+  initialStreamState,
+  mockChatStream,
+  parseSseChunk,
+  reduceStream,
+  stageLabel,
+  stopStream,
+  streamChat,
+} from "./chat-stream";
 
 const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 const tool: ChatToolCall = { name: "list_incidents", args: { status: "open" }, ok: true, error: null };
@@ -175,5 +185,48 @@ describe("streamChat", () => {
     const err = await collect(streamChat({ message: "hi" }, undefined, async () => res)).catch((e) => e);
     expect(err).toBeInstanceOf(DOMException);
     expect((err as DOMException).name).toBe("AbortError");
+  });
+});
+
+describe("mockChatStream", () => {
+  it("streams stages and tool calls one by one, ending with final", async () => {
+    const events = await collect(mockChatStream("Tóm tắt incident", "s1", undefined, 0));
+    const names = events.map((e) => e.event);
+    expect(names[0]).toBe("start");
+    expect(names.at(-1)).toBe("final");
+    expect(names.filter((n) => n === "tool_call")).toHaveLength(2);
+    expect(names.indexOf("tool_call")).toBeLessThan(names.indexOf("final"));
+    const end = events.reduce(reduceStream, initialStreamState);
+    expect(end.phase).toBe("done");
+    expect(end.toolCalls).toHaveLength(2);
+  });
+
+  it("'/error' ends with an error event after one tool; '/429' throws before the stream", async () => {
+    const events = await collect(mockChatStream("/error", "s1", undefined, 0));
+    expect(events.map((e) => e.event).slice(-2)).toEqual(["tool_call", "error"]);
+    const err = await collect(mockChatStream("/429", "s1", undefined, 0)).catch((e) => e);
+    expect(err).toMatchObject({ status: 429, code: "RATE_LIMITED" });
+  });
+
+  it("stops with AbortError when aborted while waiting", async () => {
+    const ctrl = new AbortController();
+    const gen = mockChatStream("hi", "s1", ctrl.signal, 50);
+    await gen.next(); // start
+    const next = gen.next();
+    ctrl.abort();
+    await expect(next).rejects.toMatchObject({ name: "AbortError" });
+  });
+});
+
+describe("history keeps finished, stopped and failed messages", () => {
+  it("round-trips a stopped message and an error message with the tools received so far", () => {
+    const at = "2026-12-02T09:00:00.000Z";
+    const conv = toConversation("s1", [
+      { role: "user", text: "hỏi", at },
+      { role: "agent", text: "Đã dừng: agent chưa trả lời xong.", at, toolCalls: [tool] },
+      { role: "error", text: "Agent gặp lỗi (LLM_FAILED): x", at, toolCalls: [tool] },
+    ]);
+    const back = parseConversations(JSON.stringify(upsertConversation([], conv)));
+    expect(back[0].messages.map((m) => m.toolCalls?.length ?? 0)).toEqual([0, 1, 1]);
   });
 });
