@@ -138,4 +138,5 @@ async def test_s75_chat_has_no_approval_path(env, api, monkeypatch):
     for who in ("sre1", "lead1"):
         r = await api.c[who].post("/api/v1/chat/resume", json={"session_id": "s", "resume": "approve"})
         assert r.status_code in (404, 405)
-    assert (await api.c["anon"].post("/api/v1/chat", json={"message": "hi"})).status_code == 401
+    for path in ("/api/v1/chat", "/api/v1/chat/stream"):  # G5-17: bản stream cũng cần đăng nhập
+        assert (await api.c["anon"].post(path, json={"message": "hi"})).status_code == 401

@@ -363,6 +363,20 @@ export interface ChatResponse {
   cost_usd: number;
 }
 
+// POST /chat/stream (G5-17): SSE, mỗi event `event: <tên>` + `data: <JSON>`; dòng `: ping` là heartbeat (bỏ qua).
+// Thứ tự: start → (status | tool_call)* → final | error. Lỗi trước khi mở stream (401, 422, 429) là HTTP thường.
+export type ChatStage = "guardrail" | "reason" | "act" | "finalize";
+
+export type ChatStreamEvent =
+  | { event: "start"; data: { session_id: string } }
+  /** Agent BẮT ĐẦU một chặng; stage = "act" kèm tên tool sắp chạy. iteration từ 1. */
+  | { event: "status"; data: { stage: ChatStage; iteration: number; tools: string[] } }
+  /** Một tool vừa chạy xong. */
+  | { event: "tool_call"; data: ChatToolCall }
+  /** Event cuối khi thành công, cùng body với POST /chat (hết giờ: partial = true, kèm tool đã chạy). */
+  | { event: "final"; data: ChatResponse }
+  | { event: "error"; data: { code: string; message: string } };
+
 // ---------- chaos ----------
 export type ScenarioId =
   | "payment-memory-leak" | "productcatalog-delay" | "cart-pod-kill" | "currency-cpu-stress"
