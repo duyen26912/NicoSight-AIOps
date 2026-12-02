@@ -4,7 +4,8 @@
 //
 // `untrusted` (câu trả lời chat, G5-08): nội dung có thể chứa chữ lấy từ log / alert do kẻ tấn công kiểm soát, nên
 // không render ảnh (URL ảnh làm rò dữ liệu) và không tạo link ra ngoài (kể cả javascript: / data:); link duy nhất là
-// trang incident nội bộ (`inc-…` → /incidents/{id}). Chế độ này hiểu thêm khối ``` và danh sách đánh số.
+// trang incident nội bộ (`inc-…` → /incidents/{id}). Chế độ này hiểu thêm khối ```, danh sách đánh số, danh sách lồng
+// nhau (thụt lề) và ký tự thoát `\_` (post-mortem G5-05).
 import Link from "next/link";
 import { Fragment, type ReactNode } from "react";
 
@@ -12,8 +13,8 @@ import { cn } from "@/lib/utils";
 
 type Block =
   | { kind: "heading"; level: number; text: string }
-  | { kind: "list"; items: string[] }
-  | { kind: "ordered"; start: number; items: string[] }
+  | { kind: "list"; items: string[]; nested?: (Block[] | null)[] }
+  | { kind: "ordered"; start: number; items: string[]; nested?: (Block[] | null)[] }
   | { kind: "code"; text: string }
   | { kind: "table"; header: string[]; rows: string[][] }
   | { kind: "para"; text: string };
@@ -31,6 +32,8 @@ const isTableSep = (line: string) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*
 const FENCE = /^\s*```/;
 const BULLET = /^\s*[-*]\s+/;
 const NUMBERED = /^\s*(\d{1,3})[.)]\s+/;
+
+const indentOf = (l: string) => /^\s*/.exec(l)![0].length;
 
 export function parseBlocks(md: string, { untrusted = false }: { untrusted?: boolean } = {}): Block[] {
   const startsBlock = (l: string) => /^(#{1,6}\s|\s*[-*]\s+|\s*\|)/.test(l) || (untrusted && (FENCE.test(l) || NUMBERED.test(l)));
@@ -61,10 +64,34 @@ export function parseBlocks(md: string, { untrusted = false }: { untrusted?: boo
     if (BULLET.test(line) || numbered) {
       const marker = numbered ? NUMBERED : BULLET;
       const items: string[] = [];
+      if (untrusted) {
+        // Mục con: dòng thụt sâu hơn mục đầu thuộc về mục trước; dòng bắt đầu bằng "-" / "1." trong đó là danh sách lồng.
+        const base = indentOf(line);
+        const subs: string[][] = [];
+        while (i < lines.length && lines[i].trim()) {
+          const l = lines[i];
+          if (indentOf(l) <= base && marker.test(l)) {
+            items.push(l.replace(marker, ""));
+            subs.push([]);
+          } else if (items.length && indentOf(l) > base) subs[subs.length - 1].push(l);
+          else break;
+          i++;
+        }
+        const nested = subs.map((sub, k) => {
+          const at = sub.findIndex((l) => BULLET.test(l) || NUMBERED.test(l));
+          const text = (at < 0 ? sub : sub.slice(0, at)).map((l) => l.trim());
+          if (text.length) items[k] += ` ${text.join(" ")}`;
+          if (at < 0) return null;
+          const rest = sub.slice(at);
+          const cut = Math.min(...rest.map(indentOf));
+          return parseBlocks(rest.map((l) => l.slice(cut)).join("\n"), { untrusted });
+        });
+        const extra = nested.some(Boolean) ? { nested } : {};
+        blocks.push(numbered ? { kind: "ordered", start: Number(numbered[1]), items, ...extra } : { kind: "list", items, ...extra });
+        continue;
+      }
       while (i < lines.length && lines[i].trim()) {
         if (marker.test(lines[i])) items.push(lines[i].replace(marker, ""));
-        // Câu trả lời chat: chỉ dòng thụt lề thường mới nối vào mục trước, còn lại là khối mới.
-        else if (untrusted && (!/^\s/.test(lines[i]) || startsBlock(lines[i]))) break;
         else if (items.length) items[items.length - 1] += ` ${lines[i].trim()}`; // dòng nối tiếp của mục trước
         i++;
       }
@@ -134,6 +161,14 @@ const INLINE = /(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\([^)]+\)|(?<![\w])_[^_]+_(?![\
 const INLINE_UNTRUSTED =
   /(!\[[^\]]*\]\((?:[^()]|\([^()]*\))*\)|\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\((?:[^()]|\([^()]*\))+\)|(?<![\w])_[^_]+_(?![\w]))/g;
 
+// Ký tự thoát markdown `\_`: đổi tạm sang ký tự vùng riêng trước khi tách cú pháp, trả lại ở chữ cuối cùng.
+const ESCAPABLE = "\\`*_{}[]()#+-.!|~<>";
+const ESCAPE_RE = /\\([\\`*_{}[\]()#+\-.!|~<>])/g;
+const PRIVATE_START = 0xe000;
+const protectEscapes = (s: string) => s.replace(ESCAPE_RE, (_, c: string) => String.fromCharCode(PRIVATE_START + ESCAPABLE.indexOf(c)));
+const restoreEscapes = (s: string) =>
+  s.replace(/[\ue000-\ue01f]/g, (c) => ESCAPABLE[c.charCodeAt(0) - PRIVATE_START] ?? c);
+
 interface InlineProps {
   text: string;
   onRunbookLink?: (id: string) => void;
@@ -141,8 +176,8 @@ interface InlineProps {
 }
 
 function Inline({ text, onRunbookLink, untrusted }: InlineProps) {
-  const parts = text.split(untrusted ? INLINE_UNTRUSTED : INLINE).filter(Boolean);
-  const plain = (value: string) => (untrusted ? <IncidentText text={value} /> : value);
+  const parts = (untrusted ? protectEscapes(text) : text).split(untrusted ? INLINE_UNTRUSTED : INLINE).filter(Boolean);
+  const plain = (value: string) => (untrusted ? <IncidentText text={restoreEscapes(value)} /> : value);
   return (
     <>
       {parts.map((p, i) => {
@@ -162,10 +197,10 @@ function Inline({ text, onRunbookLink, untrusted }: InlineProps) {
         if (p.startsWith("`") && p.endsWith("`")) {
           const code = (
             <code className={cn("rounded px-1 py-0.5 font-mono text-[0.85em]", untrusted ? "bg-card" : "bg-muted")}>
-              {p.slice(1, -1)}
+              {untrusted ? restoreEscapes(p.slice(1, -1)) : p.slice(1, -1)}
             </code>
           );
-          const href = untrusted ? incidentHref(p.slice(1, -1)) : null;
+          const href = untrusted ? incidentHref(restoreEscapes(p.slice(1, -1))) : null;
           return href ? (
             <IncidentLink key={i} href={href}>
               {code}
@@ -178,13 +213,13 @@ function Inline({ text, onRunbookLink, untrusted }: InlineProps) {
         const link = /^\[([^\]]+)\]\((.+)\)$/.exec(p);
         if (link) {
           if (untrusted) {
-            const href = incidentHref(link[2]);
+            const href = incidentHref(restoreEscapes(link[2]));
             return href ? (
               <IncidentLink key={i} href={href}>
-                {link[1]}
+                {restoreEscapes(link[1])}
               </IncidentLink>
             ) : (
-              <IncidentText key={i} text={link[1]} />
+              <IncidentText key={i} text={restoreEscapes(link[1])} />
             );
           }
           const rb = runbookIdFromHref(link[2]);
@@ -220,12 +255,16 @@ export function MarkdownLite({
   /** Nội dung do model sinh / lấy từ log, alert: không ảnh, không link ngoài. */
   untrusted?: boolean;
 }): ReactNode {
-  const blocks = parseBlocks(source, { untrusted });
   const inline = (text: string) => <Inline text={text} onRunbookLink={onRunbookLink} untrusted={untrusted} />;
-  const items = (list: string[]) => list.map((it, j) => <li key={j}>{inline(it)}</li>);
-  return (
-    <div className={cn("space-y-3 text-sm leading-6 text-foreground", className)}>
-      {blocks.map((b, i) => {
+  const items = (list: string[], nested?: (Block[] | null)[]) =>
+    list.map((it, j) => (
+      <li key={j}>
+        {inline(it)}
+        {nested?.[j] ? <div className="mt-1">{render(nested[j]!, 1)}</div> : null}
+      </li>
+    ));
+  const render = (blocks: Block[], depth = 0): ReactNode =>
+    blocks.map((b, i) => {
         if (b.kind === "heading")
           return (
             <p key={i} className="font-semibold">
@@ -234,14 +273,14 @@ export function MarkdownLite({
           );
         if (b.kind === "list")
           return (
-            <ul key={i} className="list-disc space-y-1 pl-5 marker:text-muted-foreground">
-              {items(b.items)}
+            <ul key={i} className={cn("space-y-1 pl-5 marker:text-muted-foreground", depth ? "list-[circle]" : "list-disc")}>
+              {items(b.items, b.nested)}
             </ul>
           );
         if (b.kind === "ordered")
           return (
             <ol key={i} start={b.start} className="list-decimal space-y-1 pl-5 marker:text-muted-foreground">
-              {items(b.items)}
+              {items(b.items, b.nested)}
             </ol>
           );
         if (b.kind === "code")
@@ -282,7 +321,8 @@ export function MarkdownLite({
             {inline(b.text)}
           </p>
         );
-      })}
-    </div>
+    });
+  return (
+    <div className={cn("space-y-3 text-sm leading-6 text-foreground", className)}>{render(parseBlocks(source, { untrusted }))}</div>
   );
 }
