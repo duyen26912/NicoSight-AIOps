@@ -47,7 +47,9 @@ export function LiveToggle() {
             aria-pressed={live}
             aria-label={live ? "Tự cập nhật đang bật — bấm để tạm dừng" : "Tự cập nhật đang tạm dừng — bấm để bật lại"}
             onClick={() => setLive(!live)}
-            className="gap-1.5 text-muted-foreground"
+            // Cùng bảng màu với chuông (notifications-bell): mặc định nền trong suốt, chữ sidebar-foreground; nền sidebar-accent chỉ khi hover hoặc đang giữ chuột (không giữ lại sau khi nhấn).
+            // Ô cao 48px, bo xl, đúng bằng ô vuông của chuông.
+            className="h-12 gap-1.5 rounded-xl text-sm bg-transparent px-3.5 text-sidebar-foreground transition-colors duration-150 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground active:bg-sidebar-accent active:text-sidebar-accent-foreground dark:hover:bg-sidebar-accent"
           />
         }
       >
