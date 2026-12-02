@@ -13,7 +13,7 @@ describe("buildTimeline", () => {
   it("never adds or drops events: one row per backend timeline event", () => {
     expect(buildTimeline(awaiting)).toHaveLength(awaiting.timeline.length);
     // resolved fixture has an executed proposal but no proposal events in its timeline → none are invented
-    expect(buildTimeline(resolved).map((r) => r.kind)).toEqual(["incident_opened", "incident_resolved"]);
+    expect(buildTimeline(resolved).map((r) => r.kind)).toEqual(["incident_opened", "commander_assigned", "incident_resolved"]);
   });
 
   it("orders oldest → newest and maps kinds to event names", () => {
@@ -24,6 +24,7 @@ describe("buildTimeline", () => {
       "Gom alert",
       "Gom alert",
       "Chẩn đoán xong",
+      "Nhận Incident Commander",
       "Gửi duyệt",
     ]);
     const times = rows.map((r) => Date.parse(r.at));
@@ -35,8 +36,9 @@ describe("buildTimeline", () => {
     expect(rows[0].actor).toBe("alertmanager"); // incident_opened → first alert's source
     expect(rows[1].actor).toBe("alertmanager"); // alert_firing → alert.source via alert_id
     expect(rows[4].actor).toBe("AI Agent"); // rca_completed
-    expect(rows[5].actor).toBe("sre1"); // proposal_submitted → requester (submitted_at matches)
-    expect(buildTimeline(resolved)[1].actor).toBe("Hệ thống"); // incident_resolved
+    expect(rows[5].actor).toBe("sre1"); // commander_assigned → commander (commander_since matches, G5-21)
+    expect(rows[6].actor).toBe("sre1"); // proposal_submitted → requester (submitted_at matches)
+    expect(buildTimeline(resolved)[2].actor).toBe("Hệ thống"); // incident_resolved
   });
 
   it("leaves the actor empty when no proposal timestamp is close enough (no guessing)", () => {
@@ -49,7 +51,7 @@ describe("buildTimeline", () => {
   });
 
   it("categories for colour coding: alert / diagnosis / approval / system", () => {
-    expect(buildTimeline(awaiting).map((r) => r.category)).toEqual(["system", "alert", "alert", "alert", "diagnosis", "approval"]);
+    expect(buildTimeline(awaiting).map((r) => r.category)).toEqual(["system", "alert", "alert", "alert", "diagnosis", "approval", "approval"]);
     expect(buildTimeline(awaiting)[1].alertId).toBe("al_1");
   });
 

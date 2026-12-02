@@ -13,11 +13,19 @@
   "opened_at": "2026-11-20T01:01:00Z",
   "last_alert_at": "2026-11-20T01:01:00Z",
   "resolved_at": "2026-11-20T01:10:00Z",
+  "commander": "sre2",
+  "commander_since": "2026-11-20T01:04:36Z",
   "timeline": [
     {
       "at": "2026-11-20T01:01:00Z",
       "kind": "incident_opened",
       "message": "Mở incident từ alertmanager: ServiceErrorRateHigh",
+      "alert_id": null
+    },
+    {
+      "at": "2026-11-20T01:04:36Z",
+      "kind": "commander_assigned",
+      "message": "sre2 nhận làm Incident Commander",
       "alert_id": null
     },
     {

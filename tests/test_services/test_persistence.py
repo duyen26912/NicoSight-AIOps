@@ -251,3 +251,45 @@ def test_migration_rejects_runtime_and_modified_history(persistence_urls, tmp_pa
     (tmp_path / "001_persistence.sql").write_text("SELECT 1;", encoding="utf-8")
     with pytest.raises(ValueError, match="changed"):
         migrate(persistence_urls["TEST_DATABASE_URL_APP"], tmp_path)
+
+
+def test_commander_claim_is_atomic_across_instances_and_survives_restart(persistence_db, persistence_urls):
+    """G5-21: hai tiến trình nhận IC cùng lúc → đúng 1 người thắng (advisory STATE_LOCK); audit blocked vẫn commit;
+    IC + timeline còn sau restart; người không phải IC không submit được."""
+    from src.hitl.commander import CommanderError, CommanderService
+
+    other = Database(persistence_urls["TEST_DATABASE_URL"])
+    try:
+        a, pa, audit = services(persistence_db)
+        b, _, audit_b = services(other)
+        inc_id = a.ingest(alert("fp-ic")).incident.id
+        ca, cb = CommanderService(a, audit=audit), CommanderService(b, audit=audit_b)
+
+        def claim(pair):
+            svc, user = pair
+            try:
+                return svc.claim(inc_id, user, "sre").commander
+            except CommanderError as exc:
+                return exc.code
+
+        with ThreadPoolExecutor(2) as workers:
+            results = list(workers.map(claim, [(ca, "sre1"), (cb, "sre2")]))
+        assert "COMMANDER_TAKEN" in results
+        winner = next(r for r in results if r != "COMMANDER_TAKEN")
+
+        fresh, _, fresh_audit = services(persistence_db)  # "restart": đọc lại từ DB
+        inc = fresh.get_incident(inc_id)
+        assert inc.commander == winner and inc.commander_since is not None
+        assert "commander_assigned" in [e.kind for e in inc.timeline]
+        records = [r for r in fresh_audit.records() if r.action == "incident.commander"]
+        assert sorted(r.outcome for r in records) == ["blocked", "ok"]
+        assert fresh_audit.verify() is None
+
+        loser = "sre2" if winner == "sre1" else "sre1"
+        p = pa.create(inc_id, ProposalCreate(action="rollout_restart", target="paymentservice"), loser, "sre")
+        with pytest.raises(ProposalError) as e:
+            pa.submit(p.id, loser, "sre")
+        assert e.value.code == "NOT_COMMANDER"
+        assert pa.get(p.id).status == "draft"
+    finally:
+        other.close()

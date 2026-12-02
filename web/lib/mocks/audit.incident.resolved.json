@@ -1,7 +1,7 @@
 {
   "items": [
     {
-      "id": 7,
+      "id": 8,
       "at": "2026-11-20T01:07:00Z",
       "actor": "system",
       "action": "executor.run",
@@ -13,11 +13,11 @@
         "target": "cartservice",
         "status": "executed"
       },
-      "prev_hash": "5aa64c58192743c78713ff7595b6469b8e46dcde8a0beaee030c89aa63ac8bdc",
-      "hash": "b9646af91a32f767c911eb4edd45335550c768b9df752f6c1c4319294271891d"
+      "prev_hash": "6e8231a007419e2def67b01ad2ec242b9c95c880d7059d359ef82ca86d9e91a1",
+      "hash": "36e3cd49045c080335a031851898a08b05fbe4ec1dcc0084d18ef1a13aac4b67"
     },
     {
-      "id": 6,
+      "id": 7,
       "at": "2026-11-20T01:06:00Z",
       "actor": "lead1",
       "action": "proposal.approve",
@@ -31,11 +31,11 @@
         },
         "role": "lead"
       },
-      "prev_hash": "5168507ad369b0636ba7ffd418e592b69d6efcbb692aace8ae44e45788db750b",
-      "hash": "5aa64c58192743c78713ff7595b6469b8e46dcde8a0beaee030c89aa63ac8bdc"
+      "prev_hash": "67cbb3b66ec77a5eb49425aacb250a6793efcd7061433311c4764816b38f51e9",
+      "hash": "6e8231a007419e2def67b01ad2ec242b9c95c880d7059d359ef82ca86d9e91a1"
     },
     {
-      "id": 5,
+      "id": 6,
       "at": "2026-11-20T01:05:30Z",
       "actor": "sre2",
       "action": "proposal.approve",
@@ -46,11 +46,11 @@
         "message": "Cần vai trò lead",
         "role": "sre"
       },
-      "prev_hash": "350c7d0f5bf5146e998bbdcb03608d9b76c38126fea2fe518e7f9b60ffc04d61",
-      "hash": "5168507ad369b0636ba7ffd418e592b69d6efcbb692aace8ae44e45788db750b"
+      "prev_hash": "62088be4a4de6a577dd50cec1cacc354243a17e1942f8a11c2ae2d7af84b264f",
+      "hash": "67cbb3b66ec77a5eb49425aacb250a6793efcd7061433311c4764816b38f51e9"
     },
     {
-      "id": 4,
+      "id": 5,
       "at": "2026-11-20T01:05:12Z",
       "actor": "lead1",
       "action": "incident.view",
@@ -59,11 +59,11 @@
       "detail": {
         "role": "lead"
       },
-      "prev_hash": "d5e11592bf0e5a6d7d7f89241f4773c671282d411583d4c0d0aaf81f3832b186",
-      "hash": "350c7d0f5bf5146e998bbdcb03608d9b76c38126fea2fe518e7f9b60ffc04d61"
+      "prev_hash": "53427cb93c0b06c9a65faec39199eb39a0e1abf0b0bcd09161e8f48a7755ca02",
+      "hash": "62088be4a4de6a577dd50cec1cacc354243a17e1942f8a11c2ae2d7af84b264f"
     },
     {
-      "id": 3,
+      "id": 4,
       "at": "2026-11-20T01:05:00Z",
       "actor": "sre2",
       "action": "proposal.submit",
@@ -71,10 +71,26 @@
       "outcome": "ok",
       "detail": {
         "incident_id": "inc-9a0b1c2d3e",
+        "commander_assigned": false,
+        "role": "sre"
+      },
+      "prev_hash": "29357d925f7823275527409eefbdddfa674608c52a47a3931e839b2578f6d57f",
+      "hash": "53427cb93c0b06c9a65faec39199eb39a0e1abf0b0bcd09161e8f48a7755ca02"
+    },
+    {
+      "id": 3,
+      "at": "2026-11-20T01:04:36Z",
+      "actor": "sre2",
+      "action": "incident.commander",
+      "target": "inc-9a0b1c2d3e",
+      "outcome": "ok",
+      "detail": {
+        "op": "claim",
+        "to": "sre2",
         "role": "sre"
       },
       "prev_hash": "31c54d796de3564ff7584855ab38af1000e84074a0992734e985b5320be75fb3",
-      "hash": "d5e11592bf0e5a6d7d7f89241f4773c671282d411583d4c0d0aaf81f3832b186"
+      "hash": "29357d925f7823275527409eefbdddfa674608c52a47a3931e839b2578f6d57f"
     },
     {
       "id": 2,
