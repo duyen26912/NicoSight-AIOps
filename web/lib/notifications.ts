@@ -1,9 +1,10 @@
 // Thông báo trên chuông top bar: sinh từ danh sách incident (GET /incidents), KHÔNG có endpoint riêng.
 // Mỗi incident ở các trạng thái đáng chú ý cho ra một thông báo; id = `<incident>:<status>` nên khi incident đổi trạng thái
 // thì thông báo mới xuất hiện dưới dạng chưa đọc. Đã đọc / chưa đọc là tập id lưu bền trong localStorage (theo trình duyệt).
+import { needsHumanAction } from "@/components/incident-display";
 import type { Incident } from "@/lib/types";
 
-export type NotificationKind = "approval" | "failed" | "resolved" | "uncertain";
+export type NotificationKind = "approval" | "failed" | "resolved" | "uncertain" | "needs_human";
 
 export interface AppNotification {
   id: string;
@@ -36,14 +37,18 @@ function serviceLabel(inc: Incident): string {
 export function deriveNotifications(incidents: readonly Incident[]): AppNotification[] {
   const out: AppNotification[] = [];
   for (const inc of incidents) {
-    const kind = KIND_BY_STATUS[inc.status];
-    if (!kind) continue;
+    const base0 = KIND_BY_STATUS[inc.status];
+    if (!base0) continue;
+    // G5-20: status vẫn `uncertain` nhưng đã xác định nguyên nhân (rca.no_action) → thông báo "Cần người xử lý".
+    const kind: NotificationKind = needsHumanAction(inc) ? "needs_human" : base0;
     const base = { id: `${inc.id}:${inc.status}`, kind, href: `/incidents/${inc.id}` };
     const where = serviceLabel(inc);
     if (kind === "approval") {
       out.push({ ...base, title: "Đề xuất đang chờ duyệt", description: `${where}: cần Team Lead duyệt hành động khắc phục.`, at: inc.last_alert_at });
     } else if (kind === "failed") {
       out.push({ ...base, title: "Thực thi khắc phục thất bại", description: `${where}: cần xử lý thủ công.`, at: inc.last_alert_at });
+    } else if (kind === "needs_human") {
+      out.push({ ...base, title: "Cần người xử lý", description: `${where}: đã xác định nguyên nhân, không có thao tác an toàn để tự động.`, at: inc.last_alert_at });
     } else if (kind === "uncertain") {
       out.push({ ...base, title: "Chẩn đoán chưa chắc chắn", description: `${where}: agent chưa kết luận được nguyên nhân gốc.`, at: inc.last_alert_at });
     } else {

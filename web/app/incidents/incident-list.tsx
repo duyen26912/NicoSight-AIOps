@@ -8,7 +8,7 @@ import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { ConfidenceBadge, SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { formatDateTime, incidentSummary } from "@/components/incident-display";
+import { formatDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { PageHeader } from "@/components/page-header";
 import { EmptyTableRow } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
@@ -213,7 +213,7 @@ function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
         )}
       </TableCell>
       <TableCell>
-        <StatusBadge status={inc.status} />
+        <StatusBadge status={inc.status} needsHuman={needsHumanAction(inc)} />
       </TableCell>
       <TableCell className="pr-4 whitespace-nowrap tabular-nums md:pr-6">{formatDateTime(inc.opened_at)}</TableCell>
     </TableRow>

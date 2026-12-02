@@ -426,13 +426,12 @@ def build() -> dict[str, object]:
         "incident.awaiting_approval": incident_pending(),
         "incident.draft_proposal": incident_draft(),
         "incident.uncertain": incident_uncertain(),
+        "incident.no_action": incident_no_action(),  # G5-20: vào danh sách để UI thấy badge "Cần người xử lý"
         "incident.resolved": incident_resolved(),
     }
     dump = lambda m: m.model_dump(mode="json")  # noqa: E731
     out: dict[str, object] = {name: dump(d) for name, d in details.items()}
     out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
-    # G5-19: chưa vào `incidents` / `details` (index.ts của web chưa nạp); G5-20 nối vào dashboard.
-    out["incident.no_action"] = dump(incident_no_action())
     out["me.sre1"] = dump(User(username="sre1", role="sre", display_name="SRE 1"))
     out["me.lead1"] = dump(User(username="lead1", role="lead", display_name="Team Lead"))
     out["chaos.scenarios"] = [dump(s) for s in CHAOS_SCENARIOS]

@@ -8,7 +8,7 @@ import { CheckIcon, CopyIcon, InfoIcon, XIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { alertCountLabel, formatDateTime, incidentSummary } from "@/components/incident-display";
+import { alertCountLabel, formatDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IncidentDetail } from "@/lib/types";
@@ -101,7 +101,7 @@ export function IncidentInfoCard({ incident, className }: { incident: IncidentDe
           <SeverityBadge severity={incident.severity} />
         </Row>
         <Row label="Trạng thái">
-          <StatusBadge status={incident.status} />
+          <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
         </Row>
         {incident.resolved_at ? (
           <Row label="Xử lý xong">

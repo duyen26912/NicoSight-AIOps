@@ -29,6 +29,7 @@ import {
   PlayIcon,
   TriangleAlertIcon,
   Undo2Icon,
+  UserRoundCogIcon,
   type LucideIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -36,6 +37,8 @@ import type { ReactNode } from "react";
 import {
   CONFIDENCE_CLASS,
   CONFIDENCE_LABEL,
+  NEEDS_HUMAN_CLASS,
+  NEEDS_HUMAN_LABEL,
   PROPOSAL_STATUS_CLASS,
   PROPOSAL_STATUS_LABEL,
   SEVERITY_CLASS,
@@ -164,7 +167,23 @@ export const PROPOSAL_STATUS_ICON_CLASS: Partial<Record<ProposalStatus, string>>
   executed: SOLID_CHECK,
 };
 
-export function StatusBadge({ status, className }: { status: IncidentStatus; className?: string }) {
+export function StatusBadge({
+  status,
+  needsHuman = false,
+  className,
+}: {
+  status: IncidentStatus;
+  /** G5-20: status `uncertain` nhưng đã xác định nguyên nhân (rca.no_action) → "Cần người xử lý" (needsHumanAction). */
+  needsHuman?: boolean;
+  className?: string;
+}) {
+  if (needsHuman && status === "uncertain") {
+    return (
+      <StateBadge icon={UserRoundCogIcon} className={cn(NEEDS_HUMAN_CLASS, className)}>
+        {NEEDS_HUMAN_LABEL}
+      </StateBadge>
+    );
+  }
   return (
     <StateBadge icon={STATUS_ICON[status]} className={cn(STATUS_CLASS[status], className)} iconClassName={STATUS_ICON_CLASS[status]}>
       {STATUS_LABEL[status]}

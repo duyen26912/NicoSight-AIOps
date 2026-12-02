@@ -34,7 +34,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ProposalStatusBadge, StateBadge } from "@/components/incident-badges";
-import { ACTION_LABEL, countdown, describeAction, formatDateTime, isActiveProposal } from "@/components/incident-display";
+import { ACTION_LABEL, countdown, describeAction, emptyProposalMessage, formatDateTime, isActiveProposal } from "@/components/incident-display";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -1202,11 +1202,7 @@ export function ProposalSection({
         ) : (
           <div className="p-4">
             <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
-              {incident.rca?.confidence === "uncertain"
-                ? "AI không chắc nên không có đề xuất tự động. SRE có thể tự tạo đề xuất."
-                : incident.rca
-                  ? "Chưa có đề xuất cho incident này."
-                  : "Chưa có đề xuất. Agent sẽ tạo bản nháp sau khi chẩn đoán xong (MVP-04), hoặc SRE tự tạo."}
+              {emptyProposalMessage(incident.rca)}
             </p>
           </div>
         )}
