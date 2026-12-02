@@ -3,6 +3,8 @@
 import { api, ApiError } from "@/lib/api";
 import type { ChatRequest, ChatResponse, ChatStage, ChatStreamEvent, ChatToolCall } from "@/lib/types";
 
+import { mockChatResponse, RATE_LIMITED_MESSAGE } from "./chat";
+
 const EVENT_NAMES: ReadonlySet<string> = new Set(["start", "status", "tool_call", "final", "error"]);
 
 /** Một khối SSE (đã tách theo dòng trống) -> event; null nếu là comment `: ping`, thiếu data, JSON hỏng hoặc event lạ. */
@@ -186,4 +188,64 @@ export async function* streamChat(
     reader.cancel().catch(() => undefined);
   }
   if (!finished) yield { event: "error", data: { code: "STREAM_ENDED", message: "Stream kết thúc sớm" } };
+}
+
+// ---------- mock (NEXT_PUBLIC_USE_MOCKS=1) ----------
+
+const abortError = () => new DOMException("aborted", "AbortError");
+
+const wait = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) return reject(abortError());
+    const t = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(t);
+      reject(abortError());
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+
+/**
+ * Giả lập stream của backend để xem giao diện khi mock: chặng → tool_call → chặng → final, mỗi event cách `delayMs`.
+ * Gõ "/429" để thấy thông báo giới hạn lượt hỏi (ném ApiError trước khi mở stream); gõ "/error" để thấy lỗi giữa chừng
+ * (một tool đã chạy rồi event `error`). Câu có "log" → trả lời một phần, kèm một tool lỗi (như mockChatResponse).
+ */
+export async function* mockChatStream(
+  message: string,
+  session_id: string,
+  signal?: AbortSignal,
+  delayMs = 700,
+): AsyncGenerator<ChatStreamEvent> {
+  if (message === "/429") throw new ApiError(429, "RATE_LIMITED", RATE_LIMITED_MESSAGE);
+  const res = mockChatResponse(message, session_id);
+  const [first, ...rest] = res.tool_calls;
+  yield { event: "start", data: { session_id } };
+  await wait(delayMs, signal);
+  yield { event: "status", data: { stage: "guardrail", iteration: 1, tools: [] } };
+  await wait(delayMs, signal);
+  yield { event: "status", data: { stage: "reason", iteration: 1, tools: [] } };
+  await wait(delayMs, signal);
+  yield { event: "status", data: { stage: "act", iteration: 1, tools: [first.name] } };
+  await wait(delayMs, signal);
+  yield { event: "tool_call", data: first };
+  if (message === "/error") {
+    await wait(delayMs, signal);
+    yield { event: "error", data: { code: "LLM_FAILED", message: "Mock: lỗi giữa chừng" } };
+    return;
+  }
+  await wait(delayMs, signal);
+  yield { event: "status", data: { stage: "reason", iteration: 2, tools: [] } };
+  await wait(delayMs, signal);
+  yield { event: "status", data: { stage: "act", iteration: 2, tools: rest.map((c) => c.name) } };
+  for (const c of rest) {
+    await wait(delayMs, signal);
+    yield { event: "tool_call", data: c };
+  }
+  await wait(delayMs, signal);
+  yield { event: "status", data: { stage: "finalize", iteration: 2, tools: [] } };
+  await wait(delayMs, signal);
+  yield { event: "final", data: res };
 }

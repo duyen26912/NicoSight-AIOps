@@ -7,7 +7,7 @@
 // - session_id giữ trong state, gửi lại mỗi lượt để agent nhớ ngữ cảnh (thread của checkpointer).
 // - Chat CHỈ ĐỌC (G5-06): không có nút duyệt; thay đổi hệ thống chỉ qua đề xuất trên trang incident.
 // - Câu trả lời render Markdown chế độ `untrusted` (không HTML thô, ảnh, link ngoài); tool đã gọi thu gọn mặc định.
-// - NEXT_PUBLIC_USE_MOCKS=1: không gọi backend, trả lời mẫu sau ~0.8 s.
+// - NEXT_PUBLIC_USE_MOCKS=1: không gọi backend, giả lập stream có độ trễ (mockChatStream; "/429", "/error" để thử lỗi).
 // - Lịch sử (cột trái / Sheet trên màn hẹp): lưu trên trình duyệt theo tài khoản (chat-history.ts) vì backend không có
 //   API lịch sử. Mở lại cuộc cũ = dùng lại session_id.
 import { BotIcon, HistoryIcon, LoaderCircleIcon, PlusIcon, SendHorizontalIcon, SquareIcon, UserIcon } from "lucide-react";
@@ -24,10 +24,10 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError } from "@/lib/api";
 import { USE_MOCKS, useAuth } from "@/lib/auth";
-import type { ChatRequest, ChatResponse, ChatToolCall } from "@/lib/types";
+import type { ChatRequest, ChatToolCall } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { isRateLimited, mockChatResponse, RATE_LIMITED_MESSAGE, SUGGESTIONS } from "./chat";
+import { isRateLimited, RATE_LIMITED_MESSAGE, SUGGESTIONS } from "./chat";
 import { AnswerMeta, PartialNotice, ToolCallList } from "./chat-details";
 import {
   clearConversations,
@@ -40,7 +40,16 @@ import {
   type Conversation,
   type StoredMessage,
 } from "./chat-history";
-import { failStream, initialStreamState, reduceStream, stageLabel, stopStream, streamChat, type StreamState } from "./chat-stream";
+import {
+  failStream,
+  initialStreamState,
+  mockChatStream,
+  reduceStream,
+  stageLabel,
+  stopStream,
+  streamChat,
+  type StreamState,
+} from "./chat-stream";
 import { HistoryPanel } from "./history-panel";
 
 type Role = "user" | "agent" | "error";
@@ -82,13 +91,6 @@ const newSessionId = () => {
   if (typeof crypto.randomUUID === "function") return crypto.randomUUID().replace(/-/g, "");
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join("");
 };
-
-async function mockChat(message: string, session_id: string): Promise<ChatResponse> {
-  await new Promise((r) => setTimeout(r, 800));
-  // Gõ "/429" ở chế độ mock để xem thông báo giới hạn lượt hỏi.
-  if (message === "/429") throw new ApiError(429, "RATE_LIMITED", RATE_LIMITED_MESSAGE);
-  return mockChatResponse(message, session_id);
-}
 
 function Bubble({ m }: { m: Message }) {
   const mine = m.role === "user";
@@ -190,21 +192,11 @@ export function AgentChat() {
     const ctrl = new AbortController();
     abortRef.current = ctrl;
     try {
-      if (USE_MOCKS) {
-        const res = await mockChat(message, sessionId);
-        push({
-          role: "agent",
-          text: res.response || "(Agent không trả lời)",
-          toolCalls: res.tool_calls,
-          partial: res.partial,
-          costUsd: res.cost_usd,
-        });
-        return;
-      }
       let st = initialStreamState;
       setLive(st);
       try {
-        for await (const ev of streamChat(body, ctrl.signal)) {
+        const events = USE_MOCKS ? mockChatStream(message, sessionId, ctrl.signal) : streamChat(body, ctrl.signal);
+        for await (const ev of events) {
           st = reduceStream(st, ev);
           setLive(st);
         }
