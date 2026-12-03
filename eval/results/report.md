@@ -314,7 +314,13 @@ Commit / image: (điền). Can thiệp môi trường: (điền từ `env_resets
 
 ### C.2 Quiet 8 giờ (false positive) — chờ
 
-Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Điền: thời gian bắt đầu / kết thúc, số incident mở.
+Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Lượt G5-13 chạy trên `k3s-docker`
+(bench, không có CD nên không bị deploy chen vào) với backend `develop` 29cf2b6, rules Prometheus khớp `develop`,
+anomaly detector tắt như testing. Đợt riêng `q1` (không tiêm); khối dưới do `measure.py eval/live/runs/q1` sinh.
+
+<!-- QUIET:BEGIN -->
+(chưa có: lượt q1 đang chạy)
+<!-- QUIET:END -->
 
 Đợt `b1` (dev, G3-06) và 7 case làm tay (MVP-13) bên dưới là **số phát triển**.
 
