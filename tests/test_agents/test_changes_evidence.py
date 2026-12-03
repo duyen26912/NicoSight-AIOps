@@ -27,6 +27,7 @@ from src.evidence.grounding import check_grounding
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.ranking import rank_suspects
 from src.evidence.topology import build_service_graph
+from src.models.incident import Alert
 from src.models.rca import RunResult
 from tests.fixtures.fake_datasource import FAULT_AT, ROOT_CAUSE, FakeDataSource
 from tests.test_agents.test_investigator import ScriptedLLM, good_answer, ids_in_prompt
@@ -53,12 +54,16 @@ class LiveLike(FakeDataSource):
                 and (services is None or c.service in services)]
 
 
-def _collect(ds):
+ALERT = Alert(source="alertmanager", dedup_key="fp-c", name="HighLatency", service="frontend",
+              starts_at=FAULT_AT + timedelta(minutes=1, seconds=30))
+
+
+def _collect(ds, alerts=(ALERT,)):
     w = ds.window()
     graph = build_service_graph(ds.topology(w))
     top5 = rank_suspects(ds, w, graph=graph, k=5)
     ledger = EvidenceLedger()
-    report = collect_evidence(ds, w, graph, top5, [], ledger)
+    report = collect_evidence(ds, w, graph, top5, list(alerts), ledger)
     return ledger, report, graph, top5
 
 
@@ -79,7 +84,12 @@ def test_change_evidence_text_and_filters():
     assert set(changes) == {ROOT_CAUSE, "checkoutservice", "currencyservice"}  # aiops-backend không thuộc app
     bad = changes[ROOT_CAUSE]
     assert bad.id.startswith("c-") and bad.observed_at == BAD_DEPLOY.at
-    assert "2 phút trước khi paymentservice bất thường" in bad.text and "«Revision 4" in bad.text
+    # so với alert đầu tiên của incident, không so với first_anomaly_at của ranking (testing 03/12)
+    assert "3 phút 30 giây trước alert đầu tiên của incident, 01:53:30" in bad.text and "«Revision 4" in bad.text
+    hitl = changes["checkoutservice"]
+    assert "3 phút 30 giây sau alert đầu tiên" in hitl.text
+    no_alert, _, _, _ = _collect(LiveLike(), alerts=())
+    assert all("alert đầu tiên" not in e.text for e in no_alert.all() if e.source == "changes")
     assert bad.ref["source"] == "k8s" and bad.ref["id"] == 7
     assert "KHÔNG phải nguyên nhân" in changes["checkoutservice"].text
     assert "[CI/CD]" in changes["currencyservice"].text and "bởi ci" in changes["currencyservice"].text

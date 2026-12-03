@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any
 
 from src.agents.collect import (
     LOG_LIMIT,
+    first_alert_at,
     read_changes,
     read_edge_error_ratio,
     read_edge_errors,
@@ -231,8 +232,7 @@ def _recent_changes(ctx, sink, service: str | None = None, start: str | None = N
     """G5-26.2: thay đổi (deploy / đổi cấu hình / scale) trong cửa sổ, của một service hoặc mọi service của app."""
     services = [_check_service(ctx, service)] if service else sorted(known_services(ctx))
     w, _ = _window(ctx, start, end)
-    anomaly = {s.service: s.first_anomaly_at for s in ctx.top5 if s.first_anomaly_at}
-    if not read_changes(ctx.ds, w, services, sink, anomaly):
+    if not read_changes(ctx.ds, w, services, sink, first_alert_at(ctx.alerts)):
         return ["Nguồn dữ liệu này không có sổ thay đổi (chỉ có ở live): không có dữ liệu."]
     return [] if sink.ids else ["Không có thay đổi nào (deploy / cấu hình / scale) trong khung giờ này."]
 

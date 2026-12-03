@@ -190,6 +190,14 @@
   - Giới hạn: tiêm lần 2 dùng lại ReplicaSet của lần 1 nên sổ ghi "rollout undo: dùng lại template cũ (env
     +EXTRA_LATENCY)" thay vì deploy mới (vẫn thấy tên biến). `make up` không xoá biến đang tiêm (không có trong
     last-applied), `make drift-check` sẽ thấy drift trong lúc tiêm.
+  - Lần thử đầu trên testing (03/12 14:07, dev, không tính số): incident sau 1 phút 32 giây, RCA đúng
+    `productcatalogservice` / `delay`, thay đổi `c-1` được trích và phân loại `root_cause`, `no_safe_action` gợi ý hoàn
+    tác revision 4, chi phí $0,006. Nhưng bằng chứng ghi "4 phút **sau** khi productcatalogservice bất thường": mốc
+    `first_anomaly_at` của ranking ở live là 14:03 (change point BOCPD sớm + nhiễu nhỏ trên p99 gần hằng số vượt
+    3·IQR), trong khi Prometheus cho thấy p99 tăng lúc 14:07:30–14:08:00; agent vì vậy nghi thứ tự thời gian. Sửa
+    (G5-26.2): thời điểm thay đổi so với **alert đầu tiên của incident**, luật prompt bảo xem mốc lệch nền trong bằng
+    chứng metrics / traces. Chỉ live (replay không có sổ, prompt replay không đổi). Không sửa `first_anomaly_at` của
+    ranking trước freeze: đổi đầu vào Track A; ghi lại làm giới hạn đã biết.
 - **03/12 — G5-12, reliability: giới hạn session chat + test pipeline khi phụ thuộc lỗi + `docs/edge-cases.md` (Track B nhóm S S100–S102):**
   - Hiện trạng: agent chat giữ lịch sử bằng `MemorySaver` theo `session_id`, tăng không giới hạn; pipeline chẩn đoán có
     timeout / Uncertain nhưng chưa có test đầu-cuối khi LLM, Prometheus, Jaeger lỗi; chưa có bảng edge case.

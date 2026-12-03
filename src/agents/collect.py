@@ -113,8 +113,7 @@ def collect_evidence(
     guarded("fault_hint", lambda: read_fault_hint(kept, fault_hint_cuts(ds, services, split), ledger))
     if getattr(ds, "changes", None) is not None:  # G5-26.2: chỉ live (replay không có sổ thay đổi)
         app = (graph.nodes | set(services) | {a.service for a in alerts if a.service}) - {ROOT_CLIENT}
-        anomaly = {s.service: s.first_anomaly_at for s in top5 if s.first_anomaly_at}
-        guarded("changes", lambda: read_changes(ds, window, sorted(app), ledger, anomaly))
+        guarded("changes", lambda: read_changes(ds, window, sorted(app), ledger, first_alert_at(alerts)))
     return report
 
 
@@ -216,13 +215,23 @@ def read_edge_errors(graph: ServiceGraph, services: set[str], sink: EvidenceSink
     _edge_evidence(graph, services, sink)
 
 
+def first_alert_at(alerts) -> datetime | None:
+    """Lúc alert sớm nhất của incident bắt đầu firing (mốc so sánh thời gian cho thay đổi)."""
+    starts = [a.starts_at for a in alerts or () if getattr(a, "starts_at", None)]
+    return min(starts) if starts else None
+
+
 def read_changes(ds: DataSource, window: TimeWindow, services: list[str] | None, sink: EvidenceSink,
-                 first_anomaly: dict[str, datetime] | None = None, limit: int = MAX_CHANGES) -> bool:
+                 first_alert: datetime | None = None, limit: int = MAX_CHANGES) -> bool:
     """Thay đổi (deploy / đổi cấu hình / scale) trong cửa sổ từ sổ `change_events` (G5-26.2, chỉ live).
 
     Chỉ service của app (`services`, None = mọi service), tối đa `limit` thay đổi mới nhất. `summary` có thể đến từ hệ
     ngoài: cắt ngắn, đặt trong ngoặc «» như dữ liệu. Thay đổi do HITL ghi rõ là hành động khắc phục, không phải nguyên
-    nhân. False khi datasource không có `changes`."""
+    nhân. False khi datasource không có `changes`.
+
+    Thời điểm so với **alert đầu tiên của incident** (`first_alert`), không so với `first_anomaly_at` của ranking: ở live
+    mốc đó có thể sớm hơn lỗi thật vài phút (change point BOCPD sớm + nhiễu nhỏ trên chuỗi gần hằng số vượt 3·IQR),
+    lần thử bad-deploy đầu tiên trên testing (03/12) ghi "4 phút sau khi bất thường" cho chính bản deploy gây lỗi."""
     changes = getattr(ds, "changes", None)
     if changes is None:
         return False
@@ -230,15 +239,20 @@ def read_changes(ds: DataSource, window: TimeWindow, services: list[str] | None,
     items = [c for c in changes(window, None) if wanted is None or c.service in wanted]
     items.sort(key=lambda c: c.at, reverse=True)
     for c in items[:limit]:
-        _change_evidence(c, sink, (first_anomaly or {}).get(c.service))
+        _change_evidence(c, sink, first_alert)
     return True
 
 
-def _change_evidence(c, sink: EvidenceSink, first_anomaly: datetime | None) -> None:
+def _span(seconds: float) -> str:
+    s = int(round(abs(seconds)))
+    return f"{s // 60} phút {s % 60} giây" if s >= 60 else f"{s} giây"
+
+
+def _change_evidence(c, sink: EvidenceSink, first_alert: datetime | None) -> None:
     when = f"lúc {c.at:%H:%M:%S}"
-    if first_anomaly is not None:
-        delta = (first_anomaly - c.at).total_seconds() / 60
-        when += f" ({abs(delta):.0f} phút {'trước' if delta >= 0 else 'sau'} khi {c.service} bất thường)"
+    if first_alert is not None:
+        delta = (first_alert - c.at).total_seconds()
+        when += f" ({_span(delta)} {'trước' if delta >= 0 else 'sau'} alert đầu tiên của incident, {first_alert:%H:%M:%S})"
     summary = " ".join(str(c.summary or "").split())[:CHANGE_SUMMARY_CHARS]
     if c.source == "hitl":
         head = f"Hành động khắc phục qua HITL (chính hệ thống chạy, KHÔNG phải nguyên nhân) trên {c.service} {when}"
