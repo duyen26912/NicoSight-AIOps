@@ -305,7 +305,8 @@ def revision_events(deployment, replicasets: list, proposals: Iterable = (), *,
                     now: datetime | None = None) -> list[ChangeEvent]:
     """Mọi revision (trừ revision cũ nhất còn giữ: không có gì để so) của một Deployment → `ChangeEvent`.
 
-    `rollout undo` dùng lại ReplicaSet cũ (annotation `revision-history`): thời điểm tạo RS là cũ, nên lấy `now`.
+    Template trùng một revision cũ (`rollout undo` hoặc áp lại cấu hình cũ) thì Kubernetes dùng lại ReplicaSet đó
+    (annotation `revision-history`): thời điểm tạo RS là cũ, nên lấy `now`.
     """
     now = now or datetime.now(UTC)
     meta = _meta(deployment)
@@ -326,9 +327,13 @@ def revision_events(deployment, replicasets: list, proposals: Iterable = (), *,
         reused = REVISION_HISTORY in (_meta(rs).annotations or {})
         at = now if reused else (_aware(_meta(rs).creation_timestamp) or now)
         kind, text = template_diff(prev, rs)
-        if reused:
-            kind, text = "rollout", f"rollout undo: dùng lại template cũ ({text})"
         ann = _meta(rs).annotations or {}
+        if reused:
+            # Từ ReplicaSet không phân biệt được `rollout undo` với áp lại một cấu hình đã có: ghi đúng điều quan sát
+            # được, giữ loại thay đổi theo diff (một bản deploy lỗi áp lại vẫn là `env`, không thành `rollout`).
+            old = clean_text(ann.get(REVISION_HISTORY), MAX_FIELD)
+            text = f"dùng lại template của revision {old} (rollout undo hoặc áp lại cấu hình cũ): {text}"
+            kind = "rollout" if kind == "other" else kind
         note = clean_text(ann.get(ANN_CHANGE_NOTE), MAX_FIELD)
         event = ChangeEvent(
             at=at, source="k8s", service=name, kind=kind, revision=str(rev),
