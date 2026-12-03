@@ -170,6 +170,26 @@
     lệnh tấn công trong summary tới LLM nhưng không sinh hành động ngoài allowlist / không qua người.
   - `RCAResult.changes` do code phân loại (root_cause / propagation_path / suspect / not_involved / remediation, `cited`
     khi agent trích), không do LLM khai; post-mortem có mục "Thay đổi trong cửa sổ"; web chỉ thêm nhãn / icon nguồn.
+- **03/12 — G5-26.3, kịch bản deploy lỗi trong nút F10 (PRD v2.25; Track B nhóm U S108):**
+  - Vì sao: RCAEval và 7 kịch bản Chaos Mesh không đổi Deployment nào, nên G5-26.2 không có số; cần một sự cố mà
+    nguyên nhân **là** một thay đổi. `productcatalog-bad-deploy` thêm `EXTRA_LATENCY=400ms` cho productcatalogservice
+    (v0.10.7 đọc biến này lúc khởi động, chỉ làm chậm ListProducts / GetProduct / SearchProducts, health check không
+    chậm nên rollout xong bình thường). Cùng triệu chứng với `productcatalog-delay`, khác nguyên nhân. Bỏ biến thể hạ
+    memory limit và giá trị env sai: pod mới không ready → rollout kẹt, pod cũ vẫn phục vụ, không có sự cố.
+  - Chốt đưa vào nút F10 (hỏi người dùng 03/12) thay vì chỉ make target: dùng lại nhãn ghi trước khi tiêm, khoá 1 sự
+    cố, cooldown, TTL 10 phút, reset Team Lead, audit, dựng lại sau khi backend restart. `ChaosScenario.kind`
+    (`chaos_mesh` | `deploy`); `ORIGINAL_SCENARIOS` giữ 7 kịch bản cho Track C gốc, `run_bench.py plan --kind deploy`
+    là đợt riêng.
+  - Dấu vết của dashboard là **label** trên Deployment (`aiops.itops03/fault-*`, không chép xuống ReplicaSet / pod, không
+    chữ "chaos"). Người tiêm / người hoàn tác đi qua annotation `aiops.itops03/change-actor` / `change-note` mà
+    controller chép xuống ReplicaSet mới; watcher đọc làm actor (lần hoàn tác: `system` + "không phải nguyên nhân"). Gỡ
+    annotation khỏi Deployment khi `observedGeneration` đã bắt kịp, để rollout sau không bị gán nhầm người.
+  - Quyền mới của `chaos-injector`: chỉ `get, patch` Deployment `productcatalogservice` (`resourceNames`), không create /
+    delete / scale; `verify-rbac.sh` thêm 6 dòng kiểm. RBAC không đi qua CD: `make up` (hoặc apply `rbac.yaml`) trên 3
+    server.
+  - Giới hạn: tiêm lần 2 dùng lại ReplicaSet của lần 1 nên sổ ghi "rollout undo: dùng lại template cũ (env
+    +EXTRA_LATENCY)" thay vì deploy mới (vẫn thấy tên biến). `make up` không xoá biến đang tiêm (không có trong
+    last-applied), `make drift-check` sẽ thấy drift trong lúc tiêm.
 - **03/12 — G5-12, reliability: giới hạn session chat + test pipeline khi phụ thuộc lỗi + `docs/edge-cases.md` (Track B nhóm S S100–S102):**
   - Hiện trạng: agent chat giữ lịch sử bằng `MemorySaver` theo `session_id`, tăng không giới hạn; pipeline chẩn đoán có
     timeout / Uncertain nhưng chưa có test đầu-cuối khi LLM, Prometheus, Jaeger lỗi; chưa có bảng edge case.

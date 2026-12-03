@@ -108,18 +108,20 @@ def cmd_plan(args) -> int:
         print(f"{out} đã có — không ghi đè nhãn đã chốt", file=sys.stderr)
         return 2
     rng = random.Random(args.seed)
-    scenarios = list(CHAOS_SCENARIOS)
+    # G5-26.3: mặc định 7 kịch bản Chaos Mesh của Track C gốc; `--kind deploy` = kịch bản deploy lỗi, đợt riêng.
+    scenarios = [s for s in CHAOS_SCENARIOS if s.kind == args.kind]
     order: list = []
-    for _ in range(100):  # xáo trộn, không để cùng kịch bản đứng liền nhau
+    for _ in range(100):  # xáo trộn, không để cùng kịch bản đứng liền nhau (trừ khi chỉ có 1 kịch bản)
         order = [s for s in scenarios for _ in range(args.reps)]
         rng.shuffle(order)
-        if all(a.id != b.id for a, b in zip(order, order[1:], strict=False)):
+        if len(scenarios) == 1 or all(a.id != b.id for a, b in zip(order, order[1:], strict=False)):
             break
     plan = {
         "batch": args.batch,
         "created_at": now().isoformat(timespec="seconds"),
         "seed": args.seed,
         "purpose": args.purpose,
+        "kind": args.kind,
         "note": "Nhãn chốt TRƯỚC khi tiêm (eval/mvp_metrics.md §1). Không sửa sau khi đã thấy kết quả.",
         "cases": [
             {"id": f"c{i:02d}", "scenario": s.id, "service": s.target, "fault_type": s.fault_type}
@@ -579,6 +581,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--reps", type=int, default=2)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--purpose", default="dev", choices=["dev", "report"])
+    p.add_argument("--kind", default="chaos_mesh", choices=["chaos_mesh", "deploy"],
+                   help="chaos_mesh: 7 kịch bản Track C gốc; deploy: kịch bản deploy lỗi (G5-26.3), báo cáo riêng")
     for name in ("run", "quiet"):
         p = sub.add_parser(name)
         p.add_argument("--batch", required=True)

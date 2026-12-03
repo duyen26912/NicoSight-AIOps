@@ -33,11 +33,16 @@ check no  remediation-executor get secrets "$NS"
 check no  remediation-executor create stresschaos.chaos-mesh.org "$NS"
 
 if [[ "${WITH_CHAOS:-1}" == 1 ]]; then
-echo "chaos-injector: only chaos CRs, only in $NS"
+echo "chaos-injector: only chaos CRs + the bad-deploy Deployment (G5-26.3), only in $NS"
 check yes chaos-injector create stresschaos.chaos-mesh.org "$NS"
 check no  chaos-injector create stresschaos.chaos-mesh.org monitoring
 check no  chaos-injector delete pods "$NS"
 check no  chaos-injector patch deployments.apps "$NS"
+check yes chaos-injector patch deployments.apps/productcatalogservice "$NS"
+check no  chaos-injector patch deployments.apps/frontend "$NS"
+check no  chaos-injector patch deployments.apps/scale "$NS"
+check no  chaos-injector delete deployments.apps/productcatalogservice "$NS"
+check no  chaos-injector patch deployments.apps/productcatalogservice aiops
 # Chaos Mesh webhook kiểm SubjectAccessReview với resource = lower(kind) ("schedule", số ít), không qua discovery
 # như can-i: gửi SAR thô (MVP-25). Mọi kind trong chaos-examples phải qua được.
 sar() { # sa resource namespace
@@ -61,6 +66,7 @@ else
 echo "chaos-injector: WITH_CHAOS=0 -> không có quyền gì trong $NS"
 check no  chaos-injector create stresschaos.chaos-mesh.org "$NS"
 check no  chaos-injector create podchaos.chaos-mesh.org "$NS"
+check no  chaos-injector patch deployments.apps/productcatalogservice "$NS"
 fi
 
 echo "aiops-deployer (CD runner): only the backend Deployment/Service, only in aiops"

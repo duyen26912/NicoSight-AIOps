@@ -15,6 +15,14 @@ File DUY NHẤT được dùng danh tính chaos-injector (luật 3, tests/test_s
   sự cố từ label + annotation; sự cố tạo bằng `make chaos-*` hiện trong `ChaosStatus.external`; hết `duration`
   của Chaos Mesh → `status=finished` (vẫn khoá tới hạn 10 phút).
 
+Kịch bản deploy lỗi (G5-26.3, `kind="deploy"`): không tạo object Chaos Mesh mà patch Deployment thật (thêm một biến env
+trong `DEPLOY_FAULTS`) → rollout mới, watcher ghi vào sổ thay đổi như một deploy bình thường. Quyền: `chaos-injector`
+chỉ get / patch đúng Deployment trong `DEPLOY_FAULTS` (RBAC `resourceNames`). Dấu vết của dashboard là **label** trên
+Deployment (`aiops.itops03/fault-*`; label của Deployment không chép xuống ReplicaSet / pod, không chứa chữ "chaos");
+người tiêm / người hoàn tác ghi vào annotation `aiops.itops03/change-actor` / `change-note` mà controller chép xuống
+ReplicaSet mới → watcher đọc làm actor của revision (lần hoàn tác ghi rõ không phải nguyên nhân). Annotation được gỡ
+khỏi Deployment khi controller đã xử lý xong (để rollout sau không bị gán nhầm người). Hết 10 phút / reset → bỏ biến env.
+
 Chỉ khi app profile bật `chaos` (G4-20: `online-boutique` có, `generic` không → tiêm bị chặn 403).
 
 `CHAOS_MODE=fake` (mặc định) dùng `InMemoryChaosApi`: không chạm cluster, cho dev dashboard và test.
@@ -26,8 +34,10 @@ from __future__ import annotations
 import copy
 import json
 import logging
+import re
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -47,6 +57,7 @@ from src.models.chaos import (
     ChaosScenario,
     ChaosStatus,
 )
+from src.services.change_log import ANN_CHANGE_ACTOR, ANN_CHANGE_NOTE  # watcher đọc trên ReplicaSet
 
 logger = logging.getLogger("itops.services.chaos")
 
@@ -65,6 +76,29 @@ LABEL_SCENARIO = "aiops.itops03/scenario"
 ANN_STARTED_BY = "aiops.itops03/started-by"
 ANN_STARTED_AT = "aiops.itops03/started-at"
 MANIFEST_DIR = Path(__file__).resolve().parents[2] / "infra" / "manifests" / "chaos-examples"
+
+# ----- kịch bản deploy lỗi (G5-26.3) -----
+LABEL_FAULT_ID = "aiops.itops03/fault-id"
+LABEL_FAULT_SCENARIO = "aiops.itops03/fault-scenario"
+LABEL_FAULT_BY = "aiops.itops03/fault-by"
+LABEL_FAULT_AT = "aiops.itops03/fault-at"  # epoch giây (giá trị label không được có ":")
+FAULT_LABELS = (LABEL_FAULT_ID, LABEL_FAULT_SCENARIO, LABEL_FAULT_BY, LABEL_FAULT_AT)
+REVERT_NOTE = "hoàn tác tự động cấu hình của bản deploy trước, không phải nguyên nhân sự cố"
+DEPLOY = "deploy"  # "plural" giả trong danh sách object của một sự cố
+
+
+@dataclass(frozen=True)
+class DeployFault:
+    deployment: str
+    container: str
+    env: dict[str, str]
+
+
+# 400ms mỗi lệnh gọi ListProducts / GetProduct / SearchProducts (productcatalogservice v0.10.7 đọc EXTRA_LATENCY một
+# lần lúc khởi động; health check không bị chậm nên rollout xong bình thường). Cùng độ trễ với productcatalog-delay.
+DEPLOY_FAULTS: dict[str, DeployFault] = {
+    "productcatalog-bad-deploy": DeployFault("productcatalogservice", "server", {"EXTRA_LATENCY": "400ms"}),
+}
 
 AuditFn = Callable[[str, str, str | None, str, dict], None]  # actor, action, target, outcome, detail
 
@@ -146,12 +180,58 @@ class InMemoryChaosApi:
         self.objects.pop((plural, name), None)
 
 
+class InMemoryAppsApi:
+    """Deployment giả (dict theo dạng JSON của API) cho `CHAOS_MODE=fake` và test; patch kiểu strategic merge tối thiểu:
+    label / annotation (None = xoá), env theo tên trong container theo tên (`$patch: delete` = xoá)."""
+
+    def __init__(self, deployments: list[str] | None = None) -> None:
+        names = deployments if deployments is not None else sorted({f.deployment for f in DEPLOY_FAULTS.values()})
+        self.objects: dict[str, dict] = {}
+        for name in names:
+            container = next((f.container for f in DEPLOY_FAULTS.values() if f.deployment == name), "server")
+            self.objects[name] = {
+                "metadata": {"name": name, "labels": {"app": name}, "annotations": {}, "generation": 1},
+                "spec": {"template": {"spec": {"containers": [{"name": container, "env": [{"name": "PORT", "value": "3550"}]}]}}},
+                "status": {"observedGeneration": 1}}
+        self.patches: list[tuple[str, dict]] = []
+
+    def read_namespaced_deployment(self, name, namespace):
+        if name not in self.objects:
+            raise ChaosError(404, "NOT_FOUND", f"deployment {name} không có")
+        return copy.deepcopy(self.objects[name])
+
+    def patch_namespaced_deployment(self, name, namespace, body, **_kw):
+        obj = self.objects[name]
+        self.patches.append((name, copy.deepcopy(body)))
+        meta = body.get("metadata") or {}
+        for field in ("labels", "annotations"):
+            for k, v in (meta.get(field) or {}).items():
+                if v is None:
+                    obj["metadata"][field].pop(k, None)
+                else:
+                    obj["metadata"][field][k] = v
+        template_changed = False
+        for c_patch in (((body.get("spec") or {}).get("template") or {}).get("spec") or {}).get("containers", []):
+            c = next(x for x in obj["spec"]["template"]["spec"]["containers"] if x["name"] == c_patch["name"])
+            for e in c_patch.get("env", []):
+                before = list(c["env"])
+                c["env"] = [x for x in c["env"] if x["name"] != e["name"]]
+                if e.get("$patch") != "delete":
+                    c["env"].append({"name": e["name"], "value": e["value"]})
+                template_changed |= before != c["env"]
+        if template_changed:
+            obj["metadata"]["generation"] += 1
+            obj["status"]["observedGeneration"] = obj["metadata"]["generation"]  # controller giả xử lý ngay
+        return copy.deepcopy(obj)
+
+
 # ---------------- service ----------------
 class ChaosService:
     def __init__(
         self,
         api=None,
         *,
+        apps_api=None,
         manifest_dir: Path = MANIFEST_DIR,
         labels_path: str | Path | None = None,
         audit: AuditFn | None = None,
@@ -159,6 +239,8 @@ class ChaosService:
         schedule_reap: bool = True,
     ):
         self._api = api
+        # API Chaos Mesh giả → Deployment cũng giả (dev dashboard, test), không bao giờ chạm cluster thật.
+        self._apps = apps_api if apps_api is not None else (InMemoryAppsApi() if isinstance(api, InMemoryChaosApi) else None)
         self.manifest_dir = manifest_dir
         self.labels_path = Path(labels_path or get_settings().chaos_labels_path)
         self.audit = audit or _log_audit
@@ -179,6 +261,16 @@ class ChaosService:
             # Không rơi về token trong cluster của pod (rca-reader): thiếu kubeconfig là lỗi.
             self._api = client.CustomObjectsApi(api_client(get_settings().kubeconfig_chaos_injector))
         return self._api
+
+    @property
+    def apps(self):
+        if self._apps is None:
+            from kubernetes import client
+
+            from src.services.k8s import api_client
+
+            self._apps = client.AppsV1Api(api_client(get_settings().kubeconfig_chaos_injector))
+        return self._apps
 
     # ----- đọc -----
     def status(self, user: User) -> ChaosStatus:
@@ -215,15 +307,22 @@ class ChaosService:
                 id="ch_" + uuid4().hex[:8], scenario=scenario.id, target=scenario.target, fault_type=scenario.fault_type,
                 started_by=user.username, started_at=now, expires_at=now + timedelta(minutes=CHAOS_TTL_MINUTES),
             )
-            body = self._body(scenario.id, run)
-            plural = PLURALS[body["kind"]]
+            if scenario.kind == "deploy":
+                fault = DEPLOY_FAULTS[scenario.id]
+                obj = (DEPLOY, fault.deployment)
+            else:
+                body = self._body(scenario.id, run)
+                obj = (PLURALS[body["kind"]], body["metadata"]["name"])
             self._write_label(run)  # nhãn TRƯỚC khi tiêm
             try:
-                self.api.create_namespaced_custom_object(GROUP, VERSION, allowed_namespace(), plural, body)
+                if scenario.kind == "deploy":
+                    self._patch_deploy(fault, self._inject_patch(fault, run))
+                else:
+                    self.api.create_namespaced_custom_object(GROUP, VERSION, allowed_namespace(), obj[0], body)
             except Exception as e:
                 self.audit(user.username, "chaos.inject", scenario.id, "error", {"chaos_id": run.id, "error": str(e)[:200]})
                 raise ChaosError(502, "CHAOS_INJECT_FAILED", f"Không tạo được sự cố: {_reason(e)}") from e
-            self._active = (run, [(plural, body["metadata"]["name"])])
+            self._active = (run, [obj])
             self._last_by_user[user.username] = now
         self.audit(user.username, "chaos.inject", scenario.id, "ok",
                    {"chaos_id": run.id, "target": run.target, "fault_type": run.fault_type})
@@ -262,6 +361,70 @@ class ChaosService:
         with self.labels_path.open("a", encoding="utf-8") as f:
             f.write(json.dumps(run.model_dump(mode="json"), ensure_ascii=False) + "\n")
 
+    # ----- deploy lỗi (G5-26.3) -----
+    def _patch_deploy(self, fault: DeployFault, body: dict) -> None:
+        self.apps.patch_namespaced_deployment(fault.deployment, allowed_namespace(), body,
+                                              _content_type="application/strategic-merge-patch+json")
+
+    @staticmethod
+    def _inject_patch(fault: DeployFault, run: ChaosRun) -> dict:
+        return {
+            "metadata": {
+                "labels": {LABEL_FAULT_ID: run.id, LABEL_FAULT_SCENARIO: run.scenario,
+                           LABEL_FAULT_BY: _label_value(run.started_by),
+                           LABEL_FAULT_AT: str(int(run.started_at.timestamp()))},
+                "annotations": {ANN_CHANGE_ACTOR: run.started_by, ANN_CHANGE_NOTE: None},
+            },
+            "spec": {"template": {"spec": {"containers": [
+                {"name": fault.container, "env": [{"name": k, "value": v} for k, v in fault.env.items()]}]}}},
+        }
+
+    @staticmethod
+    def _revert_patch(fault: DeployFault, actor: str) -> dict:
+        return {
+            "metadata": {"labels": dict.fromkeys(FAULT_LABELS),
+                         "annotations": {ANN_CHANGE_ACTOR: actor, ANN_CHANGE_NOTE: REVERT_NOTE}},
+            "spec": {"template": {"spec": {"containers": [
+                {"name": fault.container, "env": [{"name": k, "$patch": "delete"} for k in fault.env]}]}}},
+        }
+
+    def _revert_deploy(self, name: str, actor: str) -> None:
+        for fault in DEPLOY_FAULTS.values():
+            if fault.deployment == name:
+                self._patch_deploy(fault, self._revert_patch(fault, actor))
+                return
+
+    def _scan_deploys(self) -> tuple[dict[str, list[dict]], list[str]]:
+        """Deployment của kịch bản deploy lỗi: (của dashboard theo fault-id, đang mang env lỗi mà không do dashboard).
+        Đồng thời gỡ annotation người thay đổi khi controller đã chép xuống ReplicaSet."""
+        own: dict[str, list[dict]] = {}
+        external: list[str] = []
+        for name in sorted({f.deployment for f in DEPLOY_FAULTS.values()}):
+            try:
+                d = _as_dict(self.apps.read_namespaced_deployment(name, allowed_namespace()))
+            except Exception as e:
+                if getattr(e, "status", None) != 404:
+                    logger.warning("không đọc được deployment %s: %s", name, e)
+                continue
+            meta = d.get("metadata") or {}
+            labels = meta.get("labels") or {}
+            fault_id = labels.get(LABEL_FAULT_ID)
+            if fault_id:
+                own.setdefault(fault_id, []).append({**d, "_kind": "Deployment", "_plural": DEPLOY})
+            elif _has_fault_env(d, name):
+                external.append(f"Deployment/{name}")
+            ann = meta.get("annotations") or {}
+            observed = (d.get("status") or {}).get("observedGeneration") or 0
+            if (ANN_CHANGE_ACTOR in ann or ANN_CHANGE_NOTE in ann) and observed >= (meta.get("generation") or 0):
+                try:
+                    self.apps.patch_namespaced_deployment(
+                        name, allowed_namespace(),
+                        {"metadata": {"annotations": {ANN_CHANGE_ACTOR: None, ANN_CHANGE_NOTE: None}}},
+                        _content_type="application/strategic-merge-patch+json")
+                except Exception as e:
+                    logger.warning("không gỡ được annotation người thay đổi của %s: %s", name, e)
+        return own, external
+
     # ----- đối chiếu với cluster -----
     def _scan(self) -> tuple[dict[str, list[dict]], list[str]]:
         """Object Chaos Mesh trong boutique: (của dashboard theo chaos-id, sự cố ngoài dashboard còn hiệu lực)."""
@@ -279,7 +442,10 @@ class ChaosService:
                     continue  # con của một Schedule: đã tính theo Schedule cha
                 if kind == "Schedule" or _phase(o) == "Run":
                     external.append(f"{kind}/{meta.get('name')}")
-        return own, external
+        deploy_own, deploy_external = self._scan_deploys()
+        for fault_id, objs in deploy_own.items():
+            own.setdefault(fault_id, []).extend(objs)
+        return own, external + deploy_external
 
     def _sync(self) -> list[str]:
         """Đưa `_active` về đúng cluster; xoá sự cố quá 10 phút. Trả về sự cố ngoài dashboard. Gọi khi giữ lock."""
@@ -288,7 +454,7 @@ class ChaosService:
         if self._active:
             run, objs = self._active
             if run.expires_at <= now:
-                self._delete(objs)
+                self._delete(objs, actor="system")
                 self._active = None
                 own.pop(run.id, None)
                 self.audit("system", "chaos.expire", run.scenario, "ok", {"chaos_id": run.id})
@@ -314,16 +480,29 @@ class ChaosService:
                 logger.info("nhận lại chaos %s (%s) từ cluster", run.scenario, run.id)
             else:
                 orphans.extend((o["_plural"], o["metadata"]["name"]) for o in objs)
-        self._delete(orphans)
+        self._delete(orphans, actor="system")
         if self._active:
             run, _ = self._active
             objs = own.get(run.id, [])
-            finished = bool(objs) and all(o["_kind"] != "Schedule" and _phase(o) == "Stop" for o in objs)
+            finished = bool(objs) and all(o["_kind"] not in ("Schedule", "Deployment") and _phase(o) == "Stop"
+                                          for o in objs)
             run.status = "finished" if finished else "running"
         return external
 
     def _rebuild(self, chaos_id: str, objs: list[dict]) -> ChaosRun | None:
         meta = objs[0].get("metadata", {})
+        if objs[0].get("_plural") == DEPLOY:
+            labels = meta.get("labels") or {}
+            scenario = self._scenarios.get(labels.get(LABEL_FAULT_SCENARIO, ""))
+            try:
+                started_at = datetime.fromtimestamp(int(labels.get(LABEL_FAULT_AT, "")), UTC)
+            except ValueError:
+                return None
+            if scenario is None:
+                return None
+            return ChaosRun(id=chaos_id, scenario=scenario.id, target=scenario.target, fault_type=scenario.fault_type,
+                            started_by=labels.get(LABEL_FAULT_BY, "?"), started_at=started_at,
+                            expires_at=started_at + timedelta(minutes=CHAOS_TTL_MINUTES))
         scenario = self._scenarios.get((meta.get("labels") or {}).get(LABEL_SCENARIO, ""))
         ann = meta.get("annotations") or {}
         started_at = _parse_ts(ann.get(ANN_STARTED_AT)) or _parse_ts(meta.get("creationTimestamp"))
@@ -348,18 +527,49 @@ class ChaosService:
             for plural in PLURALS.values():
                 for o in self.api.list_namespaced_custom_object(GROUP, VERSION, allowed_namespace(), plural).get("items", []):
                     deleted.append((plural, o["metadata"]["name"]))
-            self._delete(deleted)
+            own, external = self._scan_deploys()  # gồm cả env lỗi đặt ngoài dashboard
+            names = {o["metadata"]["name"] for objs in own.values() for o in objs}
+            names |= {x.split("/", 1)[1] for x in external}
+            deleted.extend((DEPLOY, n) for n in sorted(names))
+            self._delete(deleted, actor=user.username)
             self._active = None
         self.audit(user.username, "chaos.reset", None, "ok", {"deleted": [f"{p}/{n}" for p, n in deleted]})
         return self.status(user)
 
-    def _delete(self, objs: list[tuple[str, str]]) -> None:
+    def _delete(self, objs: list[tuple[str, str]], *, actor: str) -> None:
+        """Xoá object Chaos Mesh; với kịch bản deploy lỗi: hoàn tác (bỏ env, ghi `actor` cho revision hoàn tác)."""
         for plural, name in objs:
             try:
+                if plural == DEPLOY:
+                    self._revert_deploy(name, actor)
+                    continue
                 self.api.delete_namespaced_custom_object(GROUP, VERSION, allowed_namespace(), plural, name)
             except Exception as e:
                 if getattr(e, "status", None) != 404:
                     logger.warning("không xoá được %s/%s: %s", plural, name, e)
+
+
+def _as_dict(obj) -> dict:
+    """Deployment của kubernetes client (model) hoặc dict của API giả → dict khoá camelCase như JSON của API."""
+    if isinstance(obj, dict):
+        return obj
+    from kubernetes import client
+
+    return client.ApiClient().sanitize_for_serialization(obj)
+
+
+def _has_fault_env(d: dict, name: str) -> bool:
+    names = {k for f in DEPLOY_FAULTS.values() if f.deployment == name for k in f.env}
+    for c in (((d.get("spec") or {}).get("template") or {}).get("spec") or {}).get("containers") or []:
+        if any(e.get("name") in names for e in c.get("env") or []):
+            return True
+    return False
+
+
+def _label_value(s: str) -> str:
+    """Giá trị label hợp lệ (≤ 63, chữ / số / - _ ., đầu cuối là chữ số)."""
+    v = re.sub(r"[^A-Za-z0-9_.-]", "-", s)[:63].strip("-_.")
+    return v or "unknown"
 
 
 def _phase(o: dict) -> str | None:

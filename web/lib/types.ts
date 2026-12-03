@@ -447,7 +447,11 @@ export type ChatStreamEvent =
 // ---------- chaos ----------
 export type ScenarioId =
   | "payment-memory-leak" | "productcatalog-delay" | "cart-pod-kill" | "currency-cpu-stress"
-  | "redis-network-loss" | "checkout-payment-partition" | "recommendation-pod-failure";
+  | "redis-network-loss" | "checkout-payment-partition" | "recommendation-pod-failure"
+  | "productcatalog-bad-deploy"; // G5-26.3
+
+/** chaos_mesh: object Chaos Mesh; deploy: đổi Deployment thật (deploy lỗi, có trong sổ thay đổi) — G5-26.3 */
+export type ScenarioKind = "chaos_mesh" | "deploy";
 
 export interface ChaosScenario {
   id: ScenarioId;
@@ -455,6 +459,7 @@ export interface ChaosScenario {
   target: string;
   fault_type: FaultType;
   description: string;
+  kind: ScenarioKind;
 }
 
 export interface ChaosRun {

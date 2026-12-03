@@ -11,11 +11,15 @@ from httpx import ASGITransport, AsyncClient
 from src.api.deps import current_user
 from src.main import app
 from src.models.auth import User
-from src.models.chaos import CHAOS_SCENARIOS
+from src.models.chaos import ORIGINAL_SCENARIOS
 from src.services.chaos import (
+    ANN_CHANGE_ACTOR,
+    ANN_CHANGE_NOTE,
+    LABEL_FAULT_ID,
     LABEL_ID,
     MANIFEST_DIR,
     ChaosService,
+    InMemoryAppsApi,
     InMemoryChaosApi,
     get_chaos_service,
     load_manifest,
@@ -38,11 +42,12 @@ class Clock:
 class Env:
     def __init__(self, tmp_path):
         self.k8s = InMemoryChaosApi()
+        self.apps = InMemoryAppsApi()
         self.clock = Clock()
         self.audit: list[tuple] = []
         self.labels = tmp_path / "labels.jsonl"
-        self.svc = ChaosService(self.k8s, labels_path=self.labels, clock=self.clock, schedule_reap=False,
-                                audit=lambda *a: self.audit.append(a))
+        self.svc = ChaosService(self.k8s, apps_api=self.apps, labels_path=self.labels, clock=self.clock,
+                                schedule_reap=False, audit=lambda *a: self.audit.append(a))
         self.user = SRE1
 
 
@@ -62,7 +67,7 @@ async def api(env):
 
 
 # ---------------- manifest an toàn ----------------
-@pytest.mark.parametrize("scenario", [s.id for s in CHAOS_SCENARIOS])
+@pytest.mark.parametrize("scenario", [s.id for s in ORIGINAL_SCENARIOS])  # deploy lỗi (G5-26.3) không có manifest
 def test_every_manifest_targets_only_boutique(scenario):
     doc = load_manifest(scenario)
     assert doc["metadata"]["namespace"] == "boutique"
@@ -232,3 +237,94 @@ async def test_requires_login(env):
         r = await ac.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
     assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
     assert env.k8s.objects == {}
+
+
+# ---------------- G5-26.3: kịch bản deploy lỗi ----------------
+PC = "productcatalogservice"
+BAD = "productcatalog-bad-deploy"
+
+
+def _env_names(env) -> list[str]:
+    return [e["name"] for e in env.apps.objects[PC]["spec"]["template"]["spec"]["containers"][0]["env"]]
+
+
+async def test_bad_deploy_patches_env_not_chaos_mesh(api, env):
+    r = await api.post("/api/v1/chaos", json={"scenario": BAD})
+    assert r.status_code == 202, r.text
+    run = r.json()
+    assert (run["target"], run["fault_type"]) == (PC, "delay")
+    assert env.k8s.objects == {}  # không object Chaos Mesh nào
+    assert _env_names(env) == ["PORT", "EXTRA_LATENCY"]  # thêm 1 biến, giữ biến cũ
+    meta = env.apps.objects[PC]["metadata"]
+    assert meta["labels"][LABEL_FAULT_ID] == run["id"]
+    name, body = env.apps.patches[0]
+    assert name == PC and body["metadata"]["annotations"][ANN_CHANGE_ACTOR] == "sre1"
+    text = json.dumps(body)
+    assert "chaos" not in text.lower()  # trông như một deploy thật
+    label = json.loads(env.labels.read_text().splitlines()[-1])  # nhãn ghi trước khi tiêm
+    assert label["scenario"] == BAD and label["target"] == PC
+    status = (await api.get("/api/v1/chaos")).json()
+    assert status["active"]["id"] == run["id"] and status["active"]["status"] == "running"
+    # controller đã chép annotation xuống ReplicaSet → gỡ khỏi Deployment
+    assert ANN_CHANGE_ACTOR not in env.apps.objects[PC]["metadata"]["annotations"]
+
+
+async def test_bad_deploy_reverts_after_10_minutes_with_system_actor(api, env):
+    await api.post("/api/v1/chaos", json={"scenario": BAD})
+    env.clock.advance(minutes=10)
+    status = (await api.get("/api/v1/chaos")).json()
+    assert status["active"] is None
+    assert _env_names(env) == ["PORT"]
+    assert not any(k.startswith("aiops.itops03/fault") for k in env.apps.objects[PC]["metadata"]["labels"])
+    [revert] = [b for _, b in env.apps.patches if "$patch" in json.dumps(b)]
+    assert revert["metadata"]["annotations"][ANN_CHANGE_ACTOR] == "system"
+    assert "không phải nguyên nhân" in revert["metadata"]["annotations"][ANN_CHANGE_NOTE]
+    assert env.audit[-1][:4] == ("system", "chaos.expire", BAD, "ok")
+    await api.get("/api/v1/chaos")  # lần đối chiếu sau: controller đã xử lý → gỡ annotation khỏi Deployment
+    assert ANN_CHANGE_ACTOR not in env.apps.objects[PC]["metadata"]["annotations"]
+
+
+async def test_bad_deploy_blocks_other_scenarios_and_reset_reverts(api, env):
+    await api.post("/api/v1/chaos", json={"scenario": BAD})
+    env.user = SRE2
+    r = await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    assert r.status_code == 409 and r.json()["error"]["code"] == "CHAOS_ALREADY_RUNNING"
+    env.user = LEAD
+    assert (await api.post("/api/v1/chaos/reset")).json()["active"] is None
+    assert _env_names(env) == ["PORT"]
+    assert env.audit[-1][:2] == ("lead1", "chaos.reset") and "deploy/productcatalogservice" in env.audit[-1][4]["deleted"]
+
+
+async def test_bad_deploy_env_set_outside_dashboard_is_external(api, env):
+    env.apps.patch_namespaced_deployment(PC, "boutique", {"spec": {"template": {"spec": {"containers": [
+        {"name": "server", "env": [{"name": "EXTRA_LATENCY", "value": "1s"}]}]}}}})
+    status = (await api.get("/api/v1/chaos")).json()
+    assert status["external"] == [f"Deployment/{PC}"]
+    r = await api.post("/api/v1/chaos", json={"scenario": "cart-pod-kill"})
+    assert r.status_code == 409
+    env.user = LEAD
+    await api.post("/api/v1/chaos/reset")
+    assert _env_names(env) == ["PORT"] and (await api.get("/api/v1/chaos")).json()["external"] == []
+
+
+async def test_bad_deploy_survives_backend_restart(api, env):
+    run = (await api.post("/api/v1/chaos", json={"scenario": BAD})).json()
+    env.clock.advance(minutes=3)
+    env.svc = ChaosService(env.k8s, apps_api=env.apps, labels_path=env.labels, clock=env.clock, schedule_reap=False,
+                           audit=lambda *a: env.audit.append(a))
+    app.dependency_overrides[get_chaos_service] = lambda: env.svc
+    status = (await api.get("/api/v1/chaos")).json()
+    assert status["active"]["id"] == run["id"] and status["active"]["started_by"] == "sre1"
+    assert status["active"]["expires_at"] == run["expires_at"]
+    env.clock.advance(minutes=7)
+    assert (await api.get("/api/v1/chaos")).json()["active"] is None and _env_names(env) == ["PORT"]
+
+
+async def test_bad_deploy_patch_failure_is_502(api, env):
+    def forbidden(*a, **kw):
+        raise PermissionError("forbidden")
+
+    env.apps.patch_namespaced_deployment = forbidden
+    r = await api.post("/api/v1/chaos", json={"scenario": BAD})
+    assert r.status_code == 502 and r.json()["error"]["code"] == "CHAOS_INJECT_FAILED"
+    assert (await api.get("/api/v1/chaos")).json()["active"] is None

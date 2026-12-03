@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.models.chaos import CHAOS_SCENARIOS
+from src.models.chaos import CHAOS_SCENARIOS, ORIGINAL_SCENARIOS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,7 +26,7 @@ def test_plan_covers_every_scenario_with_labels_and_no_back_to_back(tmp_path):
     assert mod.main(["plan", "--batch", "t", "--reps", "2", "--seed", "3"]) == 0
     plan = yaml.safe_load((tmp_path / "t" / "plan.yaml").read_text(encoding="utf-8"))
     cases = plan["cases"]
-    assert len(cases) == 2 * len(CHAOS_SCENARIOS)
+    assert len(cases) == 2 * len(ORIGINAL_SCENARIOS) and plan["kind"] == "chaos_mesh"  # không lẫn deploy lỗi
     by_id = {s.id: s for s in CHAOS_SCENARIOS}
     for c in cases:
         assert c["service"] == by_id[c["scenario"]].target and c["fault_type"] == by_id[c["scenario"]].fault_type
@@ -228,3 +228,13 @@ def test_read_signals_drops_nan_and_rejects_missing_signal(tmp_path, monkeypatch
     assert all(q.startswith("quantile_over_time(0.5, (") and q.endswith(")[30m:30s])") for q in queries)
     monkeypatch.setattr(mod, "prom_query", lambda q: [])
     assert mod.read_signals() is None
+
+
+def test_plan_deploy_kind_is_a_separate_batch(tmp_path):
+    """G5-26.3: kịch bản deploy lỗi chạy thành đợt riêng, báo cáo tách khỏi 7 kịch bản gốc."""
+    mod = _mod(tmp_path)
+    assert mod.main(["plan", "--batch", "d", "--reps", "3", "--kind", "deploy"]) == 0
+    plan = yaml.safe_load((tmp_path / "d" / "plan.yaml").read_text(encoding="utf-8"))
+    assert plan["kind"] == "deploy"
+    assert [c["scenario"] for c in plan["cases"]] == ["productcatalog-bad-deploy"] * 3
+    assert {c["service"] for c in plan["cases"]} == {"productcatalogservice"}

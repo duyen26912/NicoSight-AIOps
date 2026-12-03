@@ -538,6 +538,9 @@ export default function ChaosPage() {
                     <TableCell className="py-3 pl-4 md:pl-6">
                       <div className="font-medium text-foreground">{s.title}</div>
                       <div className="font-mono text-xs text-muted-foreground">{s.id}</div>
+                      {s.kind === "deploy" && (
+                        <Badge variant="outline" className="mt-1">Deploy thật</Badge>
+                      )}
                     </TableCell>
                     <TableCell>
                       <span className="rounded-md bg-muted px-2 py-1 font-mono text-xs">{s.target}</span>
@@ -606,7 +609,9 @@ export default function ChaosPage() {
             <AlertDialogTitle>{confirm?.kind === "reset" ? "Khôi phục môi trường?" : "Tạo sự cố?"}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirm?.kind === "inject"
-                ? `Tạo sự cố "${confirm.scenario.title}" trên ${confirm.scenario.target}? Sự cố tự xoá sau 10 phút.`
+                ? confirm.scenario.kind === "deploy"
+                  ? `Deploy cấu hình lỗi "${confirm.scenario.title}" lên ${confirm.scenario.target}? Deployment thật bị đổi, tự hoàn tác sau 10 phút.`
+                  : `Tạo sự cố "${confirm.scenario.title}" trên ${confirm.scenario.target}? Sự cố tự xoá sau 10 phút.`
                 : "Xoá mọi sự cố đang chạy trong namespace boutique?"}
             </AlertDialogDescription>
           </AlertDialogHeader>

@@ -282,6 +282,11 @@ chaos-list:
 	@for c in $(CHAOS); do printf '  make chaos-%-10s %s\n' "$${c%%:*}" "$(CHAOS_DIR)/$${c#*:}.yaml"; done
 chaos-clear:
 	$(KUBECTL) -n $(APP_NAMESPACE) delete schedules.chaos-mesh.org,stresschaos,networkchaos,podchaos,iochaos,httpchaos,timechaos --all
+	@# G5-26.3: hoàn tác kịch bản deploy lỗi của nút F10 (bỏ biến env + label của dashboard; không có thì không đổi gì)
+	@if [ "$(WITH_BOUTIQUE)" = 1 ] && $(KUBECTL) -n $(APP_NAMESPACE) get deploy/productcatalogservice -o jsonpath='{.spec.template.spec.containers[0].env[*].name}' 2>/dev/null | grep -qw EXTRA_LATENCY; then \
+	  $(KUBECTL) -n $(APP_NAMESPACE) set env deploy/productcatalogservice EXTRA_LATENCY- && \
+	  $(KUBECTL) -n $(APP_NAMESPACE) label deploy/productcatalogservice aiops.itops03/fault-id- aiops.itops03/fault-scenario- aiops.itops03/fault-by- aiops.itops03/fault-at- >/dev/null; \
+	fi
 
 alerts:   ## recent alerts received by the webhook sink/backend
 	@$(KUBECTL) get --raw /api/v1/namespaces/aiops/services/aiops-backend:8000/proxy/api/v1/alerts | python3 -c 'import json,sys; [print(a["received_at"], a["status"].ljust(8), str(a["severity"]).ljust(8), str(a["service"]).ljust(22), a["alertname"]) for a in json.load(sys.stdin)]'
