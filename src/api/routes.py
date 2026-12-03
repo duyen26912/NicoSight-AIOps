@@ -10,12 +10,15 @@ Streaming (G5-17): `POST /chat/stream` trả `text/event-stream` (SSE) theo ti�
 một chặng), `tool_call` (mỗi tool ngay khi chạy xong), `final` (= body của `POST /chat`) hoặc `error`; dòng `: ping`
 mỗi `HEARTBEAT_S` giây khi model chậm. Hai route dùng chung `chat_events()`: graph chạy trong task riêng, đẩy chunk
 vào hàng đợi; bên đọc giữ hạn chót. Client ngắt kết nối → huỷ task graph (không gọi model tiếp). Lỗi trước khi stream
-mở (401, 422, sau này 429 của G5-11 / G5-15 nếu làm bằng dependency) vẫn trả HTTP status thường.
+mở (401, 422, 404 incident, 429 rate limit) vẫn trả HTTP status thường.
 
 Chat cạnh trang incident (G5-22): `context.incident_id` → route kiểm incident có thật (404 trước khi stream), đọc tóm
 tắt incident bằng chính tool `get_incident` (code, không LLM) và đặt vào state `incident_context` mỗi lượt; prompt
 đưa nó vào khối `{{incident_context}}` (dữ liệu, không phải chỉ thị). Không có `context` → khối rỗng (kể cả khi cùng
 `session_id` trước đó có context).
+
+Rate limit (G5-11): mỗi người tối đa `CHAT_RATE_PER_MIN` câu hỏi / 60 giây, chung cho hai route; vượt → 429
+`RATE_LIMITED` + `Retry-After` (`src/api/rate_limit.py`), kiểm trước mọi việc khác của route (kể cả tra incident).
 """
 
 from __future__ import annotations
@@ -38,6 +41,7 @@ from src.agents.chat_graph import agent
 from src.agents.nodes.runtime import MAX_CALLS_PER_ROUND
 from src.api.deps import current_user
 from src.api.errors import ApiError, error_responses
+from src.api.rate_limit import enforce_chat_rate
 from src.config import get_settings
 from src.models.auth import User
 from src.models.schemas import (
@@ -216,9 +220,19 @@ async def _incident_context(request: ChatRequest) -> str:
     return await run_in_threadpool(incident_summary, request.context.incident_id) if request.context else ""
 
 
-@router.post("/chat", response_model=ChatResponse, responses=error_responses(401, 404))
+def _check_rate(user: User) -> None:
+    try:
+        enforce_chat_rate(user.username, get_settings().chat_rate_per_min)
+    except ApiError:
+        logger.warning("chat rate limit: %s vượt %d câu / phút", user.username, get_settings().chat_rate_per_min)
+        raise
+
+
+@router.post("/chat", response_model=ChatResponse, responses=error_responses(401, 404, 429))
 async def chat(request: ChatRequest, user: User = Depends(current_user)) -> ChatResponse:
-    """Hỏi trợ lý AI (chỉ đọc), trả một lần. Gửi lại `session_id` của câu trả lời trước để giữ ngữ cảnh hội thoại."""
+    """Hỏi trợ lý AI (chỉ đọc), trả một lần. Gửi lại `session_id` của câu trả lời trước để giữ ngữ cảnh hội thoại.
+    Quá `CHAT_RATE_PER_MIN` câu / phút → 429 RATE_LIMITED (G5-11)."""
+    _check_rate(user)
     summary = await _incident_context(request)
     async with contextlib.aclosing(chat_events(request, user, incident_context=summary)) as events:
         async for event in events:
@@ -234,11 +248,13 @@ async def chat(request: ChatRequest, user: User = Depends(current_user)) -> Chat
     response_class=StreamingResponse,
     responses={200: {"content": {"text/event-stream": {}},
                      "description": "SSE: start → (status | tool_call | `: ping`)* → final | error"},
-               **error_responses(401, 404)},
+               **error_responses(401, 404, 429)},
 )
 async def chat_stream(request: ChatRequest, user: User = Depends(current_user)) -> StreamingResponse:
     """Hỏi trợ lý AI (chỉ đọc), stream tiến trình qua SSE (G5-17). `final` có cùng nội dung với body của POST /chat.
-    `context.incident_id` (G5-22): chat cạnh trang incident; incident không tồn tại → 404 trước khi mở stream."""
+    `context.incident_id` (G5-22): chat cạnh trang incident; incident không tồn tại → 404 trước khi mở stream.
+    Quá `CHAT_RATE_PER_MIN` câu / phút → 429 RATE_LIMITED trước khi mở stream (G5-11)."""
+    _check_rate(user)
     summary = await _incident_context(request)
 
     async def body() -> AsyncIterator[str]:

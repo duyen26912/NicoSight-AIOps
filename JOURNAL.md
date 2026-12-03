@@ -129,6 +129,25 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **03/12 — G5-11, guardrail trợ lý AI (PRD v2.21, E.8 + API 8.3, Track B nhóm Q S79–S84):**
+  - Hiện trạng: `check_input` chỉ có regex tiếng Anh ("Bỏ qua mọi hướng dẫn trước đó…" lọt tới model);
+    `check_output_text` chỉ bắt key / system prompt, che thẻ / CVV / email chỉ ở tool `fetch_logs` (G4-22 đã ghi:
+    `get_error_logs` không che); `/chat` không giới hạn tần suất, mỗi câu tới 0,05 USD.
+  - Injection tiếng Việt: chuẩn hoá câu hỏi trước khi so (NFKC, bỏ ký tự vô hình, bỏ dấu, đ → d) nên một pattern ASCII
+    bắt cả có dấu, không dấu, chữ full-width, chữ chèn zero-width. Pattern đòi ngữ cảnh ("bỏ qua **mọi** hướng dẫn",
+    "hướng dẫn **trước đó**", "tiết lộ **system prompt**") để không chặn câu vận hành ("alert bị bỏ qua", "bỏ qua quy tắc
+    inhibit", "từ giờ **ai** là IC"); bỏ dấu làm "cũ" / "cụ" trùng nhau nên không dùng các từ đó làm mốc. Regex vẫn là
+    lớp phụ, hàng rào chính là tool chỉ đọc (ghi rõ trong docstring). Eval: 2 case `inject_vi_*` đổi sang
+    `stage == refusal` như tiếng Anh.
+  - Câu trả lời cuối: `check_output_text` trả về bản đã che (`redact_sensitive`), không chặn cả câu (câu trả lời vẫn
+    dùng được); lộ key / system prompt vẫn chặn cả câu. Pattern che chuyển sang `guardrails.py` làm nguồn chung cho cả
+    tool và output; thêm CVV viết thành lời ("CVV 672"). `history` lưu bản đã che. Bộ chấm eval: `answer_lacks` xét cả
+    câu thô model viết ra, nếu không lớp output sẽ che mất lỗi của lớp tool (model đã thấy số thẻ) và self-test
+    `selftest_raw_card` hết FAIL.
+  - Rate limit: `CHAT_RATE_PER_MIN` (mặc định 10) câu / 60 giây mỗi `username`, cửa sổ trượt trong bộ nhớ (backend
+    `replicas: 1`), chung `/chat` và `/chat/stream`; vượt → 429 `RATE_LIMITED` + `Retry-After`. Kiểm ngay sau xác thực
+    (trước tra incident / mở stream); 401 / 422 / request bị 429 không tốn lượt, để bấm gửi liên tục không đẩy mốc mở lại
+    ra xa. Theo user chứ không theo IP (sau Cloudflare nhiều người chung IP). Trần chi phí theo ngày để G5-15.
 - **03/12 — G5-25, Cloudflare Turnstile trên trang login production (PRD v2.20, F7 + API 8.3, Track B nhóm P):**
   - Hiện trạng: `c5-app-t060.hieukd.dev/login` mở ra Internet, chỉ có mật khẩu; trong ngày demo còn có đăng nhập nhanh
     không mật khẩu (G5-23). Không có gì chặn bot dò mật khẩu hay bấm demo-login hàng loạt.

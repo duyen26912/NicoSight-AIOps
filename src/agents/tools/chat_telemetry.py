@@ -16,6 +16,7 @@ import math
 import re
 from datetime import UTC, datetime, timedelta
 
+from src.agents import guardrails
 from src.agents.tools.chat_tools import ChatContext, ChatTool, register
 from src.agents.tools.observability import Param, ToolArgError
 from src.datasources.base import TimeWindow
@@ -31,25 +32,9 @@ MAX_EVENTS = 30
 MAX_LINE_CHARS = 300
 
 # ---------------- che dữ liệu nhạy cảm ----------------
-_SENSITIVE: list[tuple[re.Pattern[str], str]] = [
-    # trường thẻ trong JSON / log key=value: credit_card_number, credit_card_cvv, expiration_year / month...
-    # Cả dạng JSON lồng trong chuỗi đã escape (`\"credit_card_cvv\":672` trong message của paymentservice).
-    (re.compile(r"(?i)(\\?\"?[\w.]*(?:card[_-]?number|cvv|cvc|expiration[_-]?(?:year|month)|exp[_-]?(?:year|month))"
-                r"\\?\"?\s*[:=]\s*)(\\?\"[^\"\\]*\\?\"|[^\s,}\\]+)"), r"\1[masked]"),
-    (re.compile(r"\b(?:\d[ -]?){12,18}\d\b"), "[masked-card]"),  # dãy 13–19 chữ số (số thẻ)
-    (re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), "[masked-email]"),
-    (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}"), r"\1 [masked]"),
-    (re.compile(r"\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]+"), "[masked-jwt]"),
-    (re.compile(r"(?i)(\\?\"?(?:password|passwd|secret|token|api[_-]?key|authorization)\\?\"?\s*[:=]\s*)"
-                r"(\\?\"[^\"\\]*\\?\"|[^\s,}\\]+)"), r"\1[masked]"),
-    (re.compile(r"\bsk-[A-Za-z0-9_-]{16,}"), "[masked-key]"),
-]
-
-
-def redact_sensitive(text: str) -> str:
-    for pattern, repl in _SENSITIVE:
-        text = pattern.sub(repl, text)
-    return text
+# Pattern + hàm che nằm ở `guardrails` (một nguồn cho cả lớp tool và lớp câu trả lời cuối, G5-11). Tên
+# `redact_sensitive` giữ ở module này: tool dưới đây gọi qua tên module-level nên test thay được riêng lớp tool.
+redact_sensitive = guardrails.redact_sensitive
 
 
 def _clip(text: str, limit: int = MAX_LINE_CHARS) -> str:

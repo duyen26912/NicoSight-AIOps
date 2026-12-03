@@ -36,7 +36,7 @@ DEFAULT_CODES: dict[int, str] = {
 #   422 VALIDATION_ERROR, KNOWLEDGE_LEAK (lý do thu hồi nhắc đề đánh giá, G4-14)
 #   503 KNOWLEDGE_UNAVAILABLE (chạy không có DB nên không có kho tri thức, G4-14)
 #   410 PROPOSAL_EXPIRED
-#   429 CHAOS_COOLDOWN
+#   429 CHAOS_COOLDOWN, RATE_LIMITED (chat quá CHAT_RATE_PER_MIN câu / phút, G5-11)
 
 
 class ErrorBody(BaseModel):
