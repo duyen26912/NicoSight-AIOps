@@ -218,3 +218,26 @@ def test_merge_prefers_log_and_hides_own_hitl_rows():
     # đề xuất của incident KHÁC vẫn hiện từ sổ
     out2 = merge_changes({"k8s_replicasets": [direct_same], "change_log": log[:1]}, set())
     assert [c.source for c in out2] == ["hitl"]
+
+
+def test_hitl_match_is_tight_and_one_to_one():
+    """Tình huống thật trên testing (26/11): revision 6 do đề xuất chạy (restartedAt ngay sau decided_at), revision 7
+    là restart khác 10 giây sau khi đề xuất xong. Bản đầu (±60 giây) gán cả hai cho đề xuất."""
+    p = proposal(decided=T0, finished=T0 + timedelta(seconds=26))
+    items = [rs("productcatalogservice", 5, T0 - timedelta(days=5)),
+             rs("productcatalogservice", 6, T0, restarted="2026-12-04T10:00:00.04Z"),
+             rs("productcatalogservice", 7, T0 + timedelta(seconds=36), restarted="2026-12-04T10:00:36Z")]
+    e6, e7 = revision_events(deployment(), items, [p], now=T0 + timedelta(minutes=5))
+    assert (e6.source, e6.ref) == ("hitl", "Proposal/p_1")
+    assert (e7.source, e7.ref) == ("k8s", None)
+    # hai restart cùng nằm trong khoảng của một đề xuất: chỉ revision gần lúc duyệt nhất được gán
+    both = [items[0], rs("productcatalogservice", 6, T0, restarted="2026-12-04T10:00:01Z"),
+            rs("productcatalogservice", 7, T0, restarted="2026-12-04T10:00:20Z")]
+    assert [e.source for e in revision_events(deployment(), both, [p], now=T0)] == ["hitl", "k8s"]
+
+
+def test_scale_hitl_slack_follows_watcher_interval():
+    p = proposal(action="scale", decided=T0, finished=T0 + timedelta(seconds=10))
+    seen_late = T0 + timedelta(seconds=40)  # watcher 30 s thấy sau khi xong 30 s
+    assert scale_event(deployment(), 1, 2, [p], now=seen_late, interval=timedelta(seconds=30)).source == "hitl"
+    assert scale_event(deployment(), 1, 2, [p], now=seen_late, interval=timedelta(seconds=5)).source == "k8s"

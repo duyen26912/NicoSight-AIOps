@@ -148,6 +148,10 @@
   - `/context` đọc sổ, vẫn đọc ReplicaSet trực tiếp làm dự phòng (revision trước khi có watcher / sổ lỗi), cùng
     (Deployment, giây tạo) chỉ hiện bản của sổ. `deploy.yml` gửi 1 event `cicd` sau deploy nếu có GitHub secret
     `CHANGES_WEBHOOK_TOKEN` (lỗi không làm đỏ deploy).
+  - Sau deploy testing (03/12): watcher ghi 13 dòng (backfill revision cũ). Revision 7 của paymentservice (restart 10 giây
+    sau khi đề xuất `p_580c8d17` chạy xong) bị gán nhầm `hitl` vì dung sai ±60 giây. Sửa: restart ±5 giây (executor đặt
+    `restartedAt` bằng đồng hồ của backend), scale ± một chu kỳ watcher, mỗi đề xuất khớp tối đa một revision. Dòng sai
+    đã ghi trên testing giữ nguyên (sổ chỉ thêm); production chưa deploy nên không bị.
   - Giới hạn chấp nhận: scale lúc backend tắt không được ghi (chu kỳ đầu chỉ nhớ số replica); thời điểm scale sai ≤ 1 chu
     kỳ; `rollout undo` lấy giờ watcher thấy. Migration chạy qua init container `migrate` của CD; Secret `aiops-changes`
     và GitHub secret phải đặt tay trên từng server. Không deploy lên testing khi G5-13 đang chạy quiet 8 giờ.

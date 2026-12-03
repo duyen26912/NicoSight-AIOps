@@ -18,7 +18,7 @@ from __future__ import annotations
 import logging
 import threading
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from src.config import Settings
@@ -73,7 +73,8 @@ class ChangeWatcher:
             current = dep.spec.replicas if dep.spec and dep.spec.replicas is not None else 1
             previous = self.replicas.get(uid)
             if previous is not None and previous != current:
-                events.append(scale_event(dep, previous, current, proposals, now=now))
+                events.append(scale_event(dep, previous, current, proposals, now=now,
+                                          interval=timedelta(seconds=self.interval_s)))
             self.replicas[uid] = current
             for event in events:
                 if event.dedup_key in self.seen:

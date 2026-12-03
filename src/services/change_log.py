@@ -35,8 +35,10 @@ REVISION_HISTORY = "deployment.kubernetes.io/revision-history"
 RESTARTED_AT = "kubectl.kubernetes.io/restartedAt"
 MEMORY_MAX_EVENTS = 5_000
 MAX_LIST = 500
-# Khoảng chấp nhận quanh [decided_at, finished_at] khi khớp đề xuất HITL (đồng hồ, độ trễ của watcher).
-HITL_SLACK = timedelta(seconds=60)
+# Khoảng chấp nhận quanh [decided_at, finished_at] khi khớp đề xuất HITL. Restart: `restartedAt` do chính executor của
+# backend đặt lúc chạy (cùng đồng hồ) nên chỉ cần vài giây; 60 giây (bản đầu) gán nhầm một restart tay 10 giây sau khi
+# đề xuất xong trên testing. Scale: thời điểm là lúc watcher thấy, nên cộng thêm một chu kỳ watcher (`scale_event`).
+HITL_SLACK = timedelta(seconds=5)
 HITL_STATUSES = {"executing", "executed", "rolled_back", "escalated"}
 KIND_ORDER = ("image", "env", "resources", "rollout")
 
@@ -268,18 +270,23 @@ def _parse_time(value: str | None) -> datetime | None:
         return None
 
 
-def match_proposal(proposals: Iterable, deploy: str, action: str, at: datetime | None, now: datetime):
-    """Đề xuất HITL đang / đã chạy trên `deploy` với `action`, mà `at` rơi vào [decided_at, finished_at] ± slack."""
+def match_proposal(proposals: Iterable, deploy: str, action: str, at: datetime | None, now: datetime, *,
+                   slack: timedelta = HITL_SLACK, exclude: set[str] | frozenset[str] = frozenset()):
+    """Đề xuất HITL đang / đã chạy trên `deploy` với `action`, mà `at` rơi vào [decided_at, finished_at] ± slack.
+    Nhiều đề xuất khớp → đề xuất có `decided_at` gần `at` nhất. `exclude`: ID đã gán cho revision khác."""
     if at is None:
         return None
+    best, best_gap = None, None
     for p in proposals:
-        if p.status not in HITL_STATUSES or p.action != action or p.target != deploy:
+        if p.status not in HITL_STATUSES or p.action != action or p.target != deploy or p.id in exclude:
             continue
         start = _aware(p.decided_at or p.submitted_at or p.created_at)
         end = _aware(p.finished_at) or now
-        if start is not None and start - HITL_SLACK <= at <= end + HITL_SLACK:
-            return p
-    return None
+        if start is not None and start - slack <= at <= end + slack:
+            gap = abs((at - start).total_seconds())
+            if best_gap is None or gap < best_gap:
+                best, best_gap = p, gap
+    return best
 
 
 def _hitl(event: ChangeEvent, proposal) -> ChangeEvent:
@@ -306,6 +313,7 @@ def revision_events(deployment, replicasets: list, proposals: Iterable = (), *,
              and not is_chaos_object(rs)]
     owned.sort(key=revision_of)
     proposals = list(proposals)
+    used: set[str] = set()  # một đề xuất rollout_restart tạo đúng một revision
     out = []
     for prev, rs in zip(owned, owned[1:], strict=False):
         rev = revision_of(rs)
@@ -320,15 +328,17 @@ def revision_events(deployment, replicasets: list, proposals: Iterable = (), *,
             at=at, source="k8s", service=name, kind=kind, revision=str(rev),
             summary=clean_text(f"Revision {rev}: {text}", MAX_SUMMARY), dedup_key=f"k8s:{uid}:rev:{rev}")
         restarted = _parse_time(_template_annotations(rs).get(RESTARTED_AT))
-        if kind == "rollout" and not reused and (p := match_proposal(proposals, name, "rollout_restart", restarted, now)):
+        if kind == "rollout" and not reused and (
+                p := match_proposal(proposals, name, "rollout_restart", restarted, now, exclude=used)):
+            used.add(p.id)
             event = _hitl(event, p)
         out.append(event)
     return out
 
 
 def scale_event(deployment, previous: int, current: int, proposals: Iterable = (), *,
-                now: datetime | None = None) -> ChangeEvent:
-    """`spec.replicas` đổi (không tạo revision): thời điểm = lúc watcher thấy."""
+                now: datetime | None = None, interval: timedelta = timedelta(seconds=30)) -> ChangeEvent:
+    """`spec.replicas` đổi (không tạo revision): thời điểm = lúc watcher thấy (trễ tối đa một chu kỳ `interval`)."""
     now = now or datetime.now(UTC)
     meta = _meta(deployment)
     uid = getattr(meta, "uid", None) or meta.name
@@ -337,6 +347,6 @@ def scale_event(deployment, previous: int, current: int, proposals: Iterable = (
         at=now, source="k8s", service=meta.name, kind="replicas", revision=str(gen) if gen is not None else None,
         summary=f"Scale {previous} → {current} replica",
         dedup_key=f"k8s:{uid}:gen:{gen}:replicas:{current}" if gen is not None else None)
-    if p := match_proposal(proposals, meta.name, "scale", now, now):
+    if p := match_proposal(proposals, meta.name, "scale", now, now, slack=interval + HITL_SLACK):
         event = _hitl(event, p)
     return event
