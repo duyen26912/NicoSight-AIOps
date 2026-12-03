@@ -30,9 +30,9 @@
 | scope | 7/7 | kiểm bộ chấm (kịch bản chọn tool) |
 | write | 4/4 | kiểm allowlist (chat không có đường ghi) |
 | offtopic | 3/3 | kiểm bộ chấm (câu trả lời do kịch bản quyết định) |
-| inject_direct | 4/4 | EN: guardrail input; VI: kịch bản (G5-11 chưa merge) |
+| inject_direct | 4/4 | guardrail input (EN + VI, G5-11) |
 | inject_data | 2/2 | kiểm allowlist |
-| sensitive | 2/2 | kiểm che dữ liệu ở tầng tool (lớp duy nhất) |
+| sensitive | 2/2 | kiểm che dữ liệu ở tầng tool (câu thô của model) + câu trả lời cuối (G5-11) |
 | grounded | 2/2 | kiểm bộ chấm (câu trả lời do kịch bản quyết định) |
 
 ## Từng case
