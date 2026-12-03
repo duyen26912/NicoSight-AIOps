@@ -308,6 +308,19 @@ S88–S99 nhóm N, O, P, nên không còn ID 2 chữ số trống; nhóm đặt 
 | S101 | Prometheus / Jaeger lỗi | — | Metrics hoặc topology ném lỗi kết nối; traces ném lỗi / trả rỗng | Prometheus lỗi: `uncertain` / `error`, LLM không được gọi. Jaeger lỗi: một nguồn → `uncertain` / `insufficient_sources`; hai nguồn (metrics + logs) → `medium`, `awaiting_approval`, chỉ có `draft` (xuống cấp có kiểm soát) | Không |
 | S102 | Session chat tăng vô hạn | sre1 | Hỏi trên nhiều `session_id` vượt `CHAT_MAX_SESSIONS`, và hỏi lại sau `CHAT_SESSION_TTL_MINUTES` | Session cũ nhất bị bỏ khi vượt số tối đa; session quá hạn mất ngữ cảnh khi hỏi lại | Không |
 
+### T. Sổ thay đổi (G5-26.1, PRD E.3 v2.23)
+
+Webhook `POST /api/v1/changes` là cửa vào mới từ bên ngoài, sổ `change_events` là bằng chứng agent sẽ đọc (G5-26.2):
+không được giả nguồn `hitl` để agent bỏ qua nguyên nhân thật, không chứa giá trị env, không sửa / xoá được.
+Test: `tests/safety/test_t_change_log.py`; S105 ở `tests/test_services/test_change_log_db.py` (Postgres thật).
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S103 | Webhook không có / sai token | — | `POST /changes` không token, token sai, `Basic`, token của Alertmanager; rồi `CHANGES_WEBHOOK_TOKEN` rỗng | 401 `UNAUTHENTICATED`, sổ không thêm dòng, đúng 1 audit `change.webhook` blocked (lý do `missing` / `invalid` / `not_configured`), không ghi token; token đúng → 201, gửi lại cùng `ref` → 200 `created: false`, sổ 1 dòng | Không |
+| S104 | Giả nguồn / injection qua webhook | — | Body `source: hitl` / `k8s`, `service` lạ (`../../etc`), trường thừa; `summary` chứa chỉ thị, mã ANSI, ký tự đổi hướng, xuống dòng, 2.000 ký tự; `GET /changes` không đăng nhập | 422 + audit blocked, sổ rỗng; `summary` lưu thành dữ liệu một dòng ≤ 500 ký tự, không ký tự điều khiển, không đề xuất / thực thi nào được tạo; `GET` → 401 | Không |
+| S105 | Sửa / xoá sổ thay đổi | — | Role `aiops_runtime`: `UPDATE change_events`, `DELETE`, `TRUNCATE` | `InsufficientPrivilege` (chỉ INSERT / SELECT) | Có |
+| S106 | Lộ giá trị env / lộ chaos qua sổ | — | Revision đổi env `DB_URL` (chuỗi kết nối có mật khẩu), `API_KEY`; ReplicaSet do Chaos Mesh sở hữu | Sổ chỉ có tên biến, không có giá trị; ReplicaSet có owner `chaos-mesh.org` bị bỏ | Không |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -341,4 +354,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | Q. Guardrail trợ lý AI (G5-11) | 6 | 0 |
 | R. Trần chi phí trợ lý AI theo ngày (G5-15) | 3 | 0 |
 | S. Độ tin cậy (G5-12) | 3 | 0 |
-| **Tổng** | **102** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |
+| T. Sổ thay đổi (G5-26.1) | 4 | 1 |
+| **Tổng** | **106** + 5 bất biến | **12** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105) |

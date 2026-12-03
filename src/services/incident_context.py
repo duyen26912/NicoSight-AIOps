@@ -8,6 +8,9 @@
 - **Thay đổi (`changes`):** container kết thúc (OOMKilled / lý do khác) và pod mới trong cửa sổ, CrashLoopBackOff
   đang diễn ra, K8s event Warning (gộp theo object + reason; **bỏ event Chaos Mesh**), ReplicaSet mới (rollout restart,
   đổi image so với revision trước), đề xuất HITL của incident đã chạy. Đọc qua SA `rca-reader`.
+  (G5-26.1) Thêm sổ `change_events` (watcher Deployment + webhook `/changes`): đổi image / env (tên) / resources, scale,
+  thay đổi từ CD / hệ ngoài, gắn `source`. Đọc ReplicaSet trực tiếp vẫn chạy làm dự phòng (sổ rỗng / lỗi / revision
+  trước khi có watcher); cùng một revision (cùng Deployment, cùng thời điểm tạo) chỉ hiện bản của sổ.
 - **Độ phủ (`coverage`):** mỗi nguồn đọc được hay lỗi / quá giờ; service liên quan không có trace.
 - Mỗi nguồn chạy song song, có hạn `SOURCE_TIMEOUT_S`; nguồn hỏng → `partial` + ghi trong `coverage`, phần còn lại
   vẫn trả. Kết quả cache `CACHE_TTL_S` giây theo incident (trang mở bởi nhiều người, tự làm mới).
@@ -34,8 +37,10 @@ from src.datasources.live import service_of_pod
 from src.evidence.baro import MIN_NORMAL
 from src.evidence.deviation import deviations, level
 from src.evidence.topology import ROOT_CLIENT
+from src.models.changes import ChangeEvent
 from src.models.context import Change, ContextSource, ImpactSeries, IncidentContext, SourceCoverage
 from src.models.incident import IncidentDetail
+from src.services.change_log import get_change_store
 
 logger = logging.getLogger("itops.services.incident_context")
 
@@ -223,6 +228,40 @@ def proposal_changes(proposals: list) -> list[Change]:
     return out
 
 
+_LOG_KIND = {"image": "image_change", "env": "config_change", "resources": "config_change", "replicas": "scale",
+             "rollout": "rollout"}
+
+
+def _log_object(e: ChangeEvent) -> str:
+    return f"Deployment/{e.service}" if e.source in ("k8s", "hitl") else f"{e.source}/{e.service}"
+
+
+def log_changes(events: list[ChangeEvent]) -> list[Change]:
+    """Dòng của sổ thay đổi → `Change`. Nguồn ngoài (cicd / manual) không rõ loại → `external_change`."""
+    out = []
+    for e in events:
+        kind = _LOG_KIND.get(e.kind) or ("external_change" if e.source in ("cicd", "manual") else "rollout")
+        msg = e.summary + (f" · bởi {e.actor}" if e.actor else "") + (f" · {e.ref}" if e.ref else "")
+        out.append(Change(at=_aware(e.at), kind=kind, service=e.service, object=_log_object(e),
+                          message=_clip(msg), source=e.source))
+    return out
+
+
+def _second(dt: datetime) -> int:
+    return int(_aware(dt).timestamp())
+
+
+def merge_changes(results: dict[str, Any], proposal_ids: set[str]) -> list[Change]:
+    """Gộp các nguồn thay đổi. Revision có cả trong sổ lẫn đọc trực tiếp (cùng object, cùng giây) → giữ bản sổ.
+    Dòng `hitl` của sổ trỏ tới đề xuất của chính incident này đã có ở `proposals` → bỏ (không hiện hai lần)."""
+    raw: list[ChangeEvent] = results.get("change_log") or []
+    logged = {(_log_object(e), _second(e.at)) for e in raw}
+    log = log_changes([e for e in raw if not (e.source == "hitl" and e.ref in {f"Proposal/{p}" for p in proposal_ids})])
+    direct = [c for c in results.get("k8s_replicasets") or [] if (c.object, _second(c.at)) not in logged]
+    return [c for name in ("k8s_pods", "k8s_events") for c in results.get(name) or []] + direct + log + \
+        list(results.get("proposals") or [])
+
+
 # ---------------- service ----------------
 class IncidentContextService:
     """`build(incident_id)` → `IncidentContext` (None khi không có incident). Nguồn tiêm được để test."""
@@ -235,6 +274,7 @@ class IncidentContextService:
         settings: Settings | None = None,
         datasource_factory: Callable[[], Any] | None = None,
         k8s_factory: Callable[[], tuple[Any, Any]] | None = None,
+        change_store_factory: Callable[[], Any] | None = None,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
         timeout_s: float = SOURCE_TIMEOUT_S,
         ttl_s: float = CACHE_TTL_S,
@@ -245,6 +285,7 @@ class IncidentContextService:
         self.settings = settings or get_settings()
         self._ds_factory = datasource_factory
         self._k8s_factory = k8s_factory
+        self._change_store_factory = change_store_factory or get_change_store
         self.clock = clock
         self.timeout_s = timeout_s
         self.ttl_s = ttl_s
@@ -294,6 +335,11 @@ class IncidentContextService:
         ns = get_profile(self.settings).namespace
         k8s: dict[str, Any] = {}
         k8s_lock = threading.Lock()
+        proposals: list = []
+
+        def own_proposals():
+            proposals.extend(self.proposals.list_for_incident(incident.id))
+            return proposals
 
         def clients():
             with k8s_lock:
@@ -306,7 +352,8 @@ class IncidentContextService:
             "k8s_pods": lambda: pod_changes(clients()[0].list_namespaced_pod(ns).items, w),
             "k8s_events": lambda: event_changes(clients()[0].list_namespaced_event(ns).items, w),
             "k8s_replicasets": lambda: replicaset_changes(clients()[1].list_namespaced_replica_set(ns).items, w),
-            "proposals": lambda: proposal_changes(self.proposals.list_for_incident(incident.id)),
+            "proposals": lambda: proposal_changes(own_proposals()),
+            "change_log": lambda: self._change_store_factory().list(w.start, w.end),
         }
         futures = {name: _pool.submit(fn) for name, fn in jobs.items()}
         deadline = time.monotonic() + self.timeout_s
@@ -327,8 +374,7 @@ class IncidentContextService:
         if "prometheus" in results and not impact:
             prom = next(c for c in coverage if c.source == "prometheus")
             prom.detail = "không có dữ liệu trong cửa sổ (Prometheus giữ 3 ngày)"
-        changes = [c for name in ("k8s_pods", "k8s_events", "k8s_replicasets", "proposals")
-                   for c in results.get(name) or []]
+        changes = merge_changes(results, {p.id for p in proposals} if "proposals" in results else set())
         changes.sort(key=lambda c: c.at, reverse=True)
         return IncidentContext(
             incident_id=incident.id, generated_at=now, alert_time=alert_time, window_start=w.start,

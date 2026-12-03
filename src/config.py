@@ -131,6 +131,15 @@ class Settings(BaseSettings):
     # (`make -C infra aiops-webhook-secret`), Alertmanager đọc cùng token từ Secret monitoring/alertmanager-aiops-webhook.
     alertmanager_webhook_token: str = ""
 
+    # ---- G5-26.1: sổ thay đổi (PRD E.3, services/change_log.py, change_watcher.py) ----
+    # Webhook `POST /api/v1/changes` cho nguồn ngoài K8s (CD, hệ khác): `Authorization: Bearer <token>`, token RIÊNG
+    # (không dùng chung token Alertmanager). Rỗng = từ chối mọi request (fail closed). k3s: Secret aiops-changes
+    # (`make -C infra aiops-changes-secret`, optional: thiếu thì webhook tắt, watcher vẫn chạy).
+    changes_webhook_token: str = ""
+    # Watcher Deployment / ReplicaSet của namespace app (SA rca-reader, chỉ đọc). Chỉ chạy khi DATASOURCE_MODE=live.
+    change_watch_enabled: bool = True
+    change_watch_interval_seconds: int = Field(default=30, ge=5, le=600)
+
     # Mock PagerDuty: routing key (32 ký tự) được chấp nhận, phân cách bằng dấu phẩy.
     # Rỗng = chấp nhận mọi routing key đúng định dạng.
     pagerduty_routing_keys: str = ""

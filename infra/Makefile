@@ -42,7 +42,7 @@ aiops-db-migrate:  ## migration as aiops_app; operator kubeconfig, not CD
 	bash ./scripts/aiops-db-migrate.sh "$(IMAGE)"
 
 .PHONY: render drift-check alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops aiops-public aiops-secrets aiops-llm-secret aiops-auth-secret aiops-demo-login aiops-turnstile-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-notify-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-public aiops-secrets aiops-llm-secret aiops-auth-secret aiops-demo-login aiops-turnstile-secret aiops-webhook-secret aiops-webhook aiops-changes-secret aiops-langfuse-secret aiops-notify-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops-db aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -217,6 +217,10 @@ aiops-webhook-secret:
 
 aiops-webhook: aiops-webhook-secret
 	cd helm && helmfile -l name=kps sync
+
+# Sổ thay đổi (G5-26.1): token webhook POST /api/v1/changes, Secret aiops-changes (tuỳ chọn, không nằm trong `make up`).
+aiops-changes-secret:
+	@./scripts/aiops-secrets.sh changes
 
 # Langfuse Cloud (G3-10): Secret aiops-langfuse từ dotenv trên stdin, chỉ khuathieu-server + production (không nằm trong `make up`).
 #   ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env
