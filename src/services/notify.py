@@ -5,8 +5,10 @@ Duyệt / thực thi vẫn chỉ qua dashboard + HITL; kênh chat chỉ nhận t
     IncidentService (đổi trạng thái) ─▶ IncidentNotice ─(sau commit)─▶ NotificationService.submit
       ─▶ lọc severity ─▶ thread nền ─▶ mỗi kênh (Notifier) gửi ─▶ audit `notification.send`
 
-- Sự kiện: incident mới / nâng mức qua ngưỡng (`opened`, `escalated`), chẩn đoán xong (`diagnosed`: có đề xuất nháp)
-  hoặc Uncertain (`uncertain`), chờ Team Lead duyệt (`approval_requested`), kết thúc (`resolved`, `failed`).
+- Sự kiện: incident mới / nâng mức qua ngưỡng (`opened`, `escalated`), chẩn đoán xong (`diagnosed`: có đề xuất nháp),
+  Uncertain (`uncertain`) hoặc đã rõ nguyên nhân nhưng không có thao tác an toàn (`no_action`, G5-19 / G5-20: cùng
+  status `uncertain`, dashboard ghi "Cần người xử lý"), chờ Team Lead duyệt (`approval_requested`), kết thúc
+  (`resolved`, `failed`).
 - Severity: chỉ incident có severity ≥ `NOTIFY_MIN_SEVERITY` (mặc định `warning`). Incident mở ở mức thấp rồi nâng
   qua ngưỡng thì gửi `escalated` một lần.
 - Channel riêng cho testing / production: Incoming Webhook gắn với đúng một channel, mỗi môi trường đặt
@@ -40,7 +42,9 @@ from src.config import Settings, get_settings
 
 logger = logging.getLogger("itops.notify")
 
-NoticeKind = Literal["opened", "escalated", "diagnosed", "uncertain", "approval_requested", "resolved", "failed"]
+NoticeKind = Literal[
+    "opened", "escalated", "diagnosed", "uncertain", "no_action", "approval_requested", "resolved", "failed"
+]
 SEVERITY_RANK = {"info": 0, "warning": 1, "error": 2, "critical": 3}
 AUDIT_ACTION = "notification.send"
 AUDIT_ACTOR = "system"
@@ -53,6 +57,7 @@ TITLES: dict[str, str] = {
     "escalated": "Incident nâng mức",
     "diagnosed": "Chẩn đoán xong: có đề xuất khắc phục",
     "uncertain": "Chẩn đoán Uncertain: giao SRE",
+    "no_action": "Cần người xử lý: không có thao tác an toàn",
     "approval_requested": "Đề xuất chờ Team Lead duyệt",
     "resolved": "Incident kết thúc",
     "failed": "Khắc phục thất bại",
@@ -62,6 +67,7 @@ EMOJI: dict[str, str] = {
     "escalated": ":arrow_double_up:",
     "diagnosed": ":mag:",
     "uncertain": ":grey_question:",
+    "no_action": ":raising_hand:",
     "approval_requested": ":hourglass_flowing_sand:",
     "resolved": ":white_check_mark:",
     "failed": ":x:",
@@ -69,6 +75,7 @@ EMOJI: dict[str, str] = {
 HINTS: dict[str, str] = {
     "diagnosed": "SRE xem đề xuất trên dashboard rồi gửi duyệt.",
     "uncertain": "SRE xử lý tiếp trên dashboard.",
+    "no_action": "Agent đã xác định nguyên nhân nhưng không đề xuất thao tác tự động; SRE xử lý trên dashboard.",
     "approval_requested": "Team Lead duyệt hoặc từ chối trên dashboard (đề xuất hết hạn sau 15 phút).",
     "failed": "SRE kiểm tra kết quả khắc phục trên dashboard.",
 }

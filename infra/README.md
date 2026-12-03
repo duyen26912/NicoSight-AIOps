@@ -192,7 +192,7 @@ Cài đặt một lần trên server (không cần sudo):
 ## Thông báo Slack (G5-01, PRD E.7)
 
 Backend gửi tin tóm tắt (không nút duyệt: duyệt / thực thi chỉ trên dashboard + HITL) qua Slack Incoming Webhook khi
-incident mới / nâng mức, chẩn đoán xong / Uncertain, đề xuất chờ Team Lead duyệt, kết thúc. Chỉ incident severity ≥
+incident mới / nâng mức, chẩn đoán xong / Uncertain / cần người xử lý (không có thao tác an toàn), đề xuất chờ Team Lead duyệt, kết thúc. Chỉ incident severity ≥
 `NOTIFY_MIN_SEVERITY` (mặc định `warning`). Mã: `src/services/notify.py`.
 
 | Môi trường | Server | Channel | Secret |

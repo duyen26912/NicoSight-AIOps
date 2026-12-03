@@ -447,7 +447,10 @@ class IncidentService:
             if status == "awaiting_approval":
                 self._notice("diagnosed", inc, message)
             elif status == "uncertain":
-                self._notice("uncertain", inc, message or self._uncertain_message(incident_id))
+                rca = self._rca.get(incident_id)
+                # G5-19 / G5-20: kết luận chắc nhưng không có thao tác an toàn → "Cần người xử lý", không phải Uncertain
+                kind: NoticeKind = "no_action" if rca is not None and rca.no_action is not None else "uncertain"
+                self._notice(kind, inc, message or self._uncertain_message(incident_id))
             return True
 
     def _uncertain_message(self, incident_id: str) -> str | None:

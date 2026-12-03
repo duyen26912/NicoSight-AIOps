@@ -96,6 +96,7 @@ def test_escape_strips_control_chars_newlines_and_truncates():
         ("escalated", "critical", "warning", False),  # đã báo lúc mở
         ("escalated", "error", "info", True),
         ("uncertain", "info", None, False),
+        ("no_action", "warning", None, True),
         ("resolved", "warning", None, True),
     ],
 )
@@ -351,6 +352,20 @@ def test_uncertain_diagnosis_notifies_with_reason():
 
     assert sink.kinds == ["opened", "uncertain"]
     assert sink.notices[1].status == "uncertain" and "uncertain" in sink.notices[1].message
+
+
+def test_no_safe_action_notifies_needs_human_not_uncertain():
+    """G5-19 / G5-20: kết luận chắc, không gợi ý → status uncertain nhưng tin là "Cần người xử lý"."""
+    sink = Sink()
+    incidents, _, pipeline = _pipeline(lambda i: _rca(i), sink)
+    inc_id = incidents.ingest(_alert()).incident.id
+    pipeline.on_incident_created(inc_id)
+
+    assert sink.kinds == ["opened", "no_action"]
+    notice_ = sink.notices[1]
+    assert notice_.status == "uncertain" and "không có thao tác an toàn" in notice_.message
+    body = format_slack(notice_, env="testing")
+    assert "Cần người xử lý" in body["text"] and "Uncertain" not in body["text"]
 
 
 def test_end_to_end_into_slack_payload():
