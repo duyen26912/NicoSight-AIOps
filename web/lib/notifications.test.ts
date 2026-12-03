@@ -22,6 +22,8 @@ const inc = (id: string, status: Incident["status"], last = "2026-11-20T02:00:00
   opened_at: last,
   last_alert_at: last,
   resolved_at: resolved,
+  commander: null,
+  commander_since: null,
   timeline: [],
 });
 

@@ -42,7 +42,7 @@ aiops-db-migrate:  ## migration as aiops_app; operator kubeconfig, not CD
 	bash ./scripts/aiops-db-migrate.sh "$(IMAGE)"
 
 .PHONY: render drift-check alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops aiops-public aiops-secrets aiops-llm-secret aiops-auth-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-notify-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-public aiops-secrets aiops-llm-secret aiops-auth-secret aiops-demo-login aiops-turnstile-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-notify-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops-db aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -176,6 +176,38 @@ aiops-llm-secret:
 # + SESSION_SECRET). Idempotent: keeps an existing secret. `make urls` prints the passwords.
 aiops-auth-secret:
 	@./scripts/aiops-secrets.sh auth
+
+# Đăng nhập nhanh demo (G5-23): POST /api/v1/auth/demo-login không cần mật khẩu, bật tới mốc UNTIL rồi tự tắt.
+#   make aiops-demo-login UNTIL=2026-12-18T18:00:00+07:00   bật (ConfigMap aiops-demo) + restart backend
+#   make aiops-demo-login UNTIL=                            tắt ngay (xoá ConfigMap) + restart backend
+# Không nằm trong `make up` / CD. Restart backend: chẩn đoán đang chạy dở bị ngắt, đừng chạy giữa lúc tiêm sự cố.
+aiops-demo-login:
+ifneq ($(strip $(UNTIL)),)
+	@date -d '$(UNTIL)' >/dev/null 2>&1 || { echo "UNTIL không đọc được: '$(UNTIL)' (ISO-8601 có múi giờ, vd. 2026-12-18T18:00:00+07:00)"; exit 1; }
+	@echo '$(UNTIL)' | grep -Eq '(Z|[+-][0-9]{2}:?[0-9]{2})$$' || { echo "UNTIL phải có múi giờ (Z hoặc +07:00)"; exit 1; }
+	@[ $$(date -d '$(UNTIL)' +%s) -gt $$(date +%s) ] || { echo "UNTIL đã qua: $(UNTIL)"; exit 1; }
+	$(KUBECTL) -n aiops create configmap aiops-demo --from-literal=AUTH_DEMO_LOGIN_UNTIL='$(UNTIL)' \
+	  --dry-run=client -o yaml | $(KUBECTL) apply -f -
+else
+	$(KUBECTL) -n aiops delete configmap aiops-demo --ignore-not-found
+endif
+	$(KUBECTL) -n aiops rollout restart deploy/aiops-backend
+	$(KUBECTL) -n aiops rollout status deploy/aiops-backend --timeout=180s
+
+# Cloudflare Turnstile trên trang login (G5-25), chỉ production. Secret key đọc từ stdin (không nằm trong tham số lệnh):
+#   make aiops-turnstile-secret < ~/.keys/turnstile-secret     tạo / thay Secret aiops/aiops-turnstile + restart backend
+#   make aiops-turnstile-secret < /dev/null                    tắt (xoá Secret) + restart backend
+# Site key + hostname: TURNSTILE_SITE_KEY / TURNSTILE_HOSTNAMES trong public/<PUBLIC_SITE>/backend.env (make aiops-public).
+aiops-turnstile-secret:
+	@key=$$(tr -d '\r\n'); \
+	if [ -n "$$key" ]; then \
+	  printf %s "$$key" | $(KUBECTL) -n aiops create secret generic aiops-turnstile \
+	    --from-file=TURNSTILE_SECRET_KEY=/dev/stdin --dry-run=client -o yaml | $(KUBECTL) apply -f -; \
+	else \
+	  $(KUBECTL) -n aiops delete secret aiops-turnstile --ignore-not-found; \
+	fi
+	$(KUBECTL) -n aiops rollout restart deploy/aiops-backend
+	$(KUBECTL) -n aiops rollout status deploy/aiops-backend --timeout=180s
 
 # Alertmanager -> backend webhook token (G3-22): Secrets aiops/aiops-webhook + monitoring/alertmanager-aiops-webhook,
 # same random token, kept if present. Part of `make secrets` (before charts). On a running cluster:

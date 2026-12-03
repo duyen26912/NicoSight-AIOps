@@ -85,6 +85,8 @@ export const TIMELINE_VI: Record<string, string> = {
   proposal_expired: "Hết hạn duyệt",
   execution_finished: "Thực thi xong",
   incident_resolved: "Incident đã xử lý",
+  commander_assigned: "Nhận Incident Commander",
+  commander_transferred: "Chuyển Incident Commander",
 };
 
 export const TIMELINE_CATEGORY_VI = {

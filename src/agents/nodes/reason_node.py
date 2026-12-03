@@ -21,7 +21,8 @@ def make_reason_node(rt: ChatRuntime):
         if cost >= s.chat_budget_usd:
             return {"last_decision": {"action": "stop"}, "stop_reason": "budget", "stage": "reason"}
         messages = [
-            {"role": "system", "content": rt.system_prompt(state.get("max_iterations", s.agent_max_iterations))},
+            {"role": "system", "content": rt.system_prompt(state.get("max_iterations", s.agent_max_iterations),
+                                                         state.get("incident_context", ""))},
             *history_messages(state.get("history", []), s.chat_history_turns),
             {"role": "user", "content": state.get("query", "")},
             *state.get("messages", []),

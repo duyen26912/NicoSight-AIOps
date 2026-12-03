@@ -9,7 +9,15 @@ silent fallback.
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+
+class ChatIncidentRef(BaseModel):
+    """Ngữ cảnh chat (G5-22): người dùng đang ở trang incident này; backend nạp sẵn tóm tắt incident vào prompt."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    incident_id: str = Field(..., pattern=r"^inc-[a-z0-9]{1,40}$")
 
 
 class ChatRequest(BaseModel):
@@ -18,6 +26,8 @@ class ChatRequest(BaseModel):
         default_factory=lambda: uuid4().hex,
         description="Thread ID cho checkpointer (HITL multi-turn). Bỏ trống → mỗi request một thread mới",
     )
+    context: ChatIncidentRef | None = Field(
+        default=None, description="Chat cạnh trang incident (G5-22): incident không tồn tại → 404 trước khi stream")
 
 
 class ChatToolCall(BaseModel):

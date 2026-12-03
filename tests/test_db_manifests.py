@@ -133,22 +133,29 @@ def test_cd_cannot_manage_postgres():
     assert "manifests/aiops-db" not in deploy
 
 
-def test_only_langfuse_and_notify_secrets_are_optional():
-    """G3-10: testing không có key Langfuse → Secret aiops-langfuse tuỳ chọn. G5-01: thông báo Slack tuỳ chọn
-    (aiops-notify, thiếu thì tắt). Các Secret khác vẫn bắt buộc."""
+def test_only_optional_secrets_are_langfuse_turnstile_notify():
+    """G3-10: testing không có key Langfuse → Secret aiops-langfuse tuỳ chọn. G5-25: aiops-turnstile chỉ có trên
+    production (không có = Turnstile tắt). G5-01: thông báo Slack tuỳ chọn (aiops-notify, thiếu thì tắt).
+    Các Secret khác vẫn bắt buộc."""
     env_from = BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]
     optional = {e["secretRef"]["name"] for e in env_from if "secretRef" in e and e["secretRef"].get("optional")}
-    assert optional == {"aiops-langfuse", "aiops-notify"}
+    assert optional == {"aiops-langfuse", "aiops-turnstile", "aiops-notify"}
 
 
 def test_public_configmap_is_optional_and_holds_no_secret():
-    """G4-25: ConfigMap aiops-public (chỉ production) tuỳ chọn; chỉ chứa biến cookie / host, không bí mật."""
+    """G4-25: ConfigMap aiops-public (chỉ production) tuỳ chọn; chỉ chứa biến cookie / host, không bí mật.
+
+    G5-25: thêm site key Turnstile (khoá công khai) + hostname; TURNSTILE_SECRET_KEY không bao giờ nằm ở đây.
+    """
     env_from = BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]
     cms = [e["configMapRef"] for e in env_from if "configMapRef" in e]
-    assert cms == [{"name": "aiops-public", "optional": True}]
+    assert cms == [{"name": "aiops-public", "optional": True}, {"name": "aiops-demo", "optional": True}]
     for env_file in (ROOT / "infra/public").glob("*/backend.env"):
         keys = {ln.split("=", 1)[0] for ln in env_file.read_text().splitlines() if ln and not ln.startswith("#")}
-        assert keys <= {"SESSION_COOKIE_DOMAIN", "SESSION_COOKIE_SECURE", "SESSION_REDIRECT_HOSTS"}, env_file
+        assert keys <= {
+            "SESSION_COOKIE_DOMAIN", "SESSION_COOKIE_SECURE", "SESSION_REDIRECT_HOSTS",
+            "TURNSTILE_SITE_KEY", "TURNSTILE_HOSTNAMES",
+        }, env_file
 
 
 def test_migration_job_uses_owner_secret_without_serviceaccount_token():

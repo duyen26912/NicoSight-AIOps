@@ -3,16 +3,28 @@
 // NEXT_PUBLIC_USE_MOCKS=1 → `mock-backend.ts`.
 import { api, ApiError } from "@/lib/api";
 import { USE_MOCKS } from "@/lib/auth";
-import type { AuditLog, IncidentDetail, PostMortem, PostMortemUpdate, Proposal, ProposalCreate } from "@/lib/types";
+import type {
+  AuditLog,
+  CommanderRequest,
+  Incident,
+  IncidentContext,
+  IncidentDetail,
+  PostMortem,
+  PostMortemUpdate,
+  Proposal,
+  ProposalCreate,
+} from "@/lib/types";
 
 import {
   mockApproveProposal,
   mockCreateProposal,
   mockGetIncident,
   mockGetIncidentAudit,
+  mockGetIncidentContext,
   mockGetPostMortem,
   mockRejectProposal,
   mockSavePostMortem,
+  mockSetCommander,
   mockSubmitProposal,
 } from "./mock-backend";
 
@@ -39,13 +51,26 @@ export function getIncident(id: string): Promise<IncidentDetail> {
   return api<IncidentDetail>(`/incidents/${enc(id)}`);
 }
 
+/** GET /incidents/{id}/context (G5-22): ảnh hưởng, thay đổi gần đây, độ phủ — backend dựng bằng code, cache 20 s. */
+export function getIncidentContext(id: string): Promise<IncidentContext> {
+  if (USE_MOCKS) return mock(() => mockGetIncidentContext(id));
+  return api<IncidentContext>(`/incidents/${enc(id)}/context`);
+}
+
+/** POST /incidents/{id}/commander (G5-21): nhận / chuyển Incident Commander. Trả incident sau thao tác. */
+export function setCommander(incidentId: string, body: CommanderRequest): Promise<Incident> {
+  if (USE_MOCKS) return mock(() => mockSetCommander(incidentId, body));
+  return post<Incident>(`/incidents/${enc(incidentId)}/commander`, body);
+}
+
 /** SRE tự tạo đề xuất → `draft` kèm dry-run + rollback. */
 export function createProposal(incidentId: string, body: ProposalCreate): Promise<Proposal> {
   if (USE_MOCKS) return mock(() => mockCreateProposal(incidentId, body));
   return post<Proposal>(`/incidents/${enc(incidentId)}/proposals`, body);
 }
 
-/** SRE gửi duyệt: draft / expired → pending, người gọi thành requester, hết hạn sau 15 phút. */
+/** SRE gửi duyệt: draft / expired → pending, người gọi thành requester, hết hạn sau 15 phút. Chỉ Incident Commander gửi
+ *  được (403 NOT_COMMANDER); incident chưa có IC thì người gửi tự thành IC (G5-21). */
 export function submitProposal(id: string): Promise<Proposal> {
   if (USE_MOCKS) return mock(() => mockSubmitProposal(id));
   return post<Proposal>(`/proposals/${enc(id)}/submit`);

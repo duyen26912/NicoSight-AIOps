@@ -22,7 +22,7 @@ import logging
 import threading
 import time
 from collections.abc import Callable
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from datetime import timedelta
 from functools import lru_cache
@@ -281,8 +281,14 @@ class IncidentService:
 
     # ---------------- đọc ----------------
     def list_incidents(
-        self, status: str | None = None, service: str | None = None, severity: str | None = None
+        self,
+        status: str | None = None,
+        service: str | None = None,
+        severity: str | None = None,
+        commander: str | None = None,
+        unassigned: bool = False,
     ) -> list[Incident]:
+        """`commander`: chỉ incident có IC này; `unassigned`: chỉ incident chưa có IC (G5-21)."""
         with self._state():
             incs = [
                 i.model_copy(deep=True)
@@ -290,6 +296,8 @@ class IncidentService:
                 if (status is None or i.status == status)
                 and (service is None or service in i.services or i.root_cause == service)
                 and (severity is None or i.severity == severity)
+                and (commander is None or i.commander == commander)
+                and (not unassigned or i.commander is None)
             ]
         return sorted(incs, key=lambda i: i.opened_at, reverse=True)
 
@@ -320,6 +328,40 @@ class IncidentService:
             elif status in ("resolved", "failed") and previous != status:
                 self._notice(status, inc, message)
             return True
+
+    # ---------------- Incident Commander (G5-21) ----------------
+    def transaction(self):
+        """Transaction (DB: advisory STATE_LOCK) để tầng HITL kiểm luật + đổi IC + ghi audit nguyên tử; không DB: no-op
+        (`change_commander` đã kiểm và đổi dưới cùng lock)."""
+        if self._repository is None:
+            return nullcontext()
+        return self._repository.database.transaction(STATE_LOCK)
+
+    def change_commander(
+        self,
+        incident_id: str,
+        check: Callable[[Incident], None],
+        new_commander: str,
+        kind: str,
+        message: str,
+    ) -> tuple[Incident, bool] | None:
+        """Compare-and-set IC: dưới lock, `check(incident)` (raise để chặn) rồi đặt `new_commander`.
+
+        Trả (bản sao incident, đã đổi?) hoặc None khi incident không tồn tại. Không đổi khi đã đúng người (không
+        ghi timeline). Luật nằm ở `src/hitl/policy.py`; service này không biết vai trò.
+        """
+        with self._state():
+            inc = self._incidents.get(incident_id)
+            if inc is None:
+                return None
+            check(inc.model_copy(deep=True))
+            if inc.commander == new_commander:
+                return inc.model_copy(deep=True), False
+            inc.commander = new_commander
+            inc.commander_since = utcnow()
+            inc.timeline.append(TimelineEvent(kind=kind, message=message))
+            self._emit("incident.updated", incident_id)
+            return inc.model_copy(deep=True), True
 
     # ---------------- chẩn đoán (MVP-04) ----------------
     def start_diagnosis(self, incident_id: str, reason: str) -> DiagnosisStart:

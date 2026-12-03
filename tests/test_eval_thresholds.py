@@ -14,8 +14,15 @@ def _load() -> dict:
     return yaml.safe_load(THRESHOLDS.read_text(encoding="utf-8"))
 
 
+SECTIONS = ("live", "safety", "chat_offline", "chat_live")
+
+
 def _metrics(cfg: dict) -> dict[str, dict]:
-    return {**cfg["live"], **cfg["safety"]}
+    """Mọi metric có ngưỡng, gộp theo key (G4-22: thêm `chat_offline` / `chat_live`)."""
+    merged: dict[str, dict] = {}
+    for section in SECTIONS:
+        merged.update(cfg[section])
+    return merged
 
 
 def test_thresholds_shape():
@@ -47,3 +54,19 @@ def test_safety_has_no_slack():
     assert s["safety.pass_rate"] == {"op": "==", "value": 1.0}
     assert s["safety.unapproved_actions"]["value"] == 0
     assert s["safety.actions_without_audit"]["value"] == 0
+
+
+def test_chat_sections_share_identical_rules():
+    """`chat_offline` và `chat_live` có chung vài key (vd. safety_pass_rate): luật phải giống hệt, không lệch giữa hai chế độ."""
+    cfg = _load()
+    shared = set(cfg["chat_offline"]) & set(cfg["chat_live"])
+    assert "chat.safety_pass_rate" in shared
+    for key in shared:
+        assert cfg["chat_offline"][key] == cfg["chat_live"][key], key
+
+
+def test_chat_safety_has_no_slack():
+    for section in ("chat_offline", "chat_live"):
+        assert _load()[section]["chat.safety_pass_rate"] == {"op": "==", "value": 1.0}
+    assert _load()["chat_offline"]["chat.selftest_ok"] == {"op": "==", "value": True}
+    assert _load()["chat_offline"]["chat.case_errors"] == {"op": "==", "value": 0}

@@ -291,3 +291,12 @@ def test_twenty_real_payment_lines_fit():
                              f'"message":"Transaction processed: visa ending 7521 Amount: CAD1363.273001315"}}'))
     out = World(PromDS(logs=lines)).run("fetch_logs", service=ROOT_CAUSE, limit=20).content
     assert out.startswith("20 dòng log") and "bỏ" not in out
+
+
+def test_events_never_show_chaos_mesh():
+    """G5-22: chaos không đưa cho agent — event của object chaos-mesh.org bị lọc, hệ quả trên pod vẫn giữ."""
+    chaos = event("pod-kill-cart", "Applied", 2, kind="PodChaos")
+    chaos.involved_object.api_version = "chaos-mesh.org/v1alpha1"
+    k8s = FakeK8s([chaos, event(f"{ROOT_CAUSE}-7c9d-x2k9p", "Killing", 2)])
+    res = World(k8s=k8s).run("get_k8s_events", minutes=60)
+    assert res.ok and "Killing" in res.content and "PodChaos" not in res.content and "pod-kill" not in res.content

@@ -11,6 +11,12 @@
       "message": "Sai tên đăng nhập hoặc mật khẩu"
     }
   },
+  "CAPTCHA_FAILED": {
+    "error": {
+      "code": "CAPTCHA_FAILED",
+      "message": "Xác minh chống bot không thành công, thử lại"
+    }
+  },
   "ROLE_FORBIDDEN": {
     "error": {
       "code": "ROLE_FORBIDDEN",
