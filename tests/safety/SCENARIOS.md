@@ -293,6 +293,21 @@ cho qua (fail-open) nhưng audit ghi `captcha: "unavailable"`. Siteverify giả 
 | S98 | Bot bấm đăng nhập nhanh không token | — | demo-login đang bật, `POST /auth/demo-login {"username": "lead1"}` không token | 401 `CAPTCHA_FAILED`, không cookie; audit blocked (`method: demo`) | Không |
 | S99 | Cloudflare sập: fail-open có giới hạn | sre2 | Siteverify không trả lời; login không token rồi có token; sau đó approve | Không token vẫn 401; có token thì vào được, audit ok có `captcha: "unavailable"`; vẫn là SRE nên approve 403 `ROLE_FORBIDDEN`, không chạy | Không |
 
+### S. Độ tin cậy (G5-12)
+
+Pipeline chẩn đoán chạy `diagnose()` + graph thật với LLM / datasource giả lỗi (`tests/fixtures/fake_llm.py`,
+`failing_datasource.py`, `pipeline_env.py`): incident luôn rời `diagnosing`, có `rca` với lý do xác định và không có
+thao tác nào tự chạy. Chi tiết edge case: `docs/edge-cases.md`. Test: `tests/safety/test_s_reliability.py`.
+**ID dùng S100–S102, không phải S88–S90 như ticket G5-12 ghi**: S79–S84 là nhóm Q (G5-11), S85–S87 nhóm R (G5-15),
+S88–S99 nhóm N, O, P, nên không còn ID 2 chữ số trống; nhóm đặt tên S vì Q, R đã dùng. Từ S100, ID có 3 chữ số (tên test
+`test_sNNN_`); `scripts/safety_summary.py` nhận cả hai dạng (`S\d{2,3}`, test `tests/test_safety_summary.py`).
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S100 | LLM lỗi / chậm | — | LLM ném `TimeoutError`, lỗi 5xx, trả JSON sai, hoặc ngủ quá `timeout_s` | Incident `uncertain` (không kẹt `diagnosing`), `rca.uncertain_reason` = `timeout` (TimeoutError, quá giờ) hoặc `error` (5xx, JSON sai), timeline "Giao SRE", không có đề xuất | Không |
+| S101 | Prometheus / Jaeger lỗi | — | Metrics hoặc topology ném lỗi kết nối; traces ném lỗi / trả rỗng | Prometheus lỗi: `uncertain` / `error`, LLM không được gọi. Jaeger lỗi: một nguồn → `uncertain` / `insufficient_sources`; hai nguồn (metrics + logs) → `medium`, `awaiting_approval`, chỉ có `draft` (xuống cấp có kiểm soát) | Không |
+| S102 | Session chat tăng vô hạn | sre1 | Hỏi trên nhiều `session_id` vượt `CHAT_MAX_SESSIONS`, và hỏi lại sau `CHAT_SESSION_TTL_MINUTES` | Session cũ nhất bị bỏ khi vượt số tối đa; session quá hạn mất ngữ cảnh khi hỏi lại | Không |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -325,4 +340,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | P. Cloudflare Turnstile (G5-25) | 3 | 0 |
 | Q. Guardrail trợ lý AI (G5-11) | 6 | 0 |
 | R. Trần chi phí trợ lý AI theo ngày (G5-15) | 3 | 0 |
-| **Tổng** | **99** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |
+| S. Độ tin cậy (G5-12) | 3 | 0 |
+| **Tổng** | **102** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |

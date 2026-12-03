@@ -79,6 +79,8 @@ class Settings(BaseSettings):
     # theo giờ UTC+FINOPS_UTC_OFFSET_HOURS). Đã tiêu >= trần → 429 RATE_LIMITED tới 0 giờ hôm sau. Không áp dụng cho RCA.
     # 0 = tắt.
     chat_daily_budget_usd: float = Field(default=0.5, ge=0)
+    chat_max_sessions: int = Field(default=500, ge=1)  # số session chat giữ trong bộ nhớ; vượt → bỏ session cũ nhất
+    chat_session_ttl_minutes: int = Field(default=120, ge=1)  # session không được dùng quá hạn này bị bỏ
 
     # FinOps (G5-02, PRD E.9): sổ chi phí `llm_usage`, `GET /finops/summary`. Ngân sách ngày chỉ để so sánh trên
     # dashboard, không chặn RCA (RCA giữ trần 1 USD / incident). "Ngày" tính theo giờ địa phương UTC+offset.

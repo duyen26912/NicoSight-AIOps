@@ -1,7 +1,8 @@
 """Agent chat chỉ đọc (G5-06, PRD E.8; trang "Trợ lý AI" của dashboard): `POST /chat`, `POST /chat/stream`,
 `GET /status`.
 
-Graph ở `src/agents/chat_graph.py` (checkpointer MemorySaver, `thread_id` = `session_id`: gửi lại để giữ ngữ cảnh).
+Graph ở `src/agents/chat_graph.py` (checkpointer BoundedMemorySaver: giới hạn số session + TTL, `thread_id` =
+`session_id`: gửi lại để giữ ngữ cảnh).
 Cần đăng nhập (SRE hoặc Team Lead). Chat chỉ đọc nên không có endpoint duyệt / resume (đã bỏ `POST /chat/resume`
 của template ở G5-06): thay đổi hệ thống chỉ qua đề xuất + HITL (`src/hitl/`). Mỗi câu hỏi tối đa `CHAT_TIMEOUT_S`
 giây; quá giờ trả lời một phần (kèm các tool đã chạy xong), không treo request. Pipeline chẩn đoán không đi qua đây.
