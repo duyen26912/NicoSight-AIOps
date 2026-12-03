@@ -5,7 +5,15 @@ import { describe, expect, it } from "vitest";
 
 import { incidentHref, MarkdownLite, parseBlocks } from "@/components/markdown-lite";
 
-import { formatCost, formatToolArgs, isRateLimited, mockChatResponse, toolErrorLabel } from "./chat";
+import {
+  formatCost,
+  formatToolArgs,
+  isRateLimited,
+  mockChatResponse,
+  RATE_LIMITED_MESSAGE,
+  rateLimitedText,
+  toolErrorLabel,
+} from "./chat";
 import { parseConversations } from "./chat-history";
 
 const render = (source: string) => renderToStaticMarkup(createElement(MarkdownLite, { source, untrusted: true }));
@@ -101,6 +109,14 @@ describe("chat display", () => {
   it("detects rate limiting", () => {
     expect(isRateLimited({ status: 429, code: "HTTP_429" })).toBe(true);
     expect(isRateLimited({ status: 500, code: "HTTP_500" })).toBe(false);
+  });
+
+  it("shows the backend's 429 message (daily budget, G5-15) and falls back to the generic one", () => {
+    const budget = "Bạn đã dùng hết trần chi phí trợ lý AI hôm nay (0,50 / 0,50 USD mỗi người mỗi ngày).";
+    expect(rateLimitedText({ message: budget })).toBe(budget);
+    expect(rateLimitedText({ message: "HTTP 429" })).toBe(RATE_LIMITED_MESSAGE);
+    expect(rateLimitedText({ message: "  " })).toBe(RATE_LIMITED_MESSAGE);
+    expect(rateLimitedText({})).toBe(RATE_LIMITED_MESSAGE);
   });
 
   it("mock follows the contract and marks log questions partial", () => {

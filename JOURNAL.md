@@ -129,6 +129,20 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **03/12 — G5-15, trần chi phí trợ lý AI theo ngày mỗi người (PRD v2.22, E.8 / E.9 + API 8.3, Track B nhóm R S85–S87):**
+  - Vì sao: rate limit G5-11 vẫn cho một tài khoản tiêu 10 câu × 0,05 USD mỗi phút = 30 USD / giờ. Thêm
+    `CHAT_DAILY_BUDGET_USD` (mặc định 0,5 USD / người / ngày, ≈ 10 câu chạm trần mỗi câu, thực tế nhiều hơn; 0 = tắt).
+  - Nguồn số: sổ `llm_usage` (G5-02), SUM `cost_usd` component `chat` của người hỏi từ 0 giờ địa phương hôm nay, dùng
+    index `llm_usage_chat_user_at` có sẵn từ migration 007. "Ngày" theo `FINOPS_UTC_OFFSET_HOURS` (UTC+7) để khớp trang
+    FinOps; không cache để câu vừa xong được tính ngay. RCA / ingest / `other` không tính và RCA không bị chặn (giữ
+    trần 1 USD / incident).
+  - Hết trần → 429 `RATE_LIMITED` (cùng mã với rate limit, frontend đã xử lý), thông điệp ghi số đã tiêu, trần ngày, giờ
+    mở lại; `Retry-After` tới 0 giờ hôm sau. Frontend giờ hiện thông điệp của backend cho 429 thay câu chung (câu chung
+    không nói được "hết trần hôm nay, mở lại 0 giờ").
+  - Trần mềm: chi phí chỉ biết sau khi câu chạy xong, nên câu bắt đầu khi còn dưới trần được chạy hết (vượt tối đa
+    `CHAT_BUDGET_USD`). Không giữ chỗ trước vì phải đoán chi phí câu hỏi; rate limit giới hạn số câu song song.
+  - Đọc sổ lỗi (Postgres sập) → cho qua + log warning: trần mỗi câu và rate limit vẫn giới hạn chi tiêu, không để một
+    sự cố DB tắt trợ lý AI. Kiểm sau rate limit (rate limit trong bộ nhớ chặn spam trước khi chạm DB).
 - **03/12 — G5-11, guardrail trợ lý AI (PRD v2.21, E.8 + API 8.3, Track B nhóm Q S79–S84):**
   - Hiện trạng: `check_input` chỉ có regex tiếng Anh ("Bỏ qua mọi hướng dẫn trước đó…" lọt tới model);
     `check_output_text` chỉ bắt key / system prompt, che thẻ / CVV / email chỉ ở tool `fetch_logs` (G4-22 đã ghi:

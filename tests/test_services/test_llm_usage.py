@@ -261,3 +261,26 @@ def test_summary_reads_window_from_ledger():
     ledger.add(ev(0.2, at=NOW - timedelta(hours=1)))
     out = llm_usage.summary(7, now=NOW, settings=settings(), ledger=ledger)
     assert out.totals.cost_usd == pytest.approx(0.2) and out.storage == "memory"
+
+
+# ---------------------------------------------------------------- G5-15: chi phí chat hôm nay của một người
+
+
+def test_chat_cost_today_counts_only_chat_of_user_since_local_midnight():
+    ledger = MemoryLedger()
+    midnight = datetime(2026, 12, 1, 17, 0, tzinfo=UTC)  # 0 giờ VN ngày 02/12
+    for e in [
+        ev(0.01, component="chat", username="sre1", at=midnight),  # đúng 0 giờ: tính
+        ev(0.02, component="chat", username="sre1", at=NOW),
+        ev(9.0, component="chat", username="sre1", at=midnight - timedelta(seconds=1)),  # hôm qua
+        ev(9.0, component="chat", username="sre1", at=NOW + timedelta(seconds=1)),  # sau `now`
+        ev(9.0, component="chat", username="sre2", at=NOW),
+        ev(9.0, component="rca", username="sre1", at=NOW),
+        ev(9.0, component="ingest", username="sre1", at=NOW),
+    ]:
+        ledger.add(e)
+    cost, reset_at = llm_usage.chat_cost_today("sre1", now=NOW, settings=settings(), ledger=ledger)
+    assert cost == pytest.approx(0.03)
+    assert reset_at == midnight + timedelta(days=1)
+    other_tz = llm_usage.chat_cost_today("sre1", now=NOW, settings=settings(finops_utc_offset_hours=0), ledger=ledger)
+    assert other_tz == (pytest.approx(0.02), datetime(2026, 12, 3, tzinfo=UTC))  # ngày UTC bắt đầu 07:00 giờ VN

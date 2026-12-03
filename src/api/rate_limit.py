@@ -1,7 +1,9 @@
 """Rate limit mỗi người cho agent chat (G5-11): `CHAT_RATE_PER_MIN` câu hỏi / 60 giây, vượt → 429 RATE_LIMITED.
 
 Vì sao: mỗi câu hỏi tốn tới `CHAT_BUDGET_USD` (0,05 USD) và tối đa 90 giây model + telemetry; không giới hạn thì một
-tài khoản (hoặc một tab bị kẹt vòng gửi lại) tiêu không giới hạn. Trần chi phí theo ngày là việc riêng (G5-15).
+tài khoản (hoặc một tab bị kẹt vòng gửi lại) tiêu không giới hạn. Trần chi phí theo ngày: `chat_budget.py` (G5-15),
+kiểm ngay sau rate limit (câu bị trần ngày chặn vẫn tính một lượt ở đây; không ảnh hưởng vì đằng nào cũng hết lượt
+tới hôm sau).
 
 - Cửa sổ trượt 60 giây theo `username` (không theo IP: sau proxy / Cloudflare nhiều người chung IP). `/chat` và
   `/chat/stream` dùng chung một bộ đếm.
