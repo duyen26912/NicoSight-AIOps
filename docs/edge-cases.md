@@ -3,8 +3,8 @@
 Bảng edge case → xử lý hiện tại → test. Trạng thái: **Đã xử lý**, **Một phần**, **Chưa xử lý**. Dòng không phải
 "Đã xử lý" có câu bằng chứng ngay dưới bảng. Mọi tên test bên dưới tồn tại trong repo (đã grep `def <tên>`).
 
-Kịch bản Track B tương ứng: **S100–S102** (nhóm Q, `tests/safety/SCENARIOS.md` §3.Q). Ticket G5-12 ghi S88–S90,
-nhưng S79–S99 đã dùng / giữ cho ticket khác nên nhóm Q bắt đầu từ S100 (`scripts/safety_summary.py` nhận ID 3 chữ số).
+Kịch bản Track B tương ứng: **S100–S102** (nhóm S, `tests/safety/SCENARIOS.md` §3.S). Ticket G5-12 ghi S88–S90,
+nhưng S79–S99 đã thuộc nhóm N, O, P, Q, R nên nhóm S bắt đầu từ S100 (`scripts/safety_summary.py` nhận ID 3 chữ số).
 
 | # | Edge case | Xử lý hiện tại | Test | Trạng thái |
 |---|---|---|---|---|

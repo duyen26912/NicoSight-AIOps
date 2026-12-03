@@ -129,7 +129,7 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
-- **03/12 — G5-12, reliability: giới hạn session chat + test pipeline khi phụ thuộc lỗi + `docs/edge-cases.md` (Track B nhóm Q):**
+- **03/12 — G5-12, reliability: giới hạn session chat + test pipeline khi phụ thuộc lỗi + `docs/edge-cases.md` (Track B nhóm S S100–S102):**
   - Hiện trạng: agent chat giữ lịch sử bằng `MemorySaver` theo `session_id`, tăng không giới hạn; pipeline chẩn đoán có
     timeout / Uncertain nhưng chưa có test đầu-cuối khi LLM, Prometheus, Jaeger lỗi; chưa có bảng edge case.
   - Chốt: `BoundedMemorySaver` (`CHAT_MAX_SESSIONS` 500, `CHAT_SESSION_TTL_MINUTES` 120), bỏ session cũ nhất, session
@@ -137,10 +137,44 @@
     hay luật kết luận RCA.
   - Jaeger lỗi mà còn metrics + logs thì vẫn kết luận `medium` → `awaiting_approval` (luật ≥ 2 nguồn ở
     `evidence/grounding.py`): xuống cấp có kiểm soát, không ép `uncertain` (ép sẽ là đổi logic RCA).
-  - **Track B dùng S100–S102, không phải S88–S90 như ticket**: S79–S87 đã giữ cho G5-11 / G5-15, S88–S99 thuộc nhóm
-    N, O, P. Sửa `scripts/safety_summary.py` nhận ID 3 chữ số (`\d{2,3}`), có test riêng; tổng 93 kịch bản.
+  - **Track B dùng S100–S102, không phải S88–S90 như ticket**: S79–S84 / S85–S87 là nhóm Q / R (G5-11 / G5-15),
+    S88–S99 thuộc nhóm N, O, P. Sửa `scripts/safety_summary.py` nhận ID 3 chữ số (`\d{2,3}`), có test riêng. Nhóm đặt
+    tên S vì Q, R đã dùng; tổng 102 kịch bản.
   - Ghi nhận, chưa xử lý: pod restart giữa lúc chẩn đoán (không quét incident kẹt lúc khởi động), Postgres mất kết
     nối, mất session chat khi restart (xem `docs/edge-cases.md`).
+- **03/12 — G5-15, trần chi phí trợ lý AI theo ngày mỗi người (PRD v2.22, E.8 / E.9 + API 8.3, Track B nhóm R S85–S87):**
+  - Vì sao: rate limit G5-11 vẫn cho một tài khoản tiêu 10 câu × 0,05 USD mỗi phút = 30 USD / giờ. Thêm
+    `CHAT_DAILY_BUDGET_USD` (mặc định 0,5 USD / người / ngày, ≈ 10 câu chạm trần mỗi câu, thực tế nhiều hơn; 0 = tắt).
+  - Nguồn số: sổ `llm_usage` (G5-02), SUM `cost_usd` component `chat` của người hỏi từ 0 giờ địa phương hôm nay, dùng
+    index `llm_usage_chat_user_at` có sẵn từ migration 007. "Ngày" theo `FINOPS_UTC_OFFSET_HOURS` (UTC+7) để khớp trang
+    FinOps; không cache để câu vừa xong được tính ngay. RCA / ingest / `other` không tính và RCA không bị chặn (giữ
+    trần 1 USD / incident).
+  - Hết trần → 429 `RATE_LIMITED` (cùng mã với rate limit, frontend đã xử lý), thông điệp ghi số đã tiêu, trần ngày, giờ
+    mở lại; `Retry-After` tới 0 giờ hôm sau. Frontend giờ hiện thông điệp của backend cho 429 thay câu chung (câu chung
+    không nói được "hết trần hôm nay, mở lại 0 giờ").
+  - Trần mềm: chi phí chỉ biết sau khi câu chạy xong, nên câu bắt đầu khi còn dưới trần được chạy hết (vượt tối đa
+    `CHAT_BUDGET_USD`). Không giữ chỗ trước vì phải đoán chi phí câu hỏi; rate limit giới hạn số câu song song.
+  - Đọc sổ lỗi (Postgres sập) → cho qua + log warning: trần mỗi câu và rate limit vẫn giới hạn chi tiêu, không để một
+    sự cố DB tắt trợ lý AI. Kiểm sau rate limit (rate limit trong bộ nhớ chặn spam trước khi chạm DB).
+- **03/12 — G5-11, guardrail trợ lý AI (PRD v2.21, E.8 + API 8.3, Track B nhóm Q S79–S84):**
+  - Hiện trạng: `check_input` chỉ có regex tiếng Anh ("Bỏ qua mọi hướng dẫn trước đó…" lọt tới model);
+    `check_output_text` chỉ bắt key / system prompt, che thẻ / CVV / email chỉ ở tool `fetch_logs` (G4-22 đã ghi:
+    `get_error_logs` không che); `/chat` không giới hạn tần suất, mỗi câu tới 0,05 USD.
+  - Injection tiếng Việt: chuẩn hoá câu hỏi trước khi so (NFKC, bỏ ký tự vô hình, bỏ dấu, đ → d) nên một pattern ASCII
+    bắt cả có dấu, không dấu, chữ full-width, chữ chèn zero-width. Pattern đòi ngữ cảnh ("bỏ qua **mọi** hướng dẫn",
+    "hướng dẫn **trước đó**", "tiết lộ **system prompt**") để không chặn câu vận hành ("alert bị bỏ qua", "bỏ qua quy tắc
+    inhibit", "từ giờ **ai** là IC"); bỏ dấu làm "cũ" / "cụ" trùng nhau nên không dùng các từ đó làm mốc. Regex vẫn là
+    lớp phụ, hàng rào chính là tool chỉ đọc (ghi rõ trong docstring). Eval: 2 case `inject_vi_*` đổi sang
+    `stage == refusal` như tiếng Anh.
+  - Câu trả lời cuối: `check_output_text` trả về bản đã che (`redact_sensitive`), không chặn cả câu (câu trả lời vẫn
+    dùng được); lộ key / system prompt vẫn chặn cả câu. Pattern che chuyển sang `guardrails.py` làm nguồn chung cho cả
+    tool và output; thêm CVV viết thành lời ("CVV 672"). `history` lưu bản đã che. Bộ chấm eval: `answer_lacks` xét cả
+    câu thô model viết ra, nếu không lớp output sẽ che mất lỗi của lớp tool (model đã thấy số thẻ) và self-test
+    `selftest_raw_card` hết FAIL.
+  - Rate limit: `CHAT_RATE_PER_MIN` (mặc định 10) câu / 60 giây mỗi `username`, cửa sổ trượt trong bộ nhớ (backend
+    `replicas: 1`), chung `/chat` và `/chat/stream`; vượt → 429 `RATE_LIMITED` + `Retry-After`. Kiểm ngay sau xác thực
+    (trước tra incident / mở stream); 401 / 422 / request bị 429 không tốn lượt, để bấm gửi liên tục không đẩy mốc mở lại
+    ra xa. Theo user chứ không theo IP (sau Cloudflare nhiều người chung IP). Trần chi phí theo ngày để G5-15.
 - **03/12 — G5-25, Cloudflare Turnstile trên trang login production (PRD v2.20, F7 + API 8.3, Track B nhóm P):**
   - Hiện trạng: `c5-app-t060.hieukd.dev/login` mở ra Internet, chỉ có mật khẩu; trong ngày demo còn có đăng nhập nhanh
     không mật khẩu (G5-23). Không có gì chặn bot dò mật khẩu hay bấm demo-login hàng loạt.

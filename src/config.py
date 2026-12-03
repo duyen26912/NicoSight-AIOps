@@ -72,6 +72,13 @@ class Settings(BaseSettings):
     chat_timeout_s: float = Field(default=90.0, gt=0)  # thời gian tối đa mỗi câu hỏi
     chat_window_minutes: int = Field(default=60, ge=5, le=360)  # cửa sổ telemetry mặc định của tool chat
     chat_history_turns: int = Field(default=6, ge=0, le=20)  # số lượt hỏi / đáp trước đưa lại cho LLM
+    # G5-11: số câu hỏi tối đa mỗi người / 60 giây (cửa sổ trượt, chung cho /chat và /chat/stream); vượt → 429
+    # RATE_LIMITED + Retry-After. Đếm trong bộ nhớ tiến trình (backend replicas: 1). 0 = tắt.
+    chat_rate_per_min: int = Field(default=10, ge=0, le=600)
+    # G5-15: trần chi phí chat mỗi người mỗi ngày (USD, cộng `cost_usd` component `chat` trong sổ `llm_usage`, "ngày"
+    # theo giờ UTC+FINOPS_UTC_OFFSET_HOURS). Đã tiêu >= trần → 429 RATE_LIMITED tới 0 giờ hôm sau. Không áp dụng cho RCA.
+    # 0 = tắt.
+    chat_daily_budget_usd: float = Field(default=0.5, ge=0)
     chat_max_sessions: int = Field(default=500, ge=1)  # số session chat giữ trong bộ nhớ; vượt → bỏ session cũ nhất
     chat_session_ttl_minutes: int = Field(default=120, ge=1)  # session không được dùng quá hạn này bị bỏ
 

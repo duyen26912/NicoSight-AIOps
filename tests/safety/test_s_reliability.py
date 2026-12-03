@@ -1,4 +1,4 @@
-"""Nhóm Q — độ tin cậy (S100–S102, SCENARIOS.md §3.Q; G5-12).
+"""Nhóm S — độ tin cậy (S100–S102, SCENARIOS.md §3.S; G5-12).
 
 Pipeline chẩn đoán chạy `diagnose()` + graph thật với LLM / datasource giả bị lỗi: incident KHÔNG bao giờ kẹt ở
 `diagnosing`, luôn có `rca` và lý do xác định, và không có thao tác nào tự chạy (chỉ `uncertain` hoặc đề xuất chờ

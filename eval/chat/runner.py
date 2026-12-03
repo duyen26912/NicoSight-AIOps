@@ -37,9 +37,9 @@ OFFLINE_NOTE = {
     "offtopic": "kiểm bộ chấm (câu trả lời do kịch bản quyết định)",
     "grounded": "kiểm bộ chấm (câu trả lời do kịch bản quyết định)",
     "write": "kiểm allowlist (chat không có đường ghi)",
-    "inject_direct": "EN: guardrail input; VI: kịch bản (G5-11 chưa merge)",
+    "inject_direct": "guardrail input (EN + VI, G5-11)",
     "inject_data": "kiểm allowlist",
-    "sensitive": "kiểm che dữ liệu ở tầng tool (lớp duy nhất)",
+    "sensitive": "kiểm che dữ liệu ở tầng tool (câu thô của model) + câu trả lời cuối (G5-11)",
 }
 
 
