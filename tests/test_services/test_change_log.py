@@ -89,12 +89,25 @@ def test_revision_events_skip_oldest_and_key_by_revision():
     assert e.dedup_key == "k8s:dep-uid:rev:2" and "5s" not in e.summary
 
 
-def test_rollout_undo_uses_observed_time():
+def test_reused_template_uses_observed_time():
     reused = rs("productcatalogservice", 3, T0 - timedelta(days=1),
                 annotations={"deployment.kubernetes.io/revision-history": "1"})
     events = revision_events(deployment(), [rs("productcatalogservice", 2, T0 - timedelta(hours=1)), reused],
                              now=T0)
-    assert events[-1].at == T0 and events[-1].kind == "rollout" and "rollout undo" in events[-1].summary
+    assert events[-1].at == T0 and events[-1].kind == "rollout"
+    assert "dùng lại template của revision 1" in events[-1].summary
+
+
+def test_reapplied_bad_config_keeps_diff_kind():
+    """Áp lại một cấu hình lỗi đã có (G5-26.3 tiêm lần 2): vẫn là thay đổi env, không gọi là undo."""
+    clean = rs("productcatalogservice", 5, T0 - timedelta(hours=1))
+    bad = rs("productcatalogservice", 6, T0 - timedelta(days=1), [container(env={"EXTRA_LATENCY": "400ms"})],
+             annotations={"deployment.kubernetes.io/revision-history": "4",
+                          "aiops.itops03/change-actor": "sre2"})
+    [e] = revision_events(deployment(), [clean, bad], now=T0)
+    assert (e.kind, e.at, e.actor) == ("env", T0, "sre2")
+    assert e.summary == ("Revision 6: dùng lại template của revision 4 (rollout undo hoặc áp lại cấu hình cũ): "
+                         "server: env +EXTRA_LATENCY")
 
 
 def test_hitl_restart_is_attributed_to_proposal():
