@@ -14,6 +14,8 @@
     "opened_at": "2026-11-20T03:30:00Z",
     "last_alert_at": "2026-11-20T03:30:00Z",
     "resolved_at": null,
+    "commander": null,
+    "commander_since": null,
     "timeline": [
       {
         "at": "2026-11-20T03:30:00Z",
@@ -44,6 +46,8 @@
     "opened_at": "2026-11-20T03:00:00Z",
     "last_alert_at": "2026-11-20T03:00:00Z",
     "resolved_at": null,
+    "commander": null,
+    "commander_since": null,
     "timeline": [
       {
         "at": "2026-11-20T03:00:00Z",
@@ -68,6 +72,8 @@
     "opened_at": "2026-11-20T02:30:00Z",
     "last_alert_at": "2026-11-20T02:30:00Z",
     "resolved_at": null,
+    "commander": null,
+    "commander_since": null,
     "timeline": [
       {
         "at": "2026-11-20T02:30:00Z",
@@ -96,6 +102,8 @@
     "opened_at": "2026-11-20T01:59:00Z",
     "last_alert_at": "2026-11-20T02:01:00Z",
     "resolved_at": null,
+    "commander": "sre1",
+    "commander_since": "2026-11-20T02:02:30Z",
     "timeline": [
       {
         "at": "2026-11-20T01:59:00Z",
@@ -129,6 +137,12 @@
       },
       {
         "at": "2026-11-20T02:02:30Z",
+        "kind": "commander_assigned",
+        "message": "sre1 tự nhận Incident Commander khi gửi duyệt đề xuất",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-20T02:02:30Z",
         "kind": "proposal_submitted",
         "message": "sre1 gửi duyệt rollout_restart paymentservice",
         "alert_id": null
@@ -150,11 +164,19 @@
     "opened_at": "2026-11-20T01:01:00Z",
     "last_alert_at": "2026-11-20T01:01:00Z",
     "resolved_at": "2026-11-20T01:10:00Z",
+    "commander": "sre2",
+    "commander_since": "2026-11-20T01:04:36Z",
     "timeline": [
       {
         "at": "2026-11-20T01:01:00Z",
         "kind": "incident_opened",
         "message": "Mở incident từ alertmanager: ServiceErrorRateHigh",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-20T01:04:36Z",
+        "kind": "commander_assigned",
+        "message": "sre2 nhận làm Incident Commander",
         "alert_id": null
       },
       {

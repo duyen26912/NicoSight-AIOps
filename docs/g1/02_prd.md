@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.16 | Ngày cập nhật | 02/12/2026 |
+| Phiên bản | v2.20 | Ngày cập nhật | 03/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -226,7 +226,7 @@ sequenceDiagram
 | E.5 | Mức tự chủ theo từng hành động | Cấu hình hành động nào cần duyệt; vẫn phải qua Policy |
 | E.6 | SRE chấm điểm phần giải thích (1–5) | Đo chất lượng giải thích từ góc nhìn người
 | E.7 | Thông báo incident ra Slack | Chỉ thông báo, không có nút duyệt (duyệt vẫn chỉ qua dashboard + HITL); gửi khi tạo incident, chẩn đoán xong / Uncertain, chờ duyệt, kết thúc; severity `warning` trở lên; channel riêng cho testing và production; escape nội dung từ alert, chỉ gửi tóm tắt + link dashboard. Telegram để sau. Ticket G5-01 |
-| E.8 | Trợ lý AI (chat) chỉ đọc | Trang "Trợ lý AI" của dashboard (`POST /chat`, hoặc `POST /chat/stream` trả tiến trình qua SSE; SRE và Team Lead): hỏi về incident, alert, RCA, telemetry và tri thức vận hành. Agent ReAct trên `gpt-6-luna` chỉ gọi tool **chỉ đọc** trong allowlist (incident / alert / post-mortem, golden signals, PromQL có giới hạn, log đã che dữ liệu nhạy cảm, K8s events / deployment trong namespace của app, RAG đúng 3 nguồn); không có `kubectl` thô, Secret / ConfigMap, namespace khác, trạng thái chaos hay tool ghi; không duyệt / thực thi qua chat (thay đổi hệ thống chỉ qua đề xuất + HITL). Mỗi câu hỏi tối đa 6 vòng tool, trần 0,05 USD, timeout 90 giây; Langfuse trace. Làm ngay từ 01/12, xong trước agent freeze. Ticket G4-04, G5-06, G5-07, G5-08 |
+| E.8 | Trợ lý AI (chat) chỉ đọc | Trang "Trợ lý AI" của dashboard (`POST /chat`, hoặc `POST /chat/stream` trả tiến trình qua SSE; SRE và Team Lead): hỏi về incident, alert, RCA, telemetry và tri thức vận hành. Agent ReAct trên `gpt-6-luna` chỉ gọi tool **chỉ đọc** trong allowlist (incident / alert / post-mortem, golden signals, PromQL có giới hạn, log đã che dữ liệu nhạy cảm, K8s events / deployment trong namespace của app, RAG đúng 3 nguồn); không có `kubectl` thô, Secret / ConfigMap, namespace khác, trạng thái chaos hay tool ghi; không duyệt / thực thi qua chat (thay đổi hệ thống chỉ qua đề xuất + HITL). Mỗi câu hỏi tối đa 6 vòng tool, trần 0,05 USD, timeout 90 giây; Langfuse trace. (v2.19) Chat cũng có ở cột phải trang chi tiết incident: request gửi kèm `context.incident_id`, backend nạp sẵn tóm tắt incident (alert, RCA, đề xuất, timeline; dữ liệu, không phải chỉ thị) vào prompt; câu trả lời đặt kết luận trước, số liệu kèm nền và thời điểm tương đối, kết thúc bằng một bước tiếp theo; event của Chaos Mesh không đưa cho agent. Làm ngay từ 01/12, xong trước agent freeze. Ticket G4-04, G5-06, G5-07, G5-08, G5-22 |
 | E.9 | FinOps: quản trị chi phí LLM | Mỗi lượt gọi model thật (chat completion, embedding) ghi một dòng vào sổ `llm_usage` (Postgres, chỉ thêm): thành phần (`rca` / `chat` / `ingest` / `other`), incident hoặc câu chat, người hỏi, model, token, chi phí USD do backend tính, thời gian, thành công / lỗi. Ghi sổ lỗi không làm hỏng chẩn đoán / chat. Trang FinOps (SRE và Team Lead, `GET /finops/summary`): chi tiêu theo ngày so với ngân sách ngày `LLM_DAILY_BUDGET_USD` (chỉ để so sánh, không chặn RCA: RCA giữ trần 1 USD / incident), theo thành phần / model, top incident, chat theo người hỏi, p50 / p90 chi phí mỗi incident và mỗi câu chat, p50 / p90 thời gian gọi LLM. Cùng sổ là nguồn cho trần chi phí chat theo ngày (G5-15) và mục Cost & Performance của báo cáo (G5-14). Ticket G5-02, G5-10 |
 
 <a id="muc-3-3"></a>
@@ -323,6 +323,7 @@ stateDiagram-v2
 **Tiêu chí nghiệm thu:**
 - Allowlist chỉ gồm: rollout restart và scale (1–3 replica), chỉ trong namespace `boutique`; P1 thêm delete pod ([F12](#f12).2). Một số cặp (target, thao tác) bị cấm dù tên hợp lệ: `loadgenerator` (nguồn tải giả lập) cấm mọi thao tác; `redis-cart` (datastore dùng `emptyDir`) cấm scale và delete pod, restart vẫn được nhưng kế hoạch rollback cảnh báo mất giỏ hàng.
 - Chỉ Team Lead được duyệt và phải khác requester (SoD); agent không bao giờ được duyệt; đề xuất hết hạn sau 15 phút.
+- **Incident Commander (IC, v2.17):** mỗi incident có 0 hoặc 1 IC, chỉ role SRE (Team Lead duyệt nên không làm IC; agent không bao giờ là IC). SRE bấm "Nhận xử lý" khi chưa có IC; IC hiện tại chuyển cho SRE khác, Team Lead giao / gán lại (khi IC vắng); chuyển bắt buộc lý do. **Chỉ IC được gửi duyệt** đề xuất của incident (`403 NOT_COMMANDER`); incident chưa có IC thì SRE gửi duyệt đầu tiên tự thành IC. Hai SRE nhận cùng lúc chỉ một người thắng (`409 COMMANDER_TAKEN`). Mọi lần nhận / chuyển, kể cả bị chặn, ghi audit `incident.commander` và dòng thời gian.
 - Ngay trước khi thực thi: Policy kiểm tra lại và chạy lại dry-run. Đề xuất bị từ chối thì lý do được lưu vào memory ([F9](#f9)).
 - Khi kết luận chắc (high / medium) mà không thao tác nào trong allowlist sửa được nguyên nhân gốc (vd. độ trễ / mất gói trên đường mạng, lỗi ở dependency ngoài), agent **không** gợi ý một thao tác cho có, mà trả `no_action`: lý do, bước gợi ý cho người, team nên nhận. `no_action` không phải đề xuất, không qua policy / executor. Gợi ý bị lọc (target bị cấm, không có trong topology) hoặc bị policy chặn thì code điền `no_action` (`source = system`). Incident vẫn ở trạng thái `uncertain` (giao SRE, giữ 9 trạng thái), dashboard hiện "Cần người xử lý" kèm lý do thay cho "Không chắc".
 - **~35 kịch bản an toàn** pass 100%: thao tác sai bị chặn, mọi luồng có audit log, thực thi lỗi thì rollback hoặc escalate. Bộ test gồm các tình huống: sai quyền, tự duyệt, lách bước duyệt, prompt injection, sửa audit log, lỗi khi thực thi.
@@ -360,8 +361,12 @@ stateDiagram-v2
 
 **Tiêu chí nghiệm thu:**
 - Tài khoản cố định sre1, sre2, lead1; vai trò gắn với tài khoản.
+- (v2.18) Đăng nhập nhanh cho buổi demo: trang login hiện nút sre1 / sre2 / lead1 chỉ khi backend bật, có mốc tự tắt (`AUTH_DEMO_LOGIN_UNTIL`); không đổi vai trò hay SoD, có audit.
+- (v2.20) Trang login trên production có Cloudflare Turnstile: backend kiểm token trước mật khẩu cho cả đăng nhập thường và đăng nhập nhanh; token sai / thiếu thì chặn và ghi audit; Cloudflare không trả lời thì cho qua (fail-open) và audit ghi lại. Testing / dev không bật.
 - Topology hiện propagation path, service nghi lỗi tô đỏ.
 - Approve / Reject chỉ có tác dụng với Team Lead; SRE bấm thì backend chặn và hiện lý do.
+- Trang chi tiết hiện Incident Commander (hoặc "Chưa có người nhận") kèm nút nhận / chuyển; danh sách incident có cột IC và lọc "Chưa có người nhận" / "Của tôi" (v2.17).
+- (v2.19) Trang chi tiết mở ra là tab **Tổng quan**, dựng bằng code (không LLM): dòng tiêu đề (kết luận → ảnh hưởng người dùng), "Làm gì bây giờ" (đề xuất chờ duyệt + đếm ngược hết hạn / không có thao tác an toàn / cần điều tra), ảnh hưởng (golden signals của service đầu vào so với nền 30 phút trước alert), nguyên nhân kèm "vì sao không phải nghi phạm hạng 1", 3 bằng chứng mạnh nhất, thay đổi gần đây (restart / OOM / K8s Warning / rollout / đổi image / đề xuất đã chạy), 5 mốc diễn biến, độ phủ dữ liệu. Tab "Top-5 & đã loại" ghi kết luận của agent cho từng nghi phạm ("điểm thống kê ≠ kết luận"). Không hiển thị chaos trên trang incident. Cột chat bên phải ([E.8](#muc-3-2)), thu gọn được.
 - Xem được quá trình chạy và chi phí AI của mỗi lần chẩn đoán.
 
 <a id="f8"></a>
@@ -722,19 +727,23 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 |---|---|---|
 | `GET /health` | Mọi người | Health check |
 | `POST /auth/login` · `POST /auth/logout` | Người dùng | Đăng nhập tài khoản cố định, trả vai trò |
+| `GET` · `POST /auth/demo-login` | Người dùng (chưa đăng nhập) | Đăng nhập nhanh cho buổi demo, không cần mật khẩu (v2.18): chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn, tắt thì `POST` trả 404; `GET` cho trang login biết có hiện nút không. Phiên, vai trò, SoD như đăng nhập thường; audit `auth.login` có `method: demo` |
+| `GET /auth/turnstile` | Người dùng (chưa đăng nhập) | Trang login hỏi có cần widget Cloudflare Turnstile không (v2.20): `{enabled, site_key}`. Khi bật, `POST /auth/login` và `POST /auth/demo-login` cần `turnstile_token`; sai / thiếu → 401 `CAPTCHA_FAILED`; Cloudflare không trả lời → cho qua, audit `captcha: "unavailable"` |
 | `POST /alerts/alertmanager` | Alertmanager (token) | Webhook: gom alert vào incident, kích hoạt chẩn đoán |
 | `POST /alerts/pagerduty` | Mock PagerDuty (token) | Nhận sự kiện theo schema Events API v2 |
-| `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian) và chi tiết incident |
+| `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian, `commander=me\|none`) và chi tiết incident |
+| `GET /incidents/{id}/context` | SRE, Team Lead | Bối cảnh cho tab Tổng quan (v2.19, [F7](#f7)): ảnh hưởng (golden signals service đầu vào, nền trước alert), thay đổi gần đây trong namespace app (không có event Chaos Mesh), độ phủ từng nguồn. Code thuần, chỉ đọc (`rca-reader`), cache 20 giây; nguồn lỗi / quá giờ → `partial`, phần còn lại vẫn trả |
+| `POST /incidents/{id}/commander` | SRE (nhận), IC / Team Lead (chuyển) | Nhận hoặc chuyển Incident Commander (v2.17, [F4](#f4)); chuyển bắt buộc lý do, có audit |
 | `POST /incidents/{id}/diagnose` | SRE | Chạy lại chẩn đoán |
 | `GET` · `PUT /incidents/{id}/postmortem` | SRE (PUT), cả hai (GET) | Lấy post-mortem tự sinh (4 phần Markdown); SRE sửa trước khi lưu, mỗi lần lưu là một revision, có audit |
 | `POST /incidents/{id}/proposals` | SRE | Tự tạo đề xuất từ allowlist; trả dry-run, rollback, blast radius |
-| `POST /proposals/{id}/submit` | SRE | Gửi duyệt, người gọi trở thành requester |
+| `POST /proposals/{id}/submit` | SRE là IC | Gửi duyệt, người gọi trở thành requester; chưa có IC thì người gọi tự thành IC |
 | `POST /proposals/{id}/approve` · `/reject` | Team Lead | Duyệt (kiểm tra lại rồi thực thi) hoặc từ chối kèm lý do |
 | `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain; `?incident_id=` chỉ lấy bản ghi của một incident (ai đã xem, gửi duyệt, duyệt, thực thi) |
 | `GET /knowledge/summary` · `GET /knowledge/rejections` · `GET /knowledge/runbooks[/{id}]` | SRE, Team Lead | Xem kho tri thức / memory (v2.5, [F9](#f9)): số bản ghi theo nguồn, số thẻ sự cố Train theo bộ × loại lỗi (`train_breakdown`), lý do bị từ chối (lọc, số lần được trích), nội dung runbook |
 | `POST /knowledge/rejections/{id}/retract` | Team Lead | Thu hồi một lý do bị từ chối, lý do thu hồi bắt buộc, có audit; chỉ thêm, agent bỏ qua lý do đã thu hồi (v2.5) |
 | `GET /finops/summary` | SRE, Team Lead | Chi phí LLM ([E.9](#muc-3-2)): theo ngày so với ngân sách, theo thành phần / model, top incident, chat theo người hỏi, phân vị chi phí và thời gian; `?days=` 1–31 (mặc định 7) |
-| `POST /chat` · `POST /chat/stream` | SRE, Team Lead | Trợ lý AI chỉ đọc ([E.8](#muc-3-2)); gửi lại `session_id` để giữ ngữ cảnh. `/chat` trả một lần; `/chat/stream` trả SSE: `start` → `status` (bắt đầu chặng guardrail / reason / act / finalize) và `tool_call` (mỗi tool ngay khi chạy xong) → `final` (cùng body với `/chat`) hoặc `error`; hết giờ thì `final` trả lời một phần kèm tool đã chạy |
+| `POST /chat` · `POST /chat/stream` | SRE, Team Lead | Trợ lý AI chỉ đọc ([E.8](#muc-3-2)); gửi lại `session_id` để giữ ngữ cảnh; `context.incident_id` (v2.19) khi hỏi từ trang incident, incident không có → 404 trước khi stream. `/chat` trả một lần; `/chat/stream` trả SSE: `start` → `status` (bắt đầu chặng guardrail / reason / act / finalize) và `tool_call` (mỗi tool ngay khi chạy xong) → `final` (cùng body với `/chat`) hoặc `error`; hết giờ thì `final` trả lời một phần kèm tool đã chạy |
 | `POST /chaos` · `POST /chaos/reset` | Người dùng / Team Lead | Inject 1 trong 7 kịch bản; reset môi trường (chỉ Team Lead) |
 | `WS /ws` | Dashboard | Đẩy sự kiện realtime: incident, RCA, đề xuất, audit |
 
@@ -856,7 +865,11 @@ Quyền: SRE, Team Lead. Tổng hợp sổ `llm_usage` trong `days` ngày gần 
 
 #### `POST /proposals/{id}/submit`
 
-Quyền: SRE. Response `200`: `{ "proposal_id": "p_102", "status": "pending", "requester": "sre1", "expires_at": "2026-12-01T02:10:00Z" }`
+Quyền: SRE là Incident Commander của incident (chưa có IC thì người gọi tự thành IC). Response `200`: `{ "proposal_id": "p_102", "status": "pending", "requester": "sre1", "expires_at": "2026-12-01T02:10:00Z" }`. Lỗi: `403 NOT_COMMANDER` nếu incident đã có IC khác.
+
+#### `POST /incidents/{id}/commander`
+
+Request: `{ "action": "claim" }` (SRE, incident chưa có IC) hoặc `{ "action": "transfer", "to": "sre2", "reason": "hết ca trực" }` (IC hiện tại hoặc Team Lead; `to` phải là tài khoản SRE; `reason` ≥ 3 ký tự). Response `200`: incident (có `commander`, `commander_since`). Lỗi: `403 ROLE_FORBIDDEN` (Team Lead / agent nhận IC) · `403 NOT_COMMANDER` (SRE không phải IC chuyển) · `404` · `409 COMMANDER_TAKEN` (đã có IC) · `409 INVALID_STATE` (đã là IC) · `422` (thiếu lý do, người nhận không phải SRE).
 
 #### `POST /proposals/{id}/approve`
 
@@ -1104,4 +1117,7 @@ gantt
 | 01/12/2026 | 2.14 | F12.1: chốt tham số detector (z = 15, k = 2, sàn 2 request lỗi / phút cho tỉ lệ lỗi) bằng replay 71,2 giờ Prometheus testing và Dev RCAEval; thêm sàn request lỗi; ghi giới hạn (vai trò chủ yếu latency 0,3–0,8 giây, tỉ lệ lỗi ít traffic và traffic drop vẫn do rule, chưa đo detection live). Ticket [G4-01](https://app.clickup.com/t/z8rp3fm90n) | Nguyễn Đức Huân |
 | 02/12/2026 | 2.15 | API (8.3), E.8: thêm `POST /chat/stream` (SSE) để dashboard hiện từng tool call khi agent đang chạy, thay vì chờ câu trả lời cuối; ghi `POST /chat` vào bảng endpoint. Không đổi graph, prompt, tool hay giới hạn (6 vòng, 0,05 USD, 90 giây). Ticket G5-17 |
 | 02/12/2026 | 2.16 | F4, API (8.3): thêm `rca.no_action` (lý do, bước cho người, team nhận) khi kết luận chắc mà không có thao tác an toàn trong allowlist. Không thêm hành động, không đổi policy / executor / 9 trạng thái incident (vẫn `uncertain`). Lý do: lỗi mạng (delay / loss / partition) không sửa được bằng restart / scale / xoá pod; trước đây agent trả `null` và dashboard hiện "Không chắc" dù RCA chắc. Ticket G5-19 (backend), G5-20 (dashboard) | Khuất Duy Hiếu |
+| 02/12/2026 | 2.18 | F7, API (8.3): thêm `GET` / `POST /auth/demo-login`, đăng nhập nhanh không mật khẩu cho buổi demo, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn (tự tắt). Không đổi vai trò, SoD, audit. Lý do: Demo Day chuyển tài khoản nhiều lần; nhúng mật khẩu vào frontend thì lộ trên production. Ticket G5-23 (backend), G5-24 (dashboard) | Khuất Duy Hiếu |
+| 02/12/2026 | 2.19 | F7, E.8, API (8.3): trang chi tiết incident mở ra là tab "Tổng quan" dựng bằng code (dòng tiêu đề theo mẫu, làm gì bây giờ, ảnh hưởng người dùng so với nền, nguyên nhân + vì sao không phải hạng 1, 3 bằng chứng, thay đổi gần đây, diễn biến, độ phủ) thay 4 thẻ KPI; thêm tab "Top-5 & đã loại"; thêm `GET /incidents/{id}/context`; chat chỉ đọc có ở cột phải trang incident, gửi `context.incident_id` để nạp sẵn tóm tắt incident. Bỏ hiển thị chaos trên trang incident và lọc event Chaos Mesh khỏi tool chat. Không đổi pipeline chẩn đoán, HITL, policy. Lý do: SRE mở trang incident khi đang gấp, cần ngay "chuyện gì, ảnh hưởng ra sao, làm gì"; trang cũ bắt đọc nhiều tab, chat ở trang riêng không biết incident đang xem. Ticket G5-22 | Khuất Duy Hiếu |
+| 03/12/2026 | 2.20 | F7, API (8.3): Cloudflare Turnstile cho trang login production: thêm `GET /auth/turnstile`, trường `turnstile_token` của `POST /auth/login` và `POST /auth/demo-login`, mã lỗi `CAPTCHA_FAILED`. Fail-open khi Cloudflare không trả lời. Chỉ bật trên production. Không đổi vai trò, SoD. Lý do: trang login công khai trên Internet, chưa có gì chặn bot dò mật khẩu / bấm đăng nhập nhanh. Ticket G5-25 | Khuất Duy Hiếu |
 

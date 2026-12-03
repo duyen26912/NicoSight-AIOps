@@ -6,6 +6,9 @@
 - RBAC: SRE tạo / gửi duyệt; chỉ Team Lead approve / reject; `agent` chỉ được tạo draft.
 - SoD: người duyệt khác requester (kiểm TRƯỚC vai trò để thông báo rõ "tự duyệt").
 - Hết hạn: `pending` quá `APPROVAL_TTL_MINUTES` (15 phút) kể từ submit → `expired`, approve trả 410.
+- Incident Commander (G5-21): mỗi incident 0 hoặc 1 IC, chỉ role SRE (IC gửi đề xuất, Team Lead duyệt: SoD). SRE nhận
+  khi chưa có IC; IC hiện tại chuyển cho SRE khác, Team Lead giao / gán lại; chuyển bắt buộc lý do. Chỉ IC được
+  gửi duyệt đề xuất của incident; chưa có IC thì người gửi duyệt tự thành IC (`check_submit_commander`).
 
 Mỗi hàm `check_*` raise `PolicyError(status, code, message)`; tầng gọi ghi audit rồi map sang HTTP.
 """
@@ -103,6 +106,46 @@ def check_decide(actor: str, role: str, p: Proposal, now: datetime, *, verb: str
         raise PolicyError(410, "PROPOSAL_EXPIRED", f"Đề xuất đã hết hạn {APPROVAL_TTL_MINUTES} phút, SRE cần gửi lại")
     if p.status != "pending":
         raise PolicyError(409, "INVALID_STATE", f"Chỉ {verb} được đề xuất đang chờ duyệt (hiện: {p.status})")
+
+
+# ---------------- Incident Commander (G5-21) ----------------
+COMMANDER_ROLE = "sre"
+MIN_REASON = 3
+
+
+def check_claim(actor: str, role: str, commander: str | None) -> None:
+    """SRE nhận IC. Hai người nhận cùng lúc: tầng gọi kiểm dưới khoá nên người sau thấy `commander` đã có."""
+    if actor == AGENT_ACTOR:
+        raise PolicyError(403, "ROLE_FORBIDDEN", "Agent không bao giờ làm Incident Commander")
+    _require_role(role, COMMANDER_ROLE, what="làm Incident Commander")
+    if commander == actor:
+        raise PolicyError(409, "INVALID_STATE", "Bạn đang là Incident Commander của incident này")
+    if commander is not None:
+        raise PolicyError(409, "COMMANDER_TAKEN", f"Incident đã có Incident Commander: {commander}")
+
+
+def check_transfer(actor: str, role: str, commander: str | None, to: str, to_role: str | None, reason: str) -> None:
+    """Chuyển IC: IC hiện tại (SRE) hoặc Team Lead (giao / gán lại, kể cả khi chưa có IC). Người nhận phải là SRE."""
+    if actor == AGENT_ACTOR:
+        raise PolicyError(403, "ROLE_FORBIDDEN", "Agent không bao giờ giao Incident Commander")
+    if role != "lead":
+        _require_role(role, COMMANDER_ROLE, "lead", what="chuyển Incident Commander")
+        if commander != actor:
+            raise PolicyError(403, "NOT_COMMANDER", "Chỉ Incident Commander hiện tại hoặc Team Lead được chuyển IC")
+    if len((reason or "").strip()) < MIN_REASON:
+        raise PolicyError(422, "VALIDATION_ERROR", f"Chuyển Incident Commander cần lý do (≥ {MIN_REASON} ký tự)")
+    if to_role != COMMANDER_ROLE:
+        raise PolicyError(422, "VALIDATION_ERROR", f"{to!r} không phải tài khoản SRE: chỉ SRE làm Incident Commander")
+    if to == commander:
+        raise PolicyError(409, "INVALID_STATE", f"{to} đang là Incident Commander")
+
+
+def check_submit_commander(actor: str, commander: str | None) -> None:
+    """Chỉ IC gửi duyệt. `commander is None` hợp lệ: tầng gọi giao IC cho người gửi trong cùng khoá."""
+    if commander is not None and commander != actor:
+        raise PolicyError(
+            403, "NOT_COMMANDER", f"Chỉ Incident Commander ({commander}) được gửi duyệt đề xuất của incident này"
+        )
 
 
 def is_expired(p: Proposal, now: datetime) -> bool:

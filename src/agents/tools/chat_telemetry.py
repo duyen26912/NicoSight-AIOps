@@ -6,7 +6,7 @@ Hàng rào (test ở tests/test_agents/test_chat_telemetry.py và Track B nhóm 
 - `fetch_logs`: ≤ 60 phút, ≤ 200 dòng, **che dữ liệu nhạy cảm** (số thẻ, CVV, hạn thẻ, email, token / mật khẩu)
   trước khi tới LLM; log payment của Online Boutique có cả số thẻ và CVV.
 - K8s: chỉ namespace của app profile (không phải tham số), chỉ events / deployment; không Secret, ConfigMap, biến môi
-  trường (có thể chứa credential), exec hay `kubectl` thô.
+  trường (có thể chứa credential), exec hay `kubectl` thô. Event của Chaos Mesh bị lọc bỏ (G5-22, `k8s_filters`).
 """
 
 from __future__ import annotations
@@ -19,6 +19,7 @@ from datetime import UTC, datetime, timedelta
 from src.agents.tools.chat_tools import ChatContext, ChatTool, register
 from src.agents.tools.observability import Param, ToolArgError
 from src.datasources.base import TimeWindow
+from src.datasources.k8s_filters import is_chaos_event
 
 MAX_QUERY_CHARS = 500
 MAX_LOOKBACK_MIN = 360
@@ -207,8 +208,8 @@ def _get_k8s_events(ctx: ChatContext, service: str | None = None, minutes: int =
     for e in core.list_namespaced_event(ctx.namespace).items:
         t = _event_time(e)
         obj = e.involved_object
-        if t is None or t < since or (type and e.type != type):
-            continue
+        if t is None or t < since or (type and e.type != type) or is_chaos_event(e):
+            continue  # G5-22: event của Chaos Mesh không đưa cho agent
         if service and not _belongs(obj.name or "", service):
             continue
         events.append((t, e))

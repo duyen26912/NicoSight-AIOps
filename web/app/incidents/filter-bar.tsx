@@ -12,18 +12,27 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import type { IncidentStatus, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { hasActiveFilters, RANGES, SEVERITY_ORDER, STATUS_ORDER, type Filters, type RangeKey } from "./filters";
+import {
+  COMMANDER_FILTERS,
+  hasActiveFilters,
+  RANGES,
+  SEVERITY_ORDER,
+  STATUS_ORDER,
+  type CommanderFilter,
+  type Filters,
+  type RangeKey,
+} from "./filters";
 
 const ALL = "all";
 
 /**
  * Lưới cột dùng chung cho đầu thẻ và hàng bộ lọc (màn ≥ xl, vì có sidebar):
- *   Mức độ 10rem · Service 12.5rem · Thời gian 10rem · Trạng thái 12.5rem · khoảng trống giãn · cột cuối 20rem.
+ *   Mức độ 10rem · Service 12.5rem · Thời gian 10rem · Trạng thái 12.5rem · IC 11rem · khoảng trống giãn · cột cuối 20rem.
  * Cột cuối chứa "Xoá bộ lọc" (hàng lọc) và ô tìm kiếm (đầu thẻ): mép trái ô tìm kiếm thẳng với dấu ✕.
  * Màn hẹp hơn tổng chiều rộng: các cột co đều nhưng Mức độ = Thời gian, Service = Trạng thái vẫn bằng nhau.
  */
 export const FILTER_GRID =
-  "xl:grid-cols-[minmax(0,10rem)_minmax(0,12.5rem)_minmax(0,10rem)_minmax(0,12.5rem)_minmax(1.5rem,1fr)_minmax(14rem,20rem)]";
+  "xl:grid-cols-[minmax(0,10rem)_minmax(0,12.5rem)_minmax(0,10rem)_minmax(0,12.5rem)_minmax(0,11rem)_minmax(1.5rem,1fr)_minmax(14rem,20rem)]";
 const SEARCH_DEBOUNCE_MS = 250;
 
 interface FilterBarProps {
@@ -46,6 +55,10 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
     ...(Object.keys(RANGES) as RangeKey[]).map((r) => ({ value: r, label: RANGES[r].label })),
   ];
   const statusItems = [{ value: ALL, label: "Tất cả" }, ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABEL[s] }))];
+  const icItems = [
+    { value: ALL, label: "Tất cả" },
+    ...(Object.keys(COMMANDER_FILTERS) as CommanderFilter[]).map((k) => ({ value: k, label: COMMANDER_FILTERS[k] })),
+  ];
 
   return (
     <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4 xl:items-end", FILTER_GRID)}>
@@ -85,11 +98,20 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
         />
       </Field>
 
+      <Field label="Incident Commander">
+        <FilterSelect
+          items={icItems}
+          value={filters.ic ?? ALL}
+          onChange={(v) => setFilter("ic", v === ALL ? null : (v as CommanderFilter))}
+          ariaLabel="Lọc theo Incident Commander"
+        />
+      </Field>
+
       <Button
         variant="ghost"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-4 xl:col-span-1 xl:col-start-6 xl:pl-0"
+        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-4 xl:col-span-1 xl:col-start-7 xl:pl-0"
       >
         <XIcon />
         Xoá bộ lọc

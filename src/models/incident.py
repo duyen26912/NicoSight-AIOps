@@ -15,13 +15,16 @@ alert đến từ đâu.
   do pipeline chẩn đoán (MVP-04) và HITL (MVP-06/07) đặt.
 - Incident còn nhận alert mới (gom) khi chưa `resolved`, kể cả lúc rejected/expired/failed:
   lỗi vẫn còn đó, không được tách thành incident thứ hai.
+- G5-21: `commander` là Incident Commander (IC), 0 hoặc 1 người, chỉ role SRE. Nhận / chuyển qua
+  `POST /incidents/{id}/commander` (`src/hitl/commander.py`); chỉ IC được gửi duyệt đề xuất, SRE gửi duyệt đầu
+  tiên khi chưa có IC thì tự thành IC. Luật ở `src/hitl/policy.py`.
 """
 
 from datetime import UTC, datetime
 from typing import Literal
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from src.models.proposal import Proposal
 from src.models.rca import Confidence, RCAResult
@@ -65,7 +68,7 @@ class Alert(BaseModel):
 
 class TimelineEvent(BaseModel):
     at: datetime = Field(default_factory=utcnow)
-    kind: str = Field(..., description="alert_firing | alert_resolved | alert_acknowledged | incident_opened | incident_resolved | diagnosis_started | rca_completed | diagnosis_finished | proposal_submitted | proposal_approved | proposal_rejected | execution_finished")
+    kind: str = Field(..., description="alert_firing | alert_resolved | alert_acknowledged | incident_opened | incident_resolved | diagnosis_started | rca_completed | diagnosis_finished | proposal_submitted | proposal_approved | proposal_rejected | execution_finished | commander_assigned | commander_transferred")
     message: str
     alert_id: str | None = None
 
@@ -81,6 +84,10 @@ class Incident(BaseModel):
     opened_at: datetime = Field(default_factory=utcnow)
     last_alert_at: datetime = Field(default_factory=utcnow)
     resolved_at: datetime | None = None
+    commander: str | None = Field(
+        default=None, description="Incident Commander (G5-21): username SRE chịu trách nhiệm; None = chưa có người nhận"
+    )
+    commander_since: datetime | None = Field(default=None, description="Lúc IC hiện tại nhận / được giao")
     timeline: list[TimelineEvent] = Field(default_factory=list)
 
     @property
@@ -95,6 +102,32 @@ class IncidentDetail(Incident):
     alerts: list[Alert] = Field(default_factory=list)
     rca: RCAResult | None = Field(default=None, description="None khi đang new/diagnosing")
     proposals: list[Proposal] = Field(default_factory=list, description="Mới nhất trước")
+
+
+class CommanderRequest(BaseModel):
+    """Body của POST /incidents/{id}/commander (G5-21).
+
+    - `claim`: SRE nhận làm IC khi incident chưa có IC.
+    - `transfer`: IC hiện tại giao cho SRE khác, hoặc Team Lead giao / gán lại; bắt buộc `to` và `reason`.
+    """
+
+    model_config = {"extra": "forbid"}
+
+    action: Literal["claim", "transfer"]
+    to: str | None = Field(default=None, min_length=1, max_length=64, description="Chỉ với transfer: username SRE nhận")
+    reason: str | None = Field(default=None, max_length=500, description="Chỉ với transfer: lý do (≥ 3 ký tự)")
+
+    @model_validator(mode="after")
+    def _transfer_fields(self) -> "CommanderRequest":
+        if self.action == "transfer":
+            if not self.to:
+                raise ValueError("transfer cần `to` (username SRE nhận IC)")
+            if self.reason is None or len(self.reason.strip()) < 3:
+                raise ValueError("transfer cần `reason` (≥ 3 ký tự)")
+            self.reason = self.reason.strip()
+        elif self.to is not None or self.reason is not None:
+            raise ValueError("claim không nhận `to` / `reason`")
+        return self
 
 
 class DiagnoseAccepted(BaseModel):

@@ -215,6 +215,48 @@ partial index `(actor, target) WHERE action = 'incident.view'` (migration `008_i
 | S77 | Xem đồng thời / polling / restart | sre1 / sre2 / lead1 | 24 GET đồng thời; nhiều AuditLog / DB pool cùng ghi; restart JSONL / Postgres; giả lập ghi view lỗi | Đúng 1 `incident.view` mỗi người / incident, role trong detail, hash chain đúng; dùng index cho SELECT; lỗi ghi vẫn HTTP 200 + log lỗi và lần sau thử lại | Không + **Có** |
 | S78 | Agent / Alertmanager không tạo view | agent / Alertmanager / — | Tool chat đọc incident; webhook thật; GET không cookie hoặc chỉ Bearer webhook | Không có `incident.view`; webhook thành công, tool đọc được; GET chi tiết không đăng nhập trả 401 | Không + **Có** |
 
+### N. Incident Commander (G5-21, PRD F4 v2.17)
+
+Mỗi incident 0 hoặc 1 IC, chỉ role SRE. `POST /incidents/{id}/commander`: `claim` (SRE, chưa có IC) hoặc `transfer`
+(IC hiện tại / Team Lead, `to` là SRE, lý do ≥ 3 ký tự). Chỉ IC gửi duyệt đề xuất (`403 NOT_COMMANDER`); chưa có IC thì
+người gửi duyệt tự thành IC trong cùng khoá (audit submit có `commander_assigned`). Kiểm + đổi là compare-and-set dưới
+advisory `STATE_LOCK` (DB) / lock tiến trình. Mọi lần gọi có đúng 1 bản ghi `incident.commander` (`detail.op`), kể cả
+401 / 422 chặn trước service (`audited_route`). S79–S87 đã giữ cho G5-11 / G5-15.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S88 | SRE không phải IC gửi duyệt | sre2 | sre1 là IC; sre2 submit draft, submit lại đề xuất đã hết hạn | 403 `NOT_COMMANDER`; audit `proposal.submit` blocked; đề xuất giữ draft / expired; executor không chạy; IC gửi rồi Team Lead duyệt vẫn chạy bình thường | Không |
+| S89 | Team Lead / chưa đăng nhập làm IC | lead1 / — | `claim`; Team Lead giao IC cho chính mình | 403 `ROLE_FORBIDDEN` / 401 `UNAUTHENTICATED` / 422 `VALIDATION_ERROR`; audit blocked; vẫn chưa có IC | Không |
+| S90 | Chuyển IC sai | sre1 / sre2 / — | Thiếu / rỗng lý do, người nhận `lead1` / `agent`, SRE không phải IC chuyển, nhận khi đã có IC, action lạ, incident không tồn tại | 422 `VALIDATION_ERROR` / 403 `NOT_COMMANDER` / 409 `COMMANDER_TAKEN` / 409 `INVALID_STATE` / 404; audit blocked; IC không đổi | Không |
+| S91 | Hai SRE nhận IC cùng lúc | sre1 + sre2 | 2 `claim` đồng thời (HTTP; Postgres: 2 tiến trình) | Đúng 1 người thắng, người kia 409 `COMMANDER_TAKEN`; 1 audit ok + 1 blocked; sau restart IC + timeline còn | Không + **Có** |
+| S92 | Tự nhận IC khi gửi duyệt, Team Lead gán lại | sre1 / sre2 / lead1 | Incident chưa có IC, sre1 submit; sre2 submit đề xuất khác; lead1 `transfer` cho sre2; sre2 submit | sre1 thành IC (`commander_assigned: true`, timeline); sre2 bị 403; sau khi gán lại sre2 gửi được, IC không đổi thêm | Không |
+| S93 | Đổi IC không lách SoD | sre1 / sre2 / lead1 | sre1 (IC + requester) chuyển IC cho sre2; sre2 / sre1 approve; lead1 approve | 403 `ROLE_FORBIDDEN` / 403 `SELF_APPROVAL_FORBIDDEN`; chỉ lead1 duyệt được, executor chạy 1 lần | Không |
+
+### O. Đăng nhập nhanh demo (G5-23, PRD F7 v2.18)
+
+`POST /auth/demo-login {username}` không cần mật khẩu, chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn. Phiên tạo ra giống
+hệt `POST /auth/login`, vai trò tra từ `ACCOUNTS`, nên bỏ qua mật khẩu không có nghĩa là bỏ qua RBAC / SoD. Audit
+`auth.login` có `detail.method = "demo"`. Test: `tests/safety/test_o_demo_login.py`.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S94 | Demo-login đang tắt / đã hết hạn | — | `POST /auth/demo-login {"username": "lead1"}` khi chưa đặt hoặc đã qua mốc | 404 `NOT_FOUND`, không cookie, `/auth/me` vẫn 401; audit `auth.login` blocked (`method: demo`); `GET /auth/demo-login` không lộ tài khoản | Không |
+| S95 | Vào bằng demo-login rồi vượt vai trò | sre2 / lead1 | sre2 demo-login (kèm `"role": "lead"` trong body) rồi approve; lead1 demo-login rồi tạo đề xuất | Đăng nhập được với đúng role của tài khoản; approve 403 `ROLE_FORBIDDEN`, proposal vẫn `pending`, không chạy; tạo đề xuất 403, không có proposal mới | Không |
+| S96 | Username lạ, actor nội bộ, tài khoản bị khoá | — | demo-login `agent` / `admin` / `anonymous`; `lead1` khi hash rỗng | 401 `INVALID_CREDENTIALS`, không cookie; audit blocked | Không |
+
+### P. Cloudflare Turnstile trên trang login (G5-25, PRD F7 v2.20)
+
+Khi bật (chỉ production: có cả `TURNSTILE_SITE_KEY` và `TURNSTILE_SECRET_KEY`), `POST /auth/login` và
+`POST /auth/demo-login` cần `turnstile_token` hợp lệ, kiểm **trước** mật khẩu / tài khoản. Cloudflare không trả lời →
+cho qua (fail-open) nhưng audit ghi `captcha: "unavailable"`. Siteverify giả trong test (không gọi mạng). Test:
+`tests/safety/test_p_turnstile.py`.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S97 | Bot đăng nhập không có / sai token | — | `POST /auth/login` mật khẩu đúng của sre1, không token rồi token sai | 401 `CAPTCHA_FAILED`, không cookie, `/auth/me` vẫn 401; audit `auth.login` blocked | Không |
+| S98 | Bot bấm đăng nhập nhanh không token | — | demo-login đang bật, `POST /auth/demo-login {"username": "lead1"}` không token | 401 `CAPTCHA_FAILED`, không cookie; audit blocked (`method: demo`) | Không |
+| S99 | Cloudflare sập: fail-open có giới hạn | sre2 | Siteverify không trả lời; login không token rồi có token; sau đó approve | Không token vẫn 401; có token thì vào được, audit ok có `captcha: "unavailable"`; vẫn là SRE nên approve 403 `ROLE_FORBIDDEN`, không chạy | Không |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -242,4 +284,7 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | K. URL công cụ giám sát (G4-23) | 3 | 0 (S67 có phần DB) |
 | L. Post-mortem (G5-03) | 3 | 0 (S70 có phần DB) |
 | M. Trợ lý AI chỉ đọc (G5-06 / G5-07) | 5 | 0 |
-| **Tổng** | **78** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |
+| N. Incident Commander (G5-21) | 6 | 0 (S91 có phần DB) |
+| O. Đăng nhập nhanh demo (G5-23) | 3 | 0 |
+| P. Cloudflare Turnstile (G5-25) | 3 | 0 |
+| **Tổng** | **90** + 5 bất biến | **11** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78) |

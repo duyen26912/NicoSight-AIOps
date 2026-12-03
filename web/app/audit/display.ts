@@ -32,6 +32,7 @@ export const ACTION_LABEL: Record<string, string> = {
   "proposal.expire": "Đề xuất hết hạn",
   "executor.run": "Thực thi",
   "incident.view": "Xem incident",
+  "incident.commander": "Nhận / chuyển IC",
   "chaos.inject": "Tạo sự cố",
   "chaos.reset": "Gỡ sự cố",
   "chaos.expire": "Sự cố hết hạn",

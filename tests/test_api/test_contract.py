@@ -16,6 +16,7 @@ from src.main import app
 from src.models.audit import AuditLog, verify_chain
 from src.models.auth import User
 from src.models.chaos import CHAOS_SCENARIOS, ChaosStatus
+from src.models.context import Change, ImpactSeries, IncidentContext, SourceCoverage
 from src.models.finops import (
     BudgetStatus,
     DayUsage,
@@ -43,6 +44,7 @@ from src.models.knowledge import (
 from src.models.postmortem import PostMortem, PostMortemSections, PostMortemUpdate
 from src.models.proposal import Proposal, ProposalCreate
 from src.models.rca import Evidence, NoAction, RCAResult, Recommendation, Suspect
+from src.models.schemas import ChatIncidentRef, ChatRequest
 
 ROOT = Path(__file__).resolve().parents[2]
 MOCKS = ROOT / "web" / "lib" / "mocks"
@@ -52,6 +54,8 @@ MVP_ENDPOINTS = {
     ("post", "/api/v1/auth/login"),
     ("post", "/api/v1/auth/logout"),
     ("get", "/api/v1/auth/me"),
+    ("get", "/api/v1/auth/demo-login"),
+    ("post", "/api/v1/auth/demo-login"),
     ("post", "/api/v1/alerts/alertmanager"),
     ("post", "/api/v1/alerts/pagerduty"),
     ("get", "/api/v1/incidents"),
@@ -61,6 +65,7 @@ MVP_ENDPOINTS = {
     ("put", "/api/v1/incidents/{incident_id}/postmortem"),
     ("post", "/api/v1/incidents/{incident_id}/proposals"),
     ("get", "/api/v1/proposals/{proposal_id}"),
+    ("get", "/api/v1/incidents/{incident_id}/context"),
     ("post", "/api/v1/proposals/{proposal_id}/submit"),
     ("post", "/api/v1/proposals/{proposal_id}/approve"),
     ("post", "/api/v1/proposals/{proposal_id}/reject"),
@@ -176,6 +181,8 @@ def test_mocks_validate_against_models():
     assert {"incident.view", "proposal.approve", "executor.run"} <= {r.action for r in inc_log.items}
     draft, saved = PostMortem.model_validate(_load("postmortem.draft")), PostMortem.model_validate(_load("postmortem.saved"))
     assert (draft.status, draft.revision, saved.status, saved.revision) == ("draft", 0, "saved", 1)
+    ctx = IncidentContext.model_validate(_load("context.awaiting_approval"))  # G5-22
+    assert ctx.impact and ctx.impact[0].level >= 1 and ctx.changes and all(c.ok for c in ctx.coverage)
     finops = FinOpsSummary.model_validate(_load("finops.summary"))  # G5-02
     assert len(finops.by_day) == finops.days == 7 and finops.top_incidents and finops.chat_by_user
 
@@ -227,6 +234,12 @@ TS_TO_MODEL = {
     "IncidentCost": IncidentCost,
     "UserChatCost": UserChatCost,
     "BudgetStatus": BudgetStatus,
+    "IncidentContext": IncidentContext,
+    "ImpactSeries": ImpactSeries,
+    "Change": Change,
+    "SourceCoverage": SourceCoverage,
+    "ChatRequest": ChatRequest,
+    "ChatIncidentRef": ChatIncidentRef,
 }
 
 

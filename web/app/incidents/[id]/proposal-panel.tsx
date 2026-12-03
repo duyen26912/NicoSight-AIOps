@@ -58,6 +58,7 @@ import type { ApiError, IncidentDetail, Proposal, ProposalAction, User } from "@
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
+import { submitCommanderHint } from "./commander";
 import { approveProposal, createProposal, rejectProposal, submitProposal, toApiError } from "./detail-api";
 import { SectionTitle } from "./evidence-cards";
 import { useLoginRedirect, useNow } from "./hooks";
@@ -407,6 +408,7 @@ function DecisionArea({ p, incident, user }: { p: Proposal; incident: IncidentDe
   }
 
   if (p.status === "draft" || p.status === "expired") {
+    const icHint = submitCommanderHint(incident, user); // G5-21
     return (
       <div className="space-y-1.5">
         {p.status === "expired" ? (
@@ -421,6 +423,7 @@ function DecisionArea({ p, incident, user }: { p: Proposal; incident: IncidentDe
           </p>
         )}
         {!isSre ? <RoleHint>Chỉ SRE gửi duyệt; bấm vẫn gửi lên backend để kiểm tra.</RoleHint> : null}
+        {icHint ? <RoleHint>{icHint.text}</RoleHint> : null}
       </div>
     );
   }
@@ -721,13 +724,15 @@ function ProposalButtons({ p, incident, action }: { p: Proposal; incident: Incid
   const { busy, run, clearError } = action;
 
   if ((p.status === "draft" || p.status === "expired") && !isStaleDraft(p, incident)) {
+    const icHint = submitCommanderHint(incident, user); // G5-21: SRE không phải IC → nút phụ + giải thích
+    const primary = isSre && !icHint?.blocked;
     return (
       <Button
         size="lg"
         className="px-3"
-        variant={isSre ? "default" : "outline"}
+        variant={primary ? "default" : "outline"}
         disabled={busy !== null}
-        title={isSre ? undefined : "Chỉ SRE gửi duyệt; bấm vẫn gửi lên backend để kiểm tra."}
+        title={isSre ? icHint?.text : "Chỉ SRE gửi duyệt; bấm vẫn gửi lên backend để kiểm tra."}
         onClick={() => void run("submit", () => submitProposal(p.id))}
       >
         {busy === "submit" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}

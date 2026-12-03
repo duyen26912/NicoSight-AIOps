@@ -28,6 +28,7 @@ class AgentState(TypedDict, total=False):
 
     # Một câu hỏi
     query: str
+    incident_context: str  # G5-22: tóm tắt incident người dùng đang xem (rỗng = chat chung), route điền mỗi lượt
     turn_id: str
     messages: list[dict]  # hội thoại LLM của lượt này (sau system + history + câu hỏi): reply + kết quả tool
     iteration_count: int
