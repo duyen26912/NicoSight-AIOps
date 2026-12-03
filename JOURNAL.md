@@ -129,6 +129,28 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **03/12 — G5-26 / G5-26.1, sổ thay đổi (change events) thật thay "sự kiện deploy giả lập" (PRD v2.23, E.3 + API 8.3, Track B nhóm T S103–S106):**
+  - Vì sao: metrics, traces, logs, pods chỉ cho agent / SRE thấy **triệu chứng**; "có gì vừa đổi?" (deploy, đổi cấu
+    hình, scale) là câu hỏi đầu tiên khi trực và là chỗ hẹp nhất so với đề (tương quan đa nguồn, thay đổi liên đới nhiều
+    dịch vụ). Đọc lúc chẩn đoán không đủ: K8s Event sống ~1 giờ, Deployment giữ 10 ReplicaSet, scale không tạo revision.
+  - Chọn mức S4 trong 6 mức đã cân nhắc (S1 panel → S6 `rollout_undo`): S1 đã có từ G5-22; G5-26.1 = sổ + watcher +
+    webhook; G5-26.2 = agent dùng làm bằng chứng; G5-26.3 = kịch bản live bad-deploy. **Không** đưa vào ranking RRF
+    (S5): Dev RCAEval không có change event nên không tune được, sát Test. **Không** làm `rollout_undo` (S6, E.4) trước
+    Demo Day: mở rộng bề mặt HITL, phải chạy lại toàn bộ Track B.
+  - G5-26.1: bảng `change_events` (migration 009, `aiops_runtime` chỉ INSERT / SELECT, `dedup_key` unique); watcher
+    `list` Deployment + ReplicaSet mỗi 30 giây qua `rca-reader` (đã có quyền, không đổi RBAC) thay vì `watch` stream:
+    đơn giản, tự hồi phục, trễ ≤ 30 giây là đủ. Diff pod template: image, **tên** env (không bao giờ giá trị),
+    resources, restart / undo. Khớp đề xuất HITL đã chạy (cùng Deployment, cùng thao tác, trong [duyệt, xong] ± 60 giây)
+    → `source=hitl`; không ghi object Chaos Mesh (G5-22). Webhook `POST /changes` token **riêng** (Secret
+    `aiops-changes`, optional), chỉ nhận `cicd` / `manual` (không giả được `k8s` / `hitl`), `summary` coi là dữ liệu
+    không tin cậy (bỏ ký tự điều khiển, cắt 500). Gom phần kiểm bearer của Alertmanager và `/changes` vào
+    `src/api/webhook_auth.py` (hành vi Alertmanager giữ nguyên, S40 vẫn pass).
+  - `/context` đọc sổ, vẫn đọc ReplicaSet trực tiếp làm dự phòng (revision trước khi có watcher / sổ lỗi), cùng
+    (Deployment, giây tạo) chỉ hiện bản của sổ. `deploy.yml` gửi 1 event `cicd` sau deploy nếu có GitHub secret
+    `CHANGES_WEBHOOK_TOKEN` (lỗi không làm đỏ deploy).
+  - Giới hạn chấp nhận: scale lúc backend tắt không được ghi (chu kỳ đầu chỉ nhớ số replica); thời điểm scale sai ≤ 1 chu
+    kỳ; `rollout undo` lấy giờ watcher thấy. Migration chạy qua init container `migrate` của CD; Secret `aiops-changes`
+    và GitHub secret phải đặt tay trên từng server. Không deploy lên testing khi G5-13 đang chạy quiet 8 giờ.
 - **03/12 — G5-12, reliability: giới hạn session chat + test pipeline khi phụ thuộc lỗi + `docs/edge-cases.md` (Track B nhóm S S100–S102):**
   - Hiện trạng: agent chat giữ lịch sử bằng `MemorySaver` theo `session_id`, tăng không giới hạn; pipeline chẩn đoán có
     timeout / Uncertain nhưng chưa có test đầu-cuối khi LLM, Prometheus, Jaeger lỗi; chưa có bảng edge case.

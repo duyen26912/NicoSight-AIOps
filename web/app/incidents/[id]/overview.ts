@@ -146,6 +146,9 @@ export const CHANGE_LABEL: Record<ChangeKind, string> = {
   rollout: "Rollout",
   image_change: "Đổi image",
   proposal_executed: "Đề xuất đã chạy",
+  config_change: "Đổi cấu hình",
+  scale: "Scale",
+  external_change: "Thay đổi (CD / ngoài)",
 };
 
 export const SOURCE_LABEL: Record<IncidentContext["coverage"][number]["source"], string> = {
@@ -154,6 +157,7 @@ export const SOURCE_LABEL: Record<IncidentContext["coverage"][number]["source"],
   k8s_events: "K8s event",
   k8s_replicasets: "K8s rollout",
   proposals: "Đề xuất",
+  change_log: "Sổ thay đổi",
 };
 
 /** Câu gợi ý cho chat theo trạng thái incident (bấm là gửi). */

@@ -602,8 +602,17 @@ export type ChangeKind =
   | "k8s_warning"
   | "rollout"
   | "image_change"
-  | "proposal_executed";
-export type ContextSource = "prometheus" | "k8s_pods" | "k8s_events" | "k8s_replicasets" | "proposals";
+  | "proposal_executed"
+  | "config_change" // G5-26.1: revision đổi env (chỉ tên biến) / resources
+  | "scale" // G5-26.1: spec.replicas đổi
+  | "external_change"; // G5-26.1: nguồn ngoài K8s báo qua POST /changes
+export type ContextSource =
+  | "prometheus"
+  | "k8s_pods"
+  | "k8s_events"
+  | "k8s_replicasets"
+  | "proposals"
+  | "change_log";
 
 export interface ImpactSeries {
   service: string;
@@ -623,6 +632,7 @@ export interface Change {
   object: string;
   message: string;
   count: number;
+  source: string | null; // G5-26.1: sổ thay đổi k8s | cicd | hitl | manual; null = đọc trực tiếp K8s / đề xuất
 }
 
 export interface SourceCoverage {

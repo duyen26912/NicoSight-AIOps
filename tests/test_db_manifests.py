@@ -133,13 +133,14 @@ def test_cd_cannot_manage_postgres():
     assert "manifests/aiops-db" not in deploy
 
 
-def test_only_optional_secrets_are_langfuse_turnstile_notify():
+def test_only_optional_secrets_are_langfuse_turnstile_notify_changes():
     """G3-10: testing không có key Langfuse → Secret aiops-langfuse tuỳ chọn. G5-25: aiops-turnstile chỉ có trên
     production (không có = Turnstile tắt). G5-01: thông báo Slack tuỳ chọn (aiops-notify, thiếu thì tắt).
+    G5-26.1: token webhook sổ thay đổi tuỳ chọn (aiops-changes, thiếu thì webhook từ chối mọi request).
     Các Secret khác vẫn bắt buộc."""
     env_from = BACKEND["spec"]["template"]["spec"]["containers"][0]["envFrom"]
     optional = {e["secretRef"]["name"] for e in env_from if "secretRef" in e and e["secretRef"].get("optional")}
-    assert optional == {"aiops-langfuse", "aiops-turnstile", "aiops-notify"}
+    assert optional == {"aiops-langfuse", "aiops-turnstile", "aiops-notify", "aiops-changes"}
 
 
 def test_public_configmap_is_optional_and_holds_no_secret():
