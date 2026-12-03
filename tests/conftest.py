@@ -20,6 +20,8 @@ os.environ["DATABASE_URL"] = ""
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
+# G5-01: test không được bắn tin vào channel Slack thật đặt trong .env của máy dev.
+os.environ["SLACK_WEBHOOK_URL"] = ""
 
 from src.agents.chat_graph import build_graph
 from src.agents.llm_client import LLMReply
