@@ -5,7 +5,7 @@ Agent MVP không tự gọi tool: code đọc sẵn mọi nguồn cho 5 nghi ph�
 - mọi evidence trong kết luận đều truy ngược được dữ liệu thật (grounding đo tự động);
 - số lời gọi LLM cố định (1, tối đa 2 khi phải sửa JSON) → chi phí và thời gian dự đoán được.
 
-Nguồn: golden signals (`ds.metrics`), tài nguyên (`ds.resources`: live cpu_cores / memory / restart…; replay cpu / memory / diskio / socket / workload), trạng thái pod
+Nguồn: sổ thay đổi (`ds.changes`, G5-26.2, chỉ live: deploy / đổi cấu hình / scale trong cửa sổ), golden signals (`ds.metrics`), tài nguyên (`ds.resources`: live cpu_cores / memory / restart…; replay cpu / memory / diskio / socket / workload), trạng thái pod
 (`ds.pods`, chỉ live), log lỗi (`ds.logs`), trace (`ds.traces`), cạnh gọi lỗi (service graph: tổng lỗi cả cửa sổ, p99 theo cạnh `ds.edge_latency`,
 tỉ lệ lỗi theo cạnh có so nền `ds.edge_errors`), alert.
 Lỗi đọc một nguồn không chặn các nguồn khác: ghi vào `notes` để LLM biết thiếu gì.
@@ -28,7 +28,7 @@ from typing import Protocol
 from src.datasources.base import DataSource, LogLine, MetricSeries, TimeWindow
 from src.evidence.deviation import SIGNAL_LABELS, deviations, raised
 from src.evidence.fault_hint import hint_evidence
-from src.evidence.topology import ServiceGraph, uninstrumented
+from src.evidence.topology import ROOT_CLIENT, ServiceGraph, uninstrumented
 from src.models.incident import Alert
 from src.models.rca import Evidence, EvidenceSource, Suspect
 
@@ -36,6 +36,8 @@ logger = logging.getLogger("itops.agents.collect")
 
 LOG_LIMIT = 200  # số dòng log đọc mỗi service
 TRACE_LIMIT = 20  # số trace đọc mỗi service
+MAX_CHANGES = 10  # G5-26.2: số thay đổi tối đa đưa vào sổ evidence (mới nhất)
+CHANGE_SUMMARY_CHARS = 200  # summary thay đổi có thể đến từ hệ ngoài: cắt ngắn
 
 
 class EvidenceSink(Protocol):
@@ -109,6 +111,10 @@ def collect_evidence(
             guarded(f"traces {svc}", lambda svc=svc: read_traces(ds, svc, window, ledger))
     guarded("topology", lambda: read_edge_errors(graph, set(services), ledger))
     guarded("fault_hint", lambda: read_fault_hint(kept, fault_hint_cuts(ds, services, split), ledger))
+    if getattr(ds, "changes", None) is not None:  # G5-26.2: chỉ live (replay không có sổ thay đổi)
+        app = (graph.nodes | set(services) | {a.service for a in alerts if a.service}) - {ROOT_CLIENT}
+        anomaly = {s.service: s.first_anomaly_at for s in top5 if s.first_anomaly_at}
+        guarded("changes", lambda: read_changes(ds, window, sorted(app), ledger, anomaly))
     return report
 
 
@@ -208,6 +214,41 @@ def read_traces(ds: DataSource, service: str, window: TimeWindow, sink: Evidence
 
 def read_edge_errors(graph: ServiceGraph, services: set[str], sink: EvidenceSink) -> None:
     _edge_evidence(graph, services, sink)
+
+
+def read_changes(ds: DataSource, window: TimeWindow, services: list[str] | None, sink: EvidenceSink,
+                 first_anomaly: dict[str, datetime] | None = None, limit: int = MAX_CHANGES) -> bool:
+    """Thay đổi (deploy / đổi cấu hình / scale) trong cửa sổ từ sổ `change_events` (G5-26.2, chỉ live).
+
+    Chỉ service của app (`services`, None = mọi service), tối đa `limit` thay đổi mới nhất. `summary` có thể đến từ hệ
+    ngoài: cắt ngắn, đặt trong ngoặc «» như dữ liệu. Thay đổi do HITL ghi rõ là hành động khắc phục, không phải nguyên
+    nhân. False khi datasource không có `changes`."""
+    changes = getattr(ds, "changes", None)
+    if changes is None:
+        return False
+    wanted = set(services) if services is not None else None
+    items = [c for c in changes(window, None) if wanted is None or c.service in wanted]
+    items.sort(key=lambda c: c.at, reverse=True)
+    for c in items[:limit]:
+        _change_evidence(c, sink, (first_anomaly or {}).get(c.service))
+    return True
+
+
+def _change_evidence(c, sink: EvidenceSink, first_anomaly: datetime | None) -> None:
+    when = f"lúc {c.at:%H:%M:%S}"
+    if first_anomaly is not None:
+        delta = (first_anomaly - c.at).total_seconds() / 60
+        when += f" ({abs(delta):.0f} phút {'trước' if delta >= 0 else 'sau'} khi {c.service} bất thường)"
+    summary = " ".join(str(c.summary or "").split())[:CHANGE_SUMMARY_CHARS]
+    if c.source == "hitl":
+        head = f"Hành động khắc phục qua HITL (chính hệ thống chạy, KHÔNG phải nguyên nhân) trên {c.service} {when}"
+    else:
+        origin = {"k8s": "Deployment", "cicd": "CI/CD", "manual": "báo tay"}.get(c.source, c.source)
+        head = f"Thay đổi {c.kind} trên {c.service} {when} [{origin}]"
+    text = head + (f": «{summary}»" if summary else "") + (f" (bởi {c.actor[:60]})" if c.actor else "")
+    sink.add("changes", text, service=c.service, observed_at=c.at,
+             ref={"tool": "change_log", "id": c.id, "source": c.source, "kind": c.kind, "revision": c.revision,
+                  "ref": (c.ref or "")[:120] or None})
 
 
 def split_point(window: TimeWindow, first_anomaly: datetime | None) -> datetime:

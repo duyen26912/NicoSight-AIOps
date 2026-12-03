@@ -138,6 +138,7 @@
       "handoff": "team platform / network",
       "source": "agent"
     },
+    "changes": [],
     "runs": [],
     "cost_usd": 0.04,
     "elapsed_s": 48.0,

@@ -22,6 +22,7 @@ import httpx
 from src.app_profile import get_profile
 from src.config import Settings, get_settings
 from src.datasources.base import (
+    ChangeRecord,
     EdgeSample,
     LogLine,
     MetricSeries,
@@ -342,6 +343,16 @@ class LiveDataSource:
                 )
             )
         return out
+
+    # ---------------- sổ thay đổi (G5-26.2) ----------------
+    def changes(self, window: TimeWindow, services: list[str] | None = None) -> list[ChangeRecord]:
+        """Thay đổi trong cửa sổ từ sổ `change_events` (G5-26.1, watcher Deployment + webhook `/changes`), mới nhất
+        trước. Postgres nếu có `DATABASE_URL`, không thì sổ bộ nhớ của process."""
+        from src.services.change_log import get_change_store
+
+        events = get_change_store(self.settings).list(window.start, window.end, services)
+        return [ChangeRecord(at=_aware(e.at), service=e.service, source=e.source, kind=e.kind, summary=e.summary,
+                             actor=e.actor, ref=e.ref, revision=e.revision, id=e.id) for e in events]
 
     # ---------------- K8s logs (rca-reader) ----------------
     def _core(self):

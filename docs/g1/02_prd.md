@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.23 | Ngày cập nhật | 03/12/2026 |
+| Phiên bản | v2.24 | Ngày cập nhật | 03/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -679,7 +679,8 @@ flowchart TD
 **Ghi chú hiện thực (v2.7, G4-02):** bước 2–6 nằm trong `diagnose()` (`src/agents/diagnose.py`), không đi qua vòng ReAct mẫu của template (`src/agents/graph.py`). Bước 4 là **investigator ReAct có giới hạn** (`src/agents/react_investigator.py`, mặc định `DIAGNOSE_INVESTIGATOR=react`):
 
 - Lượt 0: code thu sẵn evidence top-5 vào sổ có ID (`collect.py`) và tra RAG (sự cố Train tương tự theo nghi phạm, runbook, memory live).
-- Mỗi vòng: LLM gọi tool **chỉ đọc** qua allowlist trong code (golden signals, resources, pods, logs, traces, hàng xóm, cạnh lỗi theo 1 service + khung giờ; `search_knowledge` tra kho RAG theo nguồn: runbook, sự cố Train, lý do reject — G4-12). Kết quả tool ghi vào sổ evidence. Tool lạ / tool ghi bị từ chối, ghi Langfuse. Giao thức tool là JSON trên chat thường (`DIAGNOSE_TOOL_PROTOCOL=json`), vì `gpt-6-luna` từ chối native tool calling khi bật reasoning.
+- Mỗi vòng: LLM gọi tool **chỉ đọc** qua allowlist trong code (golden signals, resources, pods, logs, traces, hàng xóm, cạnh lỗi theo 1 service + khung giờ; `search_knowledge` tra kho RAG theo nguồn: runbook, sự cố Train, lý do reject — G4-12); `get_recent_changes` đọc sổ thay đổi, chỉ có khi datasource có sổ (live), v2.24 — G5-26.2). Kết quả tool ghi vào sổ evidence. Tool lạ / tool ghi bị từ chối, ghi Langfuse. Giao thức tool là JSON trên chat thường (`DIAGNOSE_TOOL_PROTOCOL=json`), vì `gpt-6-luna` từ chối native tool calling khi bật reasoning.
+- Live (v2.24, G5-26.2): bước 3 nạp thêm các thay đổi trong cửa sổ (sổ `change_events`, tối đa 10, evidence `c-N`, thời điểm so với lúc service bất thường đầu tiên, summary đặt trong «» như dữ liệu, HITL ghi rõ "không phải nguyên nhân"); prompt có thêm một luật về thay đổi. Evidence thay đổi **không** tính vào luật ≥ 2 nguồn và không vào RRF. Kết quả có `changes` (code phân loại: root_cause / propagation_path / suspect / not_involved / remediation), post-mortem có mục "Thay đổi trong cửa sổ". Replay không có sổ nên prompt, tool và evidence giữ nguyên byte-for-byte.
 - Dừng khi LLM kết luận **và** checklist code đạt (root cause có evidence từ ≥ 2 nguồn, path ∈ topology, đủ 5 nghi phạm đã xét), hoặc chạm `max_iterations` (12) / ngân sách (`budget_usd` 1 USD) / 70% `timeout_s` (150 s) → ép kết luận với cái đang có.
 - Bước 5–6 (Verifier, confidence theo luật, kiểm path, chặn ngân sách) vẫn bằng code, áp như nhau cho mọi investigator.
 - Đường lùi: `DIAGNOSE_INVESTIGATOR=single` hoặc `max_iterations = 0` = code thu evidence + 1 lời gọi LLM.
@@ -695,7 +696,7 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | Evidence | `graph` (topology), `top5` (service, điểm, thời điểm bất thường đầu tiên), `ledger` (sổ evidence có ID) — `InvestigationContext` |
 | Tri thức | `knowledge` (kho RAG chỉ đọc), `retrievals` (sổ tài liệu đã tra; Verifier chỉ giữ citation có trong sổ) — `InvestigationContext` |
 | Vòng điều tra | `tool_trace` (tool, tham số, ok / lỗi, evidence ID; code đếm), `max_iterations`, `budget_usd`, `timeout_s` — `InvestigationContext`, `DiagnoseConfig`; `iterations`, `cost_usd`, `tokens` — `RunResult` |
-| Kết quả | `runs` (1 bản, hoặc 3 bản khi bật self-consistency), root cause, fault type, evidence, propagation path, ruled_out, references / citations, confidence, recommendation — `RCAResult` |
+| Kết quả | `runs` (1 bản, hoặc 3 bản khi bật self-consistency), root cause, fault type, evidence, propagation path, ruled_out, references / citations, confidence, recommendation, `changes` (v2.24) — `RCAResult` |
 
 <a id="muc-8-3"></a>
 
@@ -1124,4 +1125,5 @@ gantt
 | 03/12/2026 | 2.21 | E.8, API (8.3): guardrail trợ lý AI: chặn injection tiếng Việt (có dấu / không dấu) như tiếng Anh; che số thẻ, CVV, email, token ở câu trả lời cuối; rate limit mỗi người `CHAT_RATE_PER_MIN` (mặc định 10) câu / phút cho `POST /chat` và `POST /chat/stream`, vượt → 429 `RATE_LIMITED` + `Retry-After`. Không đổi tool, vai trò, SoD. Lý do: regex input chỉ có tiếng Anh, che dữ liệu chỉ ở tầng tool, và một tài khoản gửi được không giới hạn câu hỏi (mỗi câu tới 0,05 USD). Trần chi phí theo ngày tách sang G5-15. Ticket G5-11 | Đỗ Hoàng |
 | 03/12/2026 | 2.22 | E.8, E.9, API (8.3): trần chi phí trợ lý AI mỗi người mỗi ngày `CHAT_DAILY_BUDGET_USD` (mặc định 0,5 USD), đọc sổ `llm_usage` (chỉ chi phí chat của người hỏi, ngày theo UTC+7); hết trần → 429 `RATE_LIMITED` + `Retry-After` tới 0 giờ hôm sau, không gọi model, cho cả `POST /chat` và `POST /chat/stream`. Không áp dụng cho RCA (giữ trần 1 USD / incident). Đọc sổ lỗi thì cho qua. Không đổi tool, vai trò, SoD. Lý do: rate limit theo phút vẫn cho một tài khoản tiêu tới 30 USD / giờ (10 câu × 0,05 USD mỗi phút); cần trần tổng theo ngày. Ticket G5-15 | Đỗ Hoàng |
 | 03/12/2026 | 2.23 | Phạm vi (3.2), API (8.3): E.3 đổi từ "sự kiện deploy giả lập" thành change events thật: sổ `change_events` (chỉ thêm) do watcher Deployment ghi (revision: image, tên env, resources, restart / undo; scale; khớp đề xuất HITL → `source=hitl`; không chaos), webhook `POST /changes` (token riêng) + `GET /changes`, tab Tổng quan đọc sổ. Agent dùng làm bằng chứng (không vào ranking) và kịch bản live bad-deploy báo cáo riêng là hai bước sau (G5-26.2, G5-26.3). Không đổi HITL, policy, allowlist. Lý do: nguồn dữ liệu hiện chỉ cho thấy triệu chứng; "có gì vừa đổi?" là câu hỏi đầu tiên của SRE và đề yêu cầu tương quan đa nguồn, thay đổi liên đới nhiều dịch vụ; K8s Event sống ~1 giờ, ReplicaSet giữ 10 revision, scale không tạo revision nên phải ghi lại. Ticket G5-26, G5-26.1 | Khuất Duy Hiếu |
+| 03/12/2026 | 2.24 | 8.2: agent dùng sổ thay đổi làm bằng chứng ở live (G5-26.2): evidence `c-N` (nguồn `changes`, không tính vào ≥ 2 nguồn, không vào RRF), tool chỉ đọc `get_recent_changes`, một luật prompt chỉ chèn khi có sổ, `RCAResult.changes` do code phân loại, mục thay đổi trong post-mortem. Replay giữ nguyên: 30 case Dev cho cùng messages tới LLM (60/60 lần chạy single + react, so sha256) và cùng kết quả. Ticket G5-26.2 | Khuất Duy Hiếu |
 

@@ -270,6 +270,7 @@
       "rationale": "Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"
     },
     "no_action": null,
+    "changes": [],
     "runs": [
       {
         "ranking": [
