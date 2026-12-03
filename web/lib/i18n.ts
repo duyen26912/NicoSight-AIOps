@@ -108,6 +108,7 @@ export const NAV_VI = {
   groupOperations: "Vận hành",
   dashboard: "Tổng quan",
   audit: "Nhật ký audit",
+  finops: "FinOps",
   incidents: "Incident",
   chaos: "Thử nghiệm chaos",
   agent: "Trợ lý AI",
