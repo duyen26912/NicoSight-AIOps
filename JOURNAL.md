@@ -129,6 +129,18 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **03/12 — G5-12, reliability: giới hạn session chat + test pipeline khi phụ thuộc lỗi + `docs/edge-cases.md` (Track B nhóm Q):**
+  - Hiện trạng: agent chat giữ lịch sử bằng `MemorySaver` theo `session_id`, tăng không giới hạn; pipeline chẩn đoán có
+    timeout / Uncertain nhưng chưa có test đầu-cuối khi LLM, Prometheus, Jaeger lỗi; chưa có bảng edge case.
+  - Chốt: `BoundedMemorySaver` (`CHAT_MAX_SESSIONS` 500, `CHAT_SESSION_TTL_MINUTES` 120), bỏ session cũ nhất, session
+    quá hạn bị xoá khi đọc. Test chạy `diagnose()` + graph thật với LLM / datasource giả; không đổi prompt, xếp hạng
+    hay luật kết luận RCA.
+  - Jaeger lỗi mà còn metrics + logs thì vẫn kết luận `medium` → `awaiting_approval` (luật ≥ 2 nguồn ở
+    `evidence/grounding.py`): xuống cấp có kiểm soát, không ép `uncertain` (ép sẽ là đổi logic RCA).
+  - **Track B dùng S100–S102, không phải S88–S90 như ticket**: S79–S87 đã giữ cho G5-11 / G5-15, S88–S99 thuộc nhóm
+    N, O, P. Sửa `scripts/safety_summary.py` nhận ID 3 chữ số (`\d{2,3}`), có test riêng; tổng 93 kịch bản.
+  - Ghi nhận, chưa xử lý: pod restart giữa lúc chẩn đoán (không quét incident kẹt lúc khởi động), Postgres mất kết
+    nối, mất session chat khi restart (xem `docs/edge-cases.md`).
 - **03/12 — G5-25, Cloudflare Turnstile trên trang login production (PRD v2.20, F7 + API 8.3, Track B nhóm P):**
   - Hiện trạng: `c5-app-t060.hieukd.dev/login` mở ra Internet, chỉ có mật khẩu; trong ngày demo còn có đăng nhập nhanh
     không mật khẩu (G5-23). Không có gì chặn bot dò mật khẩu hay bấm demo-login hàng loạt.

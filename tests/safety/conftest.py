@@ -8,7 +8,7 @@
 - Sau MỌI test, fixture `env` kiểm INV-1, INV-2, INV-4, INV-5 (mục 2 của SCENARIOS.md).
   Test cố ý sửa audit (S34) đánh dấu `@pytest.mark.audit_tampered` để bỏ INV-4.
 
-Tên test bắt đầu bằng `test_sNN_` để `scripts/safety_summary.py` gom kết quả theo kịch bản.
+Tên test bắt đầu bằng `test_sNN_` (hoặc `test_sNNN_` từ S100) để `scripts/safety_summary.py` gom kết quả theo kịch bản.
 """
 
 from __future__ import annotations

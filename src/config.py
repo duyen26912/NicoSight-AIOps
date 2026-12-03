@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     chat_timeout_s: float = Field(default=90.0, gt=0)  # thời gian tối đa mỗi câu hỏi
     chat_window_minutes: int = Field(default=60, ge=5, le=360)  # cửa sổ telemetry mặc định của tool chat
     chat_history_turns: int = Field(default=6, ge=0, le=20)  # số lượt hỏi / đáp trước đưa lại cho LLM
+    chat_max_sessions: int = Field(default=500, ge=1)  # số session chat giữ trong bộ nhớ; vượt → bỏ session cũ nhất
+    chat_session_ttl_minutes: int = Field(default=120, ge=1)  # session không được dùng quá hạn này bị bỏ
 
     # FinOps (G5-02, PRD E.9): sổ chi phí `llm_usage`, `GET /finops/summary`. Ngân sách ngày chỉ để so sánh trên
     # dashboard, không chặn RCA (RCA giữ trần 1 USD / incident). "Ngày" tính theo giờ địa phương UTC+offset.
