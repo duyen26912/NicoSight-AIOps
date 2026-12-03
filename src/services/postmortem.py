@@ -118,6 +118,15 @@ def _timeline(inc: IncidentDetail) -> str:
     return "\n".join(f"- **{_ts(e.at)}** · {_code(e.kind)} · {_md(e.message)}" for e in events)
 
 
+CHANGE_RELATION_VI = {
+    "root_cause": "liên quan (trên service gốc)",
+    "propagation_path": "liên quan (trên đường lan truyền)",
+    "suspect": "trên nghi phạm, không phải gốc",
+    "not_involved": "đã loại (service không bất thường / không liên quan)",
+    "remediation": "hành động khắc phục (HITL), không phải nguyên nhân",
+}
+
+
 def _root_cause(inc: IncidentDetail) -> str:
     rca = inc.rca
     if rca is None:
@@ -145,6 +154,10 @@ def _root_cause(inc: IncidentDetail) -> str:
         )
     if rca.ruled_out:
         out += "\n\n**Đã loại trừ:**\n\n" + "\n".join(f"- {_code(r.service)}: {_md(r.reason)}" for r in rca.ruled_out)
+    if rca.changes:  # G5-26.2: thay đổi trong cửa sổ và quan hệ với kết luận (code phân loại)
+        out += "\n\n**Thay đổi trong cửa sổ:**\n\n" + "\n".join(
+            f"- {_code(c.evidence_id)} {CHANGE_RELATION_VI[c.relation]}: {_md(c.text)}" for c in rca.changes
+        )
     return out
 
 

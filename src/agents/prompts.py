@@ -21,6 +21,18 @@ def render_app_context(text: str) -> str:
     return out.replace("{{telemetry_notes}}\n", notes + "\n" if notes else "").replace("{{telemetry_notes}}", notes)
 
 
+def has_changes(ds) -> bool:
+    """Datasource có sổ thay đổi (khả năng tùy chọn `changes`, G5-26.2: chỉ live)."""
+    return ds is not None and getattr(ds, "changes", None) is not None
+
+
+def render_changes_rule(text: str, enabled: bool) -> str:
+    """`{{changes_rule}}` đứng riêng một dòng: có sổ thay đổi thì thay bằng `prompts/rca_changes_rule.md`, không thì bỏ
+    cả dòng (replay: prompt giữ nguyên như trước G5-26.2)."""
+    rule = load_prompt("rca_changes_rule.md").strip() if enabled else ""
+    return text.replace("{{changes_rule}}\n", rule + "\n" if rule else "").replace("{{changes_rule}}", rule)
+
+
 @lru_cache(maxsize=16)
 def load_prompt(name: str) -> str:
     """Đọc prompt file, cache kết quả. Raise FileNotFoundError nếu thiếu."""

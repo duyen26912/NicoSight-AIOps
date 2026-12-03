@@ -154,6 +154,7 @@
       "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài"
     },
     "no_action": null,
+    "changes": [],
     "runs": [],
     "cost_usd": 0.05,
     "elapsed_s": 61.0,

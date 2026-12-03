@@ -107,6 +107,7 @@
     "citations": [],
     "recommendation": null,
     "no_action": null,
+    "changes": [],
     "runs": [],
     "cost_usd": 0.06,
     "elapsed_s": 95.4,

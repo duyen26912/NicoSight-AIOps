@@ -21,7 +21,7 @@ from pydantic import ValidationError
 from src.agents.collect import CollectReport, collect_evidence
 from src.agents.diagnose import InvestigationContext, Investigator
 from src.agents.llm_client import ChatFn
-from src.agents.prompts import load_prompt, render_app_context
+from src.agents.prompts import has_changes, load_prompt, render_app_context, render_changes_rule
 from src.agents.tools.rag import retrieve_for_prompt
 from src.evidence.topology import ServiceGraph
 from src.models.rca import NoAction, Recommendation, RunResult
@@ -58,7 +58,8 @@ def make_llm_investigator(chat: ChatFn, *, max_attempts: int = 2) -> Investigato
             sp.update(output={"documents": sorted(ctx.retrievals.ids), "errors": ctx.retrievals.errors,
                               "cost_usd": ctx.retrievals.cost_usd})
         messages = [
-            {"role": "system", "content": render_app_context(load_prompt("rca_mvp.md"))},
+            {"role": "system", "content": render_changes_rule(render_app_context(load_prompt("rca_mvp.md")),
+                                                              has_changes(ctx.ds))},
             {"role": "user", "content": render_context(ctx, report, knowledge.text)},
         ]
         cost, tokens, last_error = 0.0, 0, ""

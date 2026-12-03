@@ -19,7 +19,7 @@ from datetime import datetime
 
 from src.models.rca import Evidence, EvidenceSource
 
-_PREFIX: dict[str, str] = {"metrics": "m", "logs": "l", "traces": "t", "topology": "g"}
+_PREFIX: dict[str, str] = {"metrics": "m", "logs": "l", "traces": "t", "topology": "g", "changes": "c"}
 
 
 class EvidenceLedger:

@@ -26,10 +26,11 @@ from src.models.proposal import ProposalAction, check_params
 # 6 loại của RCAEval RE1/RE2 + pod_failure (chỉ có ở Live) + code (RE3, chỉ chấm service).
 FaultType = Literal["cpu", "mem", "disk", "delay", "loss", "socket", "pod_failure", "code"]
 
-EvidenceSource = Literal["metrics", "logs", "traces", "topology"]
+EvidenceSource = Literal["metrics", "logs", "traces", "topology", "changes"]
 
 # Nguồn được tính cho luật "≥ 2 nguồn". topology không tính: nó là khung để kiểm
-# path, không phải dấu hiệu bất thường của service.
+# path, không phải dấu hiệu bất thường của service. changes (G5-26.2, sổ thay đổi: deploy / đổi cấu hình / scale) cũng
+# không tính: "vừa có thay đổi" là manh mối, không phải dấu hiệu service đang hỏng.
 SIGNAL_SOURCES: frozenset[str] = frozenset({"metrics", "logs", "traces"})
 
 Confidence = Literal["high", "medium", "uncertain"]
@@ -55,10 +56,10 @@ def utcnow() -> datetime:
 class Evidence(BaseModel):
     """Một quan sát có thật, do tool chỉ đọc sinh ra và `EvidenceLedger` cấp ID.
 
-    ID có tiền tố theo nguồn: `m-` metrics, `l-` logs, `t-` traces, `g-` topology.
+    ID có tiền tố theo nguồn: `m-` metrics, `l-` logs, `t-` traces, `g-` topology, `c-` changes (G5-26.2).
     """
 
-    id: str = Field(..., pattern=r"^[mltg]-\d+$")
+    id: str = Field(..., pattern=r"^[mltgc]-\d+$")
     source: EvidenceSource
     service: str | None = Field(default=None, description="Service mà quan sát nói tới")
     text: str = Field(..., min_length=1, max_length=500, description="Mô tả ngắn, đọc được")
@@ -97,6 +98,30 @@ class Suspect(BaseModel):
     per_method: dict[str, float] = Field(
         default_factory=dict, description="Điểm/hạng theo từng phương pháp: baro, nsigma, pagerank..."
     )
+
+
+ChangeRelation = Literal[
+    "root_cause",  # thay đổi trên chính root cause
+    "propagation_path",  # trên một service của đường lan truyền
+    "suspect",  # trên một nghi phạm top-5 không được kết luận là gốc
+    "not_involved",  # trên service không liên quan tới kết luận: giả thuyết "do thay đổi này" đã loại
+    "remediation",  # hành động khắc phục qua HITL: không bao giờ là nguyên nhân
+]
+
+
+class ChangeNote(BaseModel):
+    """Một thay đổi (sổ `change_events`, G5-26.1) trong cửa sổ chẩn đoán và quan hệ của nó với kết luận (G5-26.2).
+
+    Code phân loại (`evidence/changes.py`), không do LLM khai. Chỉ live có (replay không có sổ thay đổi).
+    """
+
+    evidence_id: str = Field(..., pattern=r"^c-\d+$")
+    service: str | None = None
+    at: datetime | None = None
+    text: str = Field(default="", max_length=500)
+    source: str | None = Field(default=None, description="k8s | cicd | hitl | manual")
+    relation: ChangeRelation
+    cited: bool = Field(default=False, description="Agent đã trích thay đổi này làm bằng chứng")
 
 
 class RuledOut(BaseModel):
@@ -218,6 +243,10 @@ class RCAResult(BaseModel):
         default=None,
         description="Kết luận chắc nhưng không có thao tác an toàn (G5-19): lý do + bước cho người; luôn None khi "
         "uncertain, không bao giờ cùng recommendation. RCA lưu trước G5-19 không có trường này",
+    )
+    changes: list[ChangeNote] = Field(
+        default_factory=list,
+        description="Thay đổi trong cửa sổ (G5-26.2): liên quan tới kết luận hay đã loại; rỗng khi replay / không có sổ",
     )
     runs: list[RunResult] = Field(default_factory=list, description="1 bản, hoặc 3 bản khi bật self-consistency")
     cost_usd: float = Field(default=0.0, ge=0.0, description="Tổng chi phí LLM mọi lần chạy")

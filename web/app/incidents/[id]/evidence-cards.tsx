@@ -305,6 +305,7 @@ const SOURCE_ICON: Record<EvidenceSource, LucideIcon> = {
   logs: ScrollTextIcon,
   traces: WaypointsIcon,
   topology: NetworkIcon,
+  changes: HistoryIcon,
 };
 
 /** Card bo 12px, viền nhẹ. */

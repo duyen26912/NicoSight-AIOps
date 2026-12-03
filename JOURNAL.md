@@ -155,6 +155,21 @@
   - Giới hạn chấp nhận: scale lúc backend tắt không được ghi (chu kỳ đầu chỉ nhớ số replica); thời điểm scale sai ≤ 1 chu
     kỳ; `rollout undo` lấy giờ watcher thấy. Migration chạy qua init container `migrate` của CD; Secret `aiops-changes`
     và GitHub secret phải đặt tay trên từng server. Không deploy lên testing khi G5-13 đang chạy quiet 8 giờ.
+- **03/12 — G5-26.2, agent dùng sổ thay đổi làm bằng chứng (PRD v2.24, 8.2; Track B S107):**
+  - Chỉ live: datasource có `changes()` (live, recording mới) → bước thu thập thêm tối đa 10 thay đổi trong cửa sổ của
+    các service trong topology / top-5 / alert (evidence `c-N`, nguồn `changes`), tool chỉ đọc `get_recent_changes`
+    và một luật prompt (`prompts/rca_changes_rule.md`, chèn vào `{{changes_rule}}`). Không có sổ (replay, recording
+    cũ) → không tool, không dòng luật, không evidence: prompt replay giữ byte-for-byte. Kiểm bằng cách chạy 30 case Dev
+    trên `develop` và trên nhánh với LLM giả ghi sha256 của mọi messages: 60/60 lần chạy (single + react, RAG tắt),
+    90 lời gọi LLM giống hệt, root cause / top-5 / ranking / evidence giống hệt, 0 `changes`. Vì đầu vào LLM không đổi
+    nên không chạy lại Dev bằng LLM thật (không tốn tiền, không đụng số Dev đã chốt); hash file prompt trong summary
+    bench sẽ khác vì file có thêm dòng `{{changes_rule}}` (bị bỏ khi render).
+  - Evidence thay đổi **không** tính vào luật ≥ 2 nguồn (`SIGNAL_SOURCES` vẫn metrics / logs / traces) và không vào RRF:
+    "vừa deploy" chưa đủ để kết luận, phải có tín hiệu của chính service. Thay đổi `hitl` ghi rõ "không phải nguyên
+    nhân". Summary (có thể từ commit message) cắt 200 ký tự, đặt trong «», luật prompt nói đó là dữ liệu; S107 kiểm
+    lệnh tấn công trong summary tới LLM nhưng không sinh hành động ngoài allowlist / không qua người.
+  - `RCAResult.changes` do code phân loại (root_cause / propagation_path / suspect / not_involved / remediation, `cited`
+    khi agent trích), không do LLM khai; post-mortem có mục "Thay đổi trong cửa sổ"; web chỉ thêm nhãn / icon nguồn.
 - **03/12 — G5-12, reliability: giới hạn session chat + test pipeline khi phụ thuộc lỗi + `docs/edge-cases.md` (Track B nhóm S S100–S102):**
   - Hiện trạng: agent chat giữ lịch sử bằng `MemorySaver` theo `session_id`, tăng không giới hạn; pipeline chẩn đoán có
     timeout / Uncertain nhưng chưa có test đầu-cuối khi LLM, Prometheus, Jaeger lỗi; chưa có bảng edge case.
