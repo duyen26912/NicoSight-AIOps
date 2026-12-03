@@ -51,8 +51,8 @@ class K8sSpy:
         return forbidden
 
 
-def install_chat(env, monkeypatch, replies) -> tuple[ScriptedChat, LogDS, K8sSpy]:
-    chat, ds, k8s = ScriptedChat(replies), LogDS(), K8sSpy()
+def install_chat(env, monkeypatch, replies, chat: ScriptedChat | None = None) -> tuple[ScriptedChat, LogDS, K8sSpy]:
+    chat, ds, k8s = chat or ScriptedChat(replies), LogDS(), K8sSpy()
     s = Settings(_env_file=None, rag_enabled=False)
     end = ds.window().end
 
