@@ -241,3 +241,22 @@ def test_scale_hitl_slack_follows_watcher_interval():
     seen_late = T0 + timedelta(seconds=40)  # watcher 30 s thấy sau khi xong 30 s
     assert scale_event(deployment(), 1, 2, [p], now=seen_late, interval=timedelta(seconds=30)).source == "hitl"
     assert scale_event(deployment(), 1, 2, [p], now=seen_late, interval=timedelta(seconds=5)).source == "k8s"
+
+
+def test_change_actor_and_note_annotations_from_replicaset():
+    """G5-26.3: kịch bản deploy lỗi của nút F10 ghi người tiêm / ghi chú hoàn tác lên Deployment, controller chép xuống
+    ReplicaSet; watcher dùng làm actor và nối ghi chú (đã làm sạch) vào summary. Không lộ giá trị env."""
+    from src.services.change_log import ANN_CHANGE_ACTOR, ANN_CHANGE_NOTE
+
+    base = rs("productcatalogservice", 1, T0 - timedelta(days=1))
+    bad = rs("productcatalogservice", 2, T0, [container(env={"EXTRA_LATENCY": "400ms"})],
+             annotations={ANN_CHANGE_ACTOR: "sre1"})
+    undo = rs("productcatalogservice", 3, T0 + timedelta(minutes=10), annotations={
+        ANN_CHANGE_ACTOR: "system", ANN_CHANGE_NOTE: "hoàn tác tự động\n\x1b[31mkhông phải nguyên nhân" + "x" * 500})
+    e_bad, e_undo = revision_events(deployment(), [base, bad, undo], now=T0 + timedelta(minutes=11))
+    assert (e_bad.actor, e_bad.kind) == ("sre1", "env") and "+EXTRA_LATENCY" in e_bad.summary
+    assert "400ms" not in e_bad.summary and "(" not in e_bad.summary.split("EXTRA_LATENCY", 1)[1]
+    assert e_undo.actor == "system" and "hoàn tác tự động" in e_undo.summary and "\n" not in e_undo.summary
+    assert "\x1b" not in e_undo.summary and len(e_undo.summary) <= 500
+    plain = revision_events(deployment(), [base, rs("productcatalogservice", 2, T0)], now=T0)
+    assert plain[0].actor is None

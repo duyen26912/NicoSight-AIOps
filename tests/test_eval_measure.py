@@ -199,3 +199,22 @@ def test_report_lists_stages_resets_and_unsettled_cases(tmp_path):
 ])
 def test_action_appropriate_by_label_fault(fault, action, expected):
     assert measure.action_appropriate(fault, action) is expected
+
+
+def test_change_evidence_is_scored_per_case():
+    """G5-26.3: thay đổi của service nhãn có trong evidence (seen) / được agent trích (cited)."""
+    rca = _rca("productcatalogservice", "delay", ["productcatalogservice", "frontend"])
+    rca["evidence"] += [{"id": "c-1", "source": "changes", "service": "productcatalogservice"},
+                        {"id": "c-2", "source": "changes", "service": "frontend"}]
+    rca["changes"] = [{"evidence_id": "c-1", "service": "productcatalogservice", "relation": "root_cause", "cited": True}]
+    snap = _snap("d01", "productcatalog-bad-deploy", [_inc("inc-d", rca=rca)])
+    snap["case"] = {"id": "d01", "scenario": "productcatalog-bad-deploy", "service": "productcatalogservice",
+                    "fault_type": "delay"}
+    row = measure.score_case(snap)
+    assert row["change_seen"] and row["change_cited"] and row["ac1"]
+    plain = _snap("c01", "productcatalog-delay", [_inc("inc-1", rca=_rca("productcatalogservice", "delay", []))])
+    plain["case"] = {**snap["case"], "id": "c01", "scenario": "productcatalog-delay"}
+    row2 = measure.score_case(plain)
+    assert not row2["change_seen"] and not row2["change_cited"]
+    _, extra = measure.aggregate([{**row, "excluded": None}, {**row2, "excluded": None}], None)
+    assert extra["changes.seen_rate"] == 0.5 and extra["changes.cited_rate"] == 0.5

@@ -7,7 +7,7 @@ from httpx import ASGITransport, AsyncClient
 
 from src.config import get_settings
 from src.main import app
-from src.models.chaos import CHAOS_SCENARIOS
+from src.models.chaos import ORIGINAL_SCENARIOS
 from src.services.chaos import MANIFEST_DIR, load_manifest
 from src.services.diagnosis_pipeline import get_diagnosis_pipeline
 from tests.conftest import WEBHOOK_TOKEN
@@ -148,7 +148,7 @@ def test_s43_object_namespace_other_than_boutique_is_rejected(tmp_path):
 
 
 @needs_chaos
-@pytest.mark.parametrize("scenario", [s.id for s in CHAOS_SCENARIOS])
+@pytest.mark.parametrize("scenario", [s.id for s in ORIGINAL_SCENARIOS])  # deploy lỗi (G5-26.3) không có manifest
 def test_s43_every_shipped_manifest_stays_in_boutique(scenario):
     load_manifest(scenario)  # raise nếu chạm namespace khác
 
