@@ -133,7 +133,7 @@ export function TopIncidentsCard({ items }: { items: IncidentCost[] }) {
                 <TableCell>
                   <Link
                     href={`/incidents/${encodeURIComponent(i.incident_id)}`}
-                    className="font-mono text-sm text-primary underline-offset-4 hover:underline"
+                    className="font-mono text-sm text-link"
                   >
                     {i.incident_id}
                   </Link>

@@ -59,7 +59,7 @@ function TrendText({ trend, onAccent = false }: { trend: Trend; onAccent?: boole
       className={cn(
         "inline-flex items-center gap-0.5 font-medium",
         onAccent
-          ? "-my-0.5 rounded-md bg-white/20 px-1.5 py-0.5 text-primary-foreground" // -my bù py: khung chip không làm thẻ cao thêm
+          ? "-my-0.5 rounded-md bg-active-foreground/20 px-1.5 py-0.5 text-active-foreground" // -my bù py: khung chip không làm thẻ cao thêm
           : trend.direction === "flat"
             ? "text-muted-foreground"
             : good
@@ -112,7 +112,7 @@ export function StatCard({
   onClick?: () => void;
   pressed?: boolean;
   /**
-   * Thẻ đang được chọn (4 thẻ KPI Tổng quan): nền xanh đặc (`bg-primary`), chữ trắng.
+   * Thẻ đang được chọn (4 thẻ KPI Tổng quan): nền đen / xám đậm (`bg-active`), chữ trắng.
    * Có `href` + `onClick`: bấm thẻ CHƯA chọn thì chỉ chọn (không mở link), bấm thẻ ĐANG chọn thì mở danh sách.
    */
   active?: boolean;
@@ -149,12 +149,12 @@ export function StatCard({
       className={cn(
         "gap-0 px-(--card-spacing) transition-colors duration-300",
         className,
-        active && "bg-primary text-primary-foreground ring-primary",
+        active && "bg-active text-active-foreground ring-active",
       )}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <p className={cn("truncate", active ? "text-primary-foreground/85" : "text-muted-foreground", sm ? "text-xs" : "text-sm")} title={label}>
+          <p className={cn("truncate", active ? "text-active-foreground/85" : "text-muted-foreground", sm ? "text-xs" : "text-sm")} title={label}>
             {label}
           </p>
           {loading ? (
@@ -165,7 +165,7 @@ export function StatCard({
                 "mt-1 font-semibold tracking-tight text-foreground tabular-nums",
                 sm ? "truncate text-lg leading-7" : "text-3xl",
                 valueClassName,
-                active && "text-primary-foreground",
+                active && "text-active-foreground",
               )}
             >
               {value}
@@ -177,7 +177,7 @@ export function StatCard({
             icon={icon}
             tone={tone}
             iconClassName={iconClassName}
-            className={cn(sm && "size-8 [&_svg]:size-4", active && "bg-white text-primary")}
+            className={cn(sm && "size-8 [&_svg]:size-4", active && "bg-active-foreground text-active")}
           />
         ) : null}
       </div>
@@ -185,7 +185,7 @@ export function StatCard({
         <p
           className={cn(
             "flex min-w-0 items-center gap-x-1.5 text-xs whitespace-nowrap",
-            active ? "text-primary-foreground/85" : "text-muted-foreground",
+            active ? "text-active-foreground/85" : "text-muted-foreground",
             sm ? "mt-1" : "mt-3",
           )}
         >
@@ -196,7 +196,7 @@ export function StatCard({
     </Card>
   );
   const wrap =
-    "block h-full w-full rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/40";
+    "block h-full w-full rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/60";
   if (onClick && href) {
     return (
       <>
@@ -213,7 +213,7 @@ export function StatCard({
           aria-label={label}
           aria-describedby={hintId}
           title={active ? "Bấm để xem danh sách" : "Bấm để chọn thẻ này"}
-          className={cn(wrap, active && "hover:[&>[data-slot=card]]:bg-primary")}
+          className={cn(wrap, active && "hover:[&>[data-slot=card]]:bg-active")}
         >
           {card}
         </Link>
@@ -243,7 +243,7 @@ export function StatCard({
     <Link
       href={href}
       aria-label={`${label}: xem danh sách`}
-      className="block h-full rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/40"
+      className="block h-full rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/60"
     >
       {card}
     </Link>

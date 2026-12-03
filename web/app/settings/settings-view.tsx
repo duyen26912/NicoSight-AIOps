@@ -95,7 +95,7 @@ function VersionLine({ d }: { d: VersionInfo }) {
     <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
       {tag ? <span className="font-mono">{tag}</span> : null}
       {sha && url ? (
-        <a href={url} target="_blank" rel="noopener noreferrer" className="font-mono text-primary underline-offset-4 hover:underline" title={d.git_sha}>
+        <a href={url} target="_blank" rel="noopener noreferrer" className="font-mono text-link" title={d.git_sha}>
           {sha}
         </a>
       ) : (
@@ -150,7 +150,7 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
         checked ? "bg-primary" : "bg-input",
       )}
     >
-      <span className={cn("inline-block size-5 rounded-full bg-white shadow-sm transition-transform", checked ? "translate-x-5.5" : "translate-x-0.5")} />
+      <span className={cn("inline-block size-5 rounded-full shadow-sm transition-transform", checked ? "translate-x-5.5 bg-primary-foreground" : "translate-x-0.5 bg-white")} />
     </button>
   );
 }
@@ -164,7 +164,7 @@ function ThemeOption({ active, icon: Icon, label, onClick }: { active: boolean; 
       onClick={onClick}
       className={cn(
         "flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        active ? "border-primary bg-primary/10 text-primary" : "bg-card text-muted-foreground hover:text-foreground",
+        active ? "border-active bg-active text-active-foreground" : "bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
       )}
     >
       <Icon className="size-4" aria-hidden />
@@ -350,7 +350,7 @@ function MonitoringSection({ canEdit }: { canEdit: boolean }) {
                 {errors?.[tool] ? <p className="text-xs text-destructive">{errors[tool]}</p> : null}
               </div>
             ) : url ? (
-              <a href={url} target="_blank" rel="noopener noreferrer" className="max-w-80 truncate font-mono text-primary hover:underline" title={url}>
+              <a href={url} target="_blank" rel="noopener noreferrer" className="max-w-80 truncate font-mono text-link" title={url}>
                 {url}
               </a>
             ) : (

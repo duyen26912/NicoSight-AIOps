@@ -202,7 +202,7 @@ export function RejectionsTab({
 
 function IncidentLink({ id, className }: { id: string; className?: string }) {
   return (
-    <Link href={`/incidents/${encodeURIComponent(id)}`} className={cn("font-mono text-primary underline-offset-4 hover:underline", className)}>
+    <Link href={`/incidents/${encodeURIComponent(id)}`} className={cn("font-mono text-link", className)}>
       {id}
     </Link>
   );

@@ -17,13 +17,13 @@ import { hasLoginErrors, loginFailure, validateLogin, type LoginErrors } from ".
 import { captchaBlock, turnstileSiteKey } from "./turnstile";
 import { TurnstileWidget, type TurnstileHandle } from "./turnstile-widget";
 
-const LABEL = "text-[15px] font-semibold text-[#111827]";
+const LABEL = "text-[15px] font-semibold text-foreground";
 const INPUT =
-  "h-11 w-full rounded-lg border border-[#E5E7EB] bg-white pl-10 text-[15px] text-[#111827] outline-none transition-colors placeholder:font-normal placeholder:text-[#6B7280] focus:border-[#3B82F6] focus:ring-3 focus:ring-[#3B82F6]/20 aria-invalid:border-red-500 aria-invalid:ring-3 aria-invalid:ring-red-500/15 aria-invalid:focus:border-red-500 aria-invalid:focus:ring-red-500/25";
-const FIELD_ICON = "pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-[#6B7280]";
-const FOCUS_RING = "outline-none focus-visible:ring-3 focus-visible:ring-[#3B82F6]/40";
+  "h-11 w-full rounded-lg border border-input bg-card pl-10 text-[15px] text-foreground outline-none transition-colors placeholder:font-normal placeholder:text-muted-foreground focus:border-ring focus:ring-3 focus:ring-ring/30 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/15 aria-invalid:focus:border-destructive aria-invalid:focus:ring-destructive/25";
+const FIELD_ICON = "pointer-events-none absolute top-1/2 left-3 size-4.5 -translate-y-1/2 text-muted-foreground";
+const FOCUS_RING = "outline-none focus-visible:ring-3 focus-visible:ring-ring/50";
 
-const FIELD_ERROR = "text-sm leading-5 font-medium text-red-600";
+const FIELD_ERROR = "text-sm leading-5 font-medium text-destructive";
 
 export function LoginForm({ next }: { next?: string }) {
   const router = useRouter();
@@ -149,18 +149,18 @@ export function LoginForm({ next }: { next?: string }) {
       <div className="flex -translate-y-[25px] flex-col items-center text-center">
         <h1
           key={shakes}
-          className={`text-[32px] leading-tight font-bold text-balance text-[#111827] motion-reduce:animate-none ${shakes ? "animate-shake" : ""}`}
+          className={`text-[32px] leading-tight font-bold text-balance text-foreground motion-reduce:animate-none ${shakes ? "animate-shake" : ""}`}
         >
           Chào mừng trở lại!
         </h1>
-        <p className="mt-2 text-base leading-[1.65] font-normal text-balance text-[#6B7280]">
+        <p className="mt-2 text-base leading-[1.65] font-normal text-balance text-muted-foreground">
           Đăng nhập hệ thống giám sát và chẩn đoán sự cố
         </p>
       </div>
 
       <form onSubmit={onSubmit} noValidate className="mt-4 flex flex-col gap-3">
         {errors.banner && (
-          <div role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+          <div role="alert" className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {errors.banner}
           </div>
         )}
@@ -225,7 +225,7 @@ export function LoginForm({ next }: { next?: string }) {
               onClick={() => setShowPassword((v) => !v)}
               aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
               aria-controls="password"
-              className={`absolute top-1/2 right-1 flex size-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-[#6B7280] hover:text-[#111827] ${FOCUS_RING}`}
+              className={`absolute top-1/2 right-1 flex size-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:text-foreground ${FOCUS_RING}`}
             >
               {showPassword ? <EyeOffIcon className="size-4.5" aria-hidden /> : <EyeIcon className="size-4.5" aria-hidden />}
             </button>
@@ -240,12 +240,12 @@ export function LoginForm({ next }: { next?: string }) {
             type="button"
             onClick={() => setShowForgot((v) => !v)}
             aria-expanded={showForgot}
-            className={`cursor-pointer self-end rounded-sm text-sm font-semibold text-[#3B82F6] hover:underline ${FOCUS_RING}`}
+            className={`cursor-pointer self-end rounded-sm text-sm font-semibold text-link ${FOCUS_RING}`}
           >
             Quên mật khẩu?
           </button>
           {showForgot && (
-            <p role="status" className="rounded-lg bg-[#EFF6FF] px-3 py-2 text-sm text-[#111827]">
+            <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
               Liên hệ quản trị viên hệ thống để được cấp lại mật khẩu.
             </p>
           )}
@@ -267,7 +267,7 @@ export function LoginForm({ next }: { next?: string }) {
         <button
           type="submit"
           disabled={pending}
-          className={`flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-[#3B82F6] text-base font-bold text-white shadow-sm transition-colors hover:bg-[#2F74E8] disabled:cursor-default disabled:opacity-70 ${FOCUS_RING}`}
+          className={`flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground transition-colors hover:bg-primary/85 disabled:cursor-default disabled:opacity-70 ${FOCUS_RING}`}
         >
           {busy && <Loader2Icon className="size-4.5 animate-spin" aria-hidden />}
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
@@ -276,13 +276,13 @@ export function LoginForm({ next }: { next?: string }) {
 
       {quickAccounts.length > 0 && (
         <section aria-labelledby="demo-login-title" className="mt-5">
-          <div className="flex items-center gap-3 text-xs font-semibold tracking-wide text-[#6B7280] uppercase">
-            <span className="h-px flex-1 bg-[#E5E7EB]" />
+          <div className="flex items-center gap-3 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+            <span className="h-px flex-1 bg-border" />
             <span id="demo-login-title" className="flex items-center gap-1">
               <ZapIcon className="size-3.5" aria-hidden />
               Đăng nhập nhanh (demo)
             </span>
-            <span className="h-px flex-1 bg-[#E5E7EB]" />
+            <span className="h-px flex-1 bg-border" />
           </div>
           <div className="mt-3 grid grid-cols-1 gap-2 @[22rem]:grid-cols-3">
             {quickAccounts.map((acc) => (
@@ -292,18 +292,18 @@ export function LoginForm({ next }: { next?: string }) {
                 disabled={pending}
                 onClick={() => onDemoLogin(acc.username)}
                 aria-busy={demoBusy === acc.username || undefined}
-                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[#BFDBFE] bg-[#EFF6FF] px-2 text-sm font-semibold text-[#1D4ED8] transition-colors hover:bg-[#DBEAFE] disabled:cursor-default disabled:opacity-60 ${FOCUS_RING}`}
+                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-60 ${FOCUS_RING}`}
               >
                 {demoBusy === acc.username && <Loader2Icon className="size-4 animate-spin" aria-hidden />}
                 {demoButtonLabel(acc)}
               </button>
             ))}
           </div>
-          {untilNote && <p className="mt-2 text-center text-xs text-[#6B7280]">{untilNote}</p>}
+          {untilNote && <p className="mt-2 text-center text-xs text-muted-foreground">{untilNote}</p>}
         </section>
       )}
 
-      <p className="mt-4 text-center text-sm leading-5 font-normal text-balance text-[#6B7280] @[25.125rem]:-mx-3 @[25.125rem]:whitespace-nowrap">
+      <p className="mt-4 text-center text-sm leading-5 font-normal text-balance text-muted-foreground @[25.125rem]:-mx-3 @[25.125rem]:whitespace-nowrap">
         <ShieldCheckIcon className="mr-1.5 inline size-4 align-text-bottom" aria-hidden />
         Hệ thống chỉ dành cho người dùng được cấp quyền truy cập.
       </p>

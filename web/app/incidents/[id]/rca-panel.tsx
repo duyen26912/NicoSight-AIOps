@@ -67,7 +67,7 @@ function DiagnosisInfo({ rca }: { rca: RCAResult }) {
           href={rca.trace_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-2 inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline"
+          className="mt-2 inline-flex items-center gap-1 text-xs text-link"
         >
           Xem các bước agent trên Langfuse
           <ExternalLinkIcon className="size-3.5" aria-hidden />

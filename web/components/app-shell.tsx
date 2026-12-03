@@ -78,7 +78,7 @@ function Chrome({ pathname, children }: { pathname: string; children: ReactNode 
       <SidebarProvider>
         <AppSidebar openIncidents={openIncidents} />
         <SidebarInset className="min-w-0">
-          <header className="sticky top-0 z-30 flex h-(--app-header-height) shrink-0 items-center gap-2 border-b bg-background/90 px-4 backdrop-blur supports-backdrop-filter:bg-background/75 md:px-6">
+          <header className="sticky top-0 z-30 flex h-(--app-header-height) shrink-0 items-center gap-2 border-b bg-card px-4 md:px-6">
             <MobileMenuButton />
             <BrandMark className="size-7 md:hidden" />
             <Breadcrumb pathname={pathname} />

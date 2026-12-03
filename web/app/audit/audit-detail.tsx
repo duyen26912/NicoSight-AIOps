@@ -132,7 +132,7 @@ function DetailBody({ r }: { r: AuditRecord }) {
           <Field label="Đối tượng">{RESOURCE_LABEL[resourceType(r)]}</Field>
           {incident ? (
             <Field label="Incident">
-              <Link href={`/incidents/${incident}`} className="font-mono text-primary underline-offset-4 hover:underline">
+              <Link href={`/incidents/${incident}`} className="font-mono text-link">
                 {incident}
               </Link>
             </Field>

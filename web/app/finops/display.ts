@@ -28,9 +28,9 @@ export const COMPONENT_LABEL: Record<UsageComponent, string> = {
 
 export const COMPONENT_COLOR: Record<UsageComponent, string> = {
   rca: "var(--chart-1)",
-  chat: "var(--success)",
-  ingest: "var(--warning)",
-  other: "var(--muted-foreground)",
+  chat: "var(--chart-2)",
+  ingest: "var(--chart-3)",
+  other: "var(--seq-1)",
 };
 
 const KIND_LABEL: Record<string, string> = { llm: "LLM", embedding: "Embedding" };

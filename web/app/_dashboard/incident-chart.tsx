@@ -1,8 +1,8 @@
 "use client";
 
 // Biểu đồ của Tổng quan: xu hướng sự cố (biểu đồ chính, cột) + phân bố trạng thái (biểu đồ tròn + danh sách).
-// Xu hướng: "Incident mới" = màu nhấn, "Đã xử lý" = xanh lá nhạt. Phân bố trạng thái: dải xanh tuần tự nhạt → đậm
-// theo thứ tự quy trình (Mới / chẩn đoán → … → Thất bại / đóng), token --blue-1 … --blue-6 trong globals.css.
+// Xu hướng: "Incident mới" = cam hổ phách, "Đã xử lý" = xanh lá. Phân bố trạng thái: dải xanh tuần tự nhạt → đậm
+// theo thứ tự quy trình (Mới / chẩn đoán → … → Thất bại / đóng), token --seq-1 … --seq-6 trong globals.css.
 import { useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, XAxis, YAxis } from "recharts";
 
@@ -12,8 +12,8 @@ import { cn } from "@/lib/utils";
 import type { ChartPoint, PipelineStage } from "./data";
 
 const trendConfig = {
-  opened: { label: "Incident mới", color: "var(--chart-1)" },
-  resolved: { label: "Đã xử lý", color: "var(--success)" },
+  opened: { label: "Incident mới", color: "var(--trend-opened)" },
+  resolved: { label: "Đã xử lý", color: "var(--trend-resolved)" },
 } satisfies ChartConfig;
 
 /** Chú thích màu (đặt ở header card như template). */
@@ -40,20 +40,20 @@ export function IncidentTrendChart({ data, className }: { data: ChartPoint[]; cl
         <YAxis allowDecimals={false} tickLine={false} axisLine={false} tickMargin={8} width={32} />
         <ChartTooltip cursor={{ fill: "var(--muted)", opacity: 0.6 }} content={<ChartTooltipContent indicator="dot" />} />
         <Bar dataKey="opened" fill="var(--color-opened)" radius={[4, 4, 0, 0]} maxBarSize={22} />
-        <Bar dataKey="resolved" fill="var(--color-resolved)" fillOpacity={0.55} radius={[4, 4, 0, 0]} maxBarSize={22} />
+        <Bar dataKey="resolved" fill="var(--color-resolved)" radius={[4, 4, 0, 0]} maxBarSize={22} />
       </BarChart>
     </ChartContainer>
   );
 }
 
-/** Màu từng giai đoạn: một dải xanh từ nhạt tới đậm theo thứ tự quy trình (đẹp, dịu, không cạnh tranh với badge). */
+/** Màu từng giai đoạn: một dải xám từ nhạt tới đậm theo thứ tự quy trình (đẹp, dịu, không cạnh tranh với badge). */
 export const STAGE_COLOR: Record<string, string> = {
-  triage: "var(--blue-1)",
-  uncertain: "var(--blue-2)",
-  awaiting: "var(--blue-3)",
-  executing: "var(--blue-4)",
-  resolved: "var(--blue-5)",
-  closed: "var(--blue-6)",
+  triage: "var(--seq-1)",
+  uncertain: "var(--seq-2)",
+  awaiting: "var(--seq-3)",
+  executing: "var(--seq-4)",
+  resolved: "var(--seq-5)",
+  closed: "var(--seq-6)",
 };
 
 function StatusDonut({

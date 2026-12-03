@@ -219,10 +219,10 @@ export function SreWorkCard({
         </CardAction>
         <Tabs value={active} onValueChange={(v) => v && setTab(v as "triage" | "drafts")} className="col-span-full">
           <TabsList variant="line" className="h-10 gap-2">
-            <TabsTrigger value="triage" className={TAB_ACTIVE_BLUE}>
+            <TabsTrigger value="triage" className={TAB_ACTIVE}>
               Cần phân loại <TabCount n={triage.length} />
             </TabsTrigger>
-            <TabsTrigger value="drafts" className={TAB_ACTIVE_BLUE}>
+            <TabsTrigger value="drafts" className={TAB_ACTIVE}>
               Đề xuất cần gửi duyệt <TabCount n={ready ? drafts.length : null} />
             </TabsTrigger>
           </TabsList>
@@ -293,15 +293,15 @@ export function SreWorkCard({
   );
 }
 
-/** Tab đang chọn: chữ, gạch chân và ô số màu xanh (primary) thay cho màu đen mặc định của Tabs "line". */
-const TAB_ACTIVE_BLUE = "px-3 data-active:text-primary after:bg-primary dark:data-active:text-primary";
+/** Tab đang chọn của Tabs "line": chữ và gạch chân màu chữ chính, ô số nền --active. */
+const TAB_ACTIVE = "px-3";
 
 /** Ô số cạnh tên tab: căn giữa theo chiều dọc với chữ; tab đang chọn tô xanh nhạt. */
 function TabCount({ n }: { n: number | null }) {
   return (
     <Badge
       variant="secondary"
-      className="inline-flex h-5 min-w-5 items-center justify-center px-1.5 text-[11px] leading-none tabular-nums in-data-active:bg-primary/10 in-data-active:text-primary"
+      className="inline-flex h-5 min-w-5 items-center justify-center px-1.5 text-[11px] leading-none tabular-nums in-data-active:bg-active in-data-active:text-active-foreground"
     >
       {n ?? "…"}
     </Badge>
