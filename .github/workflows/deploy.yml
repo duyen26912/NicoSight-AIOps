@@ -125,8 +125,10 @@ jobs:
           }
           check_version backend "http://${be}:8000/api/v1/version"
           check_version web "http://${web}:3000/version"
-          # 7 kịch bản chaos đọc từ manifest trong image (MVP-09/10)
-          test "$(curl -fsS "http://${be}:8000/api/v1/chaos/scenarios" | grep -o '"id"' | wc -l)" = 7
+          # 7 kịch bản chaos đọc từ manifest trong image (MVP-09/10) + 1 kịch bản deploy lỗi (G5-26.3, không có manifest)
+          scenarios=$(curl -fsS "http://${be}:8000/api/v1/chaos/scenarios")
+          test "$(echo "$scenarios" | grep -o '"kind":"chaos_mesh"' | wc -l)" = 7
+          test "$(echo "$scenarios" | grep -o '"kind":"deploy"' | wc -l)" = 1
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "http://${web}:3000/login"
           # rewrite /api/* của web phải tới được backend
           curl -fsS "http://${web}:3000/api/v1/incidents" > /dev/null
