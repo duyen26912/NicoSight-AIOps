@@ -198,6 +198,12 @@
     (G5-26.2): thời điểm thay đổi so với **alert đầu tiên của incident**, luật prompt bảo xem mốc lệch nền trong bằng
     chứng metrics / traces. Chỉ live (replay không có sổ, prompt replay không đổi). Không sửa `first_anomaly_at` của
     ranking trước freeze: đổi đầu vào Track A; ghi lại làm giới hạn đã biết.
+  - Đợt đo `bd1` (report, 03/12 14:56–15:59, `sre2`, nhãn chốt trước ở #179): 3/3 đúng 1 incident, AC@1 service +
+    fault 3/3, detection median 94 s, diagnosis median 32 s, chi phí median $0,0018; bằng chứng thay đổi có và được trích
+    (`root_cause`) ở cả 3 lần; BARO top-1 chỉ 1/3. n = 3 nên `measure.py` báo INSUFFICIENT: số chứng minh đường đi
+    đầu-cuối, không phải độ chính xác. Chạy `measure.py --no-report` để không ghi đè khối đợt `b1`; mục viết tay ở
+    `eval/results/report.md` C.3. Thấy thêm: template trùng revision cũ nên tóm tắt ghi "rollout undo" cho lần tiêm (sửa
+    ở PR riêng).
 - **03/12 — G5-12, reliability: giới hạn session chat + test pipeline khi phụ thuộc lỗi + `docs/edge-cases.md` (Track B nhóm S S100–S102):**
   - Hiện trạng: agent chat giữ lịch sử bằng `MemorySaver` theo `session_id`, tăng không giới hạn; pipeline chẩn đoán có
     timeout / Uncertain nhưng chưa có test đầu-cuối khi LLM, Prometheus, Jaeger lỗi; chưa có bảng edge case.
