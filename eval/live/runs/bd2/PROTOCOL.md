@@ -12,3 +12,11 @@ Viết và commit TRƯỚC khi tiêm (cùng `plan.yaml`). Purpose `report`, báo
   (`executed` / `rolled_back` / `escalated`), thời gian tiêm → `executed` (gồm thời gian người duyệt, ghi riêng
   tiêm → draft và draft → executed), env `EXTRA_LATENCY` mất trước mốc tự gỡ 10 phút, sổ thay đổi ghi revision undo
   `source=hitl`, sự cố F10 kết thúc kiểu `chaos.clear_external` (không phải `chaos.expire`).
+
+## Phụ lục (04/12, trước lần tiêm đầu tiên): duyệt tự động theo ủy quyền
+
+Chủ dự án (Khuất Duy Hiếu) ủy quyền tự động hóa bước người: script `approve_bd2.py` (chạy trên k3s-docker, cạnh
+runner) đăng nhập `sre1` gửi duyệt và `lead1` duyệt, qua đúng API như dashboard (policy, SoD, IC, recheck dry-run vẫn
+chạy ở backend). Luật cố định, viết trước khi tiêm: chỉ duyệt đề xuất `draft` do `agent` tạo, `rollout_undo`
+`productcatalogservice`, dry-run OK, incident mở sau khi bắt đầu đợt; còn lại không làm gì (ghi log). Vì vậy thời gian
+draft → executed trong đợt này là thời gian máy, **không** đo thời gian người duyệt; report ghi rõ.
