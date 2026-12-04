@@ -13,6 +13,7 @@ from httpx import ASGITransport, AsyncClient
 
 from src.api.deps import current_user
 from src.main import app
+from src.models.agent_trace import AgentStep, AgentTrace
 from src.models.audit import AuditLog, verify_chain
 from src.models.auth import User
 from src.models.chaos import CHAOS_SCENARIOS, ChaosStatus
@@ -68,6 +69,7 @@ MVP_ENDPOINTS = {
     ("post", "/api/v1/incidents/{incident_id}/proposals"),
     ("get", "/api/v1/proposals/{proposal_id}"),
     ("get", "/api/v1/incidents/{incident_id}/context"),
+    ("get", "/api/v1/incidents/{incident_id}/trace"),
     ("post", "/api/v1/proposals/{proposal_id}/submit"),
     ("post", "/api/v1/proposals/{proposal_id}/approve"),
     ("post", "/api/v1/proposals/{proposal_id}/reject"),
@@ -191,6 +193,12 @@ def test_mocks_validate_against_models():
     finops = FinOpsSummary.model_validate(_load("finops.summary"))  # G5-02
     assert len(finops.by_day) == finops.days == 7 and finops.top_incidents and finops.chat_by_user
 
+    trace = AgentTrace.model_validate(_load("trace.awaiting_approval"))  # G5-30
+    seqs = {s.seq for s in trace.steps}
+    assert trace.status == "done" and all(s.parent_seq is None or s.parent_seq in seqs for s in trace.steps)
+    assert {"ranking", "llm", "checklist", "grounding", "propose"} <= {s.name for s in trace.steps}
+    assert AgentTrace.model_validate(_load("trace.empty")).steps == []
+
     pending = IncidentDetail.model_validate(_load("incident.awaiting_approval"))
     assert pending.proposals[0].status == "pending" and pending.proposals[0].requester == "sre1"
     assert IncidentDetail.model_validate(_load("incident.draft_proposal")).proposals[0].status == "draft"
@@ -248,6 +256,8 @@ TS_TO_MODEL = {
     "SourceCoverage": SourceCoverage,
     "ChatRequest": ChatRequest,
     "ChatIncidentRef": ChatIncidentRef,
+    "AgentTrace": AgentTrace,
+    "AgentStep": AgentStep,
 }
 
 

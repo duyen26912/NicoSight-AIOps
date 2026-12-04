@@ -121,11 +121,22 @@ def checklist(ctx: InvestigationContext, run: RunResult) -> list[str]:
       (cùng luật với Verifier `check_grounding`);
     - mọi nghi phạm top-5 đã được xét: là root cause / nằm trên path, nằm trong `ruled_out`, hoặc có evidence được trích.
     """
+    return checklist_status(ctx, run)[0]
+
+
+def checklist_status(ctx: InvestigationContext, run: RunResult) -> tuple[list[str], dict[str, Any]]:
+    """`checklist()` kèm trạng thái từng điều kiện dạng có cấu trúc, cho sổ quá trình chẩn đoán (G5-30): dashboard
+    hiện điều kiện nào đạt / chưa mà không phải đọc câu chữ gửi LLM. Danh sách `missing` giữ nguyên như trước."""
     missing: list[str] = []
+    status: dict[str, Any] = {"root_cause": run.root_cause, "sources": [], "sources_ok": False, "dropped_ids": [],
+                              "path_valid": False, "bad_edges": []}
     if run.root_cause is None:
         missing.append("chưa có root_cause (nếu thật sự không đủ bằng chứng, giữ null và giải thích trong summary)")
     else:
         rep = check_grounding(run, ctx.ledger, ctx.graph, ctx.window)
+        status |= {"sources": sorted(rep.sources), "sources_ok": len(rep.sources) >= 2,
+                   "dropped_ids": rep.dropped_ids[:8], "path_valid": rep.path_valid,
+                   "bad_edges": [f"{c}→{s}" for c, s in rep.bad_edges]}
         if len(rep.sources) < 2:
             missing.append(f"root cause {run.root_cause} cần evidence (đã trích, có trong sổ) từ ≥ 2 nguồn "
                            f"metrics/logs/traces về root cause hoặc service trên path; hiện có: "
@@ -141,10 +152,11 @@ def checklist(ctx: InvestigationContext, run: RunResult) -> list[str]:
     considered = cited | {r.service for r in run.ruled_out} | set(run.propagation_path)
     considered |= {run.root_cause} if run.root_cause else set()
     left = [s.service for s in ctx.top5 if s.service not in considered]
+    status |= {"suspects": [s.service for s in ctx.top5], "unconsidered": left}
     if left:
         missing.append(f"nghi phạm top-5 chưa được xét (đưa vào ruled_out kèm lý do, hoặc trích evidence): "
                        f"{', '.join(left)}")
-    return missing
+    return missing, status
 
 
 def make_react_investigator(
@@ -267,14 +279,17 @@ def make_react_investigator(
                     {"role": "user", "content": f"JSON không hợp lệ: {last_error}. Trả lại đúng một object JSON."},
                 ]
                 continue
-            missing = checklist(ctx, run)
-            if not missing or forced or feedback >= checklist_rounds or stop_reason() is not None:
+            missing, items = checklist_status(ctx, run)
+            accept = not missing or forced or feedback >= checklist_rounds or stop_reason() is not None
+            # Mỗi lần xét kết luận là một span `checklist` (G5-30: cả khi đạt, để dashboard thấy checklist cuối).
+            with tracing.observe("checklist", as_type="guardrail", input={"round": rounds}) as sp:
+                sp.update(output={"missing": missing, "items": items, "accepted": bool(accept), "forced": forced},
+                          level="WARNING" if missing else "DEFAULT")
+            if accept:
                 if missing:
                     logger.info("ReAct: nhận kết luận dù checklist chưa đạt (%s): %s", forced or "hết lượt", missing)
                 return done(run)
             feedback += 1
-            with tracing.observe("checklist", as_type="guardrail", input={"round": rounds}) as sp:
-                sp.update(output={"missing": missing}, level="WARNING")
             messages += [
                 {"role": "assistant", "content": reply.content},
                 {"role": "user", "content": "Checklist chưa đạt:\n" + "\n".join(f"- {m}" for m in missing)

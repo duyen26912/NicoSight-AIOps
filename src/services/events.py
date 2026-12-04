@@ -26,7 +26,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 CHANNEL = "aiops_incidents"
-EVENT_TYPES = frozenset({"incident.created", "incident.updated", "proposal.updated", "sync.required"})
+# `diagnosis.step` (G5-30): một bước chẩn đoán bắt đầu / xong; kèm generation, seq, name, status để tab "Quá trình
+# chẩn đoán" tải lại `GET /incidents/{id}/trace`. Client cũ bỏ qua loại lạ (web/lib/realtime.ts).
+EVENT_TYPES = frozenset({"incident.created", "incident.updated", "proposal.updated", "diagnosis.step", "sync.required"})
 
 
 class EventHub:
@@ -72,14 +74,17 @@ def get_event_hub() -> EventHub:
 
 
 def publish(kind: str, incident_id: str | None = None, *, proposal_id: str | None = None,
-            database: Database | None = None) -> None:
-    """Phát một sự kiện. `database`: pg_notify trong transaction đang mở của thread (hoặc transaction mới)."""
+            database: Database | None = None, extra: dict | None = None) -> None:
+    """Phát một sự kiện. `database`: pg_notify trong transaction đang mở của thread (hoặc transaction mới).
+    `extra`: trường thêm (nhỏ, không ghi đè `type` / `incident_id` / `at`)."""
     if kind not in EVENT_TYPES:
         raise ValueError(f"loại sự kiện không hợp lệ: {kind}")
     event: dict = {"type": kind} if incident_id is None else {"type": kind, "incident_id": incident_id}
     event["at"] = datetime.now(UTC).isoformat()
     if proposal_id is not None:
         event["proposal_id"] = proposal_id
+    if extra:
+        event = {**extra, **event}
     if database is None:
         get_event_hub().publish(event)
     else:

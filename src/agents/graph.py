@@ -156,6 +156,7 @@ async def verify_node(state: DiagnosisState) -> dict:
                 "confidence": confidence,
                 "uncertain_reason": reason,
                 "grounded": len(report.grounded_ids),
+                "grounded_ids": report.grounded_ids[:30],
                 "dropped_ids": report.dropped_ids,
                 "bad_edges": [f"{c}→{s}" for c, s in report.bad_edges],
                 "citations": report.cited_refs,

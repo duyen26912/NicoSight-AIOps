@@ -1,0 +1,655 @@
+{
+  "incident_id": "inc-7f3a9c21d0",
+  "generation": 1,
+  "generations": [
+    1
+  ],
+  "status": "done",
+  "started_at": "2026-11-20T02:01:00Z",
+  "finished_at": "2026-11-20T02:01:48Z",
+  "duration_ms": 48000,
+  "cost_usd": 0.04,
+  "tokens": 3600,
+  "llm_calls": 3,
+  "tool_calls": 2,
+  "trace_url": "https://cloud.langfuse.com/project/demo/traces/7f3a9c21d0",
+  "storage": "postgres",
+  "steps": [
+    {
+      "seq": 1,
+      "parent_seq": null,
+      "name": "incident",
+      "kind": "chain",
+      "stage": "pipeline",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:00Z",
+      "ended_at": "2026-11-20T02:01:48Z",
+      "duration_ms": 48000,
+      "input": {
+        "incident_id": "inc-7f3a9c21d0",
+        "generation": 1,
+        "alerts": [
+          "MemoryNearLimit",
+          "ServiceErrorRateHigh",
+          "ServiceLatencyHigh"
+        ]
+      },
+      "metadata": {
+        "generation": 1,
+        "alerts": 3
+      },
+      "output": {
+        "outcome": "awaiting_approval",
+        "proposal": "p_1a2b3c4d",
+        "cost_usd": 0.04
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 2,
+      "parent_seq": 1,
+      "name": "diagnose",
+      "kind": "agent",
+      "stage": "pipeline",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:00Z",
+      "ended_at": "2026-11-20T02:01:45Z",
+      "duration_ms": 45000,
+      "input": {
+        "incident_id": "inc-7f3a9c21d0",
+        "alerts": 3
+      },
+      "metadata": {
+        "model": "gpt-6-luna",
+        "runs": 1
+      },
+      "output": null,
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 3,
+      "parent_seq": 2,
+      "name": "topology",
+      "kind": "span",
+      "stage": "evidence",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:00Z",
+      "ended_at": "2026-11-20T02:01:01.200000Z",
+      "duration_ms": 1200,
+      "input": {
+        "window": [
+          "2026-11-20T01:49:00+00:00",
+          "2026-11-20T02:01:00+00:00"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "nodes": 12,
+        "edges": 15,
+        "static_edges": 4
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 4,
+      "parent_seq": 2,
+      "name": "ranking",
+      "kind": "span",
+      "stage": "evidence",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:01.200000Z",
+      "ended_at": "2026-11-20T02:01:03.600000Z",
+      "duration_ms": 2400,
+      "input": {
+        "k": 5,
+        "alerts": 3
+      },
+      "metadata": null,
+      "output": [
+        {
+          "rank": 1,
+          "service": "paymentservice",
+          "score": 0.91,
+          "per_method": {
+            "baro": 0.91
+          }
+        },
+        {
+          "rank": 2,
+          "service": "checkoutservice",
+          "score": 0.42,
+          "per_method": {
+            "baro": 0.42
+          }
+        },
+        {
+          "rank": 3,
+          "service": "frontend",
+          "score": 0.31,
+          "per_method": {
+            "baro": 0.31
+          }
+        },
+        {
+          "rank": 4,
+          "service": "currencyservice",
+          "score": 0.08,
+          "per_method": {
+            "baro": 0.08
+          }
+        },
+        {
+          "rank": 5,
+          "service": "cartservice",
+          "score": 0.05,
+          "per_method": {
+            "baro": 0.05
+          }
+        }
+      ],
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 5,
+      "parent_seq": 2,
+      "name": "investigate",
+      "kind": "chain",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:03.600000Z",
+      "ended_at": "2026-11-20T02:01:40.800000Z",
+      "duration_ms": 37200,
+      "input": null,
+      "metadata": {
+        "run_index": 0,
+        "timeout_s": 150.0
+      },
+      "output": {
+        "root_cause": "paymentservice",
+        "ranking": [
+          "paymentservice",
+          "checkoutservice",
+          "frontend"
+        ],
+        "cost_usd": 0.04,
+        "tokens": 3600,
+        "iterations": 3,
+        "tool_calls": 2
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 6,
+      "parent_seq": 5,
+      "name": "collect",
+      "kind": "tool",
+      "stage": "evidence",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:03.600000Z",
+      "ended_at": "2026-11-20T02:01:06Z",
+      "duration_ms": 2400,
+      "input": {
+        "suspects": [
+          "paymentservice",
+          "checkoutservice",
+          "frontend",
+          "currencyservice",
+          "cartservice"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "counts": {
+          "metrics": 9,
+          "logs": 3,
+          "traces": 4,
+          "topology": 5
+        },
+        "evidence": 26,
+        "notes": [
+          "cartservice không phát span (không có tracing): chỉ thấy qua span client của caller."
+        ]
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 7,
+      "parent_seq": 5,
+      "name": "rag",
+      "kind": "chain",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:06Z",
+      "ended_at": "2026-11-20T02:01:07.200000Z",
+      "duration_ms": 1200,
+      "input": null,
+      "metadata": {
+        "use_rag": true
+      },
+      "output": {
+        "documents": [
+          "rb-02-memory-oom#phan-biet",
+          "re1-ob-0002"
+        ],
+        "errors": [],
+        "cost_usd": 2e-06
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 8,
+      "parent_seq": 7,
+      "name": "search_knowledge",
+      "kind": "retriever",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:06Z",
+      "ended_at": "2026-11-20T02:01:06.600000Z",
+      "duration_ms": 600,
+      "input": {
+        "services": [
+          "paymentservice",
+          "checkoutservice"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "hits": 2
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 9,
+      "parent_seq": 5,
+      "name": "iteration-1",
+      "kind": "chain",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:07.200000Z",
+      "ended_at": "2026-11-20T02:01:18Z",
+      "duration_ms": 10800,
+      "input": null,
+      "metadata": {
+        "round": 0,
+        "forced": null
+      },
+      "output": {
+        "tool_calls": [
+          "get_pod_status",
+          "get_error_logs"
+        ],
+        "final": false,
+        "cost_usd": 0.0133
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 10,
+      "parent_seq": 9,
+      "name": "llm",
+      "kind": "generation",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:07.200000Z",
+      "ended_at": "2026-11-20T02:01:15Z",
+      "duration_ms": 7800,
+      "input": {
+        "messages": 2
+      },
+      "metadata": {
+        "call": 1
+      },
+      "output": "{\"thought\": \"Memory payment tăng đều tới gần limit, cần xem pod có OOMKilled không và log lỗi phía checkout.\", \"tool_calls\": [{\"name\": \"get_pod_status\", \"args\": {\"service\": \"paymentservice\"}}, {\"name\": \"get_error_logs\", \"args\": {\"service\": \"checkoutservice\"}}]}",
+      "model": "gpt-6-luna",
+      "tokens": 1200,
+      "cost_usd": 0.0133
+    },
+    {
+      "seq": 11,
+      "parent_seq": 5,
+      "name": "tool:get_pod_status",
+      "kind": "tool",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:15Z",
+      "ended_at": "2026-11-20T02:01:16.200000Z",
+      "duration_ms": 1200,
+      "input": {
+        "service": "paymentservice"
+      },
+      "metadata": {
+        "round": 1
+      },
+      "output": {
+        "tool": "get_pod_status",
+        "args": {
+          "service": "paymentservice"
+        },
+        "ok": true,
+        "error": null,
+        "evidence_ids": [
+          "l-1"
+        ],
+        "references": []
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 12,
+      "parent_seq": 5,
+      "name": "tool:get_error_logs",
+      "kind": "tool",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:16.200000Z",
+      "ended_at": "2026-11-20T02:01:18Z",
+      "duration_ms": 1800,
+      "input": {
+        "service": "checkoutservice"
+      },
+      "metadata": {
+        "round": 1
+      },
+      "output": {
+        "tool": "get_error_logs",
+        "args": {
+          "service": "checkoutservice"
+        },
+        "ok": true,
+        "error": null,
+        "evidence_ids": [
+          "t-1"
+        ],
+        "references": []
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 13,
+      "parent_seq": 5,
+      "name": "iteration-2",
+      "kind": "chain",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:18Z",
+      "ended_at": "2026-11-20T02:01:27Z",
+      "duration_ms": 9000,
+      "input": null,
+      "metadata": {
+        "round": 1,
+        "forced": null
+      },
+      "output": {
+        "tool_calls": [],
+        "final": true,
+        "cost_usd": 0.0266
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 14,
+      "parent_seq": 13,
+      "name": "llm",
+      "kind": "generation",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:18Z",
+      "ended_at": "2026-11-20T02:01:27Z",
+      "duration_ms": 9000,
+      "input": {
+        "messages": 5
+      },
+      "metadata": {
+        "call": 2
+      },
+      "output": "{\"root_cause\": \"paymentservice\", \"fault_type\": \"mem\", \"evidence_ids\": [\"m-1\", \"l-1\"], …}",
+      "model": "gpt-6-luna",
+      "tokens": 1200,
+      "cost_usd": 0.0133
+    },
+    {
+      "seq": 15,
+      "parent_seq": 5,
+      "name": "checklist",
+      "kind": "guardrail",
+      "stage": "investigate",
+      "status": "warning",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:27Z",
+      "ended_at": "2026-11-20T02:01:27Z",
+      "duration_ms": 0,
+      "input": {
+        "round": 1
+      },
+      "metadata": null,
+      "output": {
+        "missing": [
+          "nghi phạm top-5 chưa được xét (đưa vào ruled_out kèm lý do, hoặc trích evidence): currencyservice, cartservice"
+        ],
+        "items": {
+          "root_cause": "paymentservice",
+          "sources": [
+            "logs",
+            "metrics"
+          ],
+          "sources_ok": true,
+          "dropped_ids": [],
+          "path_valid": true,
+          "bad_edges": [],
+          "suspects": [
+            "paymentservice",
+            "checkoutservice",
+            "frontend",
+            "currencyservice",
+            "cartservice"
+          ],
+          "unconsidered": [
+            "currencyservice",
+            "cartservice"
+          ]
+        },
+        "accepted": false,
+        "forced": null
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 16,
+      "parent_seq": 5,
+      "name": "iteration-3",
+      "kind": "chain",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:27Z",
+      "ended_at": "2026-11-20T02:01:40.200000Z",
+      "duration_ms": 13200,
+      "input": null,
+      "metadata": {
+        "round": 1,
+        "forced": null
+      },
+      "output": {
+        "tool_calls": [],
+        "final": true,
+        "cost_usd": 0.04
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 17,
+      "parent_seq": 16,
+      "name": "llm",
+      "kind": "generation",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:27Z",
+      "ended_at": "2026-11-20T02:01:40.200000Z",
+      "duration_ms": 13200,
+      "input": {
+        "messages": 7
+      },
+      "metadata": {
+        "call": 3
+      },
+      "output": "{\"root_cause\": \"paymentservice\", \"fault_type\": \"mem\", \"ruled_out\": [...], …}",
+      "model": "gpt-6-luna",
+      "tokens": 1200,
+      "cost_usd": 0.0134
+    },
+    {
+      "seq": 18,
+      "parent_seq": 5,
+      "name": "checklist",
+      "kind": "guardrail",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:40.200000Z",
+      "ended_at": "2026-11-20T02:01:40.200000Z",
+      "duration_ms": 0,
+      "input": {
+        "round": 1
+      },
+      "metadata": null,
+      "output": {
+        "missing": [],
+        "items": {
+          "root_cause": "paymentservice",
+          "sources": [
+            "logs",
+            "metrics",
+            "traces"
+          ],
+          "sources_ok": true,
+          "dropped_ids": [],
+          "path_valid": true,
+          "bad_edges": [],
+          "suspects": [
+            "paymentservice",
+            "checkoutservice",
+            "frontend",
+            "currencyservice",
+            "cartservice"
+          ],
+          "unconsidered": []
+        },
+        "accepted": true,
+        "forced": null
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 19,
+      "parent_seq": 2,
+      "name": "grounding",
+      "kind": "guardrail",
+      "stage": "verify",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:40.800000Z",
+      "ended_at": "2026-11-20T02:01:41.400000Z",
+      "duration_ms": 600,
+      "input": null,
+      "metadata": null,
+      "output": {
+        "confidence": "high",
+        "uncertain_reason": null,
+        "grounded": 3,
+        "grounded_ids": [
+          "m-1",
+          "l-1",
+          "t-1"
+        ],
+        "dropped_ids": [],
+        "bad_edges": [],
+        "citations": [
+          "rb-02-memory-oom#phan-biet",
+          "re1-ob-0002"
+        ],
+        "dropped_refs": [],
+        "cost_usd": 0.04,
+        "budget_usd": 1.0
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 20,
+      "parent_seq": 1,
+      "name": "propose",
+      "kind": "tool",
+      "stage": "propose",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-11-20T02:01:45Z",
+      "ended_at": "2026-11-20T02:01:48Z",
+      "duration_ms": 3000,
+      "input": {
+        "action": "rollout_restart",
+        "target": "paymentservice",
+        "replicas": null,
+        "rationale": "Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"
+      },
+      "metadata": null,
+      "output": {
+        "outcome": "created",
+        "proposal": "p_1a2b3c4d",
+        "status": "draft",
+        "dry_run": {
+          "ok": true,
+          "output": "deployment.apps/paymentservice restarted (server dry run)"
+        }
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    }
+  ]
+}

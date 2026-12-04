@@ -12,7 +12,9 @@ Trace của agent (G3-14), đều no-op khi tracing tắt (mock-first: test và 
 - `diagnosis_trace(incident_id, mode=…)`: một trace cho mỗi lần chẩn đoán, session = incident id, metadata
   mode / split / release / commit / model. Gọi lồng nhau thì lớp trong chỉ là span con (pipeline live mở
   trace bao cả chẩn đoán + tạo đề xuất; `diagnose()` tự mở trace khi được gọi riêng, vd. bench).
-- `observe(name)`: span cho một bước bằng code (topology, ranking, collect, grounding, propose).
+- `observe(name)`: span cho một bước bằng code (topology, ranking, collect, grounding, propose). Trong
+  `agent_trace.run_scope` (pipeline live) span cũng là một bước của sổ quá trình chẩn đoán (G5-30), kể cả khi tắt
+  Langfuse: dashboard đọc sổ này, không gọi API Langfuse.
 - `traced_chat(chat)`: bọc `ChatFn`, mỗi lời gọi LLM là một generation có usage + cost.
 - `current_trace_ref()`: `{"trace_id", "trace_url"}` của trace đang mở, để lưu vào `RCAResult` (link dashboard).
 
@@ -41,6 +43,7 @@ from functools import lru_cache
 from typing import TYPE_CHECKING, Any
 
 from src.config import Settings, get_settings
+from src.services import agent_trace
 
 if TYPE_CHECKING:
     from langfuse import Langfuse
@@ -99,17 +102,21 @@ def redact(data: Any) -> Any:
 
 # ---------------- trace của agent (G3-14) ----------------
 class Observation:
-    """Handle của một span / generation. Bản no-op (`_obs is None`) khi tracing tắt hoặc SDK lỗi."""
+    """Handle của một span / generation: Langfuse (`_obs`) và / hoặc bước của sổ quá trình chẩn đoán (`_step`, G5-30).
+    Truthy chỉ khi có span Langfuse; bản no-op khi cả hai tắt (tracing tắt / SDK lỗi, ngoài `agent_trace.run_scope`)."""
 
-    __slots__ = ("_obs",)
+    __slots__ = ("_obs", "_step")
 
-    def __init__(self, obs: Any = None):
+    def __init__(self, obs: Any = None, step: agent_trace.StepHandle | None = None):
         self._obs = obs
+        self._step = step
 
     def __bool__(self) -> bool:
         return self._obs is not None
 
     def update(self, **fields: Any) -> None:
+        if self._step is not None:
+            self._step.update(**fields)  # tự nuốt lỗi
         if self._obs is None:
             return
         try:
@@ -132,17 +139,36 @@ def _client() -> Langfuse | None:
 @contextmanager
 def observe(name: str, *, as_type: str = "span", **fields: Any) -> Iterator[Observation]:
     """Span con của observation đang mở (hoặc trace gốc nếu chưa có). Exception của thân `with` được ghi
-    level ERROR rồi ném lại nguyên vẹn; lỗi của chính Langfuse thì bị nuốt."""
+    level ERROR rồi ném lại nguyên vẹn; lỗi của chính Langfuse thì bị nuốt.
+
+    Trong `agent_trace.run_scope` (pipeline live, G5-30) mỗi span cũng là một bước của sổ quá trình chẩn đoán, kể cả
+    khi tắt Langfuse; ngoài scope phần đó là no-op."""
+    step = agent_trace.begin(name, as_type=as_type, fields=fields)
+    exc: BaseException | None = None
+    try:
+        with _langfuse_observe(name, as_type, fields, step) as obs:
+            yield obs
+    except BaseException as e:
+        exc = e
+        raise
+    finally:
+        if step is not None:
+            step.end(exc)
+
+
+@contextmanager
+def _langfuse_observe(name: str, as_type: str, fields: dict[str, Any],
+                      step: agent_trace.StepHandle | None) -> Iterator[Observation]:
     client = _client()
     if client is None:
-        yield NOOP
+        yield Observation(None, step)
         return
     try:
         cm = client.start_as_current_observation(name=name, as_type=as_type, **fields)
-        obs = Observation(cm.__enter__())
+        obs = Observation(cm.__enter__(), step)
     except Exception as e:
         logger.warning("Langfuse mở span %s lỗi: %s", name, e)
-        yield NOOP
+        yield Observation(None, step)
         return
     exc: tuple = (None, None, None)
     try:
@@ -195,8 +221,9 @@ def diagnosis_trace(
     release của trace do client đặt (`LANGFUSE_TRACING_ENVIRONMENT`, `APP_VERSION`).
     """
     client = _client()
-    if client is None:
-        yield NOOP
+    if client is None:  # vẫn mở span: là bước gốc của sổ quá trình chẩn đoán khi đang trong run_scope (G5-30)
+        with observe(name, as_type=as_type, metadata=metadata, **fields) as obs:
+            yield obs
         return
     if _active_trace_id(client):
         with observe(name, as_type=as_type, metadata=metadata, **fields) as obs:
@@ -250,8 +277,8 @@ def usage_details(input_tokens: int, output_tokens: int, cached_input_tokens: in
 
 def traced_chat(chat: ChatFn, *, name: str = "llm", model: str = "") -> ChatFn:
     """Bọc `ChatFn`: mỗi lời gọi là một generation (input = messages đã redact qua mask, usage, cost backend).
-    Tracing tắt thì trả nguyên `chat`."""
-    if _client() is None:
+    Tracing tắt và không ghi sổ quá trình chẩn đoán (ngoài `agent_trace.run_scope`) thì trả nguyên `chat`."""
+    if _client() is None and not agent_trace.active():
         return chat
     s = get_settings()
     calls = 0

@@ -1,0 +1,16 @@
+{
+  "incident_id": "inc-7f3a9c21d0",
+  "generation": null,
+  "generations": [],
+  "status": "empty",
+  "started_at": null,
+  "finished_at": null,
+  "duration_ms": null,
+  "cost_usd": 0.0,
+  "tokens": 0,
+  "llm_calls": 0,
+  "tool_calls": 0,
+  "trace_url": null,
+  "storage": "postgres",
+  "steps": []
+}
