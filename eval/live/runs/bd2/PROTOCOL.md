@@ -20,3 +20,12 @@ runner) đăng nhập `sre1` gửi duyệt và `lead1` duyệt, qua đúng API n
 chạy ở backend). Luật cố định, viết trước khi tiêm: chỉ duyệt đề xuất `draft` do `agent` tạo, `rollout_undo`
 `productcatalogservice`, dry-run OK, incident mở sau khi bắt đầu đợt; còn lại không làm gì (ghi log). Vì vậy thời gian
 draft → executed trong đợt này là thời gian máy, **không** đo thời gian người duyệt; report ghi rõ.
+
+## Phụ lục 2 (04/12 ~09:40 UTC, trước khi chạy tiếp): dừng giữa đợt, agent đổi
+
+- c01 xong. c02 lượt đầu: undo 4→3 đúng, rồi incident trễ → undo 5→4 áp lại bản lỗi (lỗi G5-27, duyệt tự động theo
+  luật trên). Dừng runner + script duyệt, Team Lead reset. Lượt c02 này lưu ở `cases/c02.aborted.json`, báo cáo riêng.
+- Sửa: PR #186 (`b7bcc91`, Track B S121). k3s-docker apply `sha-b7bcc91f0d699a08a7c13b8fda2495d79fba8cbb`.
+- Chạy tiếp cùng `plan.yaml`: runner tiêm lại c02 (chưa `case_done`) rồi c03, trên bản sửa. Luật duyệt **không đổi**
+  (vẫn không kiểm diff) để đo lớp chặn của hệ thống. Report ghi c01 / c02-aborted trên `sha-5bcb799`, c02 / c03 trên
+  `sha-b7bcc91`.
