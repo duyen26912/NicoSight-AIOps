@@ -120,7 +120,13 @@ def incident_pending() -> IncidentDetail:
         created_by="agent", rationale="Restart giải phóng bộ nhớ, đưa payment về trạng thái phục vụ trong lúc tìm nguyên nhân rò rỉ",
         dry_run=DryRunResult(ok=True, output="deployment.apps/paymentservice restarted (server dry run)"),
         rollback="Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
-        blast_radius=BlastRadius(services=["checkoutservice", "frontend"], pods=1),
+        blast_radius=BlastRadius(
+            services=["checkoutservice", "frontend"], services_basis="topology live (trace) + 1 cạnh tĩnh của app profile",
+            pods=1, disruption="none",
+            disruption_basis="rollingUpdate maxSurge=1, maxUnavailable=0: pod mới Ready rồi pod cũ mới tắt (giả định "
+                             "readinessProbe phản ánh đúng; request đang chạy trên pod cũ có thể bị cắt nếu app không tắt êm)",
+            estimate_seconds=38, estimate_basis="median 3 lần restart paymentservice trước qua HITL", estimate_samples=3,
+        ),
         requester="sre1", created_at=t(1.8), submitted_at=t(2.5), expires_at=t(17.5),
     )
     alerts = [

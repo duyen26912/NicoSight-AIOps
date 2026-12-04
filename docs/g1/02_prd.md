@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.29 | Ngày cập nhật | 04/12/2026 |
+| Phiên bản | v2.30 | Ngày cập nhật | 04/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -339,6 +339,7 @@ stateDiagram-v2
 - Mỗi thao tác có kết quả dry-run (`kubectl --dry-run=server`) trước khi duyệt.
 - Requester không duyệt được đề xuất của chính mình.
 - *(P1)* Blast radius: các service gọi tới service bị thao tác và số pod bị ảnh hưởng.
+- *(P1, v2.30)* Kèm có rớt request không (theo strategy + readinessProbe) và thời gian ước lượng chạy xong: median các lần cùng target + thao tác đã chạy qua HITL → lần rollout gần nhất đọc từ K8s → ước lượng thô từ readinessProbe. Mỗi số kèm cơ sở tính; thiếu dữ liệu thì để trống, không đoán. Tính bằng code lúc tạo đề xuất, chỉ là thông tin: không ảnh hưởng policy, lỗi nguồn không chặn tạo đề xuất.
 
 **Ví dụ:** "restart payment" → dry-run OK; blast radius: checkout, frontend; 1 pod; gián đoạn ~10 giây.
 
@@ -826,7 +827,12 @@ Quyền: SRE. Request:
   "status": "draft",
   "dry_run": { "ok": true, "output": "deployment.apps/payment restarted (server dry run)" },
   "rollback": "Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
-  "blast_radius": { "services": ["checkout", "frontend"], "pods": 1 },
+  "blast_radius": {
+    "services": ["checkout", "frontend"], "services_basis": "topology live (trace) + 1 cạnh tĩnh của app profile",
+    "pods": 1, "pods_after": null,
+    "disruption": "none", "disruption_basis": "rollingUpdate maxSurge=1, maxUnavailable=0: pod mới Ready rồi pod cũ mới tắt (giả định readinessProbe phản ánh đúng; ...)",
+    "estimate_seconds": 38, "estimate_basis": "median 3 lần restart payment trước qua HITL", "estimate_samples": 3
+  },
   "expires_at": null
 }
 ```

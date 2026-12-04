@@ -476,7 +476,7 @@ class IncidentService:
             self._emit("sync.required")
 
 
-def _live_topology() -> ServiceGraph | None:
+def live_topology() -> ServiceGraph | None:
     from src.datasources.live import LiveDataSource
     from src.evidence.known_topology import with_known_edges
     from src.evidence.topology import build_service_graph
@@ -490,7 +490,7 @@ def _live_topology() -> ServiceGraph | None:
 @lru_cache
 def get_incident_service() -> IncidentService:
     settings = get_settings()
-    provider = _live_topology if settings.datasource_mode == "live" else None
+    provider = live_topology if settings.datasource_mode == "live" else None
     repository = IncidentRepository(get_database(settings.database_url)) if settings.database_url else None
     from src.services.notify import get_notification_service
 

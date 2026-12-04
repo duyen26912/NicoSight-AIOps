@@ -45,7 +45,7 @@ from src.models.knowledge import (
     TrainBucket,
 )
 from src.models.postmortem import PostMortem, PostMortemMemory, PostMortemSections, PostMortemUpdate
-from src.models.proposal import Proposal, ProposalCreate
+from src.models.proposal import BlastRadius, Proposal, ProposalCreate
 from src.models.rca import Evidence, NoAction, RCAResult, Recommendation, Suspect
 from src.models.schemas import ChatIncidentRef, ChatRequest
 
@@ -224,6 +224,7 @@ TS_TO_MODEL = {
     "NoAction": NoAction,
     "ProposalCreate": ProposalCreate,
     "Proposal": Proposal,
+    "BlastRadius": BlastRadius,
     "User": User,
     "KnowledgeSummary": KnowledgeSummary,
     "SourceStats": SourceStats,
