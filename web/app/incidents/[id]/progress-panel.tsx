@@ -5,7 +5,7 @@
 //   → đang chạy / đã chạy (các bước thực thi, trước → sau) → Incident đã xử lý.
 // Bấm một bước ở card trái → card phải hiện chi tiết bước đó (alert đã gom, kết luận, đề xuất, ai duyệt, kết quả chạy);
 // "Về bước hiện tại" quay lại. Tiến trình đổi (WebSocket) thì tự quay về bước hiện tại để không bỏ lỡ việc cần làm.
-// Ô hỏi nhanh bên dưới: gửi câu hỏi vào khung Trợ lý AI bên phải (cùng phiên chat của incident).
+// Ô hỏi nhanh (QuickAsk, trang đặt dính đáy màn hình): gửi câu hỏi vào khung Trợ lý AI bên phải (cùng phiên chat của incident).
 // Chi tiết kỹ thuật (lệnh, dry-run, top-5, bằng chứng…) vẫn ở các tab bên dưới. Dữ liệu: progress.ts (thuần, có test).
 // Nút Duyệt / Gửi duyệt là ProposalButtons của card Đề xuất (cùng hộp thoại, cùng API; backend vẫn chặn sai vai trò).
 // Màu: màu chủ đạo (primary, đổi ở Cài đặt) cho tiến trình / nhấn mạnh; success / warning / critical chỉ cho trạng thái.
@@ -19,6 +19,7 @@ import {
   ClipboardListIcon,
   FileSearchIcon,
   ListOrderedIcon,
+  MessagesSquareIcon,
   LoaderCircleIcon,
   MinusIcon,
   SendIcon,
@@ -30,13 +31,14 @@ import {
 import { useState, type ReactNode } from "react";
 
 import { SeverityBadge } from "@/components/incident-badges";
-import { actionSentence, countdown, describeAction, formatDateTime, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
+import { CommandBox } from "@/components/command-box";
+import { actionSentence, countdown, describeAction, formatDateTime, kubectlCommand, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import type { DetailTab } from "./overview-panel";
+import type { DetailTab } from "./detail-view";
 import { useNow } from "./hooks";
 import { chatChips } from "./overview";
 import {
@@ -365,7 +367,7 @@ function ProposedFix({ incident, p }: { incident: IncidentDetail; p: Proposal | 
     <div className="rounded-xl border p-4">
       <Label>Đề xuất khắc phục</Label>
       <p className="mt-1 text-base font-semibold text-primary">{actionSentence(p)}</p>
-      <p className="mt-1 font-mono text-xs break-all text-muted-foreground">{describeAction(p)}</p>
+      {kubectlCommand(p) ? <CommandBox command={kubectlCommand(p)!} className="mt-2" /> : null}
       {p.rationale ? <p className="mt-2 text-sm">{p.rationale}</p> : null}
       {p.status === "rejected" ? (
         <p className="mt-2 rounded-lg bg-critical/5 p-2.5 text-sm text-critical">
@@ -581,15 +583,15 @@ function CurrentStage({ incident, ctx, progress, onProposalChange, onTab }: Stag
     <>
       <RootCause incident={incident} />
       <ProposedFix incident={incident} p={p} />
-      {!p && !rca?.no_action ? <CreateProposalLink /> : null}
+      {!p && !rca?.no_action ? <CreateProposalLink onTab={onTab} /> : null}
       <DecisionRow incident={incident} p={p} onProposalChange={onProposalChange} onTab={onTab} />
     </>
   );
 }
 
-function CreateProposalLink() {
+function CreateProposalLink({ onTab }: { onTab: OnTab }) {
   return (
-    <Button variant="outline" onClick={() => document.getElementById("proposals")?.scrollIntoView({ behavior: "smooth", block: "start" })}>
+    <Button variant="outline" onClick={() => onTab("proposals")}>
       <WrenchIcon aria-hidden />
       Tự tạo đề xuất
     </Button>
@@ -685,7 +687,7 @@ function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
       <>
         <ProposedFix incident={incident} p={null} />
         {!incident.rca?.no_action ? <p className="text-sm text-muted-foreground">Chưa có đề xuất.</p> : null}
-        {incident.status !== "resolved" && !incident.rca?.no_action ? <CreateProposalLink /> : null}
+        {incident.status !== "resolved" && !incident.rca?.no_action ? <CreateProposalLink onTab={onTab} /> : null}
       </>
     );
   }
@@ -800,8 +802,21 @@ function StageCard({
 
 // ---------------- ô hỏi nhanh ----------------
 
-/** Câu hỏi gửi vào khung Trợ lý AI (cùng phiên chat của incident); chip gợi ý theo trạng thái (`chatChips`). */
-function QuickAsk({ incident, onAsk }: { incident: IncidentDetail; onAsk: (q: string) => void }) {
+/**
+ * Câu hỏi gửi vào khung Trợ lý AI (cùng phiên chat của incident); chip gợi ý theo trạng thái (`chatChips`). Trang đặt
+ * khối này dính đáy màn hình ở chế độ NicoSight; nút "Mở khung chat" thay cho nút nổi "Hỏi trợ lý AI" ở chế độ đó.
+ */
+export function QuickAsk({
+  incident,
+  onAsk,
+  onOpenChat,
+  chatOpen,
+}: {
+  incident: IncidentDetail;
+  onAsk: (q: string) => void;
+  onOpenChat: () => void;
+  chatOpen: boolean;
+}) {
   const [q, setQ] = useState("");
   const chips = chatChips(incident).slice(0, 3);
   const submit = (text: string) => {
@@ -810,7 +825,7 @@ function QuickAsk({ incident, onAsk }: { incident: IncidentDetail; onAsk: (q: st
     setQ("");
   };
   return (
-    <section aria-label="Hỏi NicoSight về incident này" className={cn(CARD, "p-3 sm:p-3")}>
+    <section aria-label="Hỏi NicoSight về incident này" className={cn(CARD, "p-3 shadow-lg sm:p-3")}>
       <form
         className="flex items-center gap-2"
         onSubmit={(e) => {
@@ -836,6 +851,10 @@ function QuickAsk({ incident, onAsk }: { incident: IncidentDetail; onAsk: (q: st
           <SendIcon aria-hidden />
           Hỏi
         </Button>
+        <Button type="button" variant="outline" size="sm" onClick={onOpenChat} aria-expanded={chatOpen} title="Mở khung chat (lịch sử hỏi đáp)">
+          <MessagesSquareIcon aria-hidden />
+          <span className="hidden sm:inline">Khung chat</span>
+        </Button>
       </form>
       {chips.length ? (
         <div className="mt-2 flex flex-wrap gap-1.5 pl-11">
@@ -860,14 +879,11 @@ export function ProgressOverview({
   ctx,
   onProposalChange,
   onTab,
-  onAsk,
 }: {
   incident: IncidentDetail;
   ctx: IncidentContext | null;
   onProposalChange: (p: Proposal) => void;
   onTab: OnTab;
-  /** Gửi câu hỏi vào khung Trợ lý AI của trang. */
-  onAsk: (q: string) => void;
 }) {
   const progress = incidentProgress(incident);
   const state = `${progress.steps.map((s) => s.state).join(",")}|${progress.proposal?.status ?? "-"}`;
@@ -893,7 +909,6 @@ export function ProgressOverview({
           onBack={() => setPicked(null)}
         />
       </div>
-      <QuickAsk incident={incident} onAsk={onAsk} />
     </div>
   );
 }

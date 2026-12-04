@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { actionSentence, FAULT_TYPE_LABEL } from "@/components/incident-display";
+import { actionSentence, FAULT_TYPE_LABEL, kubectlCommand } from "@/components/incident-display";
 import { mocks } from "@/lib/mocks";
 import type { IncidentDetail, Proposal } from "@/lib/types";
 
@@ -157,5 +157,20 @@ describe("durationLabel", () => {
     expect(durationLabel("2026-11-20T02:00:00Z", "2026-11-20T02:00:38Z")).toBe("38 s");
     expect(durationLabel("2026-11-20T02:00:00Z", "2026-11-20T02:02:05Z")).toBe("2 phút 5 s");
     expect(durationLabel(null, "2026-11-20T02:00:00Z")).toBeNull();
+  });
+});
+
+describe("kubectlCommand", () => {
+  const base = { target: "cartservice", replicas: null, namespace: "boutique" };
+  it("lệnh kubectl tương đương, có namespace", () => {
+    expect(kubectlCommand({ ...base, action: "rollout_restart" })).toBe("kubectl -n boutique rollout restart deployment/cartservice");
+    expect(kubectlCommand({ ...base, action: "scale", replicas: 2 })).toBe("kubectl -n boutique scale deployment/cartservice --replicas=2");
+    expect(kubectlCommand({ ...base, action: "delete_pod", pod: "cartservice-abc" })).toBe("kubectl -n boutique delete pod/cartservice-abc");
+    expect(kubectlCommand({ ...base, action: "rollout_undo", revision: 4 })).toBe("kubectl -n boutique rollout undo deployment/cartservice --to-revision=4");
+  });
+
+  it("thiếu thông tin → null (không bịa lệnh)", () => {
+    expect(kubectlCommand({ ...base, action: "delete_pod", pod: null })).toBeNull();
+    expect(kubectlCommand({ ...base, action: "scale" })).toBeNull();
   });
 });

@@ -1,18 +1,16 @@
 "use client";
 
-// Tab "Tổng quan" (G5-22, mặc định): SRE mở trang là thấy ngay, không cần LLM. "Làm gì bây giờ" đã chuyển lên card
-// tiến trình đầu trang (G5-33, progress-panel.tsx); card Đề xuất đầy đủ (nút Gửi duyệt / Duyệt / Từ chối) ở cuối tab. Thứ tự:
-//   2. Ảnh hưởng — golden signals của service đầu vào so với nền trước alert (GET /incidents/{id}/context)
-//   3. Nguyên nhân — kết luận agent, đường lan truyền, vì sao không phải nghi phạm hạng 1 (từ `ruled_out`)
-//   4. Bằng chứng mạnh nhất (3) · 5. Vừa thay đổi gì · 6. Diễn biến (5 mốc cuối) · 7. Độ phủ dữ liệu
+// Tab "Tổng quan" của chế độ Chi tiết kỹ thuật (G5-22, G5-33): số liệu cho người điều tra, không cần LLM. Kết luận,
+// đề xuất và nút quyết định nằm ở chế độ NicoSight (progress-panel.tsx); card Đề xuất đầy đủ ở tab "Đề xuất";
+// nguyên nhân + đường lan truyền ở tab "Phân tích AI". Thứ tự:
+//   1. Ảnh hưởng — golden signals của service đầu vào so với nền trước alert (GET /incidents/{id}/context)
+//   2. Bằng chứng mạnh nhất (3) · 3. Vừa thay đổi gì · 4. Diễn biến (5 mốc cuối) · 5. Độ phủ dữ liệu · Thông tin incident
 // Không có gì về chaos: backend đã lọc event Chaos Mesh. Thiếu dữ liệu thì nói thiếu, không đoán.
 import {
   ActivityIcon,
   ArrowRightIcon,
   CheckCircle2Icon,
-  CircleHelpIcon,
   ClockIcon,
-  CrosshairIcon,
   DatabaseIcon,
   FileSearchIcon,
   HistoryIcon,
@@ -21,20 +19,16 @@ import {
 import type { ReactNode } from "react";
 
 import {
-  confidenceWithGloss,
   EVIDENCE_SOURCE_LABEL,
-  FAULT_TYPE_LABEL,
   formatDateTime,
   relativeTime,
-  UNCERTAIN_REASON_LABEL,
 } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ApiError } from "@/lib/api";
-import type { IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
+import type { IncidentContext, IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { PropagationPath } from "./evidence-cards";
 import { useNow } from "./hooks";
 import { IncidentInfoCard } from "./incident-info";
 import {
@@ -44,14 +38,13 @@ import {
   SIGNAL_LABEL,
   SOURCE_LABEL,
   topEvidence,
-  whyNotTop,
 } from "./overview";
-import { ProposalSection } from "./proposal-panel";
-import { NoActionBox } from "./rca-panel";
 import { Sparkline } from "./sparkline";
 import { buildTimeline } from "./timeline";
 
-export type DetailTab = "overview" | "suspects" | "analysis" | "alerts" | "evidence" | "sources" | "timeline" | "postmortem";
+import type { DetailTab } from "./detail-view";
+
+export type { DetailTab };
 
 function Section({
   title,
@@ -130,50 +123,6 @@ function Impact({ ctx, error, loading }: { ctx: IncidentContext | null; error: A
           </div>
         );
       })}
-    </div>
-  );
-}
-
-// ---------------- 3. Nguyên nhân ----------------
-function Cause({ incident, onTab }: { incident: IncidentDetail; onTab: (t: DetailTab) => void }) {
-  const rca = incident.rca;
-  if (!rca) {
-    const running = incident.status === "new" || incident.status === "diagnosing";
-    return <Muted>{running ? "Agent đang chẩn đoán; kết quả tự hiện khi xong." : "Chưa có kết quả chẩn đoán."}</Muted>;
-  }
-  const uncertain = rca.confidence === "uncertain" || !rca.root_cause;
-  const why = whyNotTop(rca);
-  return (
-    <div className="space-y-3">
-      {uncertain ? (
-        <div className="rounded-lg border border-dashed border-warning/60 bg-warning/5 p-3 text-sm">
-          <p className="flex items-center gap-2 font-semibold text-warning">
-            <CircleHelpIcon className="size-4" aria-hidden />
-            Chưa xác định
-          </p>
-          <p className="mt-1">{rca.uncertain_reason ? UNCERTAIN_REASON_LABEL[rca.uncertain_reason] : "Agent không đủ căn cứ để kết luận."}</p>
-        </div>
-      ) : (
-        <p className="flex flex-wrap items-center gap-2 text-sm">
-          <span className="font-mono text-base font-semibold text-critical">{rca.root_cause}</span>
-          {rca.fault_type ? <Badge variant="outline">{FAULT_TYPE_LABEL[rca.fault_type]}</Badge> : null}
-          <span className="text-muted-foreground">Độ tin cậy: {confidenceWithGloss(rca.confidence)}</span>
-        </p>
-      )}
-      {rca.summary ? <p className="text-sm leading-relaxed text-foreground">{rca.summary}</p> : null}
-      <PropagationPath incident={incident} />
-      {why ? (
-        <p className="rounded-lg bg-muted/60 p-3 text-sm">
-          <span className="font-medium">
-            Vì sao không phải <span className="font-mono">{why.suspect.service}</span> (điểm thống kê cao nhất,{" "}
-            {why.suspect.score.toFixed(2)})?
-          </span>{" "}
-          {why.reason ?? "Agent không ghi lý do loại."}
-          {why.evidenceIds.length ? <span className="text-muted-foreground"> [{why.evidenceIds.join(", ")}]</span> : null}{" "}
-          <MoreLink onClick={() => onTab("suspects")}>Top-5 & đã loại</MoreLink>
-        </p>
-      ) : null}
-      {!uncertain && rca.no_action ? <NoActionBox rca={rca} /> : null}
     </div>
   );
 }
@@ -303,16 +252,12 @@ export function OverviewPanel({
   ctx,
   ctxError,
   ctxLoading,
-  onProposalChange,
-  onRefresh,
   onTab,
 }: {
   incident: IncidentDetail;
   ctx: IncidentContext | null;
   ctxError: ApiError | null;
   ctxLoading: boolean;
-  onProposalChange: (p: Proposal) => void;
-  onRefresh: () => void;
   onTab: (t: DetailTab) => void;
 }) {
   const nowMs = useNow(30_000);
@@ -320,10 +265,6 @@ export function OverviewPanel({
     <div className="space-y-6 p-4">
       <Section title={`Ảnh hưởng người dùng${ctx?.impact_services.length ? ` · ${ctx.impact_services.join(", ")}` : ""}`} icon={ActivityIcon}>
         <Impact ctx={ctx} error={ctxError} loading={ctxLoading} />
-      </Section>
-
-      <Section title="Nguyên nhân" icon={CrosshairIcon} action={<MoreLink onClick={() => onTab("analysis")}>Phân tích AI</MoreLink>}>
-        <Cause incident={incident} onTab={onTab} />
       </Section>
 
       <div className="grid gap-6 @4xl:grid-cols-2">
@@ -344,11 +285,7 @@ export function OverviewPanel({
         </Section>
       </div>
 
-      {/* Card Đề xuất đầy đủ (Gửi duyệt / Duyệt / Từ chối, dry-run, rollback, tự tạo đề xuất) — "Mở đề xuất" cuộn tới đây. */}
-      <div className="grid items-start gap-6 @5xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <ProposalSection incident={incident} onProposalChange={onProposalChange} onRefresh={onRefresh} className="shadow-none" />
-        <IncidentInfoCard incident={incident} className="shadow-none" />
-      </div>
+      <IncidentInfoCard incident={incident} className="shadow-none @4xl:max-w-[calc(50%-0.75rem)]" />
     </div>
   );
 }

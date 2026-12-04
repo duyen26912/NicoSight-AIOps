@@ -316,6 +316,7 @@ export function IncidentChat({
                   key={m.id}
                   m={m}
                   compact
+                  plain
                   footer={
                     cited.length ? (
                       <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">

@@ -201,6 +201,27 @@ export function describeAction(
   return p.action === "scale" ? `${base} --replicas=${p.replicas ?? "?"}` : base;
 }
 
+/**
+ * Lệnh kubectl tương đương để hiện trong khung lệnh (copy được, chạy tay khi cần), vd.
+ * "kubectl -n boutique rollout restart deployment/paymentservice". Executor của backend gọi API Kubernetes bằng
+ * ServiceAccount riêng, không chạy lệnh này. null khi chưa đủ thông tin (delete pod chưa chốt pod).
+ */
+export function kubectlCommand(
+  p: Pick<Proposal, "action" | "target" | "replicas"> & Pick<Partial<Proposal>, "pod" | "revision" | "namespace">,
+): string | null {
+  const ns = `kubectl -n ${p.namespace || "boutique"}`;
+  switch (p.action) {
+    case "rollout_restart":
+      return `${ns} rollout restart deployment/${p.target}`;
+    case "scale":
+      return p.replicas != null ? `${ns} scale deployment/${p.target} --replicas=${p.replicas}` : null;
+    case "delete_pod":
+      return p.pod ? `${ns} delete pod/${p.pod}` : null;
+    case "rollout_undo":
+      return `${ns} rollout undo deployment/${p.target}${p.revision != null ? ` --to-revision=${p.revision}` : ""}`;
+  }
+}
+
 /** Thao tác viết bằng lời thường, vd. "Khởi động lại paymentservice". Lệnh kỹ thuật: `describeAction`. */
 export function actionSentence(p: Pick<Proposal, "action" | "target" | "replicas" | "previous_replicas"> & Partial<Pick<Proposal, "pod" | "revision">>): string {
   switch (p.action) {
