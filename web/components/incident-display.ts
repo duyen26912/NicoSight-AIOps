@@ -24,6 +24,7 @@ import {
   INCIDENT_STATUS_VI,
   MONTH_SHORT_VI,
   PROPOSAL_STATUS_VI,
+  SEVERITY_SEV,
   SEVERITY_VI,
 } from "@/lib/i18n";
 
@@ -67,8 +68,16 @@ export function affectedServices(incidents: Pick<Incident, "root_cause" | "servi
 /**
  * Mức độ của incident = mức cao nhất trong các alert đã gom (backend tính). Đúng 4 giá trị `Severity` của backend;
  * không dùng P1–P4 hay "High / Medium" (spec D6). `error` dùng token `--high` có sẵn (không đổi tên token).
+ * G5-36: nhãn ngắn là mã SEV (critical SEV0 … info SEV3); `SEVERITY_FULL` ("SEV0 · Nghiêm trọng") cho tooltip, bộ lọc.
  */
-export const SEVERITY_LABEL: Record<Severity, string> = SEVERITY_VI;
+export const SEVERITY_LABEL: Record<Severity, string> = SEVERITY_SEV;
+export const SEVERITY_NAME: Record<Severity, string> = SEVERITY_VI;
+export const SEVERITY_FULL: Record<Severity, string> = {
+  critical: `${SEVERITY_SEV.critical} · ${SEVERITY_VI.critical}`,
+  error: `${SEVERITY_SEV.error} · ${SEVERITY_VI.error}`,
+  warning: `${SEVERITY_SEV.warning} · ${SEVERITY_VI.warning}`,
+  info: `${SEVERITY_SEV.info} · ${SEVERITY_VI.info}`,
+};
 
 /** Badge đặc (solid): danh sách incident, header chi tiết. */
 export const SEVERITY_CLASS: Record<Severity, string> = {

@@ -785,15 +785,16 @@ function StageCard({
   const isHome = viewing === home;
   const homeLabel = props.progress.focus ? "Bước hiện tại" : "Kết quả";
   return (
-    <section aria-label={`${step.label}${isHome ? ` (${homeLabel.toLowerCase()})` : ""}`} aria-live="polite" className={cn(CARD, "space-y-4")}>
+    // G5-36: không bọc card, nội dung nằm thẳng trên nền trang; mép trên tiêu đề thẳng mép trên card Tiến trình.
+    <section aria-label={`${step.label}${isHome ? ` (${homeLabel.toLowerCase()})` : ""}`} aria-live="polite" className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-base font-semibold">
+        <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl leading-8 font-semibold tracking-tight">
           {step.label}
           {isHome ? (
             <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{homeLabel}</span>
           ) : null}
-          {step.at ? <span className="text-sm font-normal text-muted-foreground tabular-nums">{formatDateTime(step.at)}</span> : null}
-        </p>
+          {step.at ? <span className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums">{formatDateTime(step.at)}</span> : null}
+        </h2>
         {!isHome ? (
           <Button variant="ghost" size="sm" onClick={onBack}>
             <ArrowLeftIcon aria-hidden />

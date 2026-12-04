@@ -40,7 +40,13 @@ export const PROPOSAL_STATUS_VI: Record<ProposalStatus, string> = {
   escalated: "Chuyển cấp trên",
 };
 
-/** Mức độ alert / incident (4 giá trị backend; không dùng P1–P4, spec D6). */
+/**
+ * Mức độ alert / incident (4 giá trị backend; không dùng P1–P4, spec D6). Nhãn hiển thị là mã SEV (G5-36, quy ước của
+ * nhóm, bắt đầu từ SEV0 = nặng nhất), nghĩa tiếng Việt ở `SEVERITY_VI` dùng cho tooltip và bộ lọc.
+ */
+export const SEVERITY_SEV: Record<Severity, string> = { critical: "SEV0", error: "SEV1", warning: "SEV2", info: "SEV3" };
+
+/** Nghĩa tiếng Việt của từng mức. */
 export const SEVERITY_VI: Record<Severity, string> = {
   critical: "Nghiêm trọng",
   error: "Lỗi",

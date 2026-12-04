@@ -137,34 +137,47 @@ function Header({
   onRefresh: () => void;
 }) {
   const summary = incidentSummary(incident);
+  // G5-36: header gọn 2 dòng, mỗi dòng trái / phải:
+  //   [←] mã · SEV · trạng thái ………………………… IC: <người> [Nhận xử lý]
+  //       alert · giờ · số alert …………………… ● trạng thái cập nhật · giờ cập nhật [↻]
+  // Màn hẹp: phần bên phải rớt xuống dưới phần bên trái của cùng dòng.
   return (
-    <div className="flex shrink-0 flex-wrap items-start gap-3">
+    <div className="flex shrink-0 items-start gap-3">
       <BackLink />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
-            Incident <span className="font-mono">{incident.id}</span>
-          </h1>
-          <SeverityBadge severity={incident.severity} />
-          <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-mono text-xl font-semibold tracking-tight md:text-2xl">
+              <span className="sr-only">Incident </span>
+              {incident.id}
+            </h1>
+            <SeverityBadge severity={incident.severity} />
+            <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
+          </div>
+          {/* G5-21: Incident Commander — một người chịu trách nhiệm, chỉ IC gửi duyệt đề xuất. */}
+          <div className="ml-auto">
+            <CommanderControl incident={incident} onChanged={onCommanderChange} />
+          </div>
         </div>
-        {/* Dạng gọn: "ServiceLatencyHigh, phát hiện lúc 20 Th11, 09:30, gồm 1 alert" (không giây, không nguồn alert). */}
-        <p className="mt-(--title-gap) truncate text-sm text-muted-foreground">
-          {summary ? <span className="font-medium text-foreground">{summary}</span> : null}
-          {summary ? ", p" : "P"}hát hiện lúc {formatShortDateTime(incident.opened_at)}, gồm {alertCountLabel(incident.alert_ids.length)}
-        </p>
-        {/* G5-21: Incident Commander — một người chịu trách nhiệm, chỉ IC gửi duyệt đề xuất. */}
-        <div className="mt-2">
-          <CommanderControl incident={incident} onChanged={onCommanderChange} />
+        <div className="mt-(--title-gap) flex flex-wrap items-center gap-x-3 gap-y-1">
+          {/* "ServiceLatencyHigh · 20 Th11, 09:30 · 1 alert" (không giây, không nguồn alert). */}
+          <p className="min-w-0 truncate text-sm text-muted-foreground">
+            {summary ? <span className="font-medium text-foreground">{summary}</span> : null}
+            {summary ? " · " : null}
+            <span title="Thời điểm phát hiện">{formatShortDateTime(incident.opened_at)}</span>
+            {" · "}
+            {alertCountLabel(incident.alert_ids.length)}
+          </p>
+          {/* Trạng thái dữ liệu: phụ, chữ nhỏ, cùng dòng mô tả; nút làm mới nhỏ ngay cạnh. */}
+          <div className="ml-auto flex items-center gap-1.5">
+            <MetaLine className="text-xs text-muted-foreground">
+              <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
+            </MetaLine>
+            <Button variant="ghost" size="icon-sm" onClick={onRefresh} aria-label="Làm mới" title="Làm mới" disabled={loading}>
+              <RefreshCwIcon className={cn(fetching && !loading && "animate-spin")} aria-hidden />
+            </Button>
+          </div>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <MetaLine className="hidden text-xs text-muted-foreground sm:inline-flex">
-          <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
-        </MetaLine>
-        <Button variant="outline" size="icon-lg" className="bg-card" onClick={onRefresh} aria-label="Làm mới" disabled={loading}>
-          <RefreshCwIcon aria-hidden />
-        </Button>
       </div>
     </div>
   );
