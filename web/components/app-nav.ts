@@ -1,5 +1,5 @@
 // Menu chính của dashboard — dùng chung cho sidebar (theo nhóm, như template) và breadcrumb ở top bar.
-import { BotIcon, BrainIcon, FlaskConicalIcon, LayoutDashboardIcon, ScrollTextIcon, SettingsIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
+import { BotIcon, BrainIcon, CircleDollarSignIcon, FlaskConicalIcon,LayoutDashboardIcon, ScrollTextIcon, SettingsIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
 
 import { NAV_VI } from "@/lib/i18n";
 
@@ -23,6 +23,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/", label: NAV_VI.dashboard, icon: LayoutDashboardIcon },
       { href: "/audit", label: NAV_VI.audit, icon: ScrollTextIcon },
+      { href: "/finops", label: NAV_VI.finops, icon: CircleDollarSignIcon },
     ],
   },
   {
