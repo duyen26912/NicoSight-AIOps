@@ -24,11 +24,11 @@ function Wordmark() {
   );
 }
 
-// Trang đăng nhập luôn dùng giao diện sáng (không theo ThemeToggle), nên màu khai báo trực tiếp.
+// Trang đăng nhập luôn dùng giao diện sáng (không theo ThemeToggle): theme-light giữ token sáng, vẫn theo màu chủ đạo.
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next } = await searchParams;
   return (
-    <main className={`${montserrat.className} relative isolate flex flex-1 flex-col overflow-hidden bg-[#E4EEFF] text-[#111827] scheme-light`}>
+    <main className={`${montserrat.className} theme-light relative isolate flex flex-1 flex-col overflow-hidden bg-[#E4EEFF] text-[#111827] scheme-light`}>
       <Image src="/brand/login-background.webp" alt="" fill loading="eager" unoptimized className="-z-10 object-cover" />
 
       <header className="flex items-center gap-1.5 px-4 pt-4 sm:px-8 sm:pt-5">

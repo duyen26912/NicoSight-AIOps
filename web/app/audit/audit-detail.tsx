@@ -37,7 +37,7 @@ function Section({ icon: Icon, title, description, children }: { icon: LucideIco
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           {title}
         </h3>
-        {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}
+        {description ? <p className="mt-(--title-gap) text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {children}
     </section>
@@ -130,7 +130,7 @@ function DetailBody({ r }: { r: AuditRecord }) {
           <Field label="Đối tượng">{RESOURCE_LABEL[resourceType(r)]}</Field>
           {incident ? (
             <Field label="Incident">
-              <Link href={`/incidents/${incident}`} className="text-primary underline-offset-4 hover:underline">
+              <Link href={`/incidents/${incident}`} className="text-link underline-offset-4 hover:underline">
                 {incident}
               </Link>
             </Field>

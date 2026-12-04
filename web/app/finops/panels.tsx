@@ -21,7 +21,7 @@ const NUM = "text-right tabular-nums";
 function TableCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
     <Card className="min-w-0 gap-0 py-0">
-      <CardHeader className="gap-1 border-b py-4 md:px-6">
+      <CardHeader className="border-b py-4 md:px-6">
         <CardTitle className="text-base font-semibold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>
@@ -133,7 +133,7 @@ export function TopIncidentsCard({ items }: { items: IncidentCost[] }) {
                 <TableCell>
                   <Link
                     href={`/incidents/${encodeURIComponent(i.incident_id)}`}
-                    className="font-mono text-sm text-primary underline-offset-4 hover:underline"
+                    className="font-mono text-sm text-link"
                   >
                     {i.incident_id}
                   </Link>

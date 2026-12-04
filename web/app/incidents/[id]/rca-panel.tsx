@@ -67,7 +67,7 @@ function DiagnosisInfo({ rca }: { rca: RCAResult }) {
           href={rca.trace_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="mt-2 inline-flex items-center gap-1 text-xs text-primary underline-offset-4 hover:underline"
+          className="mt-2 inline-flex items-center gap-1 text-xs text-link"
         >
           Xem các bước agent trên Langfuse
           <ExternalLinkIcon className="size-3.5" aria-hidden />
@@ -115,7 +115,7 @@ export function NoActionBox({ rca }: { rca: RCAResult }) {
         <UserRoundCogIcon className="size-4" aria-hidden />
         Đã xác định nguyên nhân · Không có thao tác an toàn trong allowlist
       </p>
-      <p className="mt-1 text-xs font-medium text-muted-foreground">{NO_ACTION_REASON_LABEL[na.reason] ?? na.reason}</p>
+      <p className="mt-(--title-gap) text-xs font-medium text-muted-foreground">{NO_ACTION_REASON_LABEL[na.reason] ?? na.reason}</p>
       <p className="mt-2 leading-relaxed text-foreground">{na.explanation}</p>
       {na.suggested_steps.length ? (
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-foreground">

@@ -85,7 +85,7 @@ export function IncidentList() {
       <Card className="gap-0 py-0">
         {/* Tiêu đề + mô tả bên trái, tìm kiếm bên phải; hàng bộ lọc ở dưới đường kẻ. */}
         <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", FILTER_GRID)}>
-          <div className="flex min-w-0 flex-col gap-1 xl:col-span-6">
+          <div className="flex min-w-0 flex-col gap-(--title-gap) xl:col-span-6">
             <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
               Incident
               {data ? (
@@ -174,7 +174,8 @@ function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
         <Link
           href={`/incidents/${inc.id}`}
           onClick={(e) => e.stopPropagation()}
-          className="font-mono text-sm font-medium underline-offset-4 hover:underline"
+          // Mã incident luôn chữ đen (màu chữ chính), không đổi theo màu chủ đạo.
+          className="font-mono text-sm font-medium text-foreground no-underline hover:underline"
         >
           {inc.id}
         </Link>

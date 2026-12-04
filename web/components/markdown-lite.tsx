@@ -131,7 +131,7 @@ export function incidentHref(ref: string): string | null {
   return m ? `/incidents/${m[1]}` : null;
 }
 
-const LINK_CLASS = "text-primary underline-offset-2 hover:underline";
+const LINK_CLASS = "text-link";
 
 function IncidentLink({ href, children }: { href: string; children: ReactNode }) {
   return (

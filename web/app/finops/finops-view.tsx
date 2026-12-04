@@ -205,7 +205,7 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
       ) : (
         <>
           <Card>
-            <CardHeader className="gap-1">
+            <CardHeader>
               <CardTitle className="text-base font-semibold">Chi tiêu theo ngày</CardTitle>
               <CardDescription>{budgetDescription(view)}</CardDescription>
             </CardHeader>

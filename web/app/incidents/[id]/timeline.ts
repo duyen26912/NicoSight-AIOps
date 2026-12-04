@@ -10,7 +10,7 @@
 //     Không khớp được (vd. mốc đã bị ghi đè khi gửi duyệt lại) → để trống, không đoán.
 //   - proposal_expired · execution_finished · incident_resolved → Hệ thống (backend tự sinh, không do người).
 //   - commander_assigned (G5-21) → IC hiện tại khi `commander_since` khớp mốc (≤ 30 s); commander_transferred → để
-//     trống (người chuyển chỉ có trong audit, tab Hoạt động).
+//     trống (người chuyển chỉ có trong audit, mục Hoạt động).
 import { ACTOR_VI, TIMELINE_CATEGORY_VI, TIMELINE_VI } from "@/lib/i18n";
 import type { IncidentDetail, Proposal, TimelineEvent } from "@/lib/types";
 

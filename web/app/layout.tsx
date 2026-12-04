@@ -26,8 +26,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="vi" suppressHydrationWarning className={cn("h-full", "antialiased", geist.variable, geistMono.variable, "font-sans", inter.variable)}>
       <head>
-        {/* Áp giao diện sáng/tối đã lưu trước khi vẽ (ThemeToggle). */}
-        <Script id="theme-init" strategy="beforeInteractive">{`try{if(localStorage.getItem("theme")==="dark")document.documentElement.classList.add("dark")}catch(e){}`}</Script>
+        {/* Áp chế độ sáng / tối và màu chủ đạo đã lưu trước khi vẽ (khoá ở lib/theme.ts). */}
+        <Script id="theme-init" strategy="beforeInteractive">{`try{var d=document.documentElement,t=localStorage.getItem("theme"),a=localStorage.getItem("accent");if(t==="dark"||(t==="system"&&matchMedia("(prefers-color-scheme: dark)").matches))d.classList.add("dark");if(a==="black"||a==="orange")d.dataset.accent=a}catch(e){}`}</Script>
       </head>
       <body className="flex min-h-full flex-col">
         <AuthProvider>

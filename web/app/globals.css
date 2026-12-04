@@ -19,6 +19,31 @@
   --color-sidebar-primary: var(--sidebar-primary);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar: var(--sidebar);
+  --color-seq-1: var(--seq-1);
+  --color-seq-2: var(--seq-2);
+  --color-seq-3: var(--seq-3);
+  --color-seq-4: var(--seq-4);
+  --color-seq-5: var(--seq-5);
+  --color-seq-6: var(--seq-6);
+  --color-kpi-text: var(--kpi-text);
+  --color-kpi-muted: var(--kpi-muted);
+  --color-kpi-border: var(--kpi-border);
+  --color-kpi-blue: var(--kpi-blue);
+  --color-kpi-blue-bg: var(--kpi-blue-bg);
+  --color-kpi-good: var(--kpi-good);
+  --color-kpi-good-bg: var(--kpi-good-bg);
+  --color-kpi-bad: var(--kpi-bad);
+  --color-kpi-bad-bg: var(--kpi-bad-bg);
+  --color-trend-opened: var(--trend-opened);
+  --color-active: var(--active);
+  --color-brand: var(--brand);
+  --color-link: var(--link);
+  --color-conf-high: var(--conf-high);
+  --color-conf-medium: var(--conf-medium);
+  --color-conf-uncertain: var(--conf-uncertain);
+  --color-approve: var(--approve);
+  --color-approve-hover: var(--approve-hover);
+  --color-active-foreground: var(--active-foreground);
   --color-chart-5: var(--chart-5);
   --color-chart-4: var(--chart-4);
   --color-chart-3: var(--chart-3);
@@ -52,7 +77,7 @@
   --color-high-foreground: var(--high-foreground);
   --color-progress: var(--progress);
   --color-progress-foreground: var(--progress-foreground);
-  --shadow-card: 0 1px 2px 0 oklch(0.21 0.034 264.665 / 0.04), 0 1px 3px 0 oklch(0.21 0.034 264.665 / 0.05);
+  --shadow-card: 0 1px 2px 0 rgb(0 0 0 / 0.03);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -62,116 +87,314 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* NicoSight Blue Theme: nền trắng, chữ đen, trung tính xám; xanh dương là màu chủ đạo. Mọi màu UI đi qua token này.
+   .theme-light: ép giao diện sáng cho một cây con (trang đăng nhập không theo ThemeToggle). */
+.theme-light,
 :root {
-  /* Brand NicoSight: sky → blue → indigo (logo gradient), chữ navy. Mọi màu UI đi qua token này. */
   --app-header-height: 3.5rem;
-  --background: oklch(0.984 0.003 247.858);
-  --foreground: oklch(0.21 0.034 264.665);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.034 264.665);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.034 264.665);
-  --primary: oklch(0.546 0.215 262.881);
-  --primary-foreground: oklch(0.985 0.01 255);
-  --secondary: oklch(0.968 0.007 247.896);
-  --secondary-foreground: oklch(0.279 0.041 260.031);
-  --muted: oklch(0.968 0.007 247.896);
-  /* Chữ phụ: slate-600 (~7.5:1 trên nền trắng) — đậm hơn slate-500 cũ (~4.8:1) cho dễ đọc. */
-  --muted-foreground: oklch(0.446 0.043 257.281);
-  --accent: oklch(0.955 0.026 254.6);
-  --accent-foreground: oklch(0.488 0.217 264.376);
+  /* Khoảng cách dọc giữa tiêu đề và dòng mô tả (card, section, đầu trang, hộp thoại). */
+  --title-gap: 4px;
+  --background: #fafafa;
+  --foreground: #171717;
+  --card: #ffffff;
+  --card-foreground: #171717;
+  --popover: #ffffff;
+  --popover-foreground: #171717;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --secondary: #f5f5f5;
+  --secondary-foreground: #171717;
+  --muted: #f5f5f5;
+  --muted-foreground: #737373;
+  /* Hover / mục đang trỏ trong menu. */
+  --accent: #eff6ff;
+  --accent-foreground: #1d4ed8;
+  /* Mục đang chọn (tab dạng nút, thẻ KPI): nền xanh, chữ và icon trắng. */
+  /* Xanh nhận diện NicoSight của logo (chữ "Sight"). */
+  --brand: oklch(0.546 0.215 262.881);
+  --active: #2563eb;
+  --active-foreground: #ffffff;
+  --border: #e5e5e5;
+  --input: #e5e5e5;
+  --ring: #3b82f6;
+  /* Màu chữ và đường gạch chân của liên kết. */
+  --link: #1d4ed8;
+  --link-underline: #93c5fd;
+  /* Trạng thái (docs/g1/03_wireframe_ui_flow.md §3): đỏ critical · cam high · vàng chờ · xanh lá thành công ·
+     thông tin / đang chạy: xanh dương. */
   --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.929 0.013 255.508);
-  --input: oklch(0.912 0.015 255.5);
-  --ring: oklch(0.623 0.214 259.815);
-  /* Trạng thái (docs/g1/03_wireframe_ui_flow.md §3): đỏ critical · cam high · vàng chờ · xanh lá thành công · xanh dương thông tin. */
   --success: oklch(0.56 0.13 160);
-  --success-foreground: oklch(0.985 0.01 160);
+  --success-foreground: #ffffff;
   --warning: oklch(0.62 0.15 60);
-  --warning-foreground: oklch(0.99 0.02 90);
-  --info: oklch(0.56 0.15 245);
-  --info-foreground: oklch(0.985 0.01 245);
+  --warning-foreground: #ffffff;
+  --info: #2563eb;
+  --info-foreground: #ffffff;
   /* Severity critical tách khỏi --destructive (nút hành động nguy hiểm), spec F5 / 7.2: #D9223A. */
   --critical: oklch(0.572 0.213 21.7);
-  --critical-foreground: oklch(0.985 0.01 27);
+  --critical-foreground: #ffffff;
   --high: oklch(0.646 0.2 41.116);
-  --high-foreground: oklch(0.985 0.01 41);
-  --progress: oklch(0.541 0.247 293.009);
-  --progress-foreground: oklch(0.985 0.01 293);
-  /* Dải xanh tuần tự (nhạt → đậm) cho biểu đồ tròn Phân bố trạng thái ở Tổng quan, cùng tông xanh thương hiệu. */
-  --blue-1: oklch(0.87 0.06 248);
-  --blue-2: oklch(0.77 0.1 251);
-  --blue-3: oklch(0.67 0.14 255);
-  --blue-4: oklch(0.57 0.18 259);
-  --blue-5: oklch(0.47 0.19 263);
-  --blue-6: oklch(0.37 0.15 266);
-  --chart-1: oklch(0.546 0.215 262.881);
-  --chart-2: oklch(0.715 0.143 237.323);
-  --chart-3: oklch(0.511 0.23 276.966);
+  --high-foreground: #ffffff;
+  --progress: #1e40af;
+  --progress-foreground: #ffffff;
+  /* Dải xanh tuần tự (nhạt → đậm) cho biểu đồ tròn Phân bố trạng thái ở Tổng quan. */
+  --seq-1: #bfdbfe;
+  --seq-2: #93c5fd;
+  --seq-3: #60a5fa;
+  --seq-4: #3b82f6;
+  --seq-5: #2563eb;
+  --seq-6: #1e40af;
+  /* Chuỗi dữ liệu biểu đồ: ba sắc xanh; chart-4 / chart-5 dành cho cảnh báo / thành công. */
+  --chart-1: #2563eb;
+  --chart-2: #60a5fa;
+  --chart-3: #93c5fd;
   --chart-4: oklch(0.769 0.165 70.08);
   --chart-5: oklch(0.696 0.17 162.48);
+  /* Hai cột Xu hướng sự cố (Tổng quan), dùng chung cho sáng và tối: mới = hổ phách, đã xử lý = xanh lá. */
+  --trend-opened: #e5a000;
+  --trend-resolved: #16a36a;
+  /* Nút Duyệt ở Tổng quan, dùng chung cho sáng và tối. */
+  --approve: #16a36a;
+  --approve-hover: #128052;
+  /* Khu KPI của Tổng quan: bảng màu riêng theo mẫu thiết kế, CHỈ dùng ở đây. */
+  --kpi-text: #0f172a;
+  --kpi-muted: #64748b;
+  --kpi-border: #e2e8f0;
+  --kpi-blue: #2563eb;
+  --kpi-blue-bg: #eff6ff;
+  --kpi-good: #16a34a;
+  --kpi-good-bg: #dcfce7;
+  --kpi-bad: #dc2626;
+  --kpi-bad-bg: #fee2e2;
+  /* Vòng Chất lượng chẩn đoán AI: cao = xanh đậm, trung bình = xanh vừa, không chắc = xanh nhạt. */
+  --conf-high: #1e3a8a;
+  --conf-medium: #3b82f6;
+  --conf-uncertain: #bfdbfe;
   --radius: 0.625rem;
-  /* Bản thử: chỉ sidebar theo kiểu FinSet (nền xanh nhạt, mục chọn dạng viên thuốc); phần nội dung giữ nguyên. */
-  --sidebar: oklch(0.962 0.02 255);
-  --sidebar-foreground: oklch(0.372 0.044 257.287);
-  --sidebar-primary: oklch(0.546 0.215 262.881);
-  --sidebar-primary-foreground: oklch(0.985 0.01 255);
-  --sidebar-accent: oklch(0.925 0.04 257);
-  --sidebar-accent-foreground: oklch(0.488 0.217 264.376);
-  --sidebar-border: oklch(0.915 0.02 255);
-  --sidebar-ring: oklch(0.623 0.214 259.815);
+  --sidebar: #ffffff;
+  --sidebar-foreground: #404040;
+  /* Mục đang chọn của sidebar: nền xanh nhạt, chữ và icon xanh đậm. */
+  --sidebar-primary: #dbeafe;
+  --sidebar-primary-foreground: #1d4ed8;
+  --sidebar-accent: #eff6ff;
+  --sidebar-accent-foreground: #1d4ed8;
+  --sidebar-border: #e5e5e5;
+  --sidebar-ring: #3b82f6;
 }
 
 .dark {
-  --background: oklch(0.17 0.025 265);
-  --foreground: oklch(0.968 0.007 247.896);
-  --card: oklch(0.215 0.03 265);
-  --card-foreground: oklch(0.968 0.007 247.896);
-  --popover: oklch(0.215 0.03 265);
-  --popover-foreground: oklch(0.968 0.007 247.896);
-  --primary: oklch(0.623 0.214 259.815);
-  --primary-foreground: oklch(0.985 0.01 255);
-  --secondary: oklch(0.279 0.035 260);
-  --secondary-foreground: oklch(0.968 0.007 247.896);
-  --muted: oklch(0.279 0.035 260);
-  --muted-foreground: oklch(0.76 0.035 256.788);
-  --accent: oklch(0.3 0.06 262);
-  --accent-foreground: oklch(0.882 0.059 254.128);
+  color-scheme: dark;
+  /* Chấm chọn màu "Đen" ở Cài đặt: nền tối thì bảng này dùng điểm nhấn sáng. */
+  --swatch-black: #fafafa;
+  --conf-high: #1d4ed8;
+  --conf-medium: #60a5fa;
+  --conf-uncertain: #dbeafe;
+  --kpi-text: #f8fafc;
+  --kpi-muted: #a3a3a3;
+  --kpi-border: rgb(255 255 255 / 10%);
+  --kpi-blue: #60a5fa;
+  --kpi-blue-bg: rgb(37 99 235 / 18%);
+  --kpi-good: #4ade80;
+  --kpi-good-bg: rgb(22 163 74 / 18%);
+  --kpi-bad: #f87171;
+  --kpi-bad-bg: rgb(220 38 38 / 18%);
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #141414;
+  --card-foreground: #fafafa;
+  --popover: #171717;
+  --popover-foreground: #fafafa;
+  --primary: #60a5fa;
+  --primary-foreground: #0a0a0a;
+  --secondary: #262626;
+  --secondary-foreground: #fafafa;
+  --muted: #212121;
+  --muted-foreground: #a3a3a3;
+  --accent: #172554;
+  --accent-foreground: #dbeafe;
+  --brand: oklch(0.623 0.214 259.815);
+  --active: #1d4ed8;
+  --active-foreground: #ffffff;
+  --border: rgb(255 255 255 / 10%);
+  --input: rgb(255 255 255 / 15%);
+  --ring: #60a5fa;
+  --link: #93c5fd;
+  --link-underline: #3b82f6;
   --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.623 0.214 259.815);
   --success: oklch(0.765 0.15 163);
   --success-foreground: oklch(0.2 0.04 163);
   --warning: oklch(0.82 0.15 80);
   --warning-foreground: oklch(0.25 0.05 70);
-  --info: oklch(0.746 0.14 237);
-  --info-foreground: oklch(0.2 0.04 240);
+  --info: #60a5fa;
+  --info-foreground: #0b1220;
   --critical: oklch(0.669 0.184 15.7);
-  --critical-foreground: oklch(0.985 0.01 27);
+  --critical-foreground: #ffffff;
   --high: oklch(0.75 0.18 50);
   --high-foreground: oklch(0.2 0.05 50);
-  --progress: oklch(0.714 0.203 305.504);
-  --progress-foreground: oklch(0.2 0.05 300);
-  --blue-1: oklch(0.92 0.04 248);
-  --blue-2: oklch(0.83 0.08 251);
-  --blue-3: oklch(0.73 0.12 255);
-  --blue-4: oklch(0.63 0.16 259);
-  --blue-5: oklch(0.53 0.18 263);
-  --blue-6: oklch(0.43 0.16 266);
-  --chart-1: oklch(0.623 0.214 259.815);
-  --chart-2: oklch(0.746 0.14 237);
-  --chart-3: oklch(0.585 0.233 277.117);
+  --progress: #93c5fd;
+  --progress-foreground: #0b1220;
+  --seq-1: #dbeafe;
+  --seq-2: #bfdbfe;
+  --seq-3: #93c5fd;
+  --seq-4: #60a5fa;
+  --seq-5: #3b82f6;
+  --seq-6: #1d4ed8;
+  --chart-1: #60a5fa;
+  --chart-2: #3b82f6;
+  --chart-3: #1d4ed8;
   --chart-4: oklch(0.82 0.15 80);
   --chart-5: oklch(0.765 0.15 163);
-  --sidebar: oklch(0.2 0.028 265);
-  --sidebar-foreground: oklch(0.869 0.022 252.894);
-  --sidebar-primary: oklch(0.623 0.214 259.815);
-  --sidebar-primary-foreground: oklch(0.985 0.01 255);
-  --sidebar-accent: oklch(0.3 0.06 262);
-  --sidebar-accent-foreground: oklch(0.882 0.059 254.128);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.623 0.214 259.815);
+  --sidebar: #141414;
+  --sidebar-foreground: #d4d4d4;
+  --sidebar-primary: #1e3a8a;
+  --sidebar-primary-foreground: #dbeafe;
+  --sidebar-accent: #172554;
+  --sidebar-accent-foreground: #dbeafe;
+  --sidebar-border: rgb(255 255 255 / 10%);
+  --sidebar-ring: #60a5fa;
+}
+
+/* Màu chủ đạo chọn ở Cài đặt (lib/theme.ts). :root là xanh; đen và cam chỉ khai báo lại token điểm nhấn,
+   màu trạng thái đỏ / cam / vàng / xanh lá giữ nguyên. Khối tối phải đứng sau khối sáng (cùng độ ưu tiên). */
+:root[data-accent="black"],
+[data-accent="black"] .theme-light {
+  --primary: #171717;
+  --primary-foreground: #ffffff;
+  --accent: #f5f5f5;
+  --accent-foreground: #171717;
+  --active: #171717;
+  --active-foreground: #ffffff;
+  --ring: #737373;
+  --link: #171717;
+  --link-underline: #a3a3a3;
+  --info: #262626;
+  --info-foreground: #ffffff;
+  --progress: #525252;
+  --progress-foreground: #ffffff;
+  --seq-1: #d4d4d4;
+  --seq-2: #b8b8b8;
+  --seq-3: #969696;
+  --seq-4: #737373;
+  --seq-5: #4a4a4a;
+  --seq-6: #171717;
+  --chart-1: #171717;
+  --chart-2: #737373;
+  --chart-3: #a3a3a3;
+  --kpi-blue: #171717;
+  --kpi-blue-bg: #f5f5f5;
+  --conf-high: #171717;
+  --conf-medium: #737373;
+  --conf-uncertain: #d4d4d4;
+  --sidebar-primary: #eeeeee;
+  --sidebar-primary-foreground: #171717;
+  --sidebar-accent: #f5f5f5;
+  --sidebar-accent-foreground: #171717;
+  --sidebar-ring: #737373;
+}
+
+:root[data-accent="orange"],
+[data-accent="orange"] .theme-light {
+  --primary: #f97316;
+  --primary-foreground: #ffffff;
+  --accent: #fff7ed;
+  --accent-foreground: #c2410c;
+  --active: #f97316;
+  --active-foreground: #ffffff;
+  --ring: #fb923c;
+  --link: #c2410c;
+  --link-underline: #fdba74;
+  --info: #2563eb;
+  --info-foreground: #ffffff;
+  --progress: #1e40af;
+  --progress-foreground: #ffffff;
+  --seq-1: #fed7aa;
+  --seq-2: #fdba74;
+  --seq-3: #fb923c;
+  --seq-4: #f97316;
+  --seq-5: #ea580c;
+  --seq-6: #9a3412;
+  --chart-1: #f97316;
+  --chart-2: #fb923c;
+  --chart-3: #fdba74;
+  --kpi-blue: #f97316;
+  --kpi-blue-bg: #fff7ed;
+  --conf-high: #9a3412;
+  --conf-medium: #f97316;
+  --conf-uncertain: #fed7aa;
+  --sidebar-primary: #ffedd5;
+  --sidebar-primary-foreground: #c2410c;
+  --sidebar-accent: #fff7ed;
+  --sidebar-accent-foreground: #c2410c;
+  --sidebar-ring: #fb923c;
+}
+
+.dark[data-accent="black"] {
+  --primary: #fafafa;
+  --primary-foreground: #171717;
+  --accent: #262626;
+  --accent-foreground: #fafafa;
+  --active: #fafafa;
+  --active-foreground: #171717;
+  --ring: #a3a3a3;
+  --link: #fafafa;
+  --link-underline: #737373;
+  --info: #e5e5e5;
+  --info-foreground: #171717;
+  --progress: #bdbdbd;
+  --progress-foreground: #171717;
+  --seq-1: #ededed;
+  --seq-2: #cfcfcf;
+  --seq-3: #ababab;
+  --seq-4: #878787;
+  --seq-5: #636363;
+  --seq-6: #424242;
+  --chart-1: #ededed;
+  --chart-2: #8f8f8f;
+  --chart-3: #5c5c5c;
+  --kpi-blue: #ededed;
+  --kpi-blue-bg: rgb(255 255 255 / 8%);
+  --conf-high: #ededed;
+  --conf-medium: #8f8f8f;
+  --conf-uncertain: #5c5c5c;
+  --sidebar-primary: #2e2e2e;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-ring: #a3a3a3;
+}
+
+.dark[data-accent="orange"] {
+  --primary: #f97316;
+  --primary-foreground: #0a0a0a;
+  --accent: #431407;
+  --accent-foreground: #ffedd5;
+  --active: #c2410c;
+  --active-foreground: #ffffff;
+  --ring: #fb923c;
+  --link: #fdba74;
+  --link-underline: #f97316;
+  --info: #60a5fa;
+  --info-foreground: #0b1220;
+  --progress: #93c5fd;
+  --progress-foreground: #0b1220;
+  --seq-1: #ffedd5;
+  --seq-2: #fed7aa;
+  --seq-3: #fdba74;
+  --seq-4: #fb923c;
+  --seq-5: #f97316;
+  --seq-6: #c2410c;
+  --chart-1: #f97316;
+  --chart-2: #ea580c;
+  --chart-3: #9a3412;
+  --kpi-blue: #fb923c;
+  --kpi-blue-bg: rgb(249 115 22 / 18%);
+  --conf-high: #c2410c;
+  --conf-medium: #fb923c;
+  --conf-uncertain: #ffedd5;
+  --sidebar-primary: #7c2d12;
+  --sidebar-primary-foreground: #ffedd5;
+  --sidebar-accent: #431407;
+  --sidebar-accent-foreground: #ffedd5;
+  --sidebar-ring: #fb923c;
 }
 
 @layer base {
@@ -217,4 +440,15 @@
 
 @utility animate-shake {
   animation: shake 0.5s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Liên kết trong nội dung: chữ và gạch chân xanh, đậm lên khi rê chuột. */
+@utility text-link {
+  color: var(--link);
+  text-decoration-line: underline;
+  text-decoration-color: var(--link-underline);
+  text-underline-offset: 3px;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
 }
