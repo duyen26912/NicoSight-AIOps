@@ -201,6 +201,46 @@ def test_action_appropriate_by_label_fault(fault, action, expected):
     assert measure.action_appropriate(fault, action) is expected
 
 
+def _quiet(tmp_path, **over):
+    q = {"start": "2026-12-03T15:00:00+00:00", "end": "2026-12-03T23:00:00+00:00", "hours": 8,
+         "observed_hours": 8.0, "complete": True, "backend": {"image": "img"}, "backends": [{"uid": "u"}],
+         "chaos_violations": [], "gaps": [], "host": [{"mem_available_mb": 2100, "load1": 0.4}],
+         "incidents": [{"id": "inc-q", "services": ["frontend"], "opened_at": "2026-12-03T18:00:00+00:00",
+                        "status": "resolved", "title": "x"}]}
+    q.update(over)
+    b = tmp_path / "q1"
+    b.mkdir(parents=True, exist_ok=True)
+    (b / "quiet.json").write_text(json.dumps(q), encoding="utf-8")
+    return b
+
+
+def test_quiet_only_batch_scored_into_own_report_section(tmp_path):
+    """G5-13: đợt không có plan.yaml chỉ chấm fp_per_8h, ghi mục QUIET, không đụng mục MVP-19."""
+    res = tmp_path / "r"
+    res.mkdir()
+    keep = f"intro\n{measure.REPORT_BEGIN}\nb1 table\n{measure.REPORT_END}\n"
+    (res / "report.md").write_text(keep, encoding="utf-8")
+    b = _quiet(tmp_path)
+    assert measure.main([str(b), "--results", str(res)]) == 0
+    assert json.loads((b / "score.json").read_text(encoding="utf-8"))["quiet"]["fp_per_8h"] == 1.0
+    text = (res / "report.md").read_text(encoding="utf-8")
+    assert text.startswith(keep) and "`inc-q`" in text and "1.0** (PASS" in text
+    _quiet(tmp_path, incidents=[])
+    measure.main([str(b), "--results", str(res)])
+    text = (res / "report.md").read_text(encoding="utf-8")
+    assert text.count(measure.QUIET_BEGIN) == 1 and "0.0** (PASS" in text and "`inc-q`" not in text
+
+
+def test_quiet_from_other_batch_and_interrupted_quiet_is_missing(tmp_path):
+    b = _batch(tmp_path, quiet=False)
+    q = _quiet(tmp_path)
+    measure.main([str(b), "--results", str(tmp_path / "r"), "--no-report", "--quiet", str(q)])
+    assert json.loads((b / "score.json").read_text(encoding="utf-8"))["metrics"]["detection.fp_per_8h"] == 1.0
+    _quiet(tmp_path, complete=False, observed_hours=2.5)
+    measure.main([str(b), "--results", str(tmp_path / "r"), "--no-report", "--quiet", str(q)])
+    assert json.loads((b / "score.json").read_text(encoding="utf-8"))["status"]["detection.fp_per_8h"] == "MISSING"
+
+
 def test_change_evidence_is_scored_per_case():
     """G5-26.3: thay đổi của service nhãn có trong evidence (seen) / được agent trích (cited)."""
     rca = _rca("productcatalogservice", "delay", ["productcatalogservice", "frontend"])

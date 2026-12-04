@@ -1,6 +1,10 @@
 """Chấm điểm một đợt benchmark live (MVP-19) theo eval/mvp_metrics.md + eval/thresholds.yaml.
 
-    python eval/live/measure.py eval/live/runs/<batch> [--no-report] [--labels-out labels.yaml]
+    python eval/live/measure.py eval/live/runs/<batch> [--no-report] [--labels-out labels.yaml] [--quiet runs/q1]
+
+Đợt chỉ có `quiet.json` (không có `plan.yaml`, G5-13) được chấm riêng: chỉ `detection.fp_per_8h`, ghi vào
+`<batch>/score.json` và mục "Quiet" trong report.md (marker QUIET), không đụng mục MVP-19. `--quiet` lấy
+`quiet.json` của đợt quiet riêng đó cho đợt có tiêm (vd. b2).
 
 Đầu vào (do eval/live/run_bench.py sinh): `plan.yaml` (nhãn), `cases/<case>.json` (snapshot), `quiet.json`
 (nếu đã chạy lệnh quiet).
@@ -33,6 +37,8 @@ THRESHOLDS = ROOT / "eval" / "thresholds.yaml"
 RESULTS = ROOT / "eval" / "results"
 REPORT_BEGIN = "<!-- MVP-19:BEGIN -->"
 REPORT_END = "<!-- MVP-19:END -->"
+QUIET_BEGIN = "<!-- QUIET:BEGIN -->"
+QUIET_END = "<!-- QUIET:END -->"
 
 # eval/mvp_metrics.md §1: nhãn nới (chỉ báo cáo).
 LENIENT = {"redis-network-loss": {"cartservice"}, "checkout-payment-partition": {"paymentservice"}}
@@ -189,7 +195,7 @@ def aggregate(rows: list[dict], quiet: dict | None) -> tuple[dict, dict]:
     m: dict = {"n": len(used), "n_excluded": len(rows) - len(used)}
     m["detection.one_incident_rate"] = _rate([r["n_incidents"] == 1 for r in used])
     m["detection.miss_rate"] = _rate([r["n_incidents"] == 0 for r in used])
-    if quiet and quiet.get("hours"):
+    if quiet and quiet.get("hours") and quiet.get("complete", True):  # lượt bị ngắt không thành số báo cáo
         m["detection.fp_per_8h"] = round(len(quiet["incidents"]) * 8 / quiet["hours"], 2)
     det = [r["detection_s"] for r in detected]
     dg = [r["diagnosis_s"] for r in detected]
@@ -363,17 +369,17 @@ def render_environment(rows: list[dict], env: dict) -> list[str]:
     return out
 
 
-def update_report(path: Path, section: str) -> None:
+def update_report(path: Path, section: str, begin: str = REPORT_BEGIN, end: str = REPORT_END) -> None:
     """Thay mục giữa 2 marker; chưa có thì nối cuối. Marker lệch thì dừng để người sửa tay."""
     text = path.read_text(encoding="utf-8") if path.exists() else ""
-    nb, ne = text.count(REPORT_BEGIN), text.count(REPORT_END)
+    nb, ne = text.count(begin), text.count(end)
     if nb == ne == 0:
         text = text.rstrip("\n") + ("\n\n" if text else "") + section + "\n"
-    elif nb == ne == 1 and text.index(REPORT_BEGIN) < text.index(REPORT_END):
-        head, rest = text.split(REPORT_BEGIN, 1)
-        text = head + section + rest.split(REPORT_END, 1)[1]
+    elif nb == ne == 1 and text.index(begin) < text.index(end):
+        head, rest = text.split(begin, 1)
+        text = head + section + rest.split(end, 1)[1]
     else:
-        raise SystemExit(f"{path}: marker MVP-19 bị lệch ({nb} BEGIN, {ne} END), sửa tay rồi chạy lại")
+        raise SystemExit(f"{path}: marker {begin} bị lệch ({nb} BEGIN, {ne} END), sửa tay rồi chạy lại")
     path.write_text(text, encoding="utf-8")
 
 
@@ -389,15 +395,77 @@ def environment(snaps: list[dict], rows: list[dict]) -> dict:
     }
 
 
+def quiet_summary(quiet: dict) -> dict:
+    """Tóm tắt lượt quiet: FP / 8 giờ chỉ tính khi lượt chạy đủ (`complete`) và không có chaos chen vào."""
+    host = quiet.get("host") or []
+    hours = quiet.get("observed_hours") or quiet.get("hours")
+    incs = quiet.get("incidents") or []
+    return {
+        "start": quiet.get("start"), "end": quiet.get("end"), "hours": hours,
+        "complete": quiet.get("complete", True), "chaos_violations": len(quiet.get("chaos_violations") or []),
+        "gaps": len(quiet.get("gaps") or []), "backend_changes": max(len(quiet.get("backends") or [1]) - 1, 0),
+        "image": (quiet.get("backend") or {}).get("image"),
+        "incidents": [{"id": i.get("id"), "services": i.get("services"), "opened_at": i.get("opened_at"),
+                       "status": i.get("status"), "title": i.get("title")} for i in incs],
+        "fp_per_8h": round(len(incs) * 8 / hours, 2) if hours else None,
+        "mem_min_mb": min((h["mem_available_mb"] for h in host if "mem_available_mb" in h), default=None),
+        "load_max": max((h["load1"] for h in host if "load1" in h), default=None),
+    }
+
+
+def render_quiet(batch: str, q: dict, thresholds: dict) -> str:
+    rule = thresholds["live"]["detection.fp_per_8h"]
+    status = check({"detection.fp_per_8h": q["fp_per_8h"]}, {"live": {"detection.fp_per_8h": rule}})
+    valid = q["complete"] and not q["chaos_violations"] and not q["backend_changes"]
+    lines = [
+        QUIET_BEGIN,
+        f"#### Quiet — đợt `{batch}`",
+        "",
+        "> Sinh bởi `eval/live/measure.py` từ `quiet.json` (`eval/live/run_bench.py quiet`).",
+        "",
+        f"- Thời gian: {q['start']} → {q['end']} ({q['hours']} giờ){'' if q['complete'] else ', **chưa xong / bị ngắt**'}.",
+        f"- Backend: `{q['image']}`; đổi / restart trong lượt: {q['backend_changes']}; vòng lỗi API: {q['gaps']}; "
+        f"chaos chen vào: {q['chaos_violations']} lần.",
+        f"- Host: RAM trống tối thiểu {q['mem_min_mb']} MB, load1 tối đa {q['load_max']}.",
+        f"- **`detection.fp_per_8h` = {q['fp_per_8h']}** ({status['detection.fp_per_8h']}, ngưỡng {rule['op']} "
+        f"{rule['value']}; {len(q['incidents'])} incident)"
+        f"{'' if valid else ' — lượt không hợp lệ, không dùng làm số báo cáo'}.",
+    ]
+    if q["incidents"]:
+        lines += ["", "| Incident | Mở lúc | Service | Trạng thái | Tiêu đề |", "|---|---|---|---|---|"]
+        lines += [f"| `{i['id']}` | {i['opened_at']} | {', '.join(i['services'] or [])} | {i['status']} | "
+                  f"{i['title'] or ''} |" for i in q["incidents"]]
+    lines.append(QUIET_END)
+    return "\n".join(lines)
+
+
+def main_quiet(bdir: Path, args) -> int:
+    quiet = json.loads((bdir / "quiet.json").read_text(encoding="utf-8"))
+    thresholds = yaml.safe_load(THRESHOLDS.read_text(encoding="utf-8"))
+    q = quiet_summary(quiet)
+    (bdir / "score.json").write_text(json.dumps({"batch": bdir.name, "quiet": q}, ensure_ascii=False, indent=1),
+                                     encoding="utf-8")
+    section = render_quiet(bdir.name, q, thresholds)
+    args.results.mkdir(parents=True, exist_ok=True)
+    if not args.no_report:
+        update_report(args.results / "report.md", section, QUIET_BEGIN, QUIET_END)
+    print(f"{bdir.name}: fp_per_8h = {q['fp_per_8h']} ({len(q['incidents'])} incident / {q['hours']} giờ, "
+          f"complete={q['complete']})")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("batch_dir", type=Path)
     ap.add_argument("--no-report", action="store_true", help="Không sửa eval/results/report.md")
     ap.add_argument("--labels-out", type=Path)
     ap.add_argument("--results", type=Path, default=RESULTS)
+    ap.add_argument("--quiet", type=Path, help="Thư mục đợt quiet riêng (lấy quiet.json ở đó)")
     args = ap.parse_args(argv)
 
     bdir = args.batch_dir
+    if not (bdir / "plan.yaml").exists() and (bdir / "quiet.json").exists():
+        return main_quiet(bdir, args)
     plan = yaml.safe_load((bdir / "plan.yaml").read_text(encoding="utf-8"))
     order = {c["id"]: i for i, c in enumerate(plan["cases"])}
     snaps = [json.loads(p.read_text(encoding="utf-8")) for p in (bdir / "cases").glob("*.json")]
@@ -405,7 +473,7 @@ def main(argv: list[str] | None = None) -> int:
     planned = {c["id"]: c for c in plan["cases"]}
     for s in snaps:  # nhãn lấy từ plan đã commit, không tin bản sao trong snapshot
         s["case"] = planned[s["case"]["id"]]
-    quiet_p = bdir / "quiet.json"
+    quiet_p = (args.quiet or bdir) / "quiet.json"
     quiet = json.loads(quiet_p.read_text(encoding="utf-8")) if quiet_p.exists() else None
     thresholds = yaml.safe_load(THRESHOLDS.read_text(encoding="utf-8"))
 

@@ -230,6 +230,50 @@ def test_read_signals_drops_nan_and_rejects_missing_signal(tmp_path, monkeypatch
     assert mod.read_signals() is None
 
 
+def test_quiet_without_plan_survives_api_errors_and_writes_partial(tmp_path, monkeypatch):
+    """G5-13: đợt chỉ quiet không cần plan.yaml; lỗi API tạm thời không dừng lượt; quiet.json ghi dần."""
+    mod = _mod(tmp_path)
+    t0 = datetime(2026, 12, 3, 15, tzinfo=UTC)
+    clock = {"t": t0}
+    monkeypatch.setattr(mod, "now", lambda: clock["t"])
+    monkeypatch.setattr(mod.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + timedelta(seconds=s)))
+    monkeypatch.setattr(mod, "backend_url", lambda: "http://x")
+    monkeypatch.setattr(mod, "password_for", lambda u: "pw")
+    monkeypatch.setattr(mod, "backend_pod", lambda: {"uid": "u1", "restarts": 0, "image": "img"})
+    monkeypatch.setattr(mod, "host_sample", lambda: {"mem_available_mb": 2000, "load1": 0.3})
+    partial = []
+
+    class FakeApi:
+        def __init__(self, *a):
+            pass
+
+        def login(self):
+            pass
+
+        def get(self, path):
+            mins = (clock["t"] - t0).total_seconds() / 60
+            q = tmp_path / "q1" / "quiet.json"
+            if q.exists():
+                partial.append(json.loads(q.read_text(encoding="utf-8"))["complete"])
+            if path == "/chaos":
+                if 9 <= mins < 10:
+                    raise RuntimeError("GET /chaos thất bại liên tiếp")
+                return {"active": None}
+            if path.startswith("/incidents/"):
+                return {"id": path.rsplit("/", 1)[1], "detail": True}
+            old = {"id": "old", "opened_at": (t0 - timedelta(hours=1)).isoformat()}
+            new = {"id": "fp1", "opened_at": (t0 + timedelta(minutes=30)).isoformat(), "services": ["frontend"]}
+            return [new, old] if mins >= 31 else [old]
+
+    monkeypatch.setattr(mod, "Api", FakeApi)
+    assert mod.main(["quiet", "--batch", "q1", "--hours", "1"]) == 0
+    out = json.loads((tmp_path / "q1" / "quiet.json").read_text(encoding="utf-8"))
+    assert out["complete"] is True and False in partial
+    assert [i["id"] for i in out["incidents"]] == ["fp1"] and out["incidents"][0]["detail"]
+    assert len(out["gaps"]) == 1 and out["chaos_violations"] == [] and len(out["backends"]) == 1
+    assert not (tmp_path / "q1" / "plan.yaml").exists()
+
+
 def test_plan_deploy_kind_is_a_separate_batch(tmp_path):
     """G5-26.3: kịch bản deploy lỗi chạy thành đợt riêng, báo cáo tách khỏi 7 kịch bản gốc."""
     mod = _mod(tmp_path)

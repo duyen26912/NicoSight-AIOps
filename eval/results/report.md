@@ -304,7 +304,7 @@ MVP-19 bên dưới; giữ bảng b1 ở đây để so sánh.
 |---|---|---|---|
 | Đúng 1 incident / lần tiêm | ≥ 0.80 | 0.786 | |
 | Bỏ sót (false negative) | ≤ 0.10 | 0.0 | |
-| False positive / 8 giờ yên | ≤ 1 | MISSING | |
+| False positive / 8 giờ yên | ≤ 1 | MISSING | 0.0 (đợt quiet `q1`, C.2) |
 | Detection median | ≤ 120 s | 95.0 s | |
 | Diagnosis median / max | ≤ 120 s / ≤ 180 s | 25.1 s / 37.7 s | |
 | AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 0.50 / 0.429 | |
@@ -366,9 +366,28 @@ Nguồn dữ liệu thay đổi và phạm vi chưa làm (G5-26, PRD E.3):
   luận `no_safe_action` và giao SRE hoàn tác bằng tay.
 <!-- G5-26.3:END -->
 
-### C.2 Quiet 8 giờ (false positive) — chờ
+### C.2 Quiet 8 giờ (false positive) — xong 03/12: 0 incident / 8 giờ
 
-Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Điền: thời gian bắt đầu / kết thúc, số incident mở.
+Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Lượt G5-13 chạy trên `k3s-docker`
+(bench, không có CD nên không bị deploy chen vào) với backend `develop` 29cf2b6, rules Prometheus khớp `develop`,
+anomaly detector tắt như testing. Đợt riêng `q1` (không tiêm); khối dưới do `measure.py eval/live/runs/q1` sinh.
+
+<!-- QUIET:BEGIN -->
+#### Quiet — đợt `q1`
+
+> Sinh bởi `eval/live/measure.py` từ `quiet.json` (`eval/live/run_bench.py quiet`).
+
+- Thời gian: 2026-12-03T08:19:33.705565+00:00 → 2026-12-03T16:20:14.282217+00:00 (8.011 giờ).
+- Backend: `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:sha-29cf2b61c02b711b5adf6f53bfccfe93013aa69b`; đổi / restart trong lượt: 0; vòng lỗi API: 0; chaos chen vào: 0 lần.
+- Host: RAM trống tối thiểu 2387 MB, load1 tối đa 1.59.
+- **`detection.fp_per_8h` = 0.0** (PASS, ngưỡng <= 1; 0 incident).
+<!-- QUIET:END -->
+
+Đọc số (viết tay): không có alert nào lên `firing` trong cửa sổ, webhook Alertmanager → backend gửi 0 lần (trước lượt:
+122 lần, 0 lỗi, nên đường webhook đang thông). Tải đều (frontend 2.7–2.9 req/s). Có alert `pending` ngắn tự hết trước
+`for:`: ServiceTrafficDrop ở checkout / payment / email (tổng 54–72 phút rải rác trong 8 giờ), ServiceErrorRateHigh
+checkout / payment (3 phút), frontend (1.5 phút). Biên an toàn mỏng ở service ít traffic: đổi `for:` hay ngưỡng của 2
+rule này thì phải chạy lại quiet.
 
 Đợt `b1` (dev, G3-06) và 7 case làm tay (MVP-13) bên dưới là **số phát triển**.
 
@@ -450,7 +469,8 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
 
 - **Đợt dev, n = 14, dùng để tune; không phải số báo cáo.** Kết luận FAIL: 3/15 ngưỡng không đạt (đúng 1 incident 0.786,
   AC@1 service 0.50, AC@1 service + fault 0.429). CI 95% của AC@1 là 0.21–0.79, quá rộng để so hai bản code.
-- **`fp_per_8h` MISSING:** quiet 8 giờ bắt đầu 12:03 UTC 18/11, bị ngắt do VM khởi động lại lúc 14:39 UTC. Chưa chạy lại.
+- **`fp_per_8h` MISSING ở b1:** quiet 8 giờ bắt đầu 12:03 UTC 18/11, bị ngắt do VM khởi động lại lúc 14:39 UTC. Đã chạy
+  lại ở đợt riêng `q1` (G5-13, 03/12): 0.0, xem C.2.
 - **"Phát hiện" chưa gồm chặng Alertmanager:** tính từ lúc tiêm tới `startsAt` của alert; 4/14 case > 120 s.
   Cộng chặng Alertmanager (`startsAt` → nhận, median 10 s) thì tiêm → mở incident median 105 s; phần chậm nằm ở chặng
   tiêm → `startsAt` (lỗi biểu hiện ra, scrape, `for:` của rule), không ở Alertmanager hay backend. 10 s khớp `group_wait: 10s` của Alertmanager.
@@ -463,7 +483,7 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
 - **Code đã đổi sau b1:** G3-01, G3-02, G3-03, G3-05 đã merge. Regress offline trên chính 14 case này (Hiếu chạy 18/11,
   3 lần mỗi phía, LLM thật): AC@1 trung bình 0.548 (trước G3-02) → 0.619 (sau G3-02) → 0.667 (G3-05), nhưng c06 giảm từ
   3/3 xuống 1/3 ở G3-05. Bản đầu của G3-05 chỉ đạt 0.548; bản merge được sửa dựa trên chính 14 case này nên 0.667 lạc quan. Đây là số trên tập đã tune, không thay số b1 và không phải số báo cáo.
-- **Còn lại:** đợt b2 (purpose `report`) và quiet 8 giờ, tạm hoãn.
+- **Còn lại:** đợt b2 (purpose `report`), tạm hoãn. Quiet 8 giờ xong (`q1`, C.2).
 
 <!-- MVP-13:BEGIN -->
 ## Manual cases (MVP-13)

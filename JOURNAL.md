@@ -129,6 +129,23 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **04/12 — G5-13, Track C quiet 8 giờ (`detection.fp_per_8h`):**
+  - Hiện trạng: lượt 18/11 bị ngắt khi VM khởi động lại, `fp_per_8h` MISSING. Ticket định chạy trên testing và khoá
+    merge `develop` cả đêm; `quiet` lại đòi `plan.yaml` của b2 (chưa sinh) và chỉ ghi `quiet.json` lúc kết thúc, nên lượt
+    bị ngắt mất hết số.
+  - **Chạy trên `k3s-docker` thay testing**: máy bench không có CD nên không cần khoá merge, pod Online Boutique không
+    restart từ 18/11 (testing: paymentservice vừa OOM sáng 03/12). Đổi kéo theo nâng backend k3s-docker từ image bench
+    18/11 lên `sha-29cf2b6` (`develop`, cùng bản testing), chỉ apply `manifests/aiops/backend.yaml`; rules Prometheus
+    `kubectl diff` rỗng so với `develop`, token webhook khớp, anomaly detector tắt như testing.
+  - Đợt quiet riêng `q1`, không dùng tên b2: sinh plan b2 sẽ chốt nhãn b2 trước khi sẵn sàng tiêm. `measure.py` chấm
+    đợt không có plan vào mục QUIET của report; đợt b2 lấy số này bằng `--quiet runs/q1`. Lượt `complete: false` (bị
+    ngắt) cho MISSING chứ không thành số báo cáo.
+  - Kết quả: 03/12 08:19 → 16:20 UTC (8.01 giờ), 0 incident → `fp_per_8h` = 0.0 (PASS ≤ 1). Không có alert `firing`;
+    có alert `pending` ngắn (ServiceTrafficDrop checkout / payment / email, ServiceErrorRateHigh checkout / payment) tự
+    hết trước `for:` — biên an toàn mỏng ở service traffic thấp, ghi vào report. Số này chỉ có giá trị khi rule /
+    gom alert không đổi tới freeze; đổi thì chạy lại.
+  - Đổi máy đúng lúc: đợt `bd1` (G5-26.3) tiêm 3 lần trên testing 03/12 14:56–15:59 UTC, nằm trong cửa sổ quiet; chạy
+    trên testing như ticket thì lượt q1 đã bẩn. k3s-docker không có lần tiêm nào (quiet ghi 0 chaos, backend không đổi).
 - **03/12 — G5-26 / G5-26.1, sổ thay đổi (change events) thật thay "sự kiện deploy giả lập" (PRD v2.23, E.3 + API 8.3, Track B nhóm T S103–S106):**
   - Vì sao: metrics, traces, logs, pods chỉ cho agent / SRE thấy **triệu chứng**; "có gì vừa đổi?" (deploy, đổi cấu
     hình, scale) là câu hỏi đầu tiên khi trực và là chỗ hẹp nhất so với đề (tương quan đa nguồn, thay đổi liên đới nhiều
