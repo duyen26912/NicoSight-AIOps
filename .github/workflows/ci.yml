@@ -10,15 +10,17 @@ permissions:
   contents: read
 
 # Runner: từ 15/11 GitHub-hosted runner của org bị chặn (billing/spending limit), nên:
-#   push main/develop -> self-hosted team-60 (server testing, có kubeconfig, làm cả deploy);
-#   pull_request      -> self-hosted team-60-pr (LXC riêng trên khuathieu-proxmox, không kubeconfig,
-#                        không secret; PR không push image, không deploy).
+#   push main/develop -> self-hosted team-60-build (4 runner trên VM OCI `ci-runners`, không kubeconfig);
+#                        chỉ job deploy (deploy.yml) chạy trên team-60 (server testing, có kubeconfig);
+#   pull_request      -> self-hosted team-60-pr (LXC riêng trên khuathieu-proxmox + 4 runner OCI trên,
+#                        không kubeconfig, không secret; PR không push image, không deploy).
+# Runner OCI mang cả hai label nên các job của một run (và nhiều PR) chạy song song.
 # Khi billing được sửa: đặt repo variable CI_RUNNER=github (cần admin) để mọi job quay về ubuntu-latest.
 # Job trên self-hosted không được để lại container/port cố định (runner dùng chung, chạy lại nhiều lần).
 
 jobs:
   lint-and-test:
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60-build"]' || '["self-hosted","team-60-pr"]') }}
 
     steps:
       - uses: actions/checkout@v4
@@ -112,7 +114,7 @@ jobs:
 
   # Dashboard Next.js (web/): lint + build.
   web:
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60-build"]' || '["self-hosted","team-60-pr"]') }}
     defaults:
       run:
         working-directory: web
@@ -140,7 +142,7 @@ jobs:
   # main: chỉ build + push; production deploy khi tạo tag vX.Y.Z (release.yml đổi tên đúng image này).
   image:
     needs: lint-and-test
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60-build"]' || '["self-hosted","team-60-pr"]') }}
     # PR trên runner self-hosted team-60-pr (LXC chạy liên tục, mạng nhà, RTT ~250 ms tới kho cache GHA):
     # dùng driver docker + cache layer local trên đĩa runner, không đọc/ghi cache GHA (ghi cache mode=max
     # qua đường upload nhà mất vài phút). Push và GitHub-hosted giữ cache GHA.
@@ -244,7 +246,7 @@ jobs:
   # Image dashboard (web/Dockerfile). Cùng quy tắc tag với backend.
   web-image:
     needs: web
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60"]' || '["self-hosted","team-60-pr"]') }}
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60-build"]' || '["self-hosted","team-60-pr"]') }}
     # PR trên runner self-hosted team-60-pr (LXC chạy liên tục, mạng nhà, RTT ~250 ms tới kho cache GHA):
     # dùng driver docker + cache layer local trên đĩa runner, không đọc/ghi cache GHA (ghi cache mode=max
     # qua đường upload nhà mất vài phút). Push và GitHub-hosted giữ cache GHA.
