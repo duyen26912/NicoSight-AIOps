@@ -9,6 +9,8 @@
   dòng thu hồi và audit trong CÙNG transaction. Lỗi bị chặn mang `audited = True`: `Database.transaction` commit
   bản ghi `blocked` rồi mới raise.
 - Không cấu hình DB (chạy in-memory): kho tri thức không có, đọc / thu hồi trả 503 KNOWLEDGE_UNAVAILABLE.
+- Post-mortem làm memory (G5-29.1): revision mới nhất của mỗi incident, có dùng làm kinh nghiệm hay không, số incident
+  đã trích. Sửa = SRE lưu revision mới ở trang incident (không có thu hồi riêng).
 """
 
 from __future__ import annotations
@@ -19,6 +21,8 @@ from datetime import UTC, datetime
 
 from src.models.knowledge import (
     KnowledgeSummary,
+    PostMortemMemoryItem,
+    PostMortemMemoryPage,
     RejectionMemoryItem,
     RejectionPage,
     RejectionStatus,
@@ -31,6 +35,7 @@ from src.models.knowledge import (
     TrainBucket,
 )
 from src.services.knowledge_guard import record_leaks
+from src.services.vector_store import postmortem_hit
 
 ACTION_RETRACT = "knowledge.retract"
 MAX_PAGE = 100
@@ -49,8 +54,13 @@ _SECTION_ORDER = {slug: i for i, slug in enumerate(RUNBOOK_SECTIONS.values())}
 _SECTION_HEADING = {slug: heading for heading, slug in RUNBOOK_SECTIONS.items()}
 _RUNBOOK_ID = re.compile(r"^rb-[a-z0-9-]{1,80}$")
 
-# Số incident có RCA đang lưu trích từng lý do reject (citation nguồn `rejection`, G4-08 / G4-10).
-_CITES = """
+# Số incident có RCA đang lưu trích từng tài liệu của một nguồn (citation, G4-08 / G4-10 / G5-29.1).
+def _cites(source: str) -> str:
+    assert source in ("rejection", "postmortem")
+    return _CITES_TEMPLATE.replace("{source}", source)
+
+
+_CITES_TEMPLATE = """
 cites AS (
     SELECT c->>'ref' AS ref, count(DISTINCT i.id) AS n,
            max(COALESCE(i.rca->>'finished_at', i.rca->>'started_at')::timestamptz) AS last_at,
@@ -59,8 +69,15 @@ cites AS (
     FROM incidents i
     CROSS JOIN LATERAL jsonb_array_elements(
         CASE WHEN jsonb_typeof(i.rca->'citations') = 'array' THEN i.rca->'citations' ELSE '[]'::jsonb END) c
-    WHERE c->>'source' = 'rejection'
+    WHERE c->>'source' = '{source}'
     GROUP BY 1
+)"""
+_CITES = _cites("rejection")
+# Revision mới nhất của post-mortem mỗi incident (bảng chỉ thêm, migration 006 / 010).
+_LATEST_PM = """
+latest AS (
+    SELECT DISTINCT ON (incident_id) incident_id, revision, sections, memory, saved_by, saved_at
+    FROM postmortems ORDER BY incident_id, revision DESC
 )"""
 
 
@@ -107,6 +124,9 @@ class KnowledgeCatalog:
             breakdown = [TrainBucket(dataset=d, fault=f, count=n, with_vector=vec) for d, f, n, vec in conn.execute(
                 "SELECT COALESCE(metadata->>'dataset', 'unknown') AS d, COALESCE(metadata->>'fault', 'unknown') AS f, "
                 "count(*), count(embedding) FROM train_incidents GROUP BY 1, 2 ORDER BY 1, 2").fetchall()]
+            pm_saved, pm_used = conn.execute(
+                f"WITH {_LATEST_PM} SELECT count(*), count(*) FILTER (WHERE memory->>'use' = 'true') FROM latest"
+            ).fetchone()
             models = [r[0] for r in conn.execute(
                 "SELECT DISTINCT embedding_model FROM (SELECT embedding_model FROM runbooks UNION ALL "
                 "SELECT embedding_model FROM train_incidents UNION ALL SELECT embedding_model FROM rejection_reasons) m "
@@ -121,6 +141,8 @@ class KnowledgeCatalog:
             rejections_retracted=retracted,
             embedding_models=models,
             last_ingest_at=max(ingested) if ingested else None,
+            postmortems_saved=pm_saved,
+            postmortems_in_memory=pm_used,
         )
 
     def rejections(
@@ -171,6 +193,44 @@ class KnowledgeCatalog:
                 (rejection_id,),
             ).fetchone()
         return _item(row) if row else None
+
+    def postmortems(
+        self,
+        *,
+        service: str | None = None,
+        fault_type: str | None = None,
+        in_memory: bool | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> PostMortemMemoryPage:
+        """Revision mới nhất của post-mortem mỗi incident, mới lưu trước; lọc theo service / loại lỗi đã xác nhận."""
+        limit, offset = max(1, min(int(limit), MAX_PAGE)), max(0, int(offset))
+        where, params = ["TRUE"], {}
+        if service:
+            where.append("l.memory->>'service' = %(service)s")
+            params["service"] = service
+        if fault_type:
+            where.append("l.memory->>'fault_type' = %(fault_type)s")
+            params["fault_type"] = fault_type
+        if in_memory is True:
+            where.append("l.memory->>'use' = 'true'")
+        elif in_memory is False:
+            where.append("COALESCE(l.memory->>'use', 'false') <> 'true'")
+        cond = " AND ".join(where)
+        with self._conn() as conn:
+            total = conn.execute(f"WITH {_LATEST_PM} SELECT count(*) FROM latest l WHERE {cond}",  # noqa: S608
+                                 params).fetchone()[0]
+            rows = conn.execute(
+                f"WITH {_LATEST_PM}, {_cites('postmortem')} "
+                "SELECT l.incident_id, l.revision, l.sections, l.memory, l.saved_by, l.saved_at, i.data->>'status', "
+                "COALESCE(c.n, 0), c.last_at, c.last_incident FROM latest l "
+                "LEFT JOIN incidents i ON i.id = l.incident_id "
+                "LEFT JOIN cites c ON c.ref = 'pm-' || l.incident_id "
+                f"WHERE {cond} ORDER BY l.saved_at DESC, l.incident_id "
+                "LIMIT %(limit)s OFFSET %(offset)s",  # noqa: S608 - điều kiện ghép từ chuỗi cố định, giá trị là tham số
+                {**params, "limit": limit, "offset": offset},
+            ).fetchall()
+        return PostMortemMemoryPage(items=[_pm_item(r) for r in rows], total=total, limit=limit, offset=offset)
 
     def runbooks(self) -> list[RunbookSummary]:
         return [_runbook_summary(doc_id, chunks) for doc_id, chunks in self._runbook_chunks(None).items()]
@@ -252,6 +312,18 @@ def _item(row) -> RejectionMemoryItem:
         rejected_at=meta.get("rejected_at"),
         status="retracted" if by else "active",
         retraction=Retraction(retracted_by=by, retracted_at=at, reason=why) if by else None,
+        cited_count=n, last_cited_at=last_at, last_cited_incident_id=last_inc,
+    )
+
+
+def _pm_item(row) -> PostMortemMemoryItem:
+    inc, rev, sections, memory, by, at, status, n, last_at, last_inc = row
+    memory = memory or {}
+    hit = postmortem_hit(inc, rev, sections or {}, memory, by, at)
+    return PostMortemMemoryItem(
+        id=hit.id, incident_id=inc, revision=rev, in_memory=memory.get("use") is True,
+        service=memory.get("service"), fault_type=memory.get("fault_type"), remediation=memory.get("remediation"),
+        content=hit.content, saved_by=by, saved_at=at, incident_status=status,
         cited_count=n, last_cited_at=last_at, last_cited_incident_id=last_inc,
     )
 

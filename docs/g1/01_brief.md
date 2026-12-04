@@ -135,7 +135,7 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 - Agent tìm root cause: chọn 5 service đáng ngờ nhất rồi điều tra bằng read-only tools. Kết quả có evidence và confidence; nếu thiếu căn cứ thì báo Uncertain.
 - **Cổng HITL:** đề xuất khắc phục kèm dry-run và rollback; chỉ Team Lead được duyệt, người duyệt khác người gửi (SoD), chỉ hành động trong allowlist; thực thi trên k3s sau khi duyệt; audit log không sửa được.
 - Dashboard realtime cho 2 vai SRE và Team Lead; post-mortem tự sinh.
-- RAG với runbook, sự cố tập Train và lý do bị từ chối; theo dõi bước, token, chi phí bằng Langfuse Cloud.
+- RAG với runbook, sự cố tập Train và lý do bị từ chối; memory live thêm post-mortem SRE đã lưu (PRD F9 v2.27); theo dõi bước, token, chi phí bằng Langfuse Cloud.
 - Nút tạo sự cố (7 kịch bản Chaos Mesh) cho giám khảo.
 - Benchmark RCAEval (Test chính và Generalization Test sau khi chốt agent) và đo ~10 sự cố live.
 

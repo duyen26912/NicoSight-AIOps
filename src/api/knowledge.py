@@ -1,4 +1,5 @@
-"""Trang Memory (G4-14, F9 / PRD v2.5 §8.3): xem kho tri thức RAG, Team Lead thu hồi lý do reject.
+"""Trang Memory (G4-14, F9 / PRD v2.5 §8.3): xem kho tri thức RAG, Team Lead thu hồi lý do reject; post-mortem
+dùng làm memory live (G5-29.1, PRD v2.27).
 
 Logic ở `services/knowledge_catalog.py`. Mọi endpoint cần đăng nhập (SRE và Team Lead đều đọc được).
 Thu hồi: chỉ Team Lead, lý do bắt buộc; `KnowledgeCatalog.retract` ghi audit `knowledge.retract` cho mọi kết quả
@@ -21,6 +22,7 @@ from src.api.errors import ApiError, error_responses
 from src.models.auth import User
 from src.models.knowledge import (
     KnowledgeSummary,
+    PostMortemMemoryPage,
     RejectionMemoryItem,
     RejectionPage,
     RetractRequest,
@@ -71,6 +73,21 @@ async def list_rejections(
 ) -> RejectionPage:
     """Lý do reject trong memory, mới nhất trước; kèm proposal / incident gốc và số incident đã trích."""
     return await _call(svc.rejections, service=service, action=action, rejected_by=rejected_by, status=status,
+                       limit=limit, offset=offset)
+
+
+@router.get("/postmortems", response_model=PostMortemMemoryPage, responses=error_responses(401, 422, 503))
+async def list_postmortems(
+    service: str | None = Query(None, max_length=128, description="Service gốc SRE đã xác nhận"),
+    fault_type: str | None = Query(None, max_length=32),
+    in_memory: bool | None = Query(None, description="true = agent đang dùng; false = không dùng; bỏ trống = cả hai"),
+    limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0),
+    user: User = Depends(current_user),
+    svc: KnowledgeCatalog = Depends(get_knowledge_catalog),
+) -> PostMortemMemoryPage:
+    """Post-mortem đã lưu (revision mới nhất mỗi incident), mới lưu trước; kèm số incident đã trích (G5-29.1)."""
+    return await _call(svc.postmortems, service=service, fault_type=fault_type, in_memory=in_memory,
                        limit=limit, offset=offset)
 
 

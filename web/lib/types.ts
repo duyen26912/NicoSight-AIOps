@@ -182,8 +182,8 @@ export interface NoAction {
 /** Tài liệu RAG kết luận dựa vào (G4-08), đã qua Verifier: chỉ ID có trong kết quả tra cứu của lượt chạy.
  *  Không phải bằng chứng của sự cố. Dashboard hiện ở trang chi tiết incident (G4-13). */
 export interface Citation {
-  source: "runbook" | "train_incident" | "rejection";
-  ref: string; // vd. rb-02-memory-oom#phan-biet, re1-ob-0002
+  source: "runbook" | "train_incident" | "rejection" | "postmortem"; // postmortem: memory live (G5-29.1)
+  ref: string; // vd. rb-02-memory-oom#phan-biet, re1-ob-0002, pm-inc-9a0b1c2d3e
   title: string;
   excerpt: string; // đoạn trích đúng như kết quả tra cứu (≤ 600 ký tự)
   location: string; // vd. knowledge/runbooks/rb-02-memory-oom.md, rcaeval:re1-ob/re1-ob-0002
@@ -308,9 +308,20 @@ export interface PostMortemSections {
   outcome: string; // mỗi phần ≤ 20.000 ký tự
 }
 
+// G5-29.1 (PRD v2.27): SRE xác nhận để agent dùng post-mortem làm kinh nghiệm (memory live).
+export type RemediationEffect = "effective" | "not_effective" | "unknown";
+
+export interface PostMortemMemory {
+  use: boolean; // dùng làm kinh nghiệm cho agent; true thì bắt buộc có service
+  service: string | null; // service gốc SRE xác nhận (tên Deployment)
+  fault_type: FaultType | null;
+  remediation: RemediationEffect; // cách xử lý có hiệu quả không
+}
+
 export interface PostMortemUpdate {
   sections: PostMortemSections;
   base_revision: number; // = revision đang sửa; lệch → 409 POSTMORTEM_CONFLICT
+  memory?: PostMortemMemory | null; // thiếu = không dùng làm kinh nghiệm; nhắc case đề đánh giá → 422 KNOWLEDGE_LEAK
 }
 
 export interface PostMortem {
@@ -322,6 +333,7 @@ export interface PostMortem {
   generated_at: string;
   saved_by: string | null;
   saved_at: string | null;
+  memory: PostMortemMemory | null; // draft: gợi ý từ RCA; saved: như SRE lưu (null = không dùng làm kinh nghiệm)
 }
 
 // ---------- FinOps (G5-02, src/models/finops.py) ----------
@@ -515,6 +527,8 @@ export interface KnowledgeSummary {
   rejections_retracted: number;
   embedding_models: string[];
   last_ingest_at: string | null; // lần ingest runbook / sự cố Train gần nhất
+  postmortems_saved: number; // số incident có post-mortem đã lưu (G5-29.1)
+  postmortems_in_memory: number; // số post-mortem agent đang dùng làm kinh nghiệm
 }
 
 export interface Retraction {
@@ -551,6 +565,32 @@ export interface RejectionMemoryItem {
 export interface RejectionPage {
   items: RejectionMemoryItem[];
   total: number; // tổng số khớp bộ lọc, trước phân trang
+  limit: number;
+  offset: number;
+}
+
+/** Revision mới nhất của post-mortem một incident (G5-29.1). `id` = ref của Citation nguồn "postmortem". */
+export interface PostMortemMemoryItem {
+  id: string; // vd. pm-inc-9a0b1c2d3e
+  incident_id: string;
+  revision: number;
+  in_memory: boolean; // agent đang dùng làm kinh nghiệm
+  service: string | null; // service gốc SRE xác nhận
+  fault_type: string | null;
+  remediation: RemediationEffect | null; // null = chưa xác nhận
+  content: string; // đúng đoạn agent đọc (nguyên nhân / cách xử lý / kết quả, đã cắt)
+  saved_by: string;
+  saved_at: string;
+  incident_status: string | null;
+  cited_count: number; // số incident có RCA đang lưu trích post-mortem này
+  last_cited_at: string | null;
+  last_cited_incident_id: string | null;
+}
+
+/** GET /knowledge/postmortems?service=&fault_type=&in_memory=true|false&limit=50&offset=0 */
+export interface PostMortemMemoryPage {
+  items: PostMortemMemoryItem[];
+  total: number;
   limit: number;
   offset: number;
 }

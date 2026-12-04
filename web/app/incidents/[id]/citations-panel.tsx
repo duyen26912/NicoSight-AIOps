@@ -2,7 +2,15 @@
 
 // Tab "Nguồn tham khảo" (G4-13, F9): tài liệu RAG mà kết luận dựa vào (rca.citations, G4-08), nhóm theo loại nguồn.
 // Tách khỏi tab "Bằng chứng": đây là tài liệu tham khảo, không phải quan sát về sự cố.
-import { ArrowUpRightIcon, BookOpenIcon, CircleXIcon, DatabaseIcon, LibraryIcon, type LucideIcon } from "lucide-react";
+import {
+  ArrowUpRightIcon,
+  BookOpenIcon,
+  CircleXIcon,
+  DatabaseIcon,
+  FileTextIcon,
+  LibraryIcon,
+  type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -21,6 +29,7 @@ const SOURCE_ICON: Record<KnowledgeSource, LucideIcon> = {
   runbook: BookOpenIcon,
   train_incident: DatabaseIcon,
   rejection: CircleXIcon,
+  postmortem: FileTextIcon, // G5-29.1
 };
 
 function CitationCard({ citation, onOpenRunbook }: { citation: Citation; onOpenRunbook: (ref: string) => void }) {
