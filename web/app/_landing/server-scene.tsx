@@ -118,7 +118,10 @@ export function ServerScene({ className }: { className?: string }) {
           if (o instanceof THREE.Mesh || o instanceof THREE.Line) o.geometry.dispose();
         });
         for (const m of [body, line, blue, alarm, dotMat]) m.dispose();
+        grid.dispose();
         renderer.dispose();
+        // Trả WebGL context ngay: trình duyệt giới hạn số context, vào ra trang nhiều lần không được dồn lại.
+        renderer.forceContextLoss();
         renderer.domElement.remove();
       };
     });
