@@ -151,7 +151,8 @@
       "action": "scale",
       "target": "productcatalogservice",
       "replicas": 2,
-      "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài"
+      "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
+      "expected_revision": null
     },
     "no_action": null,
     "changes": [],

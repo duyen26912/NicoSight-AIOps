@@ -270,7 +270,9 @@ class DiagnosisPipeline:
             rationale += f" ({rca.fault_type})"
         rationale += f". {rec.rationale or rca.summary}"
         try:
-            return self.proposals.create(incident_id, body, actor=AGENT_ACTOR, role=None, rationale=rationale), "created"
+            created = self.proposals.create(incident_id, body, actor=AGENT_ACTOR, role=None, rationale=rationale,
+                                            expected_from_revision=getattr(rec, "expected_revision", None))
+            return created, "created"
         except Exception as e:  # policy chặn (đã ghi audit) / incident đã đóng
             logger.warning("Agent không tạo được đề xuất cho %s: %s", incident_id, e)
             return None, "blocked"

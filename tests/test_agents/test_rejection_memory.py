@@ -18,7 +18,7 @@ from src.models.rca import RCAResult
 from src.services.db import AuditRepository, IncidentRepository, ProposalRepository
 from src.services.incident_service import IncidentService
 from src.services.rejection_memory import RejectionMemory, build_record
-from src.services.vector_store import KnowledgeHit, KnowledgeStore
+from src.services.vector_store import KnowledgeHit, KnowledgeStore, postmortem_hit
 from tests.fixtures.fake_datasource import ROOT_CAUSE, FakeDataSource
 from tests.test_agents.test_investigator import LLM, ScriptedLLM, good_answer, run_diag
 
@@ -117,9 +117,10 @@ class MemoryStore:
         self.asked.append(list(services))
         return [_hit()] if "paymentservice" in services else []
 
-    def resolved_incidents(self, services, *, exclude="", limit=3):
-        return [{"id": "inc-prev", "resolved_at": "2026-11-26T10:00:00Z", "root_cause": "paymentservice",
-                 "fault_type": "mem", "summary": "OOM lặp lại", "recommendation": None}]
+    def postmortems(self, services, *, exclude="", limit=3):  # G5-29.1: thay incident resolved (kết luận AI)
+        return [postmortem_hit("inc-prev", 1, {"root_cause": "OOM lặp lại", "remediation": "restart", "outcome": "ok"},
+                               {"use": True, "service": "paymentservice", "fault_type": "mem",
+                                "remediation": "effective"}, "sre1", AT)]
 
     async def asearch(self, query, k=5, sources=None):
         from src.services.vector_store import SearchResult
@@ -134,7 +135,7 @@ async def test_live_prompt_has_rejection_and_citation_survives_verifier():
     rca = await run_diag(llm, mode="live", knowledge=store)
     user = llm.calls[0][1]["content"]
     assert "Đề xuất khắc phục từng bị Team Lead từ chối" in user and f"[{rej_id}]" in user and REASON in user
-    assert "inc-prev" in user  # incident live đã xử lý cùng root cause
+    assert "[pm-inc-prev]" in user  # post-mortem SRE đã xác nhận cùng service (G5-29.1)
     assert store.asked and ROOT_CAUSE in store.asked[0]
     cite = [c for c in rca.citations if c.source == "rejection"]
     assert [c.ref for c in cite] == [rej_id] and REASON in cite[0].excerpt

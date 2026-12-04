@@ -5,7 +5,8 @@ request bị chặn trước service (401 chưa đăng nhập, 422 body sai) do 
 
 Lỗi: 401 UNAUTHENTICATED · 403 ROLE_FORBIDDEN (Team Lead lưu) · 404 NOT_FOUND · 409 INCIDENT_NOT_ENDED (incident chưa
 ở resolved / failed / rejected / expired) · 409 POSTMORTEM_CONFLICT (`base_revision` cũ, có người vừa lưu) ·
-422 VALIDATION_ERROR (thiếu phần, phần quá 20.000 ký tự, trường lạ).
+422 VALIDATION_ERROR (thiếu phần, phần quá 20.000 ký tự, trường lạ, `memory` sai dạng) · 422 KNOWLEDGE_LEAK (đánh dấu
+dùng làm kinh nghiệm cho agent một post-mortem nhắc case RCAEval ngoài Train / `inject_time`; G5-29.1).
 """
 
 from __future__ import annotations

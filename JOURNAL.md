@@ -137,6 +137,43 @@
     cổng mới chặn đúng tình huống đó. `one_incident_rate` 1/3: khắc phục nhanh làm alert trễ mở incident mới — chưa sửa.
   - Bài học: đợt live tự động có duyệt thật tìm được lỗi mà 121 kịch bản Track B (viết từ thiết kế) không có; kịch bản
     S121 thêm từ chính dữ liệu này.
+- **04/12 — G5-28 / fix G5-27: undo áp lại bản deploy lỗi trong đợt live bd2 (c02), đã sửa (Track B S121):**
+  - Xảy ra: c02 tiêm deploy lỗi (rev 4) → agent đề xuất undo 4 → 3, duyệt, chạy, incident resolved (đúng). Alert p99 của
+    chính productcatalogservice firing cùng lúc nhưng tới sau khi incident đã resolved → incident mới (như lần thử dev
+    bd1). Chẩn đoán incident mới trích lại thay đổi rev 4 (`+EXTRA_LATENCY`, k8s) và gợi ý undo nữa; cổng code chỉ kiểm
+    "có trích thay đổi env không do HITL trên root cause" nên cho qua; backend chốt revision ngay trước = 4 = **bản lỗi**;
+    script duyệt tự động (bd2, ủy quyền) chỉ kiểm hành động / target / dry-run, không đọc diff `+EXTRA_LATENCY` → undo
+    5 → 4 chạy, lỗi quay lại. Sổ thay đổi của chẩn đoán đó CÓ bản undo HITL rev 5 (mới hơn, nhãn remediation); LLM còn
+    ghi trong rationale là HITL đã khôi phục. Phát hiện ~1 phút sau; dừng script duyệt + runner, Team Lead reset (chaos
+    reset gỡ env lỗi ngoài dashboard) → rev 7 sạch. c03 chưa tiêm.
+  - Sửa hai lớp độc lập: (1) cổng agent `undo_evidence`: thay đổi được trích phải là thay đổi **mới nhất** trên target
+    trong sổ (mọi nguồn, kể cả HITL); (2) code điền `Recommendation.expected_revision` = revision của thay đổi được trích
+    (giá trị LLM bị ghi đè), backend so với revision hiện tại lúc tạo đề xuất: khác → dry-run lỗi, không gửi duyệt được
+    (phòng khi watcher chưa kịp ghi bản undo). SRE tự tạo undo không bị chặn (người đọc diff "rev N → M").
+  - Bài học: luật duyệt tự động thiếu kiểm diff — người thật nhìn `+EXTRA_LATENCY` trong hộp duyệt nhiều khả năng dừng
+    lại; nhưng lớp chặn phải nằm ở hệ thống, không ở người duyệt. Incident tách đôi do alert tới trễ sau khi đã resolved
+    (resolve theo đề xuất HITL nhanh hơn alert) là nguồn gốc; ghi vào giới hạn, chưa sửa gom alert trước freeze.
+- **04/12 — G5-29 / G5-29.1, post-mortem SRE đã lưu thành memory live (PRD v2.27, F8 + F9 + API 8.3):**
+  - Vì sao: F9 ("agent nhận ra lỗi lặp lại") mới có một nửa. Memory live G4-10 đưa vào prompt **kết luận của AI**
+    (`incidents.rca`, incident resolved cùng root cause), không đọc post-mortem SRE đã sửa (G5-03). AI kết luận sai mà
+    SRE đã sửa thì lần sau agent vẫn thấy cái sai; memory cũng không biết lần trước xử lý có hiệu quả không.
+  - Cân nhắc trước: bỏ runbook mẫu, để post-mortem sinh runbook. **Không làm**: 7 runbook viết theo loại lỗi, chỉ ~3
+    dòng nhắc Online Boutique; bỏ đi thì app mới không có gì để bắt đầu; một post-mortem là một ca, runbook là khái quát
+    nhiều ca. Sinh / cập nhật runbook từ post-mortem (nháp → review → publish) để sau Demo Day.
+  - Chọn: khi lưu post-mortem, SRE xác nhận service gốc, loại lỗi, xử lý có hiệu quả không và tick "dùng làm kinh
+    nghiệm" (khối `memory`, điền sẵn từ RCA; cột jsonb `postmortems.memory`, migration 010, chỉ thêm). Agent tra revision
+    mới nhất có service ∈ top-5, trích `pm-<incident>`. **Bỏ hẳn** nguồn kết luận AI chưa được người xác nhận.
+  - Phát hiện kèm: nguồn cũ làm bẩn Track C. Incident do chaos của case trước (vd. c02 / c04 payment-memory-leak) có
+    root cause trùng → kết luận của case trước vào prompt case sau. Lúc đầu định dò incident sinh từ chaos (audit
+    `chaos.inject`) để loại, nhưng `make chaos-*` / `run_bench` không đi qua audit. Chỉ lấy post-mortem đã lưu thì hết
+    rò rỉ (lần chạy đo không lưu post-mortem) mà màn demo "chaos → SRE lưu post-mortem → lần sau agent nhớ" vẫn chạy.
+  - Luật dùng post-mortem nằm ở `prompts/rca_memory_rule.md`, chỉ chèn khi có post-mortem khớp (cách của
+    `{{changes_rule}}`, G5-26.2); replay không tra memory live nên prompt replay giữ nguyên byte-for-byte.
+    Kiểm như G5-26.2: 30 case Dev × (single, react) × (RAG tắt / bật với kho giả có đủ memory live), LLM giả ghi
+    sha256 messages, trên `develop` `11d78c4` và trên nhánh: 120/120 lần chạy giống hệt, 240/240 lời gọi LLM cùng
+    messages, 0 lần tra memory live. Không chạy lại Dev bằng LLM thật.
+  - Trang Memory: thêm tab Post-mortem (G5-29.2), **giữ** tab lý do bị từ chối (kinh nghiệm về hành động, có thu hồi;
+    post-mortem là kinh nghiệm về sự cố, sửa bằng revision mới).
 - **04/12 — G5-27, `rollout_undo` vào allowlist HITL (S6, PRD v2.26 E.4, Track B nhóm V S109–S116; ref G5-26):**
   - Vì sao: đợt live bd1 (report C.3) agent đúng 3/3 và trích đúng bản deploy lỗi, nhưng 3/3 kết thúc `no_safe_action`:
     restart / scale / xoá pod không bỏ được thay đổi nằm trong pod template (`EXTRA_LATENCY` vẫn còn). Có undo thì khép

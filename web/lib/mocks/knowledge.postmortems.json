@@ -1,0 +1,39 @@
+{
+  "items": [
+    {
+      "id": "pm-inc-9a0b1c2d3e",
+      "incident_id": "inc-9a0b1c2d3e",
+      "revision": 1,
+      "in_memory": true,
+      "service": "cartservice",
+      "fault_type": "pod_failure",
+      "remediation": "effective",
+      "content": "Nguyên nhân gốc: - **Service gốc:** `cartservice` - **Loại lỗi:** `pod_failure` - **Độ tin cậy:** cao - **Đường lan truyền:** `cartservice` → `frontend` - **Chẩn đoán:** 2026-11-20 01:03:00 UTC → 2026-11-20 01:04:00 UTC, model `gpt-6-luna`, chi phí $0.030 Pod cartservice bị kill, frontend lỗi khi gọi giỏ hàng. **Bằng chứng:** - `m-1` (metrics, `cartservice`): kube\\_pod\\_container\\_status\\_restarts\\_total của cart…\nCách xử lý: - `p_9c0d1e2f` `rollout_restart` `cartservice`: **đã thực thi** - tạo bởi `agent`, gửi duyệt `sre2` lúc 2026-11-20 01:05:00 UTC, duyệt `lead1` lúc 2026-11-20 01:06:00 UTC - Dry-run: đạt - Kiểm tra lại trước khi chạy: policy pass, dry-run pass - Kết quả thực thi (2026-11-20 01:07:00 UTC): deployment \"cartservice\" successfully rolled out - Rollback: Không cần: restart không đổi spec; theo dõi rollo…\nKết quả: - **Trạng thái cuối:** Đã xử lý (mọi alert đã hết) - **Mức độ:** `critical` - **Mở lúc:** 2026-11-20 01:01:00 UTC - **Kết thúc lúc:** 2026-11-20 01:10:00 UTC - **Thời gian xử lý:** 9 phút 0 giây - **Alert đã gom:** 1 - **Service có alert:** `frontend` **Ghi chú của SRE:** cartservice chạy lại bình thường sau restart; theo dõi thêm 1 giờ không thấy lỗi lặp lại.",
+      "saved_by": "sre2",
+      "saved_at": "2026-11-20T01:20:00Z",
+      "incident_status": "resolved",
+      "cited_count": 1,
+      "last_cited_at": "2026-11-20T01:55:00Z",
+      "last_cited_incident_id": "inc-7f3a9c21d0"
+    },
+    {
+      "id": "pm-inc-0a1b2c3d4e",
+      "incident_id": "inc-0a1b2c3d4e",
+      "revision": 2,
+      "in_memory": false,
+      "service": null,
+      "fault_type": null,
+      "remediation": "unknown",
+      "content": "Nguyên nhân gốc: - **Service gốc:** chưa xác định, agent trả Uncertain\nCách xử lý: _Không có._\nKết quả: - **Trạng thái cuối:** Đề xuất quá hạn duyệt",
+      "saved_by": "sre1",
+      "saved_at": "2026-11-18T16:40:00Z",
+      "incident_status": "expired",
+      "cited_count": 0,
+      "last_cited_at": null,
+      "last_cited_incident_id": null
+    }
+  ],
+  "total": 2,
+  "limit": 50,
+  "offset": 0
+}

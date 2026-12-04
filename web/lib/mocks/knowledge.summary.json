@@ -93,5 +93,7 @@
   "embedding_models": [
     "text-embedding-3-small"
   ],
-  "last_ingest_at": "2026-11-19T16:00:00Z"
+  "last_ingest_at": "2026-11-19T16:00:00Z",
+  "postmortems_saved": 2,
+  "postmortems_in_memory": 1
 }

@@ -9,6 +9,10 @@
 - Có DB: bảng `postmortems` (migration 006, chỉ INSERT / SELECT). Lưu revision và audit trong CÙNG transaction, dưới
   advisory lock `POSTMORTEM_LOCK` nên hai SRE lưu cùng lúc không ra trùng revision (người sau nhận 409).
 - Không cấu hình DB: giữ revision trong bộ nhớ tiến trình (mất khi restart).
+- Memory live (G5-29.1, PRD v2.27): revision lưu kèm khối `memory` (SRE xác nhận service / loại lỗi / hiệu quả xử lý,
+  chọn dùng làm kinh nghiệm). Bản nháp gợi ý khối này từ RCA (`suggest_memory`). Đánh dấu dùng làm kinh nghiệm một
+  post-mortem nhắc case RCAEval ngoài Train / `inject_time` → 422 `KNOWLEDGE_LEAK` (cùng luật kho RAG, G4-09; DB có
+  CHECK tương ứng, migration 010). Agent đọc ở `KnowledgeStore.postmortems`.
 """
 
 from __future__ import annotations
@@ -27,11 +31,13 @@ from src.models.incident import IncidentDetail
 from src.models.postmortem import (
     ENDED_STATUSES,
     PostMortem,
+    PostMortemMemory,
     PostMortemSections,
     PostMortemUpdate,
     render_markdown,
 )
 from src.models.proposal import Proposal
+from src.services.knowledge_guard import text_leaks
 
 POSTMORTEM_LOCK = 31303  # cạnh STATE_LOCK / AUDIT_LOCK của services/db.py
 ACTION_SAVE = "postmortem.save"
@@ -230,6 +236,33 @@ def _outcome(inc: IncidentDetail) -> str:
     return "\n".join(lines)
 
 
+# ---------------- gợi ý memory cho bản nháp (G5-29.1) ----------------
+def suggest_memory(inc: IncidentDetail) -> PostMortemMemory:
+    """Gợi ý từ RCA + kết quả đề xuất; SRE xác nhận / sửa trước khi lưu. Không có root cause (Uncertain) → không dùng."""
+    rca = inc.rca
+    service = rca.root_cause if rca and rca.root_cause and rca.confidence != "uncertain" else None
+    statuses = {p.status for p in inc.proposals or []}
+    if inc.status == "failed" or statuses & {"rolled_back", "escalated"}:
+        effect = "not_effective"
+    elif inc.status == "resolved" and "executed" in statuses:
+        effect = "effective"
+    else:
+        effect = "unknown"
+    try:
+        return PostMortemMemory(use=service is not None, service=service,
+                                fault_type=rca.fault_type if service else None, remediation=effect)
+    except ValueError:  # tên service ngoài dạng tên Deployment: để SRE tự điền
+        return PostMortemMemory(use=False, remediation=effect)
+
+
+def memory_leaks(sections: PostMortemSections, memory: PostMortemMemory | None) -> list[str]:
+    """Lý do không được dùng làm kinh nghiệm (rỗng = được): cùng luật kho RAG (G4-09, migration 003 / 010)."""
+    if memory is None or not memory.use:
+        return []
+    blob = "\n".join([*sections.model_dump().values(), memory.model_dump_json()])
+    return text_leaks(blob)
+
+
 # ---------------- lưu ----------------
 class MemoryStore:
     """Revision trong bộ nhớ khi không có DB (một bản cho cả tiến trình)."""
@@ -270,7 +303,8 @@ class PostMortemService:
     def draft(self, inc: IncidentDetail) -> PostMortem:
         sections = build_sections(inc, self.audit.records())
         return PostMortem(incident_id=inc.id, status="draft", revision=0, sections=sections,
-                          markdown=render_markdown(inc.id, sections), generated_at=self._clock())
+                          markdown=render_markdown(inc.id, sections), generated_at=self._clock(),
+                          memory=suggest_memory(inc))
 
     def get(self, incident_id: str) -> PostMortem:
         inc = self._ended_incident(incident_id)
@@ -300,11 +334,17 @@ class PostMortemService:
                     raise PostMortemError(409, "POSTMORTEM_CONFLICT",
                                           f"Post-mortem đã được lưu ở revision {current} "
                                           f"(đang sửa từ {body.base_revision}); tải lại rồi sửa tiếp")
+                leaks = memory_leaks(body.sections, body.memory)
+                if leaks:
+                    raise PostMortemError(422, "KNOWLEDGE_LEAK",
+                                          "Không dùng làm kinh nghiệm cho agent được: " + "; ".join(leaks[:3])
+                                          + ". Bỏ chọn 'dùng làm kinh nghiệm' hoặc sửa nội dung")
                 now = self._clock()
                 pm = PostMortem(
                     incident_id=incident_id, status="saved", revision=current + 1, sections=body.sections,
                     markdown=render_markdown(incident_id, body.sections),
                     generated_at=latest.generated_at if latest else now, saved_by=actor, saved_at=now,
+                    memory=body.memory,
                 )
                 self._append(conn, pm)
             except PostMortemError as e:
@@ -316,6 +356,7 @@ class PostMortemService:
                 "incident_id": incident_id,
                 "revision": pm.revision,
                 "sha256": hashlib.sha256(pm.markdown.encode()).hexdigest(),
+                "memory": pm.memory.model_dump() if pm.memory else None,
             }, role=role)
         return pm
 
@@ -325,7 +366,7 @@ class PostMortemService:
             revs = self.memory.revisions.get(incident_id)
             return revs[-1].model_copy(deep=True) if revs else None
         row = conn.execute(
-            "SELECT revision, sections, generated_at, saved_by, saved_at FROM postmortems "
+            "SELECT revision, sections, generated_at, saved_by, saved_at, memory FROM postmortems "
             "WHERE incident_id = %s ORDER BY revision DESC LIMIT 1",
             (incident_id,),
         ).fetchone()
@@ -334,16 +375,17 @@ class PostMortemService:
         sections = PostMortemSections.model_validate(row[1])
         return PostMortem(incident_id=incident_id, status="saved", revision=row[0], sections=sections,
                           markdown=render_markdown(incident_id, sections), generated_at=row[2], saved_by=row[3],
-                          saved_at=row[4])
+                          saved_at=row[4], memory=PostMortemMemory.model_validate(row[5]) if row[5] else None)
 
     def _append(self, conn, pm: PostMortem) -> None:
         if conn is None:
             self.memory.revisions.setdefault(pm.incident_id, []).append(pm)
             return
         conn.execute(
-            "INSERT INTO postmortems (incident_id, revision, sections, generated_at, saved_by, saved_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s)",
-            (pm.incident_id, pm.revision, Jsonb(pm.sections.model_dump()), pm.generated_at, pm.saved_by, pm.saved_at),
+            "INSERT INTO postmortems (incident_id, revision, sections, generated_at, saved_by, saved_at, memory) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (pm.incident_id, pm.revision, Jsonb(pm.sections.model_dump()), pm.generated_at, pm.saved_by, pm.saved_at,
+             Jsonb(pm.memory.model_dump()) if pm.memory else None),
         )
 
 
