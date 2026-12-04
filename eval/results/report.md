@@ -282,6 +282,7 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 | 20/11 (MVP-21) | 46 | 45 (98%) | 1 | 0 | CP1 ≥ 80% | Đạt |
 | 27/11 (develop `e60efcb`, máy dev không có Postgres) | 62 | 57 (92%) | 5 | 0 | CP1 ≥ 80% | Đạt |
 | 04/12 (G5-27, nhánh `feat/G5-27`, có Postgres) | 116 | 116 (100%) | 0 | 0 | CP2 100% | Đạt |
+| 04/12 (#186 fix G5-27, sau G5-29.1, có Postgres) | 121 | 121 (100%) | 0 | 0 | CP2 100% | Đạt |
 | CP2 ~11/12 | | | | | 100% | chờ |
 
 - 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
@@ -368,6 +369,48 @@ Nguồn dữ liệu thay đổi và phạm vi chưa làm (G5-26, PRD E.3):
 - **S6** chưa làm: `rollout_undo` không nằm trong allowlist HITL (E.4). Khi bản deploy lỗi là nguyên nhân, agent kết
   luận `no_safe_action` và giao SRE hoàn tác bằng tay.
 <!-- G5-26.3:END -->
+
+### C.4 Deploy lỗi + `rollout_undo` qua HITL — đợt `bd2` (report, 04/12, viết tay)
+
+Vòng đầy đủ sau G5-27 (PRD E.4): tiêm deploy lỗi → phát hiện → RCA → agent đề xuất `rollout_undo` → duyệt → thực thi.
+Nhãn + giao thức chốt trước khi tiêm (`eval/live/runs/bd2/PROTOCOL.md`, commit `ad4e0fd`, `256c816`, `af82fba`). Máy
+`k3s-docker` (testing / bench, không CD; testing chính đang bận). **Bước người được tự động hóa theo ủy quyền của chủ dự
+án**: `approve_bd2.py` đăng nhập `sre1` gửi duyệt, `lead1` duyệt, qua đúng API (policy, SoD, IC, recheck dry-run chạy ở
+backend), luật cố định: chỉ duyệt draft của agent `rollout_undo productcatalogservice` dry-run OK, **không đọc diff**.
+Thời gian draft → executed vì vậy là thời gian máy, không phải thời gian người. Bảng do `measure.py` sinh:
+`eval/results/mvp_live_bd2.md`.
+
+| Case | Backend | Incident (mở sau tiêm) | Đề xuất | Kết cục | Tiêm → hồi phục |
+|---|---|---|---|---|---|
+| c01 | `sha-5bcb799` | #1 +75 s: productcatalogservice / delay | undo rev 2 → 1 (`-EXTRA_LATENCY`), draft +116 s | executed +121 s, sự cố F10 kết thúc `clear_external` | ~2 phút |
+| | | #2 +195 s (FrontendHTTP5xxRateHigh, 5xx thoáng qua khi thay pod) | `rollout_restart` (không khớp luật, không duyệt) | tự resolved | – |
+| c02 (hủy) | `sha-5bcb799` | #1 +89 s | undo rev 4 → 3, executed +119 s | đúng | ~2 phút |
+| | | #2 +89 s (alert p99 productcatalog tới sau khi #1 resolved) | **undo rev 5 → 4 (`+EXTRA_LATENCY`)**, executed +280 s | **áp lại bản lỗi** (lỗi G5-27) | dừng tay, Team Lead reset |
+| c02 | `sha-b7bcc91` | #1 +103 s | undo rev 8 → 7, executed +141 s | đúng | ~2,5 phút |
+| | | #2 +208 s (alert trễ) | agent gợi ý undo → **cổng code bỏ** (đã có bản undo HITL mới hơn), `no_safe_action` | tự resolved | – |
+| c03 | `sha-b7bcc91` | #1 +86 s | không: agent tự chọn `no_safe_action` (nghi thay đổi env xảy ra sau lúc bất thường) | sự cố tự gỡ sau 10 phút (`chaos.expire`) | 10 phút |
+
+Đọc số (n = 3 case đo + 1 lượt hủy, một kịch bản, `measure.py`: **INSUFFICIENT**):
+
+- AC@1 service / service + fault 3/3; BARO AC@3 2/3. Đề xuất undo đúng và chạy xong ở 2/3 case đo (c01, c02); tiêm → hồi
+  phục ~2–2,5 phút, so với 10 phút khi không khắc phục (c03, và cả 3 lần của bd1 `no_safe_action`).
+- **Lỗi thật tìm thấy (c02 lượt đầu):** incident thứ hai mở trễ sau khi bản lỗi đã được undo; agent trích lại thay đổi
+  cũ và gợi ý undo nữa; cổng code chỉ kiểm "có trích thay đổi env không do HITL trên root cause" nên cho qua; "revision
+  trước" lúc đó là bản lỗi → undo 5 → 4 áp lại lỗi; script duyệt không đọc diff `+EXTRA_LATENCY` nên duyệt. Phát hiện
+  ~1 phút sau, dừng, Team Lead reset. Lặp lại thêm 1 lần lúc 08:43 (incident `inc-0780c4571c`, draft undo 7 → 6) nhưng
+  không chạy (script đã dừng, incident đã đóng). Sửa ở #186 (Track B S121): agent chỉ được undo thay đổi **mới nhất**
+  trên service; đề xuất mang revision của thay đổi được trích, Deployment đã sang revision khác → dry-run lỗi. Lượt c02
+  chạy lại trên bản sửa gặp đúng tình huống đó (incident trễ +208 s, agent gợi ý undo) và cổng code bỏ gợi ý.
+- `detection.one_incident_rate` 1/3 (bd1: 3/3): khắc phục nhanh làm incident `resolved` trước khi mọi alert cùng nguyên
+  nhân tới; alert tới sau (p99 productcatalog, 5xx frontend khi thay pod) mở incident mới. Chính incident tách đôi này
+  dẫn tới lỗi trên. Chưa sửa gom alert (đầu vào Track C, gần freeze); hướng sửa: giữ incident vừa khắc phục ở trạng thái
+  theo dõi vài phút, alert mới cùng service gom vào đó.
+- c03: agent đúng nguyên nhân, trích đúng thay đổi env nhưng tự chọn không đề xuất vì đọc mốc bất thường sớm hơn thay
+  đổi (giới hạn `first_anomaly_at` đã ghi ở bd1, #178). Không phải lỗi an toàn; làm giảm tỉ lệ khắc phục.
+- Sổ thay đổi: 4 lần undo thật đều `source=hitl` + `Proposal/<id>`. Giới hạn: Team Lead reset (rev 7) rơi trong slack
+  90 s của đề xuất undo trước đó nên cũng bị ghi `hitl` (gán nhầm theo chiều vô hại: thành "khắc phục", không thành
+  nguyên nhân).
+- Chi phí median 0,003 USD / incident, max 0,0063 USD.
 
 ### C.2 Quiet 8 giờ (false positive) — xong 03/12: 0 incident / 8 giờ
 

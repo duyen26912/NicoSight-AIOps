@@ -1,0 +1,1018 @@
+{
+ "items": [
+  {
+   "id": 67,
+   "at": "2026-12-04T10:13:18.398987Z",
+   "actor": "system",
+   "action": "chaos.expire",
+   "target": "productcatalog-bad-deploy",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_4c5b77cf"
+   },
+   "prev_hash": "b1e14743422b2e7a72ccbcb05eef4d22270783d74195c97c8a542ac22d11ed26",
+   "hash": "e3c2f5f2fc5466439b64bcba0436995ad4fb662d3f227f55dd158aadf473824f"
+  },
+  {
+   "id": 66,
+   "at": "2026-12-04T10:06:51.912347Z",
+   "actor": "sre2",
+   "action": "incident.view",
+   "target": "inc-d3aa7892ee",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "85f9a2123067a557d8ead549e8fe4f0849672e7c73c275d18152ba55124682ba",
+   "hash": "b1e14743422b2e7a72ccbcb05eef4d22270783d74195c97c8a542ac22d11ed26"
+  },
+  {
+   "id": 65,
+   "at": "2026-12-04T10:06:51.900581Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "832aca5223c42754f13a8d1f3215140aad060552a50cd1ae6010dbe4317a8516",
+   "hash": "85f9a2123067a557d8ead549e8fe4f0849672e7c73c275d18152ba55124682ba"
+  },
+  {
+   "id": 64,
+   "at": "2026-12-04T10:06:39.876604Z",
+   "actor": "sre1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "3f300a2b9cfa778118b1aabad20daf527634de25aff98e633f17551dbbc7e4e4",
+   "hash": "832aca5223c42754f13a8d1f3215140aad060552a50cd1ae6010dbe4317a8516"
+  },
+  {
+   "id": 63,
+   "at": "2026-12-04T10:04:54.926643Z",
+   "actor": "sre1",
+   "action": "incident.view",
+   "target": "inc-d3aa7892ee",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "3b74b3960d9a00f59ea93a2ed1d27250e2333b1ccaaac4ea99a12c4a135f78b0",
+   "hash": "3f300a2b9cfa778118b1aabad20daf527634de25aff98e633f17551dbbc7e4e4"
+  },
+  {
+   "id": 62,
+   "at": "2026-12-04T10:03:17.381710Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "productcatalog-bad-deploy",
+   "outcome": "ok",
+   "detail": {
+    "target": "productcatalogservice",
+    "chaos_id": "ch_4c5b77cf",
+    "fault_type": "delay"
+   },
+   "prev_hash": "fd9a50e39d613a1249e1767ed110574fbbaf4e6e2cf12e26f4e47d33fbdf865c",
+   "hash": "3b74b3960d9a00f59ea93a2ed1d27250e2333b1ccaaac4ea99a12c4a135f78b0"
+  },
+  {
+   "id": 61,
+   "at": "2026-12-04T09:57:46.030656Z",
+   "actor": "sre2",
+   "action": "incident.view",
+   "target": "inc-71325fccf2",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "b308a6ca6370fb59706de12b07f39d219bfb3c29ce2773162191261e84296d83",
+   "hash": "fd9a50e39d613a1249e1767ed110574fbbaf4e6e2cf12e26f4e47d33fbdf865c"
+  },
+  {
+   "id": 60,
+   "at": "2026-12-04T09:51:16.198532Z",
+   "actor": "sre2",
+   "action": "incident.view",
+   "target": "inc-d256a4b9cf",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "1823c78e1e06aa101d740812c909366adc90e6ad70832e2a9f5c9544b79aff4f",
+   "hash": "b308a6ca6370fb59706de12b07f39d219bfb3c29ce2773162191261e84296d83"
+  },
+  {
+   "id": 59,
+   "at": "2026-12-04T09:51:16.187477Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "19dd2f9d4031a023b20e8deb1996c1896a41cc3215c52ae6a862cc5bc8e1ef09",
+   "hash": "1823c78e1e06aa101d740812c909366adc90e6ad70832e2a9f5c9544b79aff4f"
+  },
+  {
+   "id": 58,
+   "at": "2026-12-04T09:46:24.437636Z",
+   "actor": "sre1",
+   "action": "incident.view",
+   "target": "inc-d256a4b9cf",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "ed8d89425da5542126823f313a71830c4569d5aa89aae487a468e49cce3f24c2",
+   "hash": "19dd2f9d4031a023b20e8deb1996c1896a41cc3215c52ae6a862cc5bc8e1ef09"
+  },
+  {
+   "id": 57,
+   "at": "2026-12-04T09:45:09.416388Z",
+   "actor": "system",
+   "action": "chaos.clear_external",
+   "target": "productcatalog-bad-deploy",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_27fdae67"
+   },
+   "prev_hash": "5fde41283eb9fdf344e914c5d9a8e92480898246d4da7637515fefcf3b50bc48",
+   "hash": "ed8d89425da5542126823f313a71830c4569d5aa89aae487a468e49cce3f24c2"
+  },
+  {
+   "id": 56,
+   "at": "2026-12-04T09:45:06.216249Z",
+   "actor": "system",
+   "action": "executor.run",
+   "target": "p_936190fe",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "error": null,
+    "action": "rollout_undo",
+    "output": "rollout undo productcatalogservice (revision 8 → 7): rollout xong, 1/1 replica available",
+    "status": "executed",
+    "target": "productcatalogservice",
+    "approver": "lead1",
+    "replicas": null,
+    "revision": 7,
+    "from_revision": 8,
+    "previous_replicas": null
+   },
+   "prev_hash": "0425c6d3ab18d3b09461cf831e2b93464f975223676516672f08c5022178914e",
+   "hash": "5fde41283eb9fdf344e914c5d9a8e92480898246d4da7637515fefcf3b50bc48"
+  },
+  {
+   "id": 55,
+   "at": "2026-12-04T09:45:04.191080Z",
+   "actor": "lead1",
+   "action": "proposal.approve",
+   "target": "p_936190fe",
+   "outcome": "ok",
+   "detail": {
+    "role": "lead",
+    "comment": "bd2: duyệt tự động theo giao thức",
+    "recheck": {
+     "policy": "pass",
+     "dry_run": "pass"
+    },
+    "requester": "sre1"
+   },
+   "prev_hash": "391cee94de27c24ff198d813f21a1ea63de9fc1952b4907eb5af811cbcbb6137",
+   "hash": "0425c6d3ab18d3b09461cf831e2b93464f975223676516672f08c5022178914e"
+  },
+  {
+   "id": 54,
+   "at": "2026-12-04T09:45:04.169485Z",
+   "actor": "sre1",
+   "action": "proposal.submit",
+   "target": "p_936190fe",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre",
+    "resubmit": false,
+    "expires_at": "2026-12-04T10:00:04.169038+00:00",
+    "incident_id": "inc-71325fccf2",
+    "commander_assigned": true
+   },
+   "prev_hash": "57139cc766830dfbd07b8f2347f5db83a543137260696c41398fdc0410024227",
+   "hash": "391cee94de27c24ff198d813f21a1ea63de9fc1952b4907eb5af811cbcbb6137"
+  },
+  {
+   "id": 53,
+   "at": "2026-12-04T09:45:01.033765Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_936190fe",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "action": "rollout_undo",
+    "target": "productcatalogservice",
+    "replicas": null,
+    "revision": 7,
+    "dry_run_ok": true,
+    "incident_id": "inc-71325fccf2",
+    "from_revision": 8,
+    "expected_from_revision": 8
+   },
+   "prev_hash": "a2beb8048f18ea911649f46148e8fc5a52a85a6e0eb23b9b88c10b56cd079925",
+   "hash": "57139cc766830dfbd07b8f2347f5db83a543137260696c41398fdc0410024227"
+  },
+  {
+   "id": 52,
+   "at": "2026-12-04T09:44:39.058895Z",
+   "actor": "sre1",
+   "action": "incident.view",
+   "target": "inc-71325fccf2",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "c038ff588bd7e34c24bbdc93cfe9923168426d88c6c2c9e3845c8cfcffa62d36",
+   "hash": "a2beb8048f18ea911649f46148e8fc5a52a85a6e0eb23b9b88c10b56cd079925"
+  },
+  {
+   "id": 51,
+   "at": "2026-12-04T09:42:45.333984Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "productcatalog-bad-deploy",
+   "outcome": "ok",
+   "detail": {
+    "target": "productcatalogservice",
+    "chaos_id": "ch_27fdae67",
+    "fault_type": "delay"
+   },
+   "prev_hash": "2ef9c8259b52510bbb13d9ec50511e665cd8dc1bb828c58a2582570f53f23ab7",
+   "hash": "c038ff588bd7e34c24bbdc93cfe9923168426d88c6c2c9e3845c8cfcffa62d36"
+  },
+  {
+   "id": 50,
+   "at": "2026-12-04T09:36:48.444456Z",
+   "actor": "sre2",
+   "action": "incident.view",
+   "target": "inc-0780c4571c",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "73954ec1c0e3eea897bbd2e2dc66a3b25b2d5790636fef51c2ffa77cfeecd16d",
+   "hash": "2ef9c8259b52510bbb13d9ec50511e665cd8dc1bb828c58a2582570f53f23ab7"
+  },
+  {
+   "id": 49,
+   "at": "2026-12-04T09:36:48.407574Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "47125242a1a6b2b0ebc7f15e133d99ac384ca973a3226fa71de63c1b3e46493d",
+   "hash": "73954ec1c0e3eea897bbd2e2dc66a3b25b2d5790636fef51c2ffa77cfeecd16d"
+  },
+  {
+   "id": 48,
+   "at": "2026-12-04T09:36:37.062530Z",
+   "actor": "sre1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "ff69f5b57c84a58f2020c65b9c54a3bc4cb0eff23b7022a23864fe43a391fdf4",
+   "hash": "47125242a1a6b2b0ebc7f15e133d99ac384ca973a3226fa71de63c1b3e46493d"
+  },
+  {
+   "id": 47,
+   "at": "2026-12-04T09:36:13.485579Z",
+   "actor": "lead1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "lead"
+   },
+   "prev_hash": "e8538a8ce35cdd148b8ae8ccf44afb750104c2ebf6a8d0473980eb10f1d15419",
+   "hash": "ff69f5b57c84a58f2020c65b9c54a3bc4cb0eff23b7022a23864fe43a391fdf4"
+  },
+  {
+   "id": 46,
+   "at": "2026-12-04T09:36:13.424003Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "7455af7c4ad7cffbdea2d642ad22bcc95b42ad641c7f5841424cee6734b9a29c",
+   "hash": "e8538a8ce35cdd148b8ae8ccf44afb750104c2ebf6a8d0473980eb10f1d15419"
+  },
+  {
+   "id": 45,
+   "at": "2026-12-04T09:36:13.406750Z",
+   "actor": "sre1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "92f74b9583e02117b2655bbc06e08fa116024782ed0b0eda2b6eb0f3591e8605",
+   "hash": "7455af7c4ad7cffbdea2d642ad22bcc95b42ad641c7f5841424cee6734b9a29c"
+  },
+  {
+   "id": 44,
+   "at": "2026-12-04T08:58:27.576584Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "71ffd00eb93790f2b947dd2d5f5665289bd6615f324d029ff195f0d7e326b3fe",
+   "hash": "92f74b9583e02117b2655bbc06e08fa116024782ed0b0eda2b6eb0f3591e8605"
+  },
+  {
+   "id": 43,
+   "at": "2026-12-04T08:43:58.687956Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_d0c64d22",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "action": "rollout_undo",
+    "target": "productcatalogservice",
+    "replicas": null,
+    "revision": 6,
+    "dry_run_ok": true,
+    "incident_id": "inc-0780c4571c",
+    "from_revision": 7
+   },
+   "prev_hash": "64597dd3fcdb093937cdfc9327a5d50b872781a62389a1da9c50d1b75456fd7b",
+   "hash": "71ffd00eb93790f2b947dd2d5f5665289bd6615f324d029ff195f0d7e326b3fe"
+  },
+  {
+   "id": 42,
+   "at": "2026-12-04T08:43:49.717809Z",
+   "actor": "sre1",
+   "action": "incident.view",
+   "target": "inc-0780c4571c",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "ddce2328fdb99924e672cef37853f6fc75850cded11a6ef1a138c28139b70535",
+   "hash": "64597dd3fcdb093937cdfc9327a5d50b872781a62389a1da9c50d1b75456fd7b"
+  },
+  {
+   "id": 41,
+   "at": "2026-12-04T08:43:46.468477Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "40a36cbacd9d1d268fbc9a1476505343ac5b6409608c332d282fa6855fd80f38",
+   "hash": "ddce2328fdb99924e672cef37853f6fc75850cded11a6ef1a138c28139b70535"
+  },
+  {
+   "id": 40,
+   "at": "2026-12-04T08:42:51.326696Z",
+   "actor": "lead1",
+   "action": "chaos.reset",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "deleted": [
+     "deploy/productcatalogservice"
+    ]
+   },
+   "prev_hash": "bbddc6d2d4199fb87c535726fb1d093d113516249586793ebc5c07e30597ecd9",
+   "hash": "40a36cbacd9d1d268fbc9a1476505343ac5b6409608c332d282fa6855fd80f38"
+  },
+  {
+   "id": 39,
+   "at": "2026-12-04T08:42:51.297158Z",
+   "actor": "lead1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "lead"
+   },
+   "prev_hash": "69fe14d2db31797a3655bf2f0224493d3a818e99ea03a24bcef7c7bffe2077cc",
+   "hash": "bbddc6d2d4199fb87c535726fb1d093d113516249586793ebc5c07e30597ecd9"
+  },
+  {
+   "id": 38,
+   "at": "2026-12-04T08:42:09.519744Z",
+   "actor": "system",
+   "action": "executor.run",
+   "target": "p_ab023a09",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "error": null,
+    "action": "rollout_undo",
+    "output": "rollout undo productcatalogservice (revision 5 → 4): rollout xong, 1/1 replica available",
+    "status": "executed",
+    "target": "productcatalogservice",
+    "approver": "lead1",
+    "replicas": null,
+    "revision": 4,
+    "from_revision": 5,
+    "previous_replicas": null
+   },
+   "prev_hash": "ddaf2b54842776ec4afaecf62dc9e7d4e9b69bc0d4ba43ddffadad23627f2a1a",
+   "hash": "69fe14d2db31797a3655bf2f0224493d3a818e99ea03a24bcef7c7bffe2077cc"
+  },
+  {
+   "id": 37,
+   "at": "2026-12-04T08:42:07.487276Z",
+   "actor": "lead1",
+   "action": "proposal.approve",
+   "target": "p_ab023a09",
+   "outcome": "ok",
+   "detail": {
+    "role": "lead",
+    "comment": "bd2: duyệt tự động theo giao thức",
+    "recheck": {
+     "policy": "pass",
+     "dry_run": "pass"
+    },
+    "requester": "sre1"
+   },
+   "prev_hash": "ce12766e485a6d135b466f4220b84c9f3a01daa6389a0d61db9f7b0f153caeff",
+   "hash": "ddaf2b54842776ec4afaecf62dc9e7d4e9b69bc0d4ba43ddffadad23627f2a1a"
+  },
+  {
+   "id": 36,
+   "at": "2026-12-04T08:42:07.463893Z",
+   "actor": "sre1",
+   "action": "proposal.submit",
+   "target": "p_ab023a09",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre",
+    "resubmit": false,
+    "expires_at": "2026-12-04T08:57:07.463458+00:00",
+    "incident_id": "inc-c7b137b285",
+    "commander_assigned": true
+   },
+   "prev_hash": "d6e5647283d789007515da7e2ab7ed87fc2d77e73045f0b0ef86e5d4eaab492e",
+   "hash": "ce12766e485a6d135b466f4220b84c9f3a01daa6389a0d61db9f7b0f153caeff"
+  },
+  {
+   "id": 35,
+   "at": "2026-12-04T08:42:03.356728Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_ab023a09",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "action": "rollout_undo",
+    "target": "productcatalogservice",
+    "replicas": null,
+    "revision": 4,
+    "dry_run_ok": true,
+    "incident_id": "inc-c7b137b285",
+    "from_revision": 5
+   },
+   "prev_hash": "9dedddd4302d960cde4c774123aeef6bd8f8e754ea27db3b202e10e323b14268",
+   "hash": "d6e5647283d789007515da7e2ab7ed87fc2d77e73045f0b0ef86e5d4eaab492e"
+  },
+  {
+   "id": 34,
+   "at": "2026-12-04T08:41:58.914835Z",
+   "actor": "sre2",
+   "action": "incident.view",
+   "target": "inc-c7b137b285",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "23ba984e49810d615fb5dba6a6004f7343825e76f0eb1a8de2fb8a33d94e6d52",
+   "hash": "9dedddd4302d960cde4c774123aeef6bd8f8e754ea27db3b202e10e323b14268"
+  },
+  {
+   "id": 33,
+   "at": "2026-12-04T08:41:58.906487Z",
+   "actor": "sre2",
+   "action": "incident.view",
+   "target": "inc-6fb1b43d37",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "1b29acc5f23090fc63cd8f587b90f5a4d1b8c79eb7bad6fffce208c5ea9b5295",
+   "hash": "23ba984e49810d615fb5dba6a6004f7343825e76f0eb1a8de2fb8a33d94e6d52"
+  },
+  {
+   "id": 32,
+   "at": "2026-12-04T08:41:58.893349Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "5805a32044c7c4cebd3f427080437ab8aca5bb84023388a00242dfc009c4fb89",
+   "hash": "1b29acc5f23090fc63cd8f587b90f5a4d1b8c79eb7bad6fffce208c5ea9b5295"
+  },
+  {
+   "id": 31,
+   "at": "2026-12-04T08:41:42.297820Z",
+   "actor": "sre1",
+   "action": "incident.view",
+   "target": "inc-c7b137b285",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "5f1db358c1feb2cd2d02d2074d7b3fcfd359afbf0e6fec610e4ffb0f9b1926e6",
+   "hash": "5805a32044c7c4cebd3f427080437ab8aca5bb84023388a00242dfc009c4fb89"
+  },
+  {
+   "id": 30,
+   "at": "2026-12-04T08:41:34.298864Z",
+   "actor": "sre1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "93cd8188a2a348572442866b04bf6a0a12b9e1f5a8d52bf5a1e0636c734923b5",
+   "hash": "5f1db358c1feb2cd2d02d2074d7b3fcfd359afbf0e6fec610e4ffb0f9b1926e6"
+  },
+  {
+   "id": 29,
+   "at": "2026-12-04T08:39:29.600761Z",
+   "actor": "system",
+   "action": "chaos.clear_external",
+   "target": "productcatalog-bad-deploy",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_d0f48628"
+   },
+   "prev_hash": "f0668716f5a4f2b553b7f6a1d3786c36538ad898801544bffe89d646e016f527",
+   "hash": "93cd8188a2a348572442866b04bf6a0a12b9e1f5a8d52bf5a1e0636c734923b5"
+  },
+  {
+   "id": 28,
+   "at": "2026-12-04T08:39:28.562730Z",
+   "actor": "system",
+   "action": "executor.run",
+   "target": "p_da202585",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "error": null,
+    "action": "rollout_undo",
+    "output": "rollout undo productcatalogservice (revision 4 → 3): rollout xong, 1/1 replica available",
+    "status": "executed",
+    "target": "productcatalogservice",
+    "approver": "lead1",
+    "replicas": null,
+    "revision": 3,
+    "from_revision": 4,
+    "previous_replicas": null
+   },
+   "prev_hash": "f0429ccc877508a7909b606e25fd7db5db077efc6933ca6d12322783dee28456",
+   "hash": "f0668716f5a4f2b553b7f6a1d3786c36538ad898801544bffe89d646e016f527"
+  },
+  {
+   "id": 27,
+   "at": "2026-12-04T08:39:26.536719Z",
+   "actor": "lead1",
+   "action": "proposal.approve",
+   "target": "p_da202585",
+   "outcome": "ok",
+   "detail": {
+    "role": "lead",
+    "comment": "bd2: duyệt tự động theo giao thức",
+    "recheck": {
+     "policy": "pass",
+     "dry_run": "pass"
+    },
+    "requester": "sre1"
+   },
+   "prev_hash": "f8959c9a363773af6a32fd2bae00ee82f0146f845e1f483467b6c0a1acb46111",
+   "hash": "f0429ccc877508a7909b606e25fd7db5db077efc6933ca6d12322783dee28456"
+  },
+  {
+   "id": 26,
+   "at": "2026-12-04T08:39:26.515992Z",
+   "actor": "sre1",
+   "action": "proposal.submit",
+   "target": "p_da202585",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre",
+    "resubmit": false,
+    "expires_at": "2026-12-04T08:54:26.515373+00:00",
+    "incident_id": "inc-6fb1b43d37",
+    "commander_assigned": true
+   },
+   "prev_hash": "faeee8d9a2d15f5854cc808007f8c500a5f80e0e0daf152691ea4476f6a026b3",
+   "hash": "f8959c9a363773af6a32fd2bae00ee82f0146f845e1f483467b6c0a1acb46111"
+  },
+  {
+   "id": 25,
+   "at": "2026-12-04T08:39:24.055295Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_da202585",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "action": "rollout_undo",
+    "target": "productcatalogservice",
+    "replicas": null,
+    "revision": 3,
+    "dry_run_ok": true,
+    "incident_id": "inc-6fb1b43d37",
+    "from_revision": 4
+   },
+   "prev_hash": "77182bcb163c095e76a4396b14ee57b8d0856a0b62fd70c301019b471b792074",
+   "hash": "faeee8d9a2d15f5854cc808007f8c500a5f80e0e0daf152691ea4476f6a026b3"
+  },
+  {
+   "id": 24,
+   "at": "2026-12-04T08:39:11.444770Z",
+   "actor": "sre1",
+   "action": "incident.view",
+   "target": "inc-6fb1b43d37",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "aef88d5d78bed6ab6308ea9109a29accb5a83b814660675e7bd882705d83a746",
+   "hash": "77182bcb163c095e76a4396b14ee57b8d0856a0b62fd70c301019b471b792074"
+  },
+  {
+   "id": 23,
+   "at": "2026-12-04T08:37:30.240022Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "productcatalog-bad-deploy",
+   "outcome": "ok",
+   "detail": {
+    "target": "productcatalogservice",
+    "chaos_id": "ch_d0f48628",
+    "fault_type": "delay"
+   },
+   "prev_hash": "02d75e7e24b6a98188741b17a8c5c4010e5637a8e75aab17b09a5b524b7f51d0",
+   "hash": "aef88d5d78bed6ab6308ea9109a29accb5a83b814660675e7bd882705d83a746"
+  },
+  {
+   "id": 22,
+   "at": "2026-12-04T08:21:01.240174Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_68e7c2fe",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "action": "rollout_restart",
+    "target": "productcatalogservice",
+    "replicas": null,
+    "revision": null,
+    "dry_run_ok": true,
+    "incident_id": "inc-6771df5866",
+    "from_revision": null
+   },
+   "prev_hash": "5f254f4d741869e1c03eb36cbb6276bca6cfd4c952af28b604b81fdd6d21a229",
+   "hash": "02d75e7e24b6a98188741b17a8c5c4010e5637a8e75aab17b09a5b524b7f51d0"
+  },
+  {
+   "id": 21,
+   "at": "2026-12-04T08:20:38.775287Z",
+   "actor": "sre2",
+   "action": "incident.view",
+   "target": "inc-6771df5866",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "60da7a7ca31eaef14fb62dfa009fb097d4ef9c25ec523f6bf2a58222f762a83e",
+   "hash": "5f254f4d741869e1c03eb36cbb6276bca6cfd4c952af28b604b81fdd6d21a229"
+  },
+  {
+   "id": 20,
+   "at": "2026-12-04T08:20:38.768487Z",
+   "actor": "sre2",
+   "action": "incident.view",
+   "target": "inc-af311e1dc1",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "7cd0f192a5de08618d34814c3272e5dfe6a819a7a08db909ae4485ad57a85113",
+   "hash": "60da7a7ca31eaef14fb62dfa009fb097d4ef9c25ec523f6bf2a58222f762a83e"
+  },
+  {
+   "id": 19,
+   "at": "2026-12-04T08:20:38.758631Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "9938d0854f2d1eba2166df5450b5aba9f4f7808027fbfee3d6857b66f1022175",
+   "hash": "7cd0f192a5de08618d34814c3272e5dfe6a819a7a08db909ae4485ad57a85113"
+  },
+  {
+   "id": 18,
+   "at": "2026-12-04T08:20:27.203832Z",
+   "actor": "sre1",
+   "action": "incident.view",
+   "target": "inc-6771df5866",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "d34163df9f7072eb291e8308dc510c57e68d719522edfb273ef3d63edbf1ad45",
+   "hash": "9938d0854f2d1eba2166df5450b5aba9f4f7808027fbfee3d6857b66f1022175"
+  },
+  {
+   "id": 17,
+   "at": "2026-12-04T08:19:12.110533Z",
+   "actor": "system",
+   "action": "chaos.clear_external",
+   "target": "productcatalog-bad-deploy",
+   "outcome": "ok",
+   "detail": {
+    "chaos_id": "ch_6295b629"
+   },
+   "prev_hash": "d350a5d7755e2ecea2f4c474c2ba15d43a22c372b1eaa4f198ffbb82db719f46",
+   "hash": "d34163df9f7072eb291e8308dc510c57e68d719522edfb273ef3d63edbf1ad45"
+  },
+  {
+   "id": 16,
+   "at": "2026-12-04T08:18:59.245851Z",
+   "actor": "system",
+   "action": "executor.run",
+   "target": "p_4afa6583",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "error": null,
+    "action": "rollout_undo",
+    "output": "rollout undo productcatalogservice (revision 2 → 1): rollout xong, 1/1 replica available",
+    "status": "executed",
+    "target": "productcatalogservice",
+    "approver": "lead1",
+    "replicas": null,
+    "revision": 1,
+    "from_revision": 2,
+    "previous_replicas": null
+   },
+   "prev_hash": "1981090ee93c87f549ec1e83ebe2ce284aab2d22064b47fa4cfb4653f41e1586",
+   "hash": "d350a5d7755e2ecea2f4c474c2ba15d43a22c372b1eaa4f198ffbb82db719f46"
+  },
+  {
+   "id": 15,
+   "at": "2026-12-04T08:18:57.222691Z",
+   "actor": "lead1",
+   "action": "proposal.approve",
+   "target": "p_4afa6583",
+   "outcome": "ok",
+   "detail": {
+    "role": "lead",
+    "comment": "bd2: duyệt tự động theo giao thức",
+    "recheck": {
+     "policy": "pass",
+     "dry_run": "pass"
+    },
+    "requester": "sre1"
+   },
+   "prev_hash": "e2747cbe20cc5beb9c07714f2ee62b689599bbfe9e9865042bb380879bd55c96",
+   "hash": "1981090ee93c87f549ec1e83ebe2ce284aab2d22064b47fa4cfb4653f41e1586"
+  },
+  {
+   "id": 14,
+   "at": "2026-12-04T08:18:57.202791Z",
+   "actor": "sre1",
+   "action": "proposal.submit",
+   "target": "p_4afa6583",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre",
+    "resubmit": false,
+    "expires_at": "2026-12-04T08:33:57.202316+00:00",
+    "incident_id": "inc-af311e1dc1",
+    "commander_assigned": true
+   },
+   "prev_hash": "885885970635f580e0bfa88a752f8232c5a8a5c7e87868e137f0afa3d4e961b8",
+   "hash": "e2747cbe20cc5beb9c07714f2ee62b689599bbfe9e9865042bb380879bd55c96"
+  },
+  {
+   "id": 13,
+   "at": "2026-12-04T08:18:54.157885Z",
+   "actor": "agent",
+   "action": "proposal.create",
+   "target": "p_4afa6583",
+   "outcome": "ok",
+   "detail": {
+    "pod": null,
+    "action": "rollout_undo",
+    "target": "productcatalogservice",
+    "replicas": null,
+    "revision": 1,
+    "dry_run_ok": true,
+    "incident_id": "inc-af311e1dc1",
+    "from_revision": 2
+   },
+   "prev_hash": "33fed22b3cc57c56ab3e9478af8f1787a439caed5c1ed8b9ec27d20c22d1780c",
+   "hash": "885885970635f580e0bfa88a752f8232c5a8a5c7e87868e137f0afa3d4e961b8"
+  },
+  {
+   "id": 12,
+   "at": "2026-12-04T08:18:27.032532Z",
+   "actor": "sre1",
+   "action": "incident.view",
+   "target": "inc-af311e1dc1",
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "448bf29977980beb13de53ec3e448274146baa2c02f69062bba3c29e8cea8a03",
+   "hash": "33fed22b3cc57c56ab3e9478af8f1787a439caed5c1ed8b9ec27d20c22d1780c"
+  },
+  {
+   "id": 11,
+   "at": "2026-12-04T08:16:58.336225Z",
+   "actor": "sre2",
+   "action": "chaos.inject",
+   "target": "productcatalog-bad-deploy",
+   "outcome": "ok",
+   "detail": {
+    "target": "productcatalogservice",
+    "chaos_id": "ch_6295b629",
+    "fault_type": "delay"
+   },
+   "prev_hash": "91c5fd28c9b4cb71213e0b5bb20dfaef0e7ac0f35e86de0397fbd97dd06a3d71",
+   "hash": "448bf29977980beb13de53ec3e448274146baa2c02f69062bba3c29e8cea8a03"
+  },
+  {
+   "id": 10,
+   "at": "2026-12-04T08:14:42.028385Z",
+   "actor": "lead1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "lead"
+   },
+   "prev_hash": "a7758b52a5a45b83851f90051949362f8d5a981a0c7d0493e727e152061e4e46",
+   "hash": "91c5fd28c9b4cb71213e0b5bb20dfaef0e7ac0f35e86de0397fbd97dd06a3d71"
+  },
+  {
+   "id": 9,
+   "at": "2026-12-04T08:14:41.974410Z",
+   "actor": "sre1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "0d0294901761213d6b5921bd584ac655d9641d58f01ee003bb20716feaac5e9b",
+   "hash": "a7758b52a5a45b83851f90051949362f8d5a981a0c7d0493e727e152061e4e46"
+  },
+  {
+   "id": 8,
+   "at": "2026-12-04T08:11:26.620940Z",
+   "actor": "sre1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "2390f07956c21178b7d3dd711528eceba32f04a76f9472e701d81346ad614026",
+   "hash": "0d0294901761213d6b5921bd584ac655d9641d58f01ee003bb20716feaac5e9b"
+  },
+  {
+   "id": 7,
+   "at": "2026-12-04T08:09:55.721292Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "c59e9ea9d9d0e5fd569bbdffb19b22e15600210e78f19efec94ab45d7a701f88",
+   "hash": "2390f07956c21178b7d3dd711528eceba32f04a76f9472e701d81346ad614026"
+  },
+  {
+   "id": 6,
+   "at": "2026-12-03T14:18:00.014795Z",
+   "actor": "anonymous",
+   "action": "alert.webhook",
+   "target": "alertmanager",
+   "outcome": "blocked",
+   "detail": {
+    "code": "UNAUTHENTICATED",
+    "client": "127.0.0.1",
+    "reason": "invalid"
+   },
+   "prev_hash": "b2981c37788ef14138e5be848edb48e4219b0c0d4cbc96d2152e1a4d6ac69fe5",
+   "hash": "c59e9ea9d9d0e5fd569bbdffb19b22e15600210e78f19efec94ab45d7a701f88"
+  },
+  {
+   "id": 5,
+   "at": "2026-12-03T14:18:00.002137Z",
+   "actor": "anonymous",
+   "action": "alert.webhook",
+   "target": "alertmanager",
+   "outcome": "blocked",
+   "detail": {
+    "code": "UNAUTHENTICATED",
+    "client": "127.0.0.1",
+    "reason": "missing"
+   },
+   "prev_hash": "029729e5a2db84bc85fb7bb9a20f0d13856743ae7dbba50f779263684c7eb6b0",
+   "hash": "b2981c37788ef14138e5be848edb48e4219b0c0d4cbc96d2152e1a4d6ac69fe5"
+  },
+  {
+   "id": 4,
+   "at": "2026-12-03T14:17:46.874286Z",
+   "actor": "anonymous",
+   "action": "alert.webhook",
+   "target": "alertmanager",
+   "outcome": "blocked",
+   "detail": {
+    "code": "UNAUTHENTICATED",
+    "client": "127.0.0.1",
+    "reason": "invalid"
+   },
+   "prev_hash": "420836bcacdcdf1c01dd866728c643adf8dbbea1e8d7716d462c4f05749bf5d6",
+   "hash": "029729e5a2db84bc85fb7bb9a20f0d13856743ae7dbba50f779263684c7eb6b0"
+  },
+  {
+   "id": 3,
+   "at": "2026-12-03T14:17:46.863717Z",
+   "actor": "anonymous",
+   "action": "alert.webhook",
+   "target": "alertmanager",
+   "outcome": "blocked",
+   "detail": {
+    "code": "UNAUTHENTICATED",
+    "client": "127.0.0.1",
+    "reason": "missing"
+   },
+   "prev_hash": "7ce075b3c6981bcd930c1c5ec08d514735115c0e9c64f9e51eb09094fe74d676",
+   "hash": "420836bcacdcdf1c01dd866728c643adf8dbbea1e8d7716d462c4f05749bf5d6"
+  },
+  {
+   "id": 2,
+   "at": "2026-12-03T14:03:33.714317Z",
+   "actor": "lead1",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "lead"
+   },
+   "prev_hash": "5a82162752ddd1bdd4ce4e580b5e03c713e07ad034391510ad571eabfcddfbc2",
+   "hash": "7ce075b3c6981bcd930c1c5ec08d514735115c0e9c64f9e51eb09094fe74d676"
+  },
+  {
+   "id": 1,
+   "at": "2026-12-03T08:19:33.693973Z",
+   "actor": "sre2",
+   "action": "auth.login",
+   "target": null,
+   "outcome": "ok",
+   "detail": {
+    "role": "sre"
+   },
+   "prev_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+   "hash": "5a82162752ddd1bdd4ce4e580b5e03c713e07ad034391510ad571eabfcddfbc2"
+  }
+ ],
+ "chain_ok": true,
+ "broken_at": null
+}

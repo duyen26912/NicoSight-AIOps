@@ -1,0 +1,72 @@
+{
+ "at": "2026-12-04T08:09:56+00:00",
+ "minutes": 30,
+ "signals": {
+  "request_rate": {
+   "productcatalogservice": 14.077777777777776,
+   "emailservice": 0.08888888888888888,
+   "checkoutservice": 0.08888888888888888,
+   "recommendationservice": 1.8444444444444443,
+   "currencyservice": 9.488888888888887,
+   "frontend": 1.6888888888888887,
+   "cartservice": 2.4999999999999996,
+   "adservice": 1.4999999999999998,
+   "paymentservice": 0.1222222222222222,
+   "shippingservice": 0.7333333333333332
+  },
+  "error_ratio": {
+   "productcatalogservice": 0.0,
+   "emailservice": 0.0,
+   "checkoutservice": 0.0,
+   "recommendationservice": 0.0,
+   "currencyservice": 0.0,
+   "frontend": 0.0,
+   "adservice": 0.0,
+   "cartservice": 0.0,
+   "paymentservice": 0.0,
+   "shippingservice": 0.0
+  },
+  "latency_p99_s": {
+   "productcatalogservice": 0.00495,
+   "frontend": 0.02756249999999978,
+   "emailservice": 0.00495,
+   "checkoutservice": 0.009942261904761905,
+   "recommendationservice": 0.00495,
+   "currencyservice": 0.00495,
+   "cartservice": 0.00495,
+   "adservice": 0.00495,
+   "shippingservice": 0.00495,
+   "paymentservice": 0.00495
+  },
+  "cpu_cores": {
+   "redis-cart": 0.0014585884837667738,
+   "cartservice": 0.00218322153510788,
+   "frontend": 0.005946366502119784,
+   "currencyservice": 0.004884268454859186,
+   "adservice": 0.0007497241607333022,
+   "checkoutservice": 0.0004359961439753459,
+   "emailservice": 0.0017899137039849708,
+   "shippingservice": 0.000390993300666391,
+   "productcatalogservice": 0.0030051293853953728,
+   "recommendationservice": 0.005372257388752881,
+   "paymentservice": 0.0004205934936550854,
+   "loadgenerator": 0.0022850580894021944
+  },
+  "memory_bytes": {
+   "redis-cart": 12521472.0,
+   "cartservice": 77963264.0,
+   "frontend": 33898496.0,
+   "currencyservice": 72126464.0,
+   "adservice": 119820288.0,
+   "checkoutservice": 21725184.0,
+   "emailservice": 43753472.0,
+   "shippingservice": 18206720.0,
+   "productcatalogservice": 26034176.0,
+   "recommendationservice": 39587840.0,
+   "paymentservice": 65781760.0,
+   "loadgenerator": 179173376.0
+  }
+ },
+ "suspect": false,
+ "incidents_in_window": []
+}

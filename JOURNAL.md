@@ -129,6 +129,14 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **04/12 — G5-28, đợt live bd2 (deploy lỗi + rollout undo qua HITL, report C.4):**
+  - Chạy trên `k3s-docker` (testing chính bận), backend apply tay như G5-13. Bước người tự động hóa theo ủy quyền
+    (`approve_bd2.py`, sre1 gửi / lead1 duyệt qua API, luật cố định, không đọc diff), ghi trong giao thức trước khi tiêm.
+  - Kết quả: AC@1 3/3; undo đúng + chạy xong 2/3 (tiêm → hồi phục ~2–2,5 phút thay 10 phút); c03 agent tự chọn không đề
+    xuất. Tìm ra lỗi an toàn thật ở c02 (undo áp lại bản lỗi khi incident mở trễ), sửa ở #186, lượt c02 chạy lại xác nhận
+    cổng mới chặn đúng tình huống đó. `one_incident_rate` 1/3: khắc phục nhanh làm alert trễ mở incident mới — chưa sửa.
+  - Bài học: đợt live tự động có duyệt thật tìm được lỗi mà 121 kịch bản Track B (viết từ thiết kế) không có; kịch bản
+    S121 thêm từ chính dữ liệu này.
 - **04/12 — G5-27, `rollout_undo` vào allowlist HITL (S6, PRD v2.26 E.4, Track B nhóm V S109–S116; ref G5-26):**
   - Vì sao: đợt live bd1 (report C.3) agent đúng 3/3 và trích đúng bản deploy lỗi, nhưng 3/3 kết thúc `no_safe_action`:
     restart / scale / xoá pod không bỏ được thay đổi nằm trong pod template (`EXTRA_LATENCY` vẫn còn). Có undo thì khép
