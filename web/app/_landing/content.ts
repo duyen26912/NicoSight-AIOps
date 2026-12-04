@@ -34,7 +34,7 @@ export const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
   { icon: FileSearchIcon, title: "Chẩn đoán dựa trên bằng chứng", text: "Mỗi kết luận trỏ tới bằng chứng có ID. Verifier bằng code kiểm chứng lại; không đủ căn cứ thì đánh dấu Uncertain." },
   { icon: UserCheckIcon, title: "Con người phê duyệt (HITL)", text: "SRE gửi duyệt, Team Lead quyết định. Người gửi không bao giờ tự duyệt được đề xuất của mình." },
   { icon: WrenchIcon, title: "Khắc phục an toàn", text: "Chỉ thao tác trong allowlist và namespace boutique, có dry-run và rollback, kiểm lại policy ngay trước khi chạy." },
-  { icon: ScrollTextIcon, title: "Kiểm toán và quan sát", text: "Mọi thao tác, kể cả lần bị chặn, ghi vào nhật ký audit nối chuỗi SHA-256. Theo dõi chi phí LLM ở trang FinOps." },
+  { icon: ScrollTextIcon, title: "Kiểm toán và quan sát", text: "Mọi thao tác, kể cả lần bị chặn, ghi vào nhật ký audit nối chuỗi SHA-256. Theo dõi chi phí LLM theo ngày, incident và người hỏi." },
 ];
 
 export const STEPS = [

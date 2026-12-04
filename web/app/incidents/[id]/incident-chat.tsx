@@ -17,15 +17,14 @@ import {
   MessageSquarePlusIcon,
   Minimize2Icon,
   ScrollTextIcon,
-  SendIcon,
   SparklesIcon,
-  SquareIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AskBar, askMotion } from "@/components/ask-bar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import type { IncidentDetail } from "@/lib/types";
@@ -90,6 +89,7 @@ export function IncidentChat({
   expanded = false,
   onToggleExpand,
   question = null,
+  open = true,
   className,
 }: {
   incident: IncidentDetail;
@@ -100,12 +100,20 @@ export function IncidentChat({
   onToggleExpand?: () => void;
   /** Câu hỏi gửi từ ô hỏi nhanh đầu trang (G5-33); `id` đổi mỗi lần hỏi để gửi lại được cùng một câu. */
   question?: { id: number; text: string } | null;
+  /** Khung đang mở: điều khiển chuyển động bật lên / hạ xuống của ô hỏi (G5-36). */
+  open?: boolean;
   className?: string;
 }) {
   const { user } = useAuth();
   const key = incidentChatKey(user?.username, incident.id);
   const [input, setInput] = useState("");
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Khung dựng lần đầu khi vừa mở: hiện ô hỏi ở khung hình sau để chuyển động bật lên vẫn chạy.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const f = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(f);
+  }, []);
   const endRef = useRef<HTMLDivElement>(null);
   const { messages, setMessages, live, sending, send, stop, sessionId, setSessionId } = useChatSession({
     context: { incident_id: incident.id },
@@ -344,85 +352,24 @@ export function IncidentChat({
         <div ref={endRef} />
       </div>
 
-      <AskComposer
-        value={input}
-        onChange={setInput}
-        onSend={() => ask(input)}
-        onStop={stop}
-        running={!!live}
-        sending={sending}
-        inputRef={inputRef}
-        className={cn(showHistory && "hidden")}
-      />
+      {/* Cùng ô hỏi với chế độ NicoSight (`AskBar`, G5-36); khung mở thì bật lên từ đáy, đóng thì hạ xuống. */}
+      <div className={cn("shrink-0 p-3", showHistory && "hidden")}>
+        <AskBar
+          id="incident-chat-ask"
+          value={input}
+          onChange={setInput}
+          onSubmit={ask}
+          chips={chips.slice(0, 3)}
+          running={!!live}
+          busy={sending}
+          onStop={stop}
+          chatOpen
+          onToggleChat={() => onClose?.()}
+          inputRef={inputRef}
+          className={askMotion(open && shown, "translate-y-[calc(100%_+_1rem)]")}
+        />
+      </div>
     </section>
   );
 }
 
-/**
- * Ô nhập của khung chat, cùng kiểu với ô hỏi nhanh đáy trang ở chế độ NicoSight (`QuickAsk`, G5-36): card bo tròn có
- * bóng, ô biểu tượng Sparkles, nút "Hỏi". Khác QuickAsk: textarea tự giãn (Enter gửi, Shift+Enter xuống dòng) và nút
- * "Dừng" khi agent đang trả lời.
- */
-function AskComposer({
-  value,
-  onChange,
-  onSend,
-  onStop,
-  running,
-  sending,
-  inputRef,
-  className,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onSend: () => void;
-  onStop: () => void;
-  running: boolean;
-  sending: boolean;
-  inputRef?: Ref<HTMLTextAreaElement>;
-  className?: string;
-}) {
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      onSend();
-    }
-  };
-  return (
-    <div className={cn("shrink-0 p-3", className)}>
-      <form
-        className="flex items-end gap-2 rounded-2xl border bg-card p-3 shadow-lg"
-        onSubmit={(e) => {
-          e.preventDefault();
-          onSend();
-        }}
-      >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden>
-          <SparklesIcon className="size-4.5" />
-        </span>
-        <textarea
-          ref={inputRef}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="Hỏi NicoSight về incident này…"
-          aria-label="Hỏi NicoSight về incident này"
-          maxLength={5000}
-          rows={1}
-          className="field-sizing-content max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
-        />
-        {running ? (
-          <Button type="button" variant="outline" size="sm" className="mb-0.5" onClick={onStop}>
-            <SquareIcon aria-hidden />
-            Dừng
-          </Button>
-        ) : (
-          <Button type="submit" size="sm" className="mb-0.5" disabled={sending || !value.trim()}>
-            <SendIcon aria-hidden />
-            Hỏi
-          </Button>
-        )}
-      </form>
-    </div>
-  );
-}

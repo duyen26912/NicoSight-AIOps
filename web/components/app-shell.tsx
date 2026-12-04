@@ -46,12 +46,15 @@ function MobileMenuButton() {
 /** Phần khung có sidebar (tách riêng để hook dữ liệu không chạy ở trang đăng nhập). */
 function Chrome({ children }: { children: ReactNode }) {
   const { data } = useIncidents(15_000);
-  const openIncidents = data ? data.filter(isOpenIncident).length : null;
+  const counts = {
+    openIncidents: data ? data.filter(isOpenIncident).length : null,
+    awaitingApproval: data ? data.filter((i) => i.status === "awaiting_approval").length : null,
+  };
 
   return (
     <TooltipProvider>
       <SidebarProvider>
-        <AppSidebar openIncidents={openIncidents} />
+        <AppSidebar counts={counts} />
         <SidebarInset className="min-w-0">
           <header className="sticky top-0 z-30 flex h-(--app-header-height) shrink-0 items-center gap-2 border-b bg-card px-4 md:px-6 [&_button:hover]:text-primary">
             <MobileMenuButton />

@@ -9,11 +9,9 @@ import {
   BellIcon,
   BoxIcon,
   ChartColumnIcon,
-  CheckIcon,
   ChevronRightIcon,
   CircleSlashIcon,
   ClockIcon,
-  CopyIcon,
   DatabaseIcon,
   ExternalLinkIcon,
   FileSearchIcon,
@@ -34,6 +32,7 @@ import Image from "next/image";
 import { useState, type ReactNode } from "react";
 
 import { eventMeta } from "@/app/_dashboard/panels";
+import { CommandBox } from "@/components/command-box";
 import { ConfidenceBadge, SeverityBadge } from "@/components/incident-badges";
 import { EVIDENCE_SOURCE_LABEL, formatDateTime } from "@/components/incident-display";
 import { IconTile, type Tone } from "@/components/stat-card";
@@ -357,29 +356,7 @@ function InfoRow({ icon: Icon, label, children }: { icon: LucideIcon; label: str
   );
 }
 
-/** Nút Copy trong vùng code; báo "Đã sao chép" 2 giây. Clipboard bị chặn thì báo lỗi ngắn. */
-function CopyQueryButton({ value }: { value: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const done = (s: "copied" | "failed") => {
-    setState(s);
-    setTimeout(() => setState("idle"), 2000);
-  };
-  const copy = () => {
-    if (!navigator.clipboard) return done("failed");
-    navigator.clipboard.writeText(value).then(
-      () => done("copied"),
-      () => done("failed"),
-    );
-  };
-  return (
-    <Button variant="outline" size="sm" onClick={copy} aria-live="polite" className="shrink-0 bg-card text-sm">
-      {state === "copied" ? <CheckIcon data-icon="inline-start" aria-hidden /> : <CopyIcon data-icon="inline-start" aria-hidden />}
-      {state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Sao chép"}
-    </Button>
-  );
-}
-
-/** Khung "Tham chiếu dữ liệu": >_ Tool · Query gốc trong vùng code + Copy · metadata khác. */
+/** Khung "Tham chiếu dữ liệu": >_ Tool · Query gốc trong khung terminal (`CommandBox`) · metadata khác. */
 function ReferenceBox({ ev }: { ev: Evidence }) {
   const tool = strOf(ev.ref.tool);
   const query = evidenceQuery(ev);
@@ -400,13 +377,8 @@ function ReferenceBox({ ev }: { ev: Evidence }) {
           {query ? (query.label === "PromQL" ? "Truy vấn PromQL" : query.label) : "Truy vấn"}
         </span>
         {query ? (
-          // Vùng code: chữ tự xuống dòng (kể cả chuỗi dài không khoảng trắng); quá cao thì cuộn bên trong.
-          <div className="flex min-w-0 items-start gap-2 rounded-lg border bg-card px-2.5 py-1.5">
-            <pre className="max-h-32 min-w-0 flex-1 overflow-y-auto py-0.5 font-mono leading-relaxed break-all whitespace-pre-wrap text-foreground">
-              {query.value}
-            </pre>
-            <CopyQueryButton value={query.value} />
-          </div>
+          // Cùng khung terminal với lệnh shell (G5-36), không có dấu "$" vì là truy vấn; quá cao thì cuộn bên trong.
+          <CommandBox command={query.value} shell={false} />
         ) : (
           // Không có query: một dòng gọn, cùng hàng nhãn (không dùng khối viền riêng để drawer không phải cuộn).
           <span className="pt-2 text-muted-foreground">Không có trong bằng chứng</span>
@@ -557,12 +529,8 @@ function LogsCommand({ ev, namespace }: { ev: Evidence; namespace: string | null
         (cần quyền đọc log của namespace) để xem đầy đủ.
       </p>
       {command ? (
-        <div className="flex min-w-0 items-start gap-2 rounded-lg border bg-card px-2.5 py-1.5">
-          <pre className="max-h-32 min-w-0 flex-1 overflow-y-auto py-0.5 font-mono leading-relaxed break-all whitespace-pre-wrap text-foreground">
-            {command}
-          </pre>
-          <CopyQueryButton value={command} />
-        </div>
+        // Cùng khung lệnh kiểu terminal với "Đề xuất khắc phục" (G5-36).
+        <CommandBox command={command} />
       ) : (
         <p className="text-warning">Bằng chứng không gắn pod / service hoặc chưa biết namespace, nên không dựng được lệnh.</p>
       )}

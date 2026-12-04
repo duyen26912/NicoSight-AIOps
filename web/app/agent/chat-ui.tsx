@@ -2,14 +2,12 @@
 
 // Thành phần giao diện chat dùng chung (G5-22): trang Trợ lý AI và cột chat của trang incident.
 // Câu trả lời render Markdown chế độ `untrusted` (không HTML thô, ảnh, link ngoài); tool đã gọi thu gọn mặc định.
-import { BotIcon, LoaderCircleIcon, SendHorizontalIcon, SquareIcon, UserIcon, type LucideIcon } from "lucide-react";
+import { BotIcon, LoaderCircleIcon, UserIcon } from "lucide-react";
 import Image from "next/image";
-import type { FormEvent, KeyboardEvent, ReactNode, Ref } from "react";
+import type { ReactNode } from "react";
 
 import { formatClock } from "@/components/incident-display";
 import { MarkdownLite } from "@/components/markdown-lite";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
 import { AnswerMeta, PartialNotice, ToolCallList } from "./chat-details";
@@ -86,70 +84,5 @@ export function LiveBubble({ live, compact, plain }: { live: StreamState | null;
         {live?.toolCalls.length ? <ToolCallList calls={live.toolCalls} /> : null}
       </div>
     </li>
-  );
-}
-
-/** Ô nhập: Enter gửi, Shift+Enter xuống dòng; đang chạy thì nút Dừng thay nút Gửi. */
-export function Composer({
-  value,
-  onChange,
-  onSend,
-  onStop,
-  running,
-  sending,
-  inputRef,
-  placeholder = "Nhập câu hỏi cho agent… (Enter để gửi, Shift+Enter xuống dòng)",
-  autoFocus,
-  className,
-  sendIcon: SendIcon = SendHorizontalIcon,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  onSend: () => void;
-  onStop: () => void;
-  running: boolean;
-  sending: boolean;
-  inputRef?: Ref<HTMLTextAreaElement>;
-  placeholder?: string;
-  autoFocus?: boolean;
-  className?: string;
-  sendIcon?: LucideIcon;
-}) {
-  const onSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    onSend();
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-      e.preventDefault();
-      onSend();
-    }
-  };
-  return (
-    <form onSubmit={onSubmit} className={cn("border-t p-3 md:p-4", className)}>
-      <div className="mx-auto flex max-w-3xl items-end gap-2">
-        <Textarea
-          ref={inputRef}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder={placeholder}
-          aria-label="Tin nhắn cho agent"
-          maxLength={5000}
-          rows={1}
-          className="max-h-40 min-h-11 resize-none rounded-2xl px-4 py-2.5"
-          autoFocus={autoFocus}
-        />
-        {running ? (
-          <Button type="button" size="icon-lg" variant="outline" className="size-11 shrink-0 rounded-full" onClick={onStop} aria-label="Dừng">
-            <SquareIcon aria-hidden />
-          </Button>
-        ) : (
-          <Button type="submit" size="icon-lg" className="size-11 shrink-0 rounded-full" disabled={sending || !value.trim()} aria-label="Gửi">
-            <SendIcon aria-hidden />
-          </Button>
-        )}
-      </div>
-    </form>
   );
 }

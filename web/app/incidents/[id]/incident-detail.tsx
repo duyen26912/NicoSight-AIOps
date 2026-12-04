@@ -31,6 +31,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { askMotion } from "@/components/ask-bar";
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
@@ -385,7 +386,7 @@ export function IncidentDetailView({ id }: { id: string }) {
   const chatButtonRef = useRef<HTMLButtonElement>(null);
   // Mở chat thì đưa con trỏ vào ô nhập (effect chạy sau khi khung đã dựng và đã hiện, không cần hẹn giờ).
   useEffect(() => {
-    if (chatOpen) chatRef.current?.querySelector("textarea")?.focus();
+    if (chatOpen) chatRef.current?.querySelector<HTMLInputElement>("#incident-chat-ask")?.focus();
   }, [chatOpen]);
   const openChat = () => {
     setChatUsed(true);
@@ -511,9 +512,13 @@ export function IncidentDetailView({ id }: { id: string }) {
 
         {/* Ô hỏi nhanh dính đáy màn hình (chế độ NicoSight): nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ
             trong tầm nhìn khi cuộn. Chế độ này không có nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat).
-            Khung chat đang mở thì ẩn (G5-36: không hai ô hỏi cùng lúc); ẩn bằng class để giữ chữ đang gõ. */}
+            Khung chat đang mở thì hạ xuống và mờ đi, ô cùng kiểu trong khung bật lên (G5-36); vẫn dựng để giữ chữ đang
+            gõ, `inert` để không Tab vào được. Hạ 2rem (= lề dưới của trang) để không kéo dài trang. */}
         {view === "nico" ? (
-          <div className={cn("sticky bottom-4 z-20 mx-auto mt-auto w-full md:w-3/4", chatOpen && "hidden")}>
+          <div
+            inert={chatOpen}
+            className={cn("sticky bottom-4 z-20 mx-auto mt-auto w-full md:w-3/4", askMotion(!chatOpen, "translate-y-8"))}
+          >
             <QuickAsk incident={data} onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} />
           </div>
         ) : null}
@@ -550,6 +555,7 @@ export function IncidentDetailView({ id }: { id: string }) {
             expanded={chatExpanded}
             onToggleExpand={() => setChatExpanded((v) => !v)}
             question={chatQuestion}
+            open={chatOpen}
             className="w-full"
           />
         ) : null}

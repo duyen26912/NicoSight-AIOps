@@ -1,8 +1,11 @@
 import type { Metadata } from "next";
 import { Geist, Inter, Montserrat } from "next/font/google";
 import Image from "next/image";
+import { redirect } from "next/navigation";
 
 import { BrandMark } from "@/components/brand-logo";
+import { safeNext } from "@/lib/auth-paths";
+import { hasValidSession } from "@/lib/session-server";
 
 import { LoginForm } from "./login-form";
 
@@ -27,6 +30,8 @@ function Wordmark() {
 // Trang đăng nhập luôn dùng giao diện sáng (không theo ThemeToggle): theme-light giữ token sáng, vẫn theo màu chủ đạo.
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next } = await searchParams;
+  // G5-36: đã đăng nhập thì redirect ngay phía server, không render form rồi mới chuyển trang ở client (nháy).
+  if (await hasValidSession()) redirect(safeNext(typeof next === "string" ? next : undefined));
   return (
     <main className={`${montserrat.className} theme-light relative isolate flex flex-1 flex-col overflow-hidden bg-[#E4EEFF] text-[#111827] scheme-light`}>
       <Image src="/brand/login-background.webp" alt="" fill loading="eager" unoptimized className="-z-10 object-cover" />
@@ -56,8 +61,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         </div>
 
         <div className="flex justify-center">
+          {/* pb-10 < pt-16 (G5-36): tiêu đề trong form kéo lên 25px, nên đáy cần ít lề hơn để khoảng trống trên / dưới
+              trông bằng nhau. */}
           <div
-            className={`${inter.className} @container flex min-h-[540px] w-full max-w-[470px] items-center justify-center rounded-3xl bg-white/85 px-5 py-16 shadow-[0_18px_50px_-20px_rgb(16_38_74/0.25)] backdrop-blur-sm lg:-translate-x-10 lg:-translate-y-4`}
+            className={`${inter.className} @container flex min-h-[540px] w-full max-w-[470px] items-center justify-center rounded-3xl bg-white/85 px-5 pt-16 pb-10 shadow-[0_18px_50px_-20px_rgb(16_38_74/0.25)] backdrop-blur-sm lg:-translate-x-10 lg:-translate-y-4`}
           >
             <LoginForm next={typeof next === "string" ? next : undefined} />
           </div>

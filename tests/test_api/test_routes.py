@@ -40,6 +40,12 @@ async def test_chat_empty_message(client, as_user):
 async def test_agent_status(client):
     response = await client.get("/api/v1/status")
     assert response.status_code == 200
+    body = response.json()
+    # G5-36: trang Cài đặt hiện stack AI; test chạy không có key nên llm_configured = False.
+    assert body["llm_model"] == "gpt-6-luna" and body["embedding_model"] == "text-embedding-3-small"
+    assert body["llm_provider"] == "openai" and body["llm_configured"] is False
+    assert body["langgraph_version"] and body["langgraph_version"][0].isdigit()
+    assert not any("key" in k for k in body)
 
 
 @pytest.mark.asyncio

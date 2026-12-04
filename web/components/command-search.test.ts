@@ -23,7 +23,8 @@ const incident = (id: string, services: string[], opened: string, summary?: stri
 describe("pageEntries", () => {
   it("covers every real page plus the approvals shortcut, without duplicates", () => {
     const pages = pageEntries();
-    expect(pages.map((p) => p.href).sort()).toEqual([...NAV.map((n) => n.href), APPROVALS_HREF].sort());
+    expect(pages.map((p) => p.href)).toEqual(NAV.map((n) => n.href));
+    expect(pages.map((p) => p.href)).toContain(APPROVALS_HREF);
     expect(pages.slice(0, 3).map((p) => p.href)).toEqual(["/dashboard", "/incidents", APPROVALS_HREF]);
     expect(new Set(pages.map((p) => p.id)).size).toBe(pages.length);
   });
