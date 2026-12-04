@@ -5,11 +5,25 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.api import alerts, audit, auth, changes, chaos, finops, incidents, knowledge, postmortem, proposals, ws
+from src.api import (
+    alerts,
+    audit,
+    auth,
+    changelog,
+    changes,
+    chaos,
+    finops,
+    incidents,
+    knowledge,
+    postmortem,
+    proposals,
+    ws,
+)
 from src.api import settings as settings_api
 from src.api.errors import install_error_handlers
 from src.api.routes import router
 from src.app_profile import get_profile
+from src.changelog import load_changelog
 from src.config import get_settings
 from src.services import anomaly_monitor, change_watcher, db, events, notify, tracing
 from src.services import auth as auth_service
@@ -20,6 +34,7 @@ logger = logging.getLogger("itops.main")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     settings = get_settings()
+    load_changelog()
     print(f"Starting ITOPS-03 backend {settings.app_version} ({settings.git_sha[:12]}) in {settings.app_env} mode")
     # G4-20: app profile hỏng / thiếu namespace → không khởi động (fail closed, không chạy HITL với giá trị đoán)
     profile = get_profile()
@@ -85,7 +100,9 @@ install_error_handlers(app)  # lỗi dạng {"error": {"code", "message"}} (PRD 
 
 app.include_router(router, prefix="/api/v1")
 # Contract MVP (MVP-02): endpoint chưa làm trả 501 NOT_IMPLEMENTED kèm tên ticket.
-for module in (auth, alerts, changes, incidents, postmortem, proposals, audit, chaos, knowledge, settings_api, finops, ws):
+for module in (
+    auth, alerts, changes, incidents, postmortem, proposals, audit, chaos, knowledge, settings_api, finops, ws, changelog,
+):
     app.include_router(module.router, prefix="/api/v1")
 
 

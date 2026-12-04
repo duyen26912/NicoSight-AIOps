@@ -5,7 +5,7 @@ name: Release
 #   1. Kiểm tra: tag đúng semver vX.Y.Z, là annotated tag, commit nằm trên origin/main.
 #   2. Build một lần, release bằng đổi tên: gắn thêm tag vX.Y.Z cho image sha-<commit> mà CI của commit đó
 #      đã đẩy lên GHCR (CI chỉ đẩy sau khi lint/test/smoke test qua). Không build lại, không chờ CI.
-#   3. Tạo GitHub Release với release notes tự sinh từ các PR đã merge.
+#   3. Tạo GitHub Release từ CHANGELOG.md và danh sách PR tự sinh.
 #   4. Gọi deploy.yml environment=production, tag=vX.Y.Z (tự bỏ qua khi chưa đặt PRODUCTION_RUNNER_LABEL).
 #
 # Rollback: Actions -> Deploy -> Run workflow, environment production, tag = bản release cũ.
@@ -55,6 +55,9 @@ jobs:
           sha=$(git rev-parse "${TAG}^{commit}")
           git merge-base --is-ancestor "$sha" origin/main \
             || { echo "::error::Commit $sha của $TAG không nằm trên main"; exit 1; }
+          notes_file=$(mktemp "${RUNNER_TEMP}/release-notes.XXXXXX")
+          python3 -m src.changelog "$TAG" < CHANGELOG.md > "$notes_file"
+          echo "notes_file=$notes_file" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "$TAG -> $sha"
 
@@ -87,13 +90,15 @@ jobs:
 
       - name: GitHub Release
         env:
+          NOTES_FILE: ${{ steps.check.outputs.notes_file }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "Release $TAG đã có (chạy lại workflow), bỏ qua."
           else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --notes "$(cat "$NOTES_FILE")" --generate-notes
           fi
 
   deploy-production:
