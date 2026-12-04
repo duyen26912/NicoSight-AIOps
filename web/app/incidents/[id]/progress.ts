@@ -1,0 +1,227 @@
+// Tiến trình incident (G5-33): 5 bước Phát hiện → Chẩn đoán → Đề xuất → Duyệt → Khắc phục, dựng từ dữ liệu có thật
+// (status, timeline, rca, proposals). Thuần, không UI — có unit test. Không đoán: thiếu mốc thời gian thì để null.
+//
+// Ánh xạ trạng thái (PRD Hình 2 + src/hitl/proposals.py):
+//   - chưa có rca, status new / diagnosing         → Chẩn đoán đang chạy
+//   - rca uncertain / không có root_cause           → Chẩn đoán "cần SRE" (luồng vẫn đi tiếp nếu SRE tự tạo đề xuất)
+//   - rca.no_action, chưa có đề xuất               → Đề xuất "không có thao tác an toàn"
+//   - rca.mode = replay                             → dừng sau kết luận (replay không đề xuất / thực thi)
+//   - đề xuất draft / expired                       → Duyệt: chờ gửi duyệt / hết hạn
+//   - pending                                       → Duyệt: chờ Team Lead (đếm ngược ở UI theo expires_at)
+//   - rejected                                      → Duyệt: bị từ chối (lý do)
+//   - executing / executed / rolled_back / escalated → Khắc phục: đang chạy / xong / rollback / chuyển người
+//   - incident resolved: bước còn lại chưa làm → "bỏ qua" (alert tự hết, không cần thao tác)
+import { actionSentence } from "@/components/incident-display";
+import type { FaultType, ImpactSeries, IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
+
+import { formatSignal, SIGNAL_LABEL } from "./overview";
+import { primaryProposals } from "./proposal-select";
+
+export type ProgressStepKey = "detect" | "diagnose" | "propose" | "approve" | "remediate";
+
+/**
+ * done: xong · current: đang ở bước này (máy hoặc người đang làm) · attention: dừng, cần SRE · failed: thất bại /
+ * bị từ chối · todo: chưa tới · skipped: không cần nữa (incident đã xử lý, hoặc replay).
+ */
+export type ProgressStepState = "done" | "current" | "attention" | "failed" | "todo" | "skipped";
+
+export interface ProgressStep {
+  key: ProgressStepKey;
+  label: string;
+  state: ProgressStepState;
+  /** Mốc thời gian của bước (ISO), null khi chưa tới hoặc backend không ghi. */
+  at: string | null;
+  /** Một dòng phụ bằng lời thường; null nếu không có gì đáng nói. */
+  note: string | null;
+}
+
+/** Tổng thể: badge trên card tiến trình. */
+export type ProgressOutcome = "active" | "needs_human" | "failed" | "resolved";
+
+export interface IncidentProgress {
+  steps: ProgressStep[];
+  /** Bước đang được chú ý (current / attention / failed đầu tiên); null khi mọi bước đã xong / bỏ qua. */
+  focus: ProgressStepKey | null;
+  outcome: ProgressOutcome;
+  /** Đề xuất chính (đang hoạt động, không có thì mới nhất) — card bên phải dùng. */
+  proposal: Proposal | null;
+}
+
+export const STEP_LABEL: Record<ProgressStepKey, string> = {
+  detect: "Phát hiện",
+  diagnose: "Chẩn đoán",
+  propose: "Đề xuất",
+  approve: "Duyệt",
+  remediate: "Khắc phục",
+};
+
+export const OUTCOME_LABEL: Record<ProgressOutcome, string> = {
+  active: "Đang xử lý",
+  needs_human: "Cần SRE",
+  failed: "Cần người xử lý",
+  resolved: "Đã xử lý",
+};
+
+/** Kiểu lỗi bằng lời thường (nhãn kỹ thuật `FAULT_TYPE_LABEL` vẫn dùng ở tab chi tiết). */
+export const FAULT_PLAIN: Record<FaultType, string> = {
+  cpu: "quá tải CPU",
+  mem: "rò rỉ / thiếu bộ nhớ",
+  disk: "đĩa đầy hoặc chậm",
+  delay: "mạng bị trễ",
+  loss: "mạng mất gói",
+  socket: "cạn kết nối",
+  pod_failure: "pod bị hỏng",
+  code: "lỗi mã nguồn",
+};
+
+const lastAt = (incident: IncidentDetail, kind: string): string | null => {
+  let best: string | null = null;
+  for (const e of incident.timeline) if (e.kind === kind && (!best || Date.parse(e.at) >= Date.parse(best))) best = e.at;
+  return best;
+};
+
+const step = (key: ProgressStepKey, state: ProgressStepState, at: string | null = null, note: string | null = null): ProgressStep => ({
+  key,
+  label: STEP_LABEL[key],
+  state,
+  at,
+  note,
+});
+
+export function incidentProgress(incident: IncidentDetail): IncidentProgress {
+  const rca = incident.rca;
+  const p = primaryProposals(incident)[0] ?? null;
+  const resolved = incident.status === "resolved";
+  const replay = rca?.mode === "replay";
+  const n = incident.alert_ids.length;
+
+  // 1. Phát hiện
+  const detect = step("detect", "done", incident.opened_at, n > 1 ? `Gom ${n} alert thành 1 incident` : "1 alert");
+
+  // 2. Chẩn đoán
+  let diagnose: ProgressStep;
+  const diagnosedAt = rca?.finished_at ?? lastAt(incident, "rca_completed") ?? lastAt(incident, "diagnosis_finished");
+  const uncertain = !!rca && (rca.confidence === "uncertain" || !rca.root_cause);
+  if (rca && !uncertain) {
+    const fault = rca.fault_type ? ` · ${FAULT_PLAIN[rca.fault_type]}` : "";
+    diagnose = step("diagnose", "done", diagnosedAt, `${rca.root_cause}${fault}`);
+  } else if (rca) {
+    // SRE đã tự đề xuất / incident đã xong → không còn chặn luồng, nhưng vẫn ghi là AI chưa kết luận.
+    diagnose = step("diagnose", p || resolved ? "done" : "attention", diagnosedAt, "Chưa đủ bằng chứng để kết luận");
+  } else if (incident.status === "new" || incident.status === "diagnosing") {
+    diagnose = step("diagnose", "current", lastAt(incident, "diagnosis_started"), "NicoSight đang chẩn đoán…");
+  } else if (resolved) {
+    diagnose = step("diagnose", "skipped", null, "Alert tự hết trước khi có kết luận");
+  } else {
+    diagnose = step("diagnose", "attention", null, "Chưa có kết quả chẩn đoán");
+  }
+
+  // 3. Đề xuất
+  let propose: ProgressStep;
+  if (p) {
+    propose = step("propose", "done", p.created_at, `${actionSentence(p)}${p.created_by === "agent" ? "" : ` · ${p.created_by} tạo`}`);
+  } else if (replay) {
+    propose = step("propose", "skipped", null, "Replay: dừng sau kết luận");
+  } else if (resolved) {
+    propose = step("propose", "skipped", null, "Không cần thao tác");
+  } else if (rca?.no_action && !uncertain) {
+    const handoff = rca.no_action.handoff ? ` · chuyển cho ${rca.no_action.handoff}` : "";
+    propose = step("propose", "attention", diagnosedAt, `Không có thao tác an toàn${handoff}`);
+  } else if (rca && !uncertain) {
+    propose = step("propose", "attention", null, "Chưa có đề xuất · SRE có thể tự tạo");
+  } else {
+    propose = step("propose", "todo");
+  }
+
+  // 4. Duyệt
+  let approve: ProgressStep;
+  const decided = p && (p.status === "executing" || p.status === "executed" || p.status === "rolled_back" || p.status === "escalated");
+  if (!p) {
+    approve = step("approve", replay || resolved ? "skipped" : "todo");
+  } else if (decided) {
+    approve = step("approve", "done", p.decided_at, p.approver ? `${p.approver} duyệt` : null);
+  } else if (p.status === "rejected") {
+    approve = step("approve", "failed", p.decided_at, `${p.approver ?? "Team Lead"} từ chối${p.reject_reason ? `: ${p.reject_reason}` : ""}`);
+  } else if (resolved) {
+    approve = step("approve", "skipped", null, "Incident đã tự hết, đề xuất không còn hiệu lực");
+  } else if (p.status === "pending") {
+    approve = step("approve", "current", p.submitted_at, `${p.requester ?? "SRE"} đã gửi · chờ Team Lead duyệt`);
+  } else if (p.status === "expired") {
+    approve = step("approve", "attention", p.expires_at, "Hết hạn 15 phút · SRE gửi duyệt lại");
+  } else {
+    approve = step("approve", "current", null, incident.commander ? `Chờ ${incident.commander} (IC) gửi duyệt` : "Chờ SRE gửi duyệt");
+  }
+
+  // 5. Khắc phục
+  let remediate: ProgressStep;
+  if (p?.status === "executing") {
+    remediate = step("remediate", "current", p.decided_at, "Đang chạy…");
+  } else if (p?.status === "executed") {
+    remediate = step("remediate", "done", p.finished_at, "Thành công");
+  } else if (p?.status === "rolled_back") {
+    remediate = step("remediate", "failed", p.finished_at, "Thất bại · đã rollback");
+  } else if (p?.status === "escalated") {
+    remediate = step("remediate", "failed", p.finished_at, "Dừng ở bước kiểm tra · chuyển người xử lý");
+  } else if (resolved || replay) {
+    remediate = step("remediate", "skipped", resolved ? incident.resolved_at : null, resolved ? "Không cần thao tác" : null);
+  } else {
+    remediate = step("remediate", "todo");
+  }
+
+  const steps = [detect, diagnose, propose, approve, remediate];
+  const focusStep = steps.find((s) => s.state === "current" || s.state === "attention" || s.state === "failed") ?? null;
+
+  let outcome: ProgressOutcome;
+  if (resolved) outcome = "resolved";
+  else if (incident.status === "failed" || steps.some((s) => s.state === "failed")) outcome = "failed";
+  else if (steps.some((s) => s.state === "attention")) outcome = "needs_human";
+  else outcome = "active";
+
+  return { steps, focus: focusStep?.key ?? null, outcome, proposal: p };
+}
+
+// ---------------- trước → sau (card kết quả) ----------------
+
+export interface Recovery {
+  label: string;
+  peak: string;
+  now: string;
+  /** Đã về gần nền (≤ 1,5 × nền) chưa. */
+  backToBaseline: boolean;
+}
+
+/**
+ * Tín hiệu người dùng thấy (lỗi, rồi latency) của service đầu vào: đỉnh sau alert → hiện tại. Chỉ khi đỉnh thật sự lệch
+ * khỏi nền (≥ 1,5 ×); thiếu nền / thiếu điểm thì không hiện (không đoán).
+ */
+export function recoveries(ctx: IncidentContext | null | undefined): Recovery[] {
+  if (!ctx) return [];
+  const alertMs = Date.parse(ctx.alert_time ?? "");
+  const out: Recovery[] = [];
+  for (const signal of ["error_ratio", "latency_p99_seconds"] as const) {
+    const s: ImpactSeries | undefined = ctx.impact.find((x) => x.signal === signal && x.baseline !== null && x.current !== null);
+    if (!s || s.baseline === null || s.current === null) continue;
+    const after = s.points.filter(([t]) => !Number.isFinite(alertMs) || Date.parse(t) >= alertMs).map(([, v]) => v);
+    if (!after.length) continue;
+    const peak = Math.max(...after);
+    const floor = Math.max(s.baseline, signal === "error_ratio" ? 0.001 : 0.01);
+    if (peak < floor * 1.5) continue;
+    out.push({
+      label: `${SIGNAL_LABEL[signal]} · ${s.service}`,
+      peak: formatSignal(signal, peak),
+      now: formatSignal(signal, s.current),
+      backToBaseline: s.current <= floor * 1.5,
+    });
+  }
+  return out;
+}
+
+/** "38 s" / "2 phút 5 s" giữa hai mốc; null nếu thiếu. */
+export function durationLabel(from: string | null | undefined, to: string | null | undefined): string | null {
+  if (!from || !to) return null;
+  const s = Math.round((Date.parse(to) - Date.parse(from)) / 1000);
+  if (!Number.isFinite(s) || s < 0) return null;
+  if (s < 60) return `${s} s`;
+  const m = Math.floor(s / 60);
+  return s % 60 ? `${m} phút ${s % 60} s` : `${m} phút`;
+}

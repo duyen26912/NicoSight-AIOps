@@ -201,6 +201,43 @@ export function describeAction(
   return p.action === "scale" ? `${base} --replicas=${p.replicas ?? "?"}` : base;
 }
 
+/**
+ * Lệnh kubectl tương đương để hiện trong khung lệnh (copy được, chạy tay khi cần), vd.
+ * "kubectl -n boutique rollout restart deployment/paymentservice". Executor của backend gọi API Kubernetes bằng
+ * ServiceAccount riêng, không chạy lệnh này. null khi chưa đủ thông tin (delete pod chưa chốt pod).
+ */
+export function kubectlCommand(
+  p: Pick<Proposal, "action" | "target" | "replicas"> & Pick<Partial<Proposal>, "pod" | "revision" | "namespace">,
+): string | null {
+  const ns = `kubectl -n ${p.namespace || "boutique"}`;
+  switch (p.action) {
+    case "rollout_restart":
+      return `${ns} rollout restart deployment/${p.target}`;
+    case "scale":
+      return p.replicas != null ? `${ns} scale deployment/${p.target} --replicas=${p.replicas}` : null;
+    case "delete_pod":
+      return p.pod ? `${ns} delete pod/${p.pod}` : null;
+    case "rollout_undo":
+      return `${ns} rollout undo deployment/${p.target}${p.revision != null ? ` --to-revision=${p.revision}` : ""}`;
+  }
+}
+
+/** Thao tác viết bằng lời thường, vd. "Khởi động lại paymentservice". Lệnh kỹ thuật: `describeAction`. */
+export function actionSentence(p: Pick<Proposal, "action" | "target" | "replicas" | "previous_replicas"> & Partial<Pick<Proposal, "pod" | "revision">>): string {
+  switch (p.action) {
+    case "rollout_restart":
+      return `Khởi động lại ${p.target}`;
+    case "scale":
+      return p.previous_replicas != null && p.replicas != null
+        ? `Đổi ${p.target} từ ${p.previous_replicas} lên ${p.replicas} replica`
+        : `Đổi ${p.target} thành ${p.replicas ?? "?"} replica`;
+    case "delete_pod":
+      return `Xoá pod ${p.pod ?? "lỗi"} của ${p.target} để tạo lại`;
+    case "rollout_undo":
+      return `Quay ${p.target} về bản trước${p.revision != null ? ` (revision ${p.revision})` : ""}`;
+  }
+}
+
 /** Đề xuất còn "sống" (chưa có kết cục) — mỗi incident chỉ nên có một. */
 export function isActiveProposal(p: Proposal): boolean {
   return p.status === "draft" || p.status === "pending" || p.status === "executing";

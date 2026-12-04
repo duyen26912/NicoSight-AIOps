@@ -109,6 +109,21 @@ def test_incident_tools_read_backend_state():
     assert alerts.ok and "HighErrorRate" in alerts.content and inc in alerts.content
 
 
+def test_get_incident_explains_proposal():
+    """G5-33: chat biết VÌ SAO có đề xuất (lý do agent ghi) + dry-run / hoàn tác, không phải tự suy từ root cause."""
+    from src.models.proposal import ProposalCreate
+
+    w = World()
+    inc = w.alert("fp1", summary="Lỗi 5xx tăng").incident.id
+    w.proposals.create(inc, ProposalCreate(action="rollout_restart", target=ROOT_CAUSE), "agent",
+                       rationale="Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ")
+    detail = w.run("get_incident", incident_id=inc).content
+    assert f"rollout_restart {ROOT_CAUSE}: draft" in detail
+    assert "NicoSight (agent) tạo từ kết luận chẩn đoán" in detail
+    assert "lý do: Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ" in detail
+    assert "dry-run đạt" in detail and "hoàn tác:" in detail
+
+
 @pytest.mark.parametrize("incident_id, msg", [("inc-khongco", "không có incident"), ("../etc/passwd", "sai dạng"),
                                               ("inc-'; DROP TABLE", "sai dạng")])
 def test_get_incident_bad_ids(incident_id, msg):

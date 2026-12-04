@@ -88,6 +88,7 @@ export function IncidentChat({
   onClose,
   expanded = false,
   onToggleExpand,
+  question = null,
   className,
 }: {
   incident: IncidentDetail;
@@ -96,6 +97,8 @@ export function IncidentChat({
   /** Khung đang phóng to; nút phóng to chỉ hiện từ lg (hẹp hơn khung đã gần kín màn hình). */
   expanded?: boolean;
   onToggleExpand?: () => void;
+  /** Câu hỏi gửi từ ô hỏi nhanh đầu trang (G5-33); `id` đổi mỗi lần hỏi để gửi lại được cùng một câu. */
+  question?: { id: number; text: string } | null;
   className?: string;
 }) {
   const { user } = useAuth();
@@ -147,6 +150,18 @@ export function IncidentChat({
     setInput("");
     void send(text);
   };
+
+  // Ô hỏi nhanh (G5-33): gửi sau khi phiên của incident đã nạp xong; đang trả lời câu khác thì để sẵn vào ô nhập.
+  const askedId = useRef<number | null>(null);
+  useEffect(() => {
+    if (!question || askedId.current === question.id || loadedKey !== key) return;
+    const t = setTimeout(() => {
+      askedId.current = question.id; // đặt trong callback: effect chạy lại trước khi hẹn giờ chạy thì không mất câu hỏi
+      if (sending) setInput(question.text);
+      else void send(question.text);
+    }, 0);
+    return () => clearTimeout(t);
+  }, [question, loadedKey, key, sending, send]);
 
   const focusInput = () => setTimeout(() => inputRef.current?.focus(), 0); // ô nhập vừa hiện lại sau khi đóng lịch sử
 
@@ -301,6 +316,7 @@ export function IncidentChat({
                   key={m.id}
                   m={m}
                   compact
+                  plain
                   footer={
                     cited.length ? (
                       <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">

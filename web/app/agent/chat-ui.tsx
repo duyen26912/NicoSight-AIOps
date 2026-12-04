@@ -27,7 +27,11 @@ export function AgentAvatar({ className }: { className?: string }) {
   );
 }
 
-export function Bubble({ m, footer, compact }: { m: ChatMessage; footer?: ReactNode; compact?: boolean }) {
+/**
+ * Một tin nhắn. `plain`: câu trả lời của agent không có khung nền, chữ nằm thẳng trên nền khung chat (khung chat
+ * theo incident, G5-33); trang Trợ lý AI giữ bong bóng.
+ */
+export function Bubble({ m, footer, compact, plain }: { m: ChatMessage; footer?: ReactNode; compact?: boolean; plain?: boolean }) {
   const mine = m.role === "user";
   const agent = m.role === "agent";
   return (
@@ -46,13 +50,13 @@ export function Bubble({ m, footer, compact }: { m: ChatMessage; footer?: ReactN
           {mine ? <UserIcon className="size-4" /> : <BotIcon className="size-4" />}
         </span>
       )}
-      <div className={cn("flex min-w-0 flex-col gap-1", compact ? "max-w-[88%]" : "max-w-[80%]", mine && "items-end")}>
+      <div className={cn("flex min-w-0 flex-col gap-1", compact ? "max-w-[88%]" : "max-w-[80%]", mine && "items-end", plain && agent && "max-w-none flex-1")}>
         <div
           className={cn(
             "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words",
             compact && "px-3 py-2",
             mine && "rounded-tr-sm bg-primary whitespace-pre-wrap text-primary-foreground",
-            agent && "rounded-tl-sm bg-muted text-foreground",
+            agent && (plain ? "px-0 pt-1 text-foreground" : "rounded-tl-sm bg-muted text-foreground"),
             m.role === "error" && "rounded-tl-sm border border-destructive/30 bg-destructive/5 whitespace-pre-wrap text-destructive",
           )}
         >
