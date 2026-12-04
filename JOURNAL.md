@@ -145,6 +145,9 @@
     rò rỉ (lần chạy đo không lưu post-mortem) mà màn demo "chaos → SRE lưu post-mortem → lần sau agent nhớ" vẫn chạy.
   - Luật dùng post-mortem nằm ở `prompts/rca_memory_rule.md`, chỉ chèn khi có post-mortem khớp (cách của
     `{{changes_rule}}`, G5-26.2); replay không tra memory live nên prompt replay giữ nguyên byte-for-byte.
+    Kiểm như G5-26.2: 30 case Dev × (single, react) × (RAG tắt / bật với kho giả có đủ memory live), LLM giả ghi
+    sha256 messages, trên `develop` `11d78c4` và trên nhánh: 120/120 lần chạy giống hệt, 240/240 lời gọi LLM cùng
+    messages, 0 lần tra memory live. Không chạy lại Dev bằng LLM thật.
   - Trang Memory: thêm tab Post-mortem (G5-29.2), **giữ** tab lý do bị từ chối (kinh nghiệm về hành động, có thu hồi;
     post-mortem là kinh nghiệm về sự cố, sửa bằng revision mới).
 - **04/12 — G5-13, Track C quiet 8 giờ (`detection.fp_per_8h`):**
