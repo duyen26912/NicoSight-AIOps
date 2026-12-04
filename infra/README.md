@@ -360,7 +360,7 @@ Modelled on what an on-call SRE actually watches, not on the chaos scenarios:
 - **Online Boutique · Service** (`$service`) — RED by operation, inbound callers / outbound
   dependencies (req/s, p99, errors), CPU & memory vs request/limit, throttling, network I/O,
   restarts, pod phase.
-- Annotations on every graph: critical alerts (red) and deployment rollouts (blue).
+- Annotations on every graph: SEV0/SEV1 alerts (`critical`/`error`, red) and deployment rollouts (blue).
 - The built-in kube-prometheus-stack dashboards (Kubernetes / Compute Resources, Node Exporter)
   remain available for deeper digging.
 

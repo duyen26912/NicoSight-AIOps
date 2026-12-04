@@ -24,6 +24,7 @@ from src.agents.llm_client import ChatFn
 from src.agents.prompts import has_changes, load_prompt, render_app_context, render_changes_rule, render_memory_rule
 from src.agents.tools.rag import retrieve_for_prompt
 from src.evidence.topology import ServiceGraph
+from src.models.incident import SEVERITY_SEV
 from src.models.rca import NoAction, Recommendation, RunResult
 from src.services import tracing
 
@@ -145,7 +146,7 @@ def _short_error(e: Exception) -> str:
 # ---------------- context cho prompt ----------------
 def render_context(ctx: InvestigationContext, report: CollectReport, knowledge: str = "") -> str:
     alerts = "\n".join(
-        f"- {a.starts_at:%H:%M:%S} {a.name} ({a.severity}, {a.status}) service={a.service or '?'}"
+        f"- {a.starts_at:%H:%M:%S} {a.name} ({SEVERITY_SEV[a.severity]}, {a.status}) service={a.service or '?'}"
         + (f": {a.summary}" if a.summary else "")
         for a in ctx.alerts
     ) or "(không có alert: chẩn đoán theo yêu cầu hoặc replay)"

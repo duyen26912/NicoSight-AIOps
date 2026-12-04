@@ -29,7 +29,7 @@ from src.datasources.base import DataSource, LogLine, MetricSeries, TimeWindow
 from src.evidence.deviation import SIGNAL_LABELS, deviations, raised
 from src.evidence.fault_hint import hint_evidence
 from src.evidence.topology import ROOT_CLIENT, ServiceGraph, uninstrumented
-from src.models.incident import Alert
+from src.models.incident import SEVERITY_SEV, Alert
 from src.models.rca import Evidence, EvidenceSource, Suspect
 
 logger = logging.getLogger("itops.agents.collect")
@@ -122,7 +122,7 @@ def read_alerts(alerts: list[Alert], sink: EvidenceSink) -> None:
     for a in alerts:
         sink.add(
             "metrics",
-            f"Alert {a.name} ({a.severity}, {a.status}) trên {a.service or '?'} lúc {a.starts_at:%H:%M:%S}"
+            f"Alert {a.name} ({SEVERITY_SEV[a.severity]}, {a.status}) trên {a.service or '?'} lúc {a.starts_at:%H:%M:%S}"
             + (f": {a.summary}" if a.summary else ""),
             service=a.service,
             observed_at=a.starts_at,

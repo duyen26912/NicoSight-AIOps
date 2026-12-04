@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.32 | Ngày cập nhật | 05/12/2026 |
+| Phiên bản | v2.34 | Ngày cập nhật | 05/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -758,6 +758,18 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 
 **Severity** lấy từ nhãn `severity` của alert Alertmanager hoặc `payload.severity` của PagerDuty; incident nhận mức cao nhất trong các alert đã gom.
 
+**Mức độ SEV0–SEV3** (v2.34, G5-37): dashboard hiện mức theo mã SEV (SEV0 nặng nhất); giá trị trong API giữ nguyên.
+Rule Prometheus của nhóm (`infra/manifests/monitoring/rules-*.yaml`) gán mức theo ảnh hưởng tới người dùng:
+
+| Mức | Giá trị API | Ý nghĩa | Rule của nhóm |
+|---|---|---|---|
+| SEV0 | `critical` | Người dùng thấy lỗi trên site | FrontendHTTP5xxRateHigh, FrontendErrorBudgetBurn |
+| SEV1 | `error` | Một service lỗi / chết, ảnh hưởng chức năng | ServiceErrorRateHigh, ContainerOOMKilled, PodNotReady, ServiceLatencyP99High của frontend / checkoutservice (> 800 ms) |
+| SEV2 | `warning` | Suy giảm, chưa hỏng | ServiceLatencyP99High các service khác (> 250 ms), ServiceTrafficDrop, ContainerMemoryNearLimit, ContainerCPUThrottled, PodRestarting |
+| SEV3 | `info` | Thông tin | Không rule nào của nhóm; rule mặc định của kube-prometheus-stack mức `info` |
+
+Rule mặc định của kube-prometheus-stack giữ mức gốc (`critical` / `warning` / `info`). Alert thiếu nhãn `severity` → `warning`. Prompt RCA đưa alert vào kèm mã SEV (vd. `ServiceLatencyP99High (SEV1, firing)`), không dùng giá trị API.
+
 **Chi tiết các endpoint chính**
 
 > Tên trường dưới đây là thiết kế đích. Nhóm cập nhật theo schema Pydantic thật khi code xong.
@@ -1147,4 +1159,5 @@ gantt
 | 04/12/2026 | 2.29 | Phạm vi (3.2), API (8.3): thêm Mở rộng E.10 "Quá trình chẩn đoán": sổ `agent_steps` (chỉ thêm) ghi mỗi bước của lần chẩn đoán live tại `tracing.observe`, `GET /incidents/{id}/trace`, sự kiện WS `diagnosis.step`. Không đổi prompt, tool, tham số agent (kết quả RCA giống hệt khi bật / tắt ghi sổ), replay không ghi. Lý do: chưa có cách xem agent đã làm gì cho một incident ngoài Langfuse (hệ thống khác, đọc JSON, không có khi tắt key); tab Timeline chỉ có mốc thô. Ticket G5-30 (backend), G5-31 (giao diện) | Khuất Duy Hiếu |
 | 05/12/2026 | 2.31 | E.8: trợ lý AI có thêm 2 tool chỉ đọc: `get_diagnosis_trace` (tóm tắt sổ bước E.10: các chặng, tool đã gọi, checklist, thời gian, token, chi phí, link Langfuse; không đưa input / output thô của LLM / tool vì có thể chứa nội dung alert không tin cậy) và `find_similar_incidents` (incident live đã kết thúc cùng root cause / loại lỗi / service có alert, kèm kết cục; lọc theo trường, nguồn là incident của hệ thống, không có case RCAEval nên không chạm luật Dev / Test); tóm tắt incident có Incident Commander + thời gian / chi phí chẩn đoán. Không đổi agent chẩn đoán, prompt, HITL, policy. Lý do: SRE hỏi "ai đang xử lý?", "NicoSight đã kiểm tra những gì?", "đã gặp lỗi này chưa?" mà chat không có dữ liệu để trả lời. Ticket G5-34 | Khuất Duy Hiếu |
 | 05/12/2026 | 2.32 | API (8.3): `POST /chat` · `POST /chat/stream` thêm `output` vào mỗi tool call (kết quả tool, che thêm bằng `redact_sensitive`, cắt ≤ 4.000 ký tự; LLM vẫn nhận bản đầy đủ như trước). Dashboard: mỗi tool call trong chat bấm được để xem input / output, mặc định thu gọn. Không đổi tool, giới hạn, vai trò. Ticket G5-36 | Khuất Duy Hiếu |
+| 05/12/2026 | 2.34 | API (8.3): quy ước mức độ SEV0–SEV3 và bảng rule → mức. Rule của nhóm chia lại theo ảnh hưởng tới người dùng: `critical` (SEV0) chỉ còn frontend 5xx / error budget; ServiceErrorRateHigh, ContainerOOMKilled, latency frontend / checkout từ `critical` xuống `error` (SEV1), PodNotReady từ `warning` lên `error`; còn lại giữ nguyên. Không đổi enum / API, Slack vẫn gửi từ `warning`. Prompt RCA in alert kèm mã SEV thay giá trị API (`error` dễ bị LLM đọc như alert về lỗi). Lý do: trước đó rule chỉ dùng `critical` và `warning`, SEV1 không bao giờ xuất hiện và SEV0 lẫn lỗi người dùng thấy với lỗi một service nội bộ. Hồi quy agent trên recording Dev b1 trước agent freeze (JOURNAL). Ticket G5-37 | Khuất Duy Hiếu |
 

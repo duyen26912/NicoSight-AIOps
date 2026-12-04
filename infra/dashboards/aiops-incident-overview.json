@@ -19,14 +19,14 @@
  "annotations": {
   "list": [
    {
-    "name": "Critical alerts",
+    "name": "SEV0/SEV1 alerts",
     "datasource": {
      "type": "prometheus",
      "uid": "prometheus"
     },
     "enable": true,
     "iconColor": "red",
-    "expr": "ALERTS{alertstate=\"firing\", severity=\"critical\"}",
+    "expr": "ALERTS{alertstate=\"firing\", severity=~\"critical|error\"}",
     "step": "30s",
     "titleFormat": "{{alertname}}",
     "textFormat": "{{service}}",
@@ -2170,12 +2170,20 @@
           "type": "value",
           "options": {
            "critical": {
-            "color": "red",
+            "color": "dark-red",
             "index": 0
+           },
+           "error": {
+            "color": "red",
+            "index": 1
            },
            "warning": {
             "color": "orange",
-            "index": 1
+            "index": 2
+           },
+           "info": {
+            "color": "blue",
+            "index": 3
            }
           }
          }

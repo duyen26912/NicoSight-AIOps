@@ -129,6 +129,33 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **05/12 — G5-37, chia lại mức alert theo SEV0–SEV3 (PRD 8.3, v2.34; trước agent freeze):**
+  - Vấn đề: G5-36 cho dashboard hiện mã SEV (`critical` SEV0 · `error` SEV1 · `warning` SEV2 · `info` SEV3) nhưng 11
+    rule của nhóm chỉ dùng `critical` / `warning`: SEV1 không bao giờ có, SEV0 lẫn lỗi người dùng thấy (frontend 5xx)
+    với lỗi một service nội bộ (error rate 1 service, OOM).
+  - Chia theo ảnh hưởng tới người dùng: SEV0 chỉ FrontendHTTP5xxRateHigh, FrontendErrorBudgetBurn; SEV1 (`error`)
+    ServiceErrorRateHigh, ContainerOOMKilled, PodNotReady, latency frontend / checkout > 800 ms; còn lại SEV2. Cân nhắc
+    rồi giữ ServiceTrafficDrop ở SEV2 (thường là hệ quả của lỗi ở service khác, đã có alert SEV1 / SEV0 đi kèm) và để
+    PodNotReady lên SEV1 cho mọi pod (pod không Ready = service mất năng lực phục vụ, kể cả recommendation). Không đổi
+    enum / API; Slack vẫn gửi từ `warning`. Grafana: annotation SEV0 + SEV1, màu cho `error` / `info`.
+  - Hồi quy agent trên recording Dev b1 (19 recording, 14 có nhãn; `regress.py --remap-severity` đổi severity alert
+    trong recording sang mức mới), `gpt-6-luna`, 3 lượt mỗi cấu hình (tổng 42 lần chấm):
+
+    | Cấu hình prompt | AC@1 service | AC@1 service + fault | `inc-450b9cfd11` đúng |
+    |---|---|---|---|
+    | Mức cũ, in giá trị API | 28/42 (0.667) | 23/42 (0.548) | 6/9 |
+    | Mức mới, in giá trị API (`error`) | 25/42 (0.595) | 22/42 (0.524) | 2/9 |
+    | Mức mới, in mã SEV (`SEV1`) — chọn | 27/42 (0.643) | 23/42 (0.548) | 6/9 |
+
+    `inc-450b9cfd11` (productcatalog delay) chỉ có 1 alert `ServiceLatencyP99High` trên frontend: in thành `(error,
+    firing)` thì agent nghiêng sang checkoutservice (BARO top-1), có vẻ đọc `error` như alert về lỗi. Vì vậy prompt RCA
+    (`collect.read_alerts`, `investigator.render_context`) in mã SEV (`SEVERITY_SEV`), không in giá trị API. Prompt
+    không nêu service / loại lỗi nào. Cả 3 cấu hình nằm trong nhiễu giữa các lượt (±1–2 case / lượt); top-5 BARO trùng
+    live ở mọi lượt; uncertain 0; chi phí median ~0,0026 USD. Replay RCAEval không có alert nên không đổi.
+  - Bẫy khi đo: test `tests/test_agents/test_rejection_memory.py` chạy trên Postgres local để lại 1 lý do từ chối
+    (paymentservice `rollout_restart`); `regress.py` đọc cùng DB nên 2 case mem chuyển `no_action: rejected_before`.
+    Đã xoá hàng đó và chạy lại; không chạy test song song với regress khi đo.
+  - Rule không qua CD: áp tay (`make monitoring dashboards`) trên cả 3 server sau `make drift-check`.
 - **04/12 — G5-35, blast radius + ước lượng thời gian cho đề xuất HITL (PRD F5 P1, v2.30):**
   - Vấn đề: người duyệt hỏi "chạy bây giờ ảnh hưởng gì, bao lâu xong?" mà `blast_radius` luôn trống (card hiện
     "Chưa ước lượng (P1)").
