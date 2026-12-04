@@ -90,7 +90,7 @@ class World:
 
 def test_new_tools_are_registered_read_only():
     for name in ("list_incidents", "get_incident", "list_active_alerts", "get_postmortem", "query_promql",
-                 "fetch_logs", "get_k8s_events", "get_deployment"):
+                 "fetch_logs", "get_k8s_events", "get_deployment", "get_diagnosis_trace", "find_similar_incidents"):
         assert name in ct.CHAT_TOOLS
     assert "kubectl" not in " ".join(ct.CHAT_TOOLS)
 

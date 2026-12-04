@@ -185,8 +185,10 @@ def test_saved_postmortem_feeds_next_live_diagnosis(persistence_db):
     svc = service(persistence_db)
     old = _ended(svc, "pm-old")
     assert svc.get(old).memory is not None  # bản nháp có gợi ý (ở đây không có RCA → không dùng)
+    assert svc.saved(old) is None  # G5-34: bản nháp không tính là đã lưu
     pm = svc.save(old, PostMortemUpdate(sections=SECTIONS, base_revision=0, memory=USE), "sre1", "sre")
     assert pm.memory == USE and service(persistence_db).get(old).memory == USE  # đọc lại sau restart
+    assert service(persistence_db).saved(old).revision == 1
     audit = [r for r in svc.audit.records() if r.action == "postmortem.save"][-1]
     assert audit.detail["memory"] == USE.model_dump()
 

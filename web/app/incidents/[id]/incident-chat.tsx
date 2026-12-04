@@ -12,6 +12,7 @@ import {
   FileTextIcon,
   HistoryIcon,
   LightbulbIcon,
+  ListChecksIcon,
   Maximize2Icon,
   MessageSquareIcon,
   MessageSquarePlusIcon,
@@ -76,6 +77,7 @@ function save(key: string, v: StoredSession | null) {
 const CHIP_ICONS: [RegExp, LucideIcon][] = [
   [/^Log|Golden signals|K8s event/i, ScrollTextIcon],
   [/tương tự/i, HistoryIcon],
+  [/đã kiểm tra/i, ListChecksIcon],
   [/Bằng chứng|Vì sao/i, FileSearchIcon],
   [/Tóm tắt|Alert/i, FileTextIcon],
   [/Nên làm|ảnh hưởng/i, LightbulbIcon],
