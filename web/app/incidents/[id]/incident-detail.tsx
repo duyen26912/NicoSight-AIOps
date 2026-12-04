@@ -510,9 +510,10 @@ export function IncidentDetailView({ id }: { id: string }) {
         )}
 
         {/* Ô hỏi nhanh dính đáy màn hình (chế độ NicoSight): nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ
-            trong tầm nhìn khi cuộn. Chế độ này không có nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat). */}
+            trong tầm nhìn khi cuộn. Chế độ này không có nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat).
+            Khung chat đang mở thì ẩn (G5-36: không hai ô hỏi cùng lúc); ẩn bằng class để giữ chữ đang gõ. */}
         {view === "nico" ? (
-          <div className="sticky bottom-4 z-20 mt-auto">
+          <div className={cn("sticky bottom-4 z-20 mx-auto mt-auto w-full md:w-3/4", chatOpen && "hidden")}>
             <QuickAsk incident={data} onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} />
           </div>
         ) : null}

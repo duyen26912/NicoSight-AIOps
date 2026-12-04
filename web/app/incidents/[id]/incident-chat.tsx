@@ -19,11 +19,12 @@ import {
   ScrollTextIcon,
   SendIcon,
   SparklesIcon,
+  SquareIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type Ref } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
@@ -40,7 +41,7 @@ import {
   type Conversation,
   type StoredMessage,
 } from "@/app/agent/chat-history";
-import { AGENT_ICON, Bubble, Composer, LiveBubble } from "@/app/agent/chat-ui";
+import { AGENT_ICON, Bubble, LiveBubble } from "@/app/agent/chat-ui";
 import { HistoryPanel } from "@/app/agent/history-panel";
 import { fromStored, newSessionId, toStored, useChatSession } from "@/app/agent/use-chat-session";
 
@@ -337,13 +338,13 @@ export function IncidentChat({
                 />
               );
             })}
-            {sending ? <LiveBubble live={live} compact /> : null}
+            {sending ? <LiveBubble live={live} compact plain /> : null}
           </ul>
         )}
         <div ref={endRef} />
       </div>
 
-      <Composer
+      <AskComposer
         value={input}
         onChange={setInput}
         onSend={() => ask(input)}
@@ -351,10 +352,77 @@ export function IncidentChat({
         running={!!live}
         sending={sending}
         inputRef={inputRef}
-        placeholder="Hỏi về incident này…"
-        sendIcon={SendIcon}
-        className={cn("shrink-0 bg-card p-3 md:p-3", showHistory && "hidden")}
+        className={cn(showHistory && "hidden")}
       />
     </section>
+  );
+}
+
+/**
+ * Ô nhập của khung chat, cùng kiểu với ô hỏi nhanh đáy trang ở chế độ NicoSight (`QuickAsk`, G5-36): card bo tròn có
+ * bóng, ô biểu tượng Sparkles, nút "Hỏi". Khác QuickAsk: textarea tự giãn (Enter gửi, Shift+Enter xuống dòng) và nút
+ * "Dừng" khi agent đang trả lời.
+ */
+function AskComposer({
+  value,
+  onChange,
+  onSend,
+  onStop,
+  running,
+  sending,
+  inputRef,
+  className,
+}: {
+  value: string;
+  onChange: (v: string) => void;
+  onSend: () => void;
+  onStop: () => void;
+  running: boolean;
+  sending: boolean;
+  inputRef?: Ref<HTMLTextAreaElement>;
+  className?: string;
+}) {
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+      e.preventDefault();
+      onSend();
+    }
+  };
+  return (
+    <div className={cn("shrink-0 p-3", className)}>
+      <form
+        className="flex items-end gap-2 rounded-2xl border bg-card p-3 shadow-lg"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onSend();
+        }}
+      >
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden>
+          <SparklesIcon className="size-4.5" />
+        </span>
+        <textarea
+          ref={inputRef}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={onKeyDown}
+          placeholder="Hỏi NicoSight về incident này…"
+          aria-label="Hỏi NicoSight về incident này"
+          maxLength={5000}
+          rows={1}
+          className="field-sizing-content max-h-40 min-h-9 min-w-0 flex-1 resize-none bg-transparent py-2 text-sm outline-none placeholder:text-muted-foreground"
+        />
+        {running ? (
+          <Button type="button" variant="outline" size="sm" className="mb-0.5" onClick={onStop}>
+            <SquareIcon aria-hidden />
+            Dừng
+          </Button>
+        ) : (
+          <Button type="submit" size="sm" className="mb-0.5" disabled={sending || !value.trim()}>
+            <SendIcon aria-hidden />
+            Hỏi
+          </Button>
+        )}
+      </form>
+    </div>
   );
 }

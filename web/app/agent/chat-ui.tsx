@@ -51,6 +51,8 @@ export function Bubble({ m, footer, compact, plain }: { m: ChatMessage; footer?:
         </span>
       )}
       <div className={cn("flex min-w-0 flex-col gap-1", compact ? "max-w-[88%]" : "max-w-[80%]", mine && "items-end", plain && agent && "max-w-none flex-1")}>
+        {/* plain (khung chat theo incident, G5-36): tool đã gọi giữ chỗ phía trên câu trả lời như lúc đang chạy. */}
+        {plain && m.toolCalls?.length ? <ToolCallList calls={m.toolCalls} className="mt-1" /> : null}
         <div
           className={cn(
             "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words",
@@ -64,18 +66,19 @@ export function Bubble({ m, footer, compact, plain }: { m: ChatMessage; footer?:
         </div>
         {m.partial ? <PartialNotice /> : null}
         {footer}
-        <AnswerMeta time={formatClock(m.at)} toolCalls={m.toolCalls} costUsd={m.costUsd} />
+        <AnswerMeta time={formatClock(m.at)} toolCalls={plain ? undefined : m.toolCalls} costUsd={m.costUsd} />
       </div>
     </li>
   );
 }
 
 /** Tin agent đang chạy: chữ trạng thái theo chặng + tool đã chạy xong. */
-export function LiveBubble({ live, compact }: { live: StreamState | null; compact?: boolean }) {
+export function LiveBubble({ live, compact, plain }: { live: StreamState | null; compact?: boolean; plain?: boolean }) {
   return (
     <li className={cn("flex gap-3 text-sm text-muted-foreground", compact && "gap-2")}>
       <AgentAvatar className={cn(compact && "size-7")} />
-      <div className="flex max-w-[80%] min-w-0 flex-col gap-2 pt-1.5">
+      {/* plain: cùng bề rộng với câu trả lời xong (Bubble plain) để danh sách tool không nhảy khi agent trả lời xong. */}
+      <div className={cn("flex max-w-[80%] min-w-0 flex-col gap-2 pt-1.5", plain && "max-w-none flex-1")}>
         <p className="flex items-center gap-2">
           <LoaderCircleIcon className="size-4 shrink-0 animate-spin" aria-hidden />
           {live ? stageLabel(live) : "Agent đang xử lý…"}

@@ -54,8 +54,10 @@ async def test_chat_returns_tool_calls_cost_and_keeps_session(client, monkeypatc
     monkeypatch.setattr(routes, "agent", make_test_graph(chat))
     first = (await client.post("/api/v1/chat", json={"message": "Service nào?"})).json()
     assert first["response"] == "Xong." and first["partial"] is False and first["cost_usd"] == pytest.approx(0.002)
-    assert first["tool_calls"] == [{"name": "list_services", "args": {}, "ok": True, "error": None},
-                                   {"name": "scale", "args": {}, "ok": False, "error": "write_forbidden"}]
+    assert [{k: v for k, v in c.items() if k != "output"} for c in first["tool_calls"]] == [
+        {"name": "list_services", "args": {}, "ok": True, "error": None},
+        {"name": "scale", "args": {}, "ok": False, "error": "write_forbidden"}]
+    assert all(c["output"] for c in first["tool_calls"])  # G5-36
     assert first["analysis"] == "list_services, scale (write_forbidden)"
     second = (await client.post("/api/v1/chat", json={"message": "Tiếp", "session_id": first["session_id"]})).json()
     assert second["session_id"] == first["session_id"]

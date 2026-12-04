@@ -82,7 +82,8 @@ def _config(session_id: str) -> dict:
 
 
 def _tool_call(t: dict) -> ChatToolCall:
-    return ChatToolCall(name=t["tool"] or "?", args=t.get("args") or {}, ok=t.get("ok", False), error=t.get("error"))
+    return ChatToolCall(name=t["tool"] or "?", args=t.get("args") or {}, ok=t.get("ok", False), error=t.get("error"),
+                        output=t.get("output") or "")
 
 
 def to_chat_response(result: dict, session_id: str) -> ChatResponse:

@@ -37,6 +37,7 @@ class ChatToolCall(BaseModel):
     args: dict = Field(default_factory=dict)
     ok: bool
     error: str | None = Field(default=None, description="unknown_tool | write_forbidden | bad_args | source_error")
+    output: str = Field(default="", description="Kết quả tool (đã che dữ liệu nhạy cảm, cắt ≤ 4.000 ký tự; G5-36)")
 
 
 class ChatResponse(BaseModel):
