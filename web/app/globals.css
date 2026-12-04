@@ -452,3 +452,10 @@
     text-decoration-color: currentColor;
   }
 }
+
+/* Trang chào mừng: cuộn mượt khi bấm menu trong trang (G5-32). */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.landing) {
+    scroll-behavior: smooth;
+  }
+}

@@ -10,9 +10,11 @@ export function proxy(request: NextRequest) {
   if (request.cookies.has(SESSION_COOKIE)) return NextResponse.next();
 
   const { pathname, search } = request.nextUrl;
+  // Trang chào mừng công khai (G5-32).
+  if (pathname === "/") return NextResponse.next();
   const url = request.nextUrl.clone();
   url.pathname = "/login";
-  url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname + search)}`;
+  url.search = `?next=${encodeURIComponent(pathname + search)}`;
   return NextResponse.redirect(url);
 }
 

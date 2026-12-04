@@ -150,7 +150,7 @@ export function AppSidebar({ openIncidents }: { openIncidents: number | null }) 
           Thu gọn: chỉ còn biểu tượng, nút mở rộng nằm ngay dưới. */}
       <SidebarHeader className="h-(--app-header-height) flex-row items-center justify-between px-4 group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-3 group-data-[collapsible=icon]:pr-0 group-data-[collapsible=icon]:pl-px group-data-[collapsible=icon]:py-3">
         <Link
-          href="/"
+          href="/dashboard"
           aria-label="NicoSight — Tổng quan"
           onClick={closeMobile}
           className="flex items-center gap-2.5 rounded-xl outline-none group-data-[collapsible=icon]:justify-center focus-visible:ring-2 focus-visible:ring-sidebar-ring"
