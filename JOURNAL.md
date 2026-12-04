@@ -129,6 +129,14 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **04/12 — G5-28, đợt live bd2 (deploy lỗi + rollout undo qua HITL, report C.4):**
+  - Chạy trên `k3s-docker` (testing chính bận), backend apply tay như G5-13. Bước người tự động hóa theo ủy quyền
+    (`approve_bd2.py`, sre1 gửi / lead1 duyệt qua API, luật cố định, không đọc diff), ghi trong giao thức trước khi tiêm.
+  - Kết quả: AC@1 3/3; undo đúng + chạy xong 2/3 (tiêm → hồi phục ~2–2,5 phút thay 10 phút); c03 agent tự chọn không đề
+    xuất. Tìm ra lỗi an toàn thật ở c02 (undo áp lại bản lỗi khi incident mở trễ), sửa ở #186, lượt c02 chạy lại xác nhận
+    cổng mới chặn đúng tình huống đó. `one_incident_rate` 1/3: khắc phục nhanh làm alert trễ mở incident mới — chưa sửa.
+  - Bài học: đợt live tự động có duyệt thật tìm được lỗi mà 121 kịch bản Track B (viết từ thiết kế) không có; kịch bản
+    S121 thêm từ chính dữ liệu này.
 - **04/12 — G5-28 / fix G5-27: undo áp lại bản deploy lỗi trong đợt live bd2 (c02), đã sửa (Track B S121):**
   - Xảy ra: c02 tiêm deploy lỗi (rev 4) → agent đề xuất undo 4 → 3, duyệt, chạy, incident resolved (đúng). Alert p99 của
     chính productcatalogservice firing cùng lúc nhưng tới sau khi incident đã resolved → incident mới (như lần thử dev
