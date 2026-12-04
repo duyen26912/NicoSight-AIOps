@@ -340,12 +340,17 @@ export function IncidentDetailView({ id }: { id: string }) {
   const [chatExpanded, setChatExpanded] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   const chatButtonRef = useRef<HTMLButtonElement>(null);
+  // Hẹn giờ đưa con trỏ vào ô nhập sau khi mở: huỷ khi đóng chat hoặc rời trang.
+  const focusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(focusTimer.current), []);
   const openChat = () => {
     setChatUsed(true);
     setChatOpen(true);
-    setTimeout(() => chatRef.current?.querySelector("textarea")?.focus(), 50);
+    clearTimeout(focusTimer.current);
+    focusTimer.current = setTimeout(() => chatRef.current?.querySelector("textarea")?.focus(), 50);
   };
   const closeChat = () => {
+    clearTimeout(focusTimer.current);
     setChatOpen(false);
     setChatExpanded(false);
     chatButtonRef.current?.focus();
