@@ -724,9 +724,10 @@ function ApproveDialog({
 /**
  * Nút thao tác của MỘT đề xuất. Chỉ hiện khi còn việc để làm: nháp / hết hạn (incident chưa xử lý) → Gửi duyệt; chờ
  * duyệt → Cancel + Accept (cả hai mở hộp thoại, chưa gọi API). Hết giờ duyệt → khoá cả hai trong ≤ 1 s (useNow) và trang
- * tự tải lại một lượt (RefetchAtExpiry). Trạng thái khác → không có nút.
+ * tự tải lại một lượt (RefetchAtExpiry). Trạng thái khác → không có nút. Card tiến trình đầu trang (G5-33) dùng lại
+ * đúng component này (hộp thoại + gọi API như nhau), không viết lại logic duyệt.
  */
-function ProposalButtons({ p, incident, action }: { p: Proposal; incident: IncidentDetail; action: ProposalActionState }) {
+export function ProposalButtons({ p, incident, action }: { p: Proposal; incident: IncidentDetail; action: ProposalActionState }) {
   const { user } = useAuth();
   const now = useNow();
   const [rejecting, setRejecting] = useState(false);

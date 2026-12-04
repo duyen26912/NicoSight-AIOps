@@ -2,6 +2,7 @@
 // "vì sao không phải hạng 1", 3 bằng chứng mạnh nhất, kết luận của agent cho từng nghi phạm, chip gợi ý chat theo trạng
 // thái, trích ID bằng chứng trong câu trả lời chat. Chỉ dùng dữ liệu backend trả (incident + /context); thiếu thì nói thiếu.
 import {
+  actionSentence,
   FAULT_TYPE_LABEL,
   NO_ACTION_REASON_LABEL,
   PROPOSAL_STATUS_LABEL,
@@ -178,7 +179,7 @@ export function chatChips(incident: IncidentDetail): string[] {
     ];
   }
   return [
-    pending ? `${pending.action} ${pending.target} có ảnh hưởng gì?` : `Nên làm gì với ${root}?`,
+    pending ? `${actionSentence(pending)} có ảnh hưởng gì?` : `Nên làm gì với ${root}?`,
     top ? `Vì sao không phải ${top.suspect.service}?` : `Bằng chứng nào cho thấy ${root} là nguyên nhân?`,
     `Log lỗi gần đây của ${root}`,
     "Lần trước gặp lỗi tương tự xử lý thế nào?",

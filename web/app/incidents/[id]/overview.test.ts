@@ -106,7 +106,7 @@ describe("bằng chứng", () => {
 
 describe("chat", () => {
   it("chip theo trạng thái", () => {
-    expect(chatChips(pending)[0]).toBe("rollout_restart paymentservice có ảnh hưởng gì?");
+    expect(chatChips(pending)[0]).toBe("Khởi động lại paymentservice có ảnh hưởng gì?");
     expect(chatChips({ ...clone(pending), status: "resolved" })[0]).toContain("post-mortem");
     const u = clone(pending);
     u.rca!.confidence = "uncertain";

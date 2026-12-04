@@ -1,15 +1,13 @@
 "use client";
 
-// Tab "Tổng quan" (G5-22, mặc định): SRE mở trang là thấy ngay, không cần LLM. Thứ tự:
-//   1. Làm gì bây giờ — một câu (chờ duyệt + đếm ngược hết hạn / chờ gửi duyệt / không có thao tác an toàn / điều tra);
-//      card Đề xuất đầy đủ (nút Gửi duyệt / Duyệt / Từ chối) ở cuối tab, nút "Mở đề xuất" cuộn tới
+// Tab "Tổng quan" (G5-22, mặc định): SRE mở trang là thấy ngay, không cần LLM. "Làm gì bây giờ" đã chuyển lên card
+// tiến trình đầu trang (G5-33, progress-panel.tsx); card Đề xuất đầy đủ (nút Gửi duyệt / Duyệt / Từ chối) ở cuối tab. Thứ tự:
 //   2. Ảnh hưởng — golden signals của service đầu vào so với nền trước alert (GET /incidents/{id}/context)
 //   3. Nguyên nhân — kết luận agent, đường lan truyền, vì sao không phải nghi phạm hạng 1 (từ `ruled_out`)
 //   4. Bằng chứng mạnh nhất (3) · 5. Vừa thay đổi gì · 6. Diễn biến (5 mốc cuối) · 7. Độ phủ dữ liệu
 // Không có gì về chaos: backend đã lọc event Chaos Mesh. Thiếu dữ liệu thì nói thiếu, không đoán.
 import {
   ActivityIcon,
-  ArrowDownIcon,
   ArrowRightIcon,
   CheckCircle2Icon,
   CircleHelpIcon,
@@ -24,7 +22,6 @@ import type { ReactNode } from "react";
 
 import {
   confidenceWithGloss,
-  countdown,
   EVIDENCE_SOURCE_LABEL,
   FAULT_TYPE_LABEL,
   formatDateTime,
@@ -44,8 +41,6 @@ import {
   CHANGE_LABEL,
   evidenceAnchor,
   formatSignal,
-  nextStep,
-  type NextStepKind,
   SIGNAL_LABEL,
   SOURCE_LABEL,
   topEvidence,
@@ -97,54 +92,6 @@ function MoreLink({ onClick, children }: { onClick: () => void; children: ReactN
 const Muted = ({ children }: { children: ReactNode }) => (
   <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">{children}</p>
 );
-
-// ---------------- 1. Làm gì bây giờ ----------------
-const STEP_TONE: Record<NextStepKind, string> = {
-  decide: "border-warning/50 bg-warning/5",
-  submit: "border-primary/40 bg-primary/5",
-  running: "border-progress/40 bg-progress/5",
-  done: "border-success/40 bg-success/5",
-  failed: "border-critical/40 bg-critical/5",
-  no_action: "border-info/40 bg-info/5",
-  investigate: "border-warning/50 bg-warning/5",
-  waiting: "border-muted-foreground/30 bg-muted/40",
-};
-
-/** Một khối gọn: việc cần làm ngay + đếm ngược hết hạn duyệt; nút cuộn tới card Đề xuất đầy đủ (cuối tab). */
-function NowCard({ incident }: { incident: IncidentDetail }) {
-  const nowMs = useNow(1000); // đếm ngược; chỉ khối này vẽ lại mỗi giây
-  const step = nextStep(incident);
-  const left = step.kind === "decide" ? countdown(step.proposal?.expires_at, nowMs) : null;
-  return (
-    <section aria-labelledby="now-heading" className={cn("rounded-lg border p-4", STEP_TONE[step.kind])}>
-      <p id="now-heading" className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-        Làm gì bây giờ
-      </p>
-      <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-base font-semibold wrap-break-word">{step.title}</p>
-          <p className="mt-(--title-gap) text-sm text-muted-foreground">{step.detail}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-3">
-          {step.kind === "decide" ? (
-            <span className={cn("text-sm tabular-nums", left ? "font-semibold text-warning" : "text-critical")}>
-              {left ? `hết hạn sau ${left}` : "đã hết hạn"}
-            </span>
-          ) : null}
-          <Button
-            variant="outline"
-            size="sm"
-            className="bg-card"
-            onClick={() => document.getElementById("proposals")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-          >
-            {step.proposal ? "Mở đề xuất" : "Tạo đề xuất"}
-            <ArrowDownIcon aria-hidden />
-          </Button>
-        </div>
-      </div>
-    </section>
-  );
-}
 
 // ---------------- 2. Ảnh hưởng ----------------
 function Impact({ ctx, error, loading }: { ctx: IncidentContext | null; error: ApiError | null; loading: boolean }) {
@@ -371,8 +318,6 @@ export function OverviewPanel({
   const nowMs = useNow(30_000);
   return (
     <div className="space-y-6 p-4">
-      <NowCard incident={incident} />
-
       <Section title={`Ảnh hưởng người dùng${ctx?.impact_services.length ? ` · ${ctx.impact_services.join(", ")}` : ""}`} icon={ActivityIcon}>
         <Impact ctx={ctx} error={ctxError} loading={ctxLoading} />
       </Section>

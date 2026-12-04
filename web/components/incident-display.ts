@@ -201,6 +201,22 @@ export function describeAction(
   return p.action === "scale" ? `${base} --replicas=${p.replicas ?? "?"}` : base;
 }
 
+/** Thao tác viết bằng lời thường, vd. "Khởi động lại paymentservice". Lệnh kỹ thuật: `describeAction`. */
+export function actionSentence(p: Pick<Proposal, "action" | "target" | "replicas" | "previous_replicas"> & Partial<Pick<Proposal, "pod" | "revision">>): string {
+  switch (p.action) {
+    case "rollout_restart":
+      return `Khởi động lại ${p.target}`;
+    case "scale":
+      return p.previous_replicas != null && p.replicas != null
+        ? `Đổi ${p.target} từ ${p.previous_replicas} lên ${p.replicas} replica`
+        : `Đổi ${p.target} thành ${p.replicas ?? "?"} replica`;
+    case "delete_pod":
+      return `Xoá pod ${p.pod ?? "lỗi"} của ${p.target} để tạo lại`;
+    case "rollout_undo":
+      return `Quay ${p.target} về bản trước${p.revision != null ? ` (revision ${p.revision})` : ""}`;
+  }
+}
+
 /** Đề xuất còn "sống" (chưa có kết cục) — mỗi incident chỉ nên có một. */
 export function isActiveProposal(p: Proposal): boolean {
   return p.status === "draft" || p.status === "pending" || p.status === "executing";

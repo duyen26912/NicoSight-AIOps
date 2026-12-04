@@ -1,0 +1,161 @@
+import { describe, expect, it } from "vitest";
+
+import { actionSentence, FAULT_TYPE_LABEL } from "@/components/incident-display";
+import { mocks } from "@/lib/mocks";
+import type { IncidentDetail, Proposal } from "@/lib/types";
+
+import { durationLabel, FAULT_PLAIN, incidentProgress, recoveries, type ProgressStepKey } from "./progress";
+
+const clone = (d: IncidentDetail): IncidentDetail => JSON.parse(JSON.stringify(d));
+const pending = () => clone(mocks.incidentById["inc-7f3a9c21d0"]);
+const draft = () => clone(mocks.incidentById["inc-2b8e44f1a7"]);
+const uncertain = () => clone(mocks.incidentById["inc-c41d0e9b52"]);
+const noAction = () => clone(mocks.incidentById["inc-5d7e9f1a3b"]);
+const resolved = () => clone(mocks.incidentById["inc-9a0b1c2d3e"]);
+
+const states = (d: IncidentDetail) => Object.fromEntries(incidentProgress(d).steps.map((s) => [s.key, s.state]));
+const note = (d: IncidentDetail, k: ProgressStepKey) => incidentProgress(d).steps.find((s) => s.key === k)?.note;
+
+function withProposal(d: IncidentDetail, patch: Partial<Proposal>): IncidentDetail {
+  d.proposals = [{ ...d.proposals[0], ...patch }];
+  return d;
+}
+
+describe("incidentProgress", () => {
+  it("chờ Team Lead duyệt: 3 bước xong, đang ở Duyệt", () => {
+    const d = pending();
+    expect(states(d)).toEqual({ detect: "done", diagnose: "done", propose: "done", approve: "current", remediate: "todo" });
+    const pr = incidentProgress(d);
+    expect(pr.focus).toBe("approve");
+    expect(pr.outcome).toBe("active");
+    expect(pr.steps[0].note).toBe("Gom 3 alert thành 1 incident");
+    expect(note(d, "diagnose")).toBe("paymentservice · rò rỉ / thiếu bộ nhớ");
+    expect(note(d, "propose")).toBe("Khởi động lại paymentservice");
+    expect(note(d, "approve")).toContain("sre1 đã gửi");
+  });
+
+  it("bản nháp: Duyệt = chờ gửi duyệt", () => {
+    const d = draft();
+    expect(states(d).approve).toBe("current");
+    expect(note(d, "approve")).toMatch(/gửi duyệt/);
+  });
+
+  it("đang chẩn đoán: chưa có rca", () => {
+    const d = pending();
+    d.rca = null;
+    d.proposals = [];
+    d.status = "diagnosing";
+    expect(states(d)).toEqual({ detect: "done", diagnose: "current", propose: "todo", approve: "todo", remediate: "todo" });
+    expect(incidentProgress(d).focus).toBe("diagnose");
+  });
+
+  it("uncertain: dừng ở Chẩn đoán, cần SRE", () => {
+    const d = uncertain();
+    expect(states(d).diagnose).toBe("attention");
+    expect(states(d).propose).toBe("todo");
+    expect(incidentProgress(d).outcome).toBe("needs_human");
+  });
+
+  it("uncertain nhưng SRE đã tự tạo đề xuất: luồng đi tiếp", () => {
+    const d = uncertain();
+    d.proposals = [{ ...pending().proposals[0], incident_id: d.id, created_by: "sre2", status: "draft", requester: null }];
+    expect(states(d).diagnose).toBe("done");
+    expect(note(d, "propose")).toContain("sre2 tạo");
+    expect(incidentProgress(d).focus).toBe("approve");
+  });
+
+  it("no_action: dừng ở Đề xuất", () => {
+    const d = noAction();
+    expect(states(d).diagnose).toBe("done");
+    expect(states(d).propose).toBe("attention");
+    expect(note(d, "propose")).toMatch(/^Không có thao tác an toàn/);
+  });
+
+  it("đang thực thi", () => {
+    const d = withProposal(pending(), { status: "executing", approver: "lead1", decided_at: "2026-11-20T02:04:00Z" });
+    d.status = "executing";
+    expect(states(d)).toMatchObject({ approve: "done", remediate: "current" });
+    expect(note(d, "approve")).toBe("lead1 duyệt");
+  });
+
+  it("đã xử lý bằng thao tác: mọi bước xong", () => {
+    const pr = incidentProgress(resolved());
+    expect(pr.steps.every((s) => s.state === "done")).toBe(true);
+    expect(pr.focus).toBeNull();
+    expect(pr.outcome).toBe("resolved");
+  });
+
+  it("bị từ chối: Duyệt đỏ, kèm lý do", () => {
+    const d = withProposal(pending(), { status: "rejected", approver: "lead1", reject_reason: "Đang deploy" });
+    d.status = "rejected";
+    expect(states(d).approve).toBe("failed");
+    expect(note(d, "approve")).toBe("lead1 từ chối: Đang deploy");
+    expect(incidentProgress(d).outcome).toBe("failed");
+  });
+
+  it("hết hạn: cần gửi duyệt lại", () => {
+    const d = withProposal(pending(), { status: "expired" });
+    d.status = "expired";
+    expect(states(d).approve).toBe("attention");
+  });
+
+  it.each(["rolled_back", "escalated"] as const)("%s: Khắc phục thất bại", (status) => {
+    const d = withProposal(pending(), { status, approver: "lead1" });
+    d.status = "failed";
+    expect(states(d)).toMatchObject({ approve: "done", remediate: "failed" });
+    expect(incidentProgress(d).outcome).toBe("failed");
+  });
+
+  it("alert tự hết khi chưa có đề xuất: các bước sau bỏ qua", () => {
+    const d = noAction();
+    d.status = "resolved";
+    expect(states(d)).toMatchObject({ propose: "skipped", approve: "skipped", remediate: "skipped" });
+    expect(incidentProgress(d).outcome).toBe("resolved");
+  });
+
+  it("replay: dừng sau kết luận", () => {
+    const d = pending();
+    d.proposals = [];
+    d.rca = { ...d.rca!, mode: "replay" };
+    expect(states(d)).toMatchObject({ diagnose: "done", propose: "skipped", approve: "skipped", remediate: "skipped" });
+  });
+});
+
+describe("actionSentence", () => {
+  it("viết thao tác bằng lời thường", () => {
+    const base = { target: "cartservice", replicas: null, previous_replicas: null };
+    expect(actionSentence({ ...base, action: "rollout_restart" })).toBe("Khởi động lại cartservice");
+    expect(actionSentence({ ...base, action: "scale", replicas: 3, previous_replicas: 1 })).toBe("Đổi cartservice từ 1 lên 3 replica");
+    expect(actionSentence({ ...base, action: "delete_pod", pod: "cartservice-abc" })).toBe("Xoá pod cartservice-abc của cartservice để tạo lại");
+    expect(actionSentence({ ...base, action: "rollout_undo", revision: 4 })).toBe("Quay cartservice về bản trước (revision 4)");
+  });
+});
+
+describe("FAULT_PLAIN", () => {
+  it("phủ đúng enum fault_type", () => {
+    expect(Object.keys(FAULT_PLAIN).sort()).toEqual(Object.keys(FAULT_TYPE_LABEL).sort());
+  });
+});
+
+describe("recoveries", () => {
+  it("đỉnh sau alert → hiện tại, chỉ tín hiệu thật sự lệch", () => {
+    const r = recoveries(mocks.incidentContext);
+    expect(r.length).toBeGreaterThan(0);
+    for (const x of r) {
+      expect(x.label).toMatch(/·/);
+      expect(x.peak).not.toBe("—");
+    }
+  });
+
+  it("không có bối cảnh → rỗng", () => {
+    expect(recoveries(null)).toEqual([]);
+  });
+});
+
+describe("durationLabel", () => {
+  it("giây / phút", () => {
+    expect(durationLabel("2026-11-20T02:00:00Z", "2026-11-20T02:00:38Z")).toBe("38 s");
+    expect(durationLabel("2026-11-20T02:00:00Z", "2026-11-20T02:02:05Z")).toBe("2 phút 5 s");
+    expect(durationLabel(null, "2026-11-20T02:00:00Z")).toBeNull();
+  });
+});

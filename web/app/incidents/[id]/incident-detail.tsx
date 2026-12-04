@@ -6,11 +6,11 @@
 //
 // Bố cục (G5-22): trang cuộn dọc, một cột.
 //   [Tiêu đề + badge + meta + Incident Commander (G5-21) | làm mới]
-//   [Dòng tiêu đề dựng theo mẫu: kết luận → ảnh hưởng người dùng]
-//   [Tabs: Tổng quan · Top-5 & đã loại · Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · Dòng thời gian · ...]
+//   [G5-33: NicoSight — card tiến trình 5 bước | card theo bước (kết luận + đề xuất + Duyệt / đang chạy / đã xử lý)]
+//   [Chi tiết kỹ thuật — Tabs: Tổng quan · Top-5 & đã loại · Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · ...]
 // Trợ lý AI: nút nổi góc dưới phải, bấm thì mở khung nổi position: fixed từ cạnh phải (đè lên trang, không đổi bố cục).
-// Tab mặc định "Tổng quan" (overview-panel.tsx): Làm gì bây giờ (card Đề xuất: Gửi duyệt / Duyệt / Từ chối) → Ảnh hưởng
-// → Nguyên nhân → Bằng chứng → Vừa thay đổi gì → Diễn biến → Độ phủ → Thông tin incident. Bỏ 4 KPI đầu trang (G5-22).
+// Tab mặc định "Tổng quan" (overview-panel.tsx): Ảnh hưởng → Nguyên nhân → Bằng chứng → Vừa thay đổi gì → Diễn biến →
+// Độ phủ → card Đề xuất đầy đủ + Thông tin incident. "Làm gì bây giờ" và câu tiêu đề đã gộp vào card tiến trình (G5-33).
 import {
   ArrowLeftIcon,
   BellIcon,
@@ -34,6 +34,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorBanner, errorMessage, ErrorState } from "@/components/states/error-state";
 import { DetailPageSkeleton } from "@/components/states/page-skeleton";
 import { Card } from "@/components/ui/card";
+import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ApiError } from "@/lib/api";
 import { useAuth, USE_MOCKS } from "@/lib/auth";
@@ -48,9 +49,10 @@ import { AlertsTable, EvidenceGrid, SectionTitle, TimelineList } from "./evidenc
 import { contextVersion, useIncidentContext, useIncidentDetail } from "./hooks";
 import { IncidentChat } from "./incident-chat";
 import { setMockActor } from "./mock-backend";
-import { evidenceAnchor, headline, type HeadlineTone } from "./overview";
+import { evidenceAnchor } from "./overview";
 import { OverviewPanel, type DetailTab } from "./overview-panel";
 import { PostMortemPanel } from "./postmortem-panel";
+import { ProgressOverview } from "./progress-panel";
 import { RcaAnalysis } from "./rca-panel";
 import { SuspectsPanel } from "./suspects-panel";
 
@@ -158,24 +160,6 @@ function Header({
           <RefreshCwIcon aria-hidden />
         </Button>
       </div>
-    </div>
-  );
-}
-
-const HEADLINE_TONE: Record<HeadlineTone, string> = {
-  critical: "border-l-critical",
-  warning: "border-l-warning",
-  info: "border-l-info",
-  success: "border-l-success",
-};
-
-/** Một câu đầu trang dựng theo mẫu (không LLM): kết luận → ảnh hưởng người dùng; dòng phụ: đường lan truyền / số alert. */
-function Headline({ incident, ctx }: { incident: IncidentDetail; ctx: IncidentContext | null }) {
-  const h = headline(incident, ctx);
-  return (
-    <div className={cn("rounded-lg border border-l-4 bg-card px-4 py-3", HEADLINE_TONE[h.tone])}>
-      <p className="text-base font-semibold wrap-break-word md:text-lg">{h.title}</p>
-      {h.sub ? <p className="mt-(--title-gap) text-sm text-muted-foreground">{h.sub}</p> : null}
     </div>
   );
 }
@@ -338,6 +322,7 @@ export function IncidentDetailView({ id }: { id: string }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatUsed, setChatUsed] = useState(false);
   const [chatExpanded, setChatExpanded] = useState(false);
+  const [chatQuestion, setChatQuestion] = useState<{ id: number; text: string } | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   const chatButtonRef = useRef<HTMLButtonElement>(null);
   // Mở chat thì đưa con trỏ vào ô nhập (effect chạy sau khi khung đã dựng và đã hiện, không cần hẹn giờ).
@@ -348,6 +333,12 @@ export function IncidentDetailView({ id }: { id: string }) {
     setChatUsed(true);
     setChatOpen(true);
   };
+  // Ô hỏi nhanh đầu trang (G5-33): mở khung chat và gửi câu hỏi vào cùng phiên chat của incident.
+  const askChat = useCallback((text: string) => {
+    setChatUsed(true);
+    setChatOpen(true);
+    setChatQuestion({ id: Date.now(), text });
+  }, []);
   const closeChat = () => {
     setChatOpen(false);
     setChatExpanded(false);
@@ -361,6 +352,12 @@ export function IncidentDetailView({ id }: { id: string }) {
     if (focusEvidence(evidenceId)) return;
     setTab("evidence");
     setTimeout(() => focusEvidence(evidenceId), 120);
+  }, []);
+
+  // Nút ở card tiến trình (Xem bằng chứng, post-mortem): mở tab rồi cuộn tới phần chi tiết kỹ thuật.
+  const openTab = useCallback((t: DetailTab) => {
+    setTab(t);
+    requestAnimationFrame(() => document.getElementById("chi-tiet")?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }, []);
 
   // Mock kiểm vai trò / SoD theo user đang đăng nhập (như cookie session ở backend thật).
@@ -430,8 +427,15 @@ export function IncidentDetailView({ id }: { id: string }) {
           />
         ) : null}
 
-        <Headline incident={data} ctx={context.data} />
+        <ProgressOverview incident={data} ctx={context.data} onProposalChange={onProposalChange} onTab={openTab} onAsk={askChat} />
 
+        {/* Ngăn phần "NicoSight đang xử lý" với chi tiết kỹ thuật bên dưới. */}
+        <Separator />
+
+        <section id="chi-tiet" aria-labelledby="chi-tiet-heading" className="scroll-mt-(--app-header-height) space-y-3">
+          <h2 id="chi-tiet-heading" className="text-sm font-semibold tracking-wide text-muted-foreground uppercase">
+            Chi tiết kỹ thuật
+          </h2>
         <DetailTabs
           incident={data}
           tab={tab}
@@ -442,6 +446,7 @@ export function IncidentDetailView({ id }: { id: string }) {
           onProposalChange={onProposalChange}
           onRefresh={refresh}
         />
+        </section>
       </main>
 
       <Button
@@ -474,6 +479,7 @@ export function IncidentDetailView({ id }: { id: string }) {
             onClose={closeChat}
             expanded={chatExpanded}
             onToggleExpand={() => setChatExpanded((v) => !v)}
+            question={chatQuestion}
             className="w-full"
           />
         ) : null}
