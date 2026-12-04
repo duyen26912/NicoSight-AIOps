@@ -1,14 +1,14 @@
 "use client";
 
 // Trang Memory / Kho tri thức (G4-15, F9 / PRD v2.5): người vận hành thấy agent đang nhớ gì và gỡ lý do sai.
-// Thẻ tổng quan (số bản ghi theo nguồn, số có vector, lần ingest gần nhất) + 3 tab: Lý do bị từ chối · Runbook ·
-// Sự cố Train. Tab đang mở giữ trên URL (?tab=) để gửi link. SRE và Team Lead đều xem; chỉ Team Lead thu hồi.
+// Tab đang mở giữ trên URL (?tab=) để gửi link. SRE và Team Lead đều xem; chỉ Team Lead thu hồi lý do từ chối.
 import {
   ArchiveXIcon,
   BookOpenIcon,
   BrainIcon,
   ClockIcon,
   DatabaseIcon,
+  FileTextIcon,
   FlaskConicalIcon,
   RefreshCwIcon,
   SparklesIcon,
@@ -27,16 +27,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { MetaItem, MetaLine } from "@/components/update-status";
 import { useAuth } from "@/lib/auth";
+import { MEMORY_VI } from "@/lib/i18n";
 import type { FaultType, KnowledgeSummary, SourceStats } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { datasetLabel, SOURCE_LABEL, SOURCE_ORDER, trainMatrix } from "./display";
+import { datasetLabel, memoryTab, SOURCE_LABEL, SOURCE_ORDER, trainMatrix, type MemoryTab } from "./display";
+import { PostMortemsTab } from "./postmortems-tab";
 import { RejectionsTab } from "./rejections-tab";
 import { RunbooksTab } from "./runbooks-tab";
 import { useKnowledge } from "./use-knowledge";
-
-const TABS = ["rejections", "runbooks", "train"] as const;
-type TabKey = (typeof TABS)[number];
 
 /** "2 bộ dữ liệu, 6 loại lỗi" (train_breakdown); chưa có số liệu thì mô tả chung. */
 function trainFootnote(summary: KnowledgeSummary | undefined): string {
@@ -51,17 +50,16 @@ function stat(summary: KnowledgeSummary | undefined, source: SourceStats["source
 export function MemoryView() {
   const { user } = useAuth();
   const isLead = user?.role === "lead";
-  const { data, error, loading, fetching, updatedAt, refresh, replaceRejection } = useKnowledge();
+  const { data, postmortems, postmortemsError, error, loading, fetching, updatedAt, refresh, replaceRejection } = useKnowledge();
   const [runbook, setRunbook] = useState<string | null>(null);
 
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
-  const raw = params.get("tab");
-  const tab: TabKey = TABS.includes(raw as TabKey) ? (raw as TabKey) : "rejections";
-  const setTab = (t: TabKey) => {
+  const tab = memoryTab(params.get("tab"));
+  const setTab = (t: MemoryTab) => {
     const next = new URLSearchParams(params);
-    if (t === "rejections") next.delete("tab");
+    if (t === "postmortems") next.delete("tab");
     else next.set("tab", t);
     const qs = next.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
@@ -80,7 +78,7 @@ export function MemoryView() {
         title="Kho tri thức (Memory)"
         description={
           <>
-            <span className="block">Kho tri thức agent tra cứu khi chẩn đoán: lý do bị từ chối, runbook, sự cố Train</span>
+            <span className="block">Kho tri thức agent tra cứu khi chẩn đoán: post-mortem, đề xuất bị từ chối, runbook và sự cố Train</span>
             <MetaLine className="mt-1">
               <MetaItem icon={ClockIcon}>Lần ingest gần nhất {formatDateTime(summary?.last_ingest_at)}</MetaItem>
               {updatedAt ? <MetaItem icon={RefreshCwIcon}>Tải lúc {formatDateTime(updatedAt.toISOString())}</MetaItem> : null}
@@ -99,9 +97,19 @@ export function MemoryView() {
         <ErrorBanner error={error} what="kho tri thức" staleSince={updatedAt} hasData={data !== null} onRetry={refresh} retrying={fetching} />
       ) : null}
 
-      <section aria-label="Tổng quan kho tri thức" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Tổng quan kho tri thức" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <StatCard
-          label="Lý do bị từ chối"
+          label={MEMORY_VI.postmortems}
+          icon={FileTextIcon}
+          tone="success"
+          loading={busy}
+          value={summary ? summary.postmortems_saved : "—"}
+          footnote={summary ? `${summary.postmortems_in_memory} bản agent đang dùng` : "Số bản đã lưu"}
+          pressed={tab === "postmortems"}
+          onClick={() => setTab("postmortems")}
+        />
+        <StatCard
+          label={MEMORY_VI.rejections}
           icon={BrainIcon}
           tone="warning"
           loading={busy}
@@ -136,15 +144,19 @@ export function MemoryView() {
           tone="success"
           loading={busy}
           value={summary ? `${withVector}/${total}` : "—"}
-          footnote="Bản ghi tra được theo ngữ nghĩa"
+          footnote="Tra được theo ngữ nghĩa"
         />
       </section>
 
-      <Tabs value={tab} onValueChange={(v) => v && setTab(v as TabKey)} className="gap-4">
-        <TabsList>
+      <Tabs value={tab} onValueChange={(v) => v && setTab(memoryTab(v))} className="gap-4">
+        <TabsList className="h-auto flex-wrap justify-start">
+          <TabsTrigger value="postmortems" className="px-3">
+            <FileTextIcon aria-hidden />
+            {MEMORY_VI.postmortems}
+          </TabsTrigger>
           <TabsTrigger value="rejections" className="px-3">
             <ArchiveXIcon aria-hidden />
-            Lý do bị từ chối
+            {MEMORY_VI.rejections}
           </TabsTrigger>
           <TabsTrigger value="runbooks" className="px-3">
             <BookOpenIcon aria-hidden />
@@ -156,6 +168,12 @@ export function MemoryView() {
           </TabsTrigger>
         </TabsList>
 
+        <TabsContent value="postmortems" className="space-y-4">
+          {postmortemsError ? (
+            <ErrorBanner error={postmortemsError} what="post-mortem" staleSince={null} hasData={postmortems !== null} onRetry={refresh} retrying={fetching} />
+          ) : null}
+          <PostMortemsTab items={postmortems} loading={loading} />
+        </TabsContent>
         <TabsContent value="rejections">
           <RejectionsTab
             items={data?.rejections ?? []}

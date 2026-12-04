@@ -5,8 +5,11 @@
 import { api, ApiError } from "@/lib/api";
 import { USE_MOCKS } from "@/lib/auth";
 import { mocks } from "@/lib/mocks";
+import { mockPostMortemItems } from "@/app/incidents/[id]/mock-backend";
 import type {
   KnowledgeSummary,
+  PostMortemMemoryItem,
+  PostMortemMemoryPage,
   RejectionMemoryItem,
   RejectionPage,
   RunbookDetail,
@@ -37,6 +40,9 @@ function mockSummary(): KnowledgeSummary {
   const items = mockStore();
   s.rejections_active = items.filter((r) => r.status === "active").length;
   s.rejections_retracted = items.filter((r) => r.status === "retracted").length;
+  const postmortems = mockPostMortemItems();
+  s.postmortems_saved = postmortems.length;
+  s.postmortems_in_memory = postmortems.filter((pm) => pm.in_memory).length;
   return s;
 }
 
@@ -91,6 +97,19 @@ export async function getAllRejections(): Promise<RejectionMemoryItem[]> {
     if (page.items.length < REJECTION_PAGE || items.length >= page.total) break;
   }
   return items;
+}
+
+/** Tải cả bản đang dùng và bản không dùng để lọc theo mọi service đã xác nhận. */
+export async function getAllPostMortems(): Promise<PostMortemMemoryItem[]> {
+  if (USE_MOCKS) return mock(mockPostMortemItems);
+  const items = new Map<string, PostMortemMemoryItem>();
+  const limit = 100;
+  for (let offset = 0; ; offset += limit) {
+    const page = await api<PostMortemMemoryPage>(`/knowledge/postmortems?limit=${limit}&offset=${offset}`);
+    for (const item of page.items) if (!items.has(item.id)) items.set(item.id, item);
+    if (page.items.length < limit || offset + page.items.length >= page.total) break;
+  }
+  return [...items.values()];
 }
 
 export function getRunbooks(): Promise<RunbookSummary[]> {
