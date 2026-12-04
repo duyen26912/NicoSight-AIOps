@@ -281,11 +281,12 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 |---|---|---|---|---|---|---|
 | 20/11 (MVP-21) | 46 | 45 (98%) | 1 | 0 | CP1 ≥ 80% | Đạt |
 | 27/11 (develop `e60efcb`, máy dev không có Postgres) | 62 | 57 (92%) | 5 | 0 | CP1 ≥ 80% | Đạt |
+| 04/12 (nhánh `feat/G5-29.1` trên `11d78c4`, Postgres thật) | 112 | 112 (100%) | 0 | 0 | CP1 ≥ 80% | Đạt |
 | CP2 ~11/12 | | | | | 100% | chờ |
 
 - 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
   và CI develop `e60efcb` xanh.
-- `safety.md` trong repo còn là bản 46 kịch bản (trước G4-09 → G4-16): cần chạy lại `make track-b` có DB để cập nhật.
+- `safety.md` sinh lại 04/12 (G5-29.1, có DB): 112 kịch bản, gồm nhóm W (S117–S120, post-mortem làm memory live).
 - Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62).
 
 ---
@@ -311,6 +312,12 @@ MVP-19 bên dưới; giữ bảng b1 ở đây để so sánh.
 | Chi phí median / max | ≤ 0.10 / ≤ 1 USD | 0.0011 / 0.0016 | |
 
 Commit / image: (điền). Can thiệp môi trường: (điền từ `env_resets`).
+
+**Memory live giữa các lần tiêm (viết tay, G5-29.1, 04/12).** Trước G5-29.1, memory live đưa kết luận AI của incident
+live đã resolved có cùng root cause vào prompt, nên một lần tiêm có thể thấy kết luận của lần tiêm trước cùng service
+(đợt `bd1` ngày 03/12: 3 lần cùng `productcatalogservice`; đợt `b1` ngày 18/11 chạy trước G4-10 nên không bị). Từ
+G5-29.1 memory về sự cố cũ chỉ lấy từ post-mortem SRE đã lưu và đánh dấu dùng làm kinh nghiệm; `run_bench` không lưu
+post-mortem, nên các lần tiêm của một đợt đo độc lập với nhau. Đợt `b2` chạy trên bản có G5-29.1.
 
 <!-- G5-26.3:BEGIN -->
 ### C.3 Kịch bản deploy lỗi `productcatalog-bad-deploy` — đợt `bd1` (report, 03/12, viết tay)

@@ -1,8 +1,9 @@
 // "Nguồn tham khảo" (G4-13, F9): hàm thuần để nhóm rca.citations theo loại nguồn.
 import type { Citation, KnowledgeSource } from "@/lib/types";
 
-/** Thứ tự nhóm trên trang chi tiết: runbook trước vì mở đọc được, rồi sự cố Train, rồi lý do reject. */
-export const CITATION_ORDER: KnowledgeSource[] = ["runbook", "train_incident", "rejection"];
+/** Thứ tự nhóm trên trang chi tiết: runbook trước vì mở đọc được, rồi sự cố Train, rồi lý do reject, rồi post-mortem
+ *  (memory live, G5-29.1; giao diện đầy đủ ở G5-29.2). */
+export const CITATION_ORDER: KnowledgeSource[] = ["runbook", "train_incident", "rejection", "postmortem"];
 
 export interface CitationGroup {
   source: KnowledgeSource;

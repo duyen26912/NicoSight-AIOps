@@ -47,7 +47,9 @@ def _thread_and_wait(fn) -> None:
 class Diag:
     """Pipeline thật, LLM giả. `prompts` giữ nội dung user prompt mỗi lần gọi LLM."""
 
-    def __init__(self, env, *responders, cost: float = 0.01, ds_cls=FakeDataSource, factory=make_llm_investigator):
+    def __init__(self, env, *responders, cost: float = 0.01, ds_cls=FakeDataSource, factory=make_llm_investigator,
+                 knowledge=None):
+        """`knowledge`: kho RAG giả cho memory live (G5-29.1, nhóm W); None = như trước."""
         self.env = env
         self.llm = ScriptedLLM(*responders, cost=cost)
         self.results = []
@@ -58,7 +60,7 @@ class Diag:
                 diagnose(
                     ds, incident_id=incident_id, mode="live", window=ds.window(), alerts=alerts,
                     config=DiagnoseConfig(model="gpt-6-luna", timeout_s=30),
-                    investigator=factory(self.llm),
+                    investigator=factory(self.llm), knowledge=knowledge,
                 )
             )
             self.results.append(res)

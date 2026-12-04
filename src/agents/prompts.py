@@ -33,6 +33,13 @@ def render_changes_rule(text: str, enabled: bool) -> str:
     return text.replace("{{changes_rule}}\n", rule + "\n" if rule else "").replace("{{changes_rule}}", rule)
 
 
+def render_memory_rule(text: str, enabled: bool) -> str:
+    """`{{memory_rule}}` đứng riêng một dòng: có post-mortem khớp trong memory live (G5-29.1) thì thay bằng
+    `prompts/rca_memory_rule.md`, không thì bỏ cả dòng (replay không tra memory live: prompt giữ nguyên như trước)."""
+    rule = load_prompt("rca_memory_rule.md").strip() if enabled else ""
+    return text.replace("{{memory_rule}}\n", rule + "\n" if rule else "").replace("{{memory_rule}}", rule)
+
+
 @lru_cache(maxsize=16)
 def load_prompt(name: str) -> str:
     """Đọc prompt file, cache kết quả. Raise FileNotFoundError nếu thiếu."""

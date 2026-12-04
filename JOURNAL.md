@@ -129,6 +129,24 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **04/12 — G5-29 / G5-29.1, post-mortem SRE đã lưu thành memory live (PRD v2.27, F8 + F9 + API 8.3):**
+  - Vì sao: F9 ("agent nhận ra lỗi lặp lại") mới có một nửa. Memory live G4-10 đưa vào prompt **kết luận của AI**
+    (`incidents.rca`, incident resolved cùng root cause), không đọc post-mortem SRE đã sửa (G5-03). AI kết luận sai mà
+    SRE đã sửa thì lần sau agent vẫn thấy cái sai; memory cũng không biết lần trước xử lý có hiệu quả không.
+  - Cân nhắc trước: bỏ runbook mẫu, để post-mortem sinh runbook. **Không làm**: 7 runbook viết theo loại lỗi, chỉ ~3
+    dòng nhắc Online Boutique; bỏ đi thì app mới không có gì để bắt đầu; một post-mortem là một ca, runbook là khái quát
+    nhiều ca. Sinh / cập nhật runbook từ post-mortem (nháp → review → publish) để sau Demo Day.
+  - Chọn: khi lưu post-mortem, SRE xác nhận service gốc, loại lỗi, xử lý có hiệu quả không và tick "dùng làm kinh
+    nghiệm" (khối `memory`, điền sẵn từ RCA; cột jsonb `postmortems.memory`, migration 010, chỉ thêm). Agent tra revision
+    mới nhất có service ∈ top-5, trích `pm-<incident>`. **Bỏ hẳn** nguồn kết luận AI chưa được người xác nhận.
+  - Phát hiện kèm: nguồn cũ làm bẩn Track C. Incident do chaos của case trước (vd. c02 / c04 payment-memory-leak) có
+    root cause trùng → kết luận của case trước vào prompt case sau. Lúc đầu định dò incident sinh từ chaos (audit
+    `chaos.inject`) để loại, nhưng `make chaos-*` / `run_bench` không đi qua audit. Chỉ lấy post-mortem đã lưu thì hết
+    rò rỉ (lần chạy đo không lưu post-mortem) mà màn demo "chaos → SRE lưu post-mortem → lần sau agent nhớ" vẫn chạy.
+  - Luật dùng post-mortem nằm ở `prompts/rca_memory_rule.md`, chỉ chèn khi có post-mortem khớp (cách của
+    `{{changes_rule}}`, G5-26.2); replay không tra memory live nên prompt replay giữ nguyên byte-for-byte.
+  - Trang Memory: thêm tab Post-mortem (G5-29.2), **giữ** tab lý do bị từ chối (kinh nghiệm về hành động, có thu hồi;
+    post-mortem là kinh nghiệm về sự cố, sửa bằng revision mới).
 - **04/12 — G5-13, Track C quiet 8 giờ (`detection.fp_per_8h`):**
   - Hiện trạng: lượt 18/11 bị ngắt khi VM khởi động lại, `fp_per_8h` MISSING. Ticket định chạy trên testing và khoá
     merge `develop` cả đêm; `quiet` lại đòi `plan.yaml` của b2 (chưa sinh) và chỉ ghi `quiet.json` lúc kết thúc, nên lượt

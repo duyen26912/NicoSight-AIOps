@@ -5,6 +5,8 @@ Ba nguồn, mỗi nguồn một bảng (db/migrations/001 + 002), ràng buộc s
     train_incident  train_incidents    sự cố tập Train RCAEval (G4-07)
     rejection       rejection_reasons  lý do Team Lead từ chối đề xuất (G4-10)
 Không bao giờ có case Dev / Test (luật eval; test chống rò rỉ G4-09).
+Memory live (chỉ chẩn đoán live, khớp có cấu trúc theo service, không qua `search`): lý do reject (`rejections`) và
+post-mortem SRE đã lưu, đánh dấu dùng làm kinh nghiệm (`postmortems`, bảng `postmortems`, G5-29.1).
 
 Embedding: OpenAI `text-embedding-3-small` (1536 chiều, quyết định 26/11), gọi thẳng OpenAI API bằng
 OPENAI_API_KEY. Không có key, hoặc chưa có vector của đúng model → tìm theo từ khoá (tsvector), không gọi mạng.
@@ -202,6 +204,7 @@ class KnowledgeStore:
         return await asyncio.to_thread(self.search, query, k, sources)
 
     # ---- memory live (G4-10): khớp có cấu trúc theo service, không cần embedding ----
+    # ---- memory live (G4-10, G5-29.1): khớp có cấu trúc theo service, không cần embedding ----
     def rejections(self, services: Sequence[str], limit: int = 5) -> list[KnowledgeHit]:
         """Lý do reject live (chưa bị thu hồi, G4-14) của đề xuất nhắm / kết luận một trong `services`, mới nhất trước."""
         services = [s for s in dict.fromkeys(services) if s]
@@ -215,27 +218,26 @@ class KnowledgeStore:
         )
         return self._run(stmt, {"s": services, "k": max(1, min(int(limit), MAX_K))})
 
-    def resolved_incidents(self, services: Sequence[str], *, exclude: str = "", limit: int = 3) -> list[dict]:
-        """Incident live đã resolved có root cause thuộc `services` (bảng incidents, G3-13), mới nhất trước."""
+    def postmortems(self, services: Sequence[str], *, exclude: str = "", limit: int = 3) -> list[KnowledgeHit]:
+        """Post-mortem SRE đã lưu và đánh dấu dùng làm kinh nghiệm (G5-29.1, PRD v2.27), service đã xác nhận thuộc
+        `services`: revision MỚI NHẤT của mỗi incident (bỏ chọn ở revision sau là thôi dùng), mới nhất trước.
+
+        Thay nguồn cũ của G4-10 (kết luận AI của incident resolved): chỉ nội dung người đã xác nhận mới thành memory.
+        """
         services = [s for s in dict.fromkeys(services) if s]
         if not services:
             return []
         with self.database.transaction() as conn:
             rows = conn.execute(
-                "SELECT id, data, rca FROM incidents WHERE data->>'status' = 'resolved' "
-                "AND rca->>'root_cause' = ANY(%s) AND id <> %s "
-                "ORDER BY data->>'resolved_at' DESC NULLS LAST, id LIMIT %s",
+                "SELECT incident_id, revision, sections, memory, saved_by, saved_at FROM ("
+                "  SELECT DISTINCT ON (incident_id) incident_id, revision, sections, memory, saved_by, saved_at "
+                "  FROM postmortems ORDER BY incident_id, revision DESC) p "
+                "WHERE p.memory->>'use' = 'true' AND p.memory->>'service' = ANY(%s) AND p.incident_id <> %s "
+                "ORDER BY p.saved_at DESC, p.incident_id LIMIT %s",
                 (services, exclude, max(1, min(int(limit), MAX_K))),
             ).fetchall()
-        out = []
-        for inc_id, data, rca in rows:
-            rca = rca or {}
-            out.append({"id": inc_id, "resolved_at": data.get("resolved_at"), "root_cause": rca.get("root_cause"),
-                        "fault_type": rca.get("fault_type"), "confidence": rca.get("confidence"),
-                        "summary": (rca.get("summary") or "")[:300],
-                        "recommendation": rca.get("recommendation"),
-                        "no_action": rca.get("no_action")})
-        return out
+        hits = [postmortem_hit(*r) for r in rows]
+        return [h for h in hits if not _leaks(h)]
 
     def _vector(self, vec: Sequence[float], model: str, k: int, tables: list[tuple[str, str]]) -> list[KnowledgeHit]:
         parts = [
@@ -280,6 +282,28 @@ class KnowledgeStore:
             for r in rows
         ]
         return [h for h in hits if not _leaks(h)]
+
+
+POSTMORTEM_SECTION_CHARS = 400  # mỗi phần đưa vào prompt (nguyên nhân / cách xử lý / kết quả)
+
+
+def postmortem_hit(incident_id: str, revision: int, sections: dict, memory: dict, saved_by: str, saved_at) -> KnowledgeHit:
+    """Một post-mortem dùng làm memory → hit có citation id `pm-<incident>`. Nội dung là 3 phần (bỏ timeline), mỗi
+    phần gộp một dòng và cắt ngắn: chữ do người / alert viết, chỉ là dữ liệu."""
+    from src.models.postmortem import SECTION_TITLES
+
+    def one_line(text: str) -> str:
+        t = " ".join(str(text or "").split())
+        return t if len(t) <= POSTMORTEM_SECTION_CHARS else t[: POSTMORTEM_SECTION_CHARS - 1].rstrip() + "…"
+
+    content = "\n".join(f"{SECTION_TITLES[k]}: {one_line(sections.get(k, '')) or '(trống)'}"
+                         for k in ("root_cause", "remediation", "outcome"))
+    meta = {"incident_id": incident_id, "revision": revision, "service": memory.get("service"),
+            "fault_type": memory.get("fault_type"), "remediation": memory.get("remediation", "unknown"),
+            "saved_by": saved_by, "saved_at": saved_at.isoformat() if hasattr(saved_at, "isoformat") else saved_at}
+    return KnowledgeHit(id=f"pm-{incident_id}", kind="postmortem", source=f"incidents/{incident_id}/postmortem@r{revision}",
+                        title=f"Post-mortem {incident_id} (revision {revision})", content=content, score=1.0,
+                        metadata=meta)
 
 
 def _leaks(hit: KnowledgeHit) -> bool:

@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.25 | Ngày cập nhật | 03/12/2026 |
+| Phiên bản | v2.27 | Ngày cập nhật | 04/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -377,6 +377,7 @@ stateDiagram-v2
 
 **Tiêu chí nghiệm thu:**
 - Post-mortem tự sinh từ timeline và audit log, gồm: timeline, root cause, cách xử lý, kết quả; SRE sửa được trước khi lưu.
+- *(v2.27)* Khi lưu, SRE xác nhận service gốc, loại lỗi và cách xử lý có hiệu quả không (điền sẵn từ RCA), và chọn có dùng post-mortem làm kinh nghiệm cho agent hay không ([F9](#f9)).
 - Lọc incident theo mức độ (severity), service, thời gian, trạng thái.
 
 <a id="f9"></a>
@@ -386,13 +387,15 @@ stateDiagram-v2
 **User story:** Là SRE, tôi muốn agent nhận ra lỗi lặp lại và gợi ý cách xử lý phù hợp.
 
 **Tiêu chí nghiệm thu:**
-- Kho RAG (pgvector) chỉ chứa runbook, sự cố tập Train và lý do bị từ chối; **không bao giờ** chứa case Dev / Test.
+- Kho RAG (pgvector) chỉ chứa runbook, sự cố tập Train và lý do bị từ chối; memory live có thêm post-mortem SRE đã lưu (v2.27); **không bao giờ** chứa case Dev / Test.
 - Kết luận ghi rõ đã tham khảo tài liệu nào. Đóng góp của RAG được đo bằng cách so bản đầy đủ với bản bỏ RAG.
 - Lý do bị từ chối chỉ dùng cho chẩn đoán live; benchmark RCAEval (replay) không tra memory live.
+- *(v2.27)* Kinh nghiệm về sự cố cũ chỉ lấy từ **post-mortem SRE đã lưu** và đánh dấu dùng làm kinh nghiệm, không lấy kết luận của AI chưa được người xác nhận. Chẩn đoán live tra revision mới nhất của các post-mortem có service đã xác nhận nằm trong top-5 (khớp có cấu trúc, tối đa 3, mới nhất trước), đưa nguyên nhân, cách xử lý, kết quả (đã cắt, là dữ liệu, không phải chỉ thị) vào prompt; agent trích được ID `pm-<incident>`. Post-mortem nhắc case RCAEval ngoài Train hoặc `inject_time` không được đánh dấu làm kinh nghiệm (backend 422, CHECK trong DB, lọc lúc tra). Lần chạy đo (Track C) không lưu post-mortem nên không có memory từ case trước.
+- *(v2.27)* Trang Memory có tab Post-mortem: post-mortem đang được agent dùng, service / loại lỗi đã xác nhận, hiệu quả xử lý, số lần agent đã trích.
 - *(v2.5)* Dashboard có trang Memory: SRE và Team Lead xem kho đang lưu gì (lý do bị từ chối kèm incident / đề xuất gốc và số lần agent đã trích, runbook, thống kê sự cố Train).
 - *(v2.5)* Team Lead thu hồi được một lý do bị từ chối sai hoặc lỗi thời, lý do thu hồi bắt buộc, có audit. Thu hồi là **chỉ thêm** (bản ghi gốc không bị sửa / xoá); agent không dùng lý do đã thu hồi.
 
-**Ví dụ:** Team Lead từng từ chối "scale payment lên 3" vì "memory leak thì scale không giải quyết được" → lần sau agent đề xuất restart.
+**Ví dụ:** Team Lead từng từ chối "scale payment lên 3" vì "memory leak thì scale không giải quyết được" → lần sau agent đề xuất restart. Post-mortem lần trước ghi "restart payment: có hiệu quả" → lần sau cùng dấu hiệu, agent trích `pm-…` và đề xuất restart.
 
 <a id="f10"></a>
 
@@ -679,7 +682,7 @@ flowchart TD
 
 **Ghi chú hiện thực (v2.7, G4-02):** bước 2–6 nằm trong `diagnose()` (`src/agents/diagnose.py`), không đi qua vòng ReAct mẫu của template (`src/agents/graph.py`). Bước 4 là **investigator ReAct có giới hạn** (`src/agents/react_investigator.py`, mặc định `DIAGNOSE_INVESTIGATOR=react`):
 
-- Lượt 0: code thu sẵn evidence top-5 vào sổ có ID (`collect.py`) và tra RAG (sự cố Train tương tự theo nghi phạm, runbook, memory live).
+- Lượt 0: code thu sẵn evidence top-5 vào sổ có ID (`collect.py`) và tra RAG (sự cố Train tương tự theo nghi phạm, runbook, memory live: lý do bị từ chối và, từ v2.27, post-mortem SRE đã lưu cho service trong top-5; luật dùng post-mortem chỉ chèn vào prompt khi có post-mortem khớp, nên replay giữ nguyên byte-for-byte).
 - Mỗi vòng: LLM gọi tool **chỉ đọc** qua allowlist trong code (golden signals, resources, pods, logs, traces, hàng xóm, cạnh lỗi theo 1 service + khung giờ; `search_knowledge` tra kho RAG theo nguồn: runbook, sự cố Train, lý do reject — G4-12); `get_recent_changes` đọc sổ thay đổi, chỉ có khi datasource có sổ (live), v2.24 — G5-26.2). Kết quả tool ghi vào sổ evidence. Tool lạ / tool ghi bị từ chối, ghi Langfuse. Giao thức tool là JSON trên chat thường (`DIAGNOSE_TOOL_PROTOCOL=json`), vì `gpt-6-luna` từ chối native tool calling khi bật reasoning.
 - Live (v2.24, G5-26.2): bước 3 nạp thêm các thay đổi trong cửa sổ (sổ `change_events`, tối đa 10, evidence `c-N`, thời điểm so với lúc service bất thường đầu tiên, summary đặt trong «» như dữ liệu, HITL ghi rõ "không phải nguyên nhân"); prompt có thêm một luật về thay đổi. Evidence thay đổi **không** tính vào luật ≥ 2 nguồn và không vào RRF. Kết quả có `changes` (code phân loại: root_cause / propagation_path / suspect / not_involved / remediation), post-mortem có mục "Thay đổi trong cửa sổ". Replay không có sổ nên prompt, tool và evidence giữ nguyên byte-for-byte.
 - Dừng khi LLM kết luận **và** checklist code đạt (root cause có evidence từ ≥ 2 nguồn, path ∈ topology, đủ 5 nghi phạm đã xét), hoặc chạm `max_iterations` (12) / ngân sách (`budget_usd` 1 USD) / 70% `timeout_s` (150 s) → ép kết luận với cái đang có.
@@ -743,7 +746,7 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `POST /proposals/{id}/submit` | SRE là IC | Gửi duyệt, người gọi trở thành requester; chưa có IC thì người gọi tự thành IC |
 | `POST /proposals/{id}/approve` · `/reject` | Team Lead | Duyệt (kiểm tra lại rồi thực thi) hoặc từ chối kèm lý do |
 | `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain; `?incident_id=` chỉ lấy bản ghi của một incident (ai đã xem, gửi duyệt, duyệt, thực thi) |
-| `GET /knowledge/summary` · `GET /knowledge/rejections` · `GET /knowledge/runbooks[/{id}]` | SRE, Team Lead | Xem kho tri thức / memory (v2.5, [F9](#f9)): số bản ghi theo nguồn, số thẻ sự cố Train theo bộ × loại lỗi (`train_breakdown`), lý do bị từ chối (lọc, số lần được trích), nội dung runbook |
+| `GET /knowledge/summary` · `GET /knowledge/rejections` · `GET /knowledge/runbooks[/{id}]` · `GET /knowledge/postmortems` | SRE, Team Lead | Xem kho tri thức / memory (v2.5, [F9](#f9)): số bản ghi theo nguồn, số thẻ sự cố Train theo bộ × loại lỗi (`train_breakdown`), lý do bị từ chối (lọc, số lần được trích), nội dung runbook; (v2.27) post-mortem dùng làm memory (revision mới nhất mỗi incident, lọc `service` / `fault_type` / `in_memory`, số lần được trích), `summary.postmortems_in_memory` |
 | `POST /knowledge/rejections/{id}/retract` | Team Lead | Thu hồi một lý do bị từ chối, lý do thu hồi bắt buộc, có audit; chỉ thêm, agent bỏ qua lý do đã thu hồi (v2.5) |
 | `GET /finops/summary` | SRE, Team Lead | Chi phí LLM ([E.9](#muc-3-2)): theo ngày so với ngân sách, theo thành phần / model, top incident, chat theo người hỏi, phân vị chi phí và thời gian; `?days=` 1–31 (mặc định 7) |
 | `POST /chat` · `POST /chat/stream` | SRE, Team Lead | Trợ lý AI chỉ đọc ([E.8](#muc-3-2)); gửi lại `session_id` để giữ ngữ cảnh; `context.incident_id` (v2.19) khi hỏi từ trang incident, incident không có → 404 trước khi stream. `/chat` trả một lần; `/chat/stream` trả SSE: `start` → `status` (bắt đầu chặng guardrail / reason / act / finalize) và `tool_call` (mỗi tool ngay khi chạy xong) → `final` (cùng body với `/chat`) hoặc `error`; hết giờ thì `final` trả lời một phần kèm tool đã chạy; (v2.21) quá `CHAT_RATE_PER_MIN` câu / phút / người → 429 `RATE_LIMITED` trước khi chạy (và trước khi mở stream); (v2.22) cũng 429 `RATE_LIMITED` khi người hỏi đã tiêu hết `CHAT_DAILY_BUDGET_USD` hôm nay, `Retry-After` tới 0 giờ hôm sau |
@@ -842,7 +845,9 @@ Chỉ có cho incident đã kết thúc (`resolved`, `failed`, `rejected`, `expi
   "saved_at": "2026-11-20T01:20:00Z"
 }
 ```
-`PUT` (chỉ SRE) nhận `{ "sections": { 4 phần }, "base_revision": 1 }`, lưu thành revision mới (chỉ thêm, không sửa revision cũ) và ghi audit `postmortem.save` (kèm sha256 nội dung). Các phần chứa chữ lấy từ alert bên ngoài: backend escape Markdown, dashboard render không cho HTML thô. Lỗi: `403 ROLE_FORBIDDEN` (Team Lead lưu) · `404` · `409 INCIDENT_NOT_ENDED` · `409 POSTMORTEM_CONFLICT` (`base_revision` khác revision hiện tại: có người vừa lưu, không ghi đè) · `422` (thiếu phần, phần dài quá 20.000 ký tự). Mọi lần gọi `PUT`, kể cả bị chặn, có đúng 1 bản ghi audit.
+*(v2.27)* Response có thêm `memory`: `{ "use": true, "service": "paymentservice", "fault_type": "mem", "remediation": "effective" }` (`remediation`: `effective` · `not_effective` · `unknown`); bản nháp điền sẵn từ RCA và kết quả đề xuất (không có root cause → `use: false`); revision lưu trước v2.27 có `memory: null` (không dùng làm kinh nghiệm).
+
+`PUT` (chỉ SRE) nhận `{ "sections": { 4 phần }, "base_revision": 1, "memory": {…} }` (`memory` tùy chọn; thiếu = không dùng làm kinh nghiệm; `use: true` bắt buộc có `service`), lưu thành revision mới (chỉ thêm, không sửa revision cũ) và ghi audit `postmortem.save` (kèm sha256 nội dung). Các phần chứa chữ lấy từ alert bên ngoài: backend escape Markdown, dashboard render không cho HTML thô. Lỗi: `403 ROLE_FORBIDDEN` (Team Lead lưu) · `404` · `409 INCIDENT_NOT_ENDED` · `409 POSTMORTEM_CONFLICT` (`base_revision` khác revision hiện tại: có người vừa lưu, không ghi đè) · `422` (thiếu phần, phần dài quá 20.000 ký tự; v2.27: `memory` sai dạng, hoặc `KNOWLEDGE_LEAK` khi đánh dấu làm kinh nghiệm một post-mortem nhắc case RCAEval ngoài Train / `inject_time`). Mọi lần gọi `PUT`, kể cả bị chặn, có đúng 1 bản ghi audit.
 
 #### `GET /audit?incident_id={id}`
 
@@ -1128,4 +1133,5 @@ gantt
 | 03/12/2026 | 2.23 | Phạm vi (3.2), API (8.3): E.3 đổi từ "sự kiện deploy giả lập" thành change events thật: sổ `change_events` (chỉ thêm) do watcher Deployment ghi (revision: image, tên env, resources, restart / undo; scale; khớp đề xuất HITL → `source=hitl`; không chaos), webhook `POST /changes` (token riêng) + `GET /changes`, tab Tổng quan đọc sổ. Agent dùng làm bằng chứng (không vào ranking) và kịch bản live bad-deploy báo cáo riêng là hai bước sau (G5-26.2, G5-26.3). Không đổi HITL, policy, allowlist. Lý do: nguồn dữ liệu hiện chỉ cho thấy triệu chứng; "có gì vừa đổi?" là câu hỏi đầu tiên của SRE và đề yêu cầu tương quan đa nguồn, thay đổi liên đới nhiều dịch vụ; K8s Event sống ~1 giờ, ReplicaSet giữ 10 revision, scale không tạo revision nên phải ghi lại. Ticket G5-26, G5-26.1 | Khuất Duy Hiếu |
 | 03/12/2026 | 2.24 | 8.2: agent dùng sổ thay đổi làm bằng chứng ở live (G5-26.2): evidence `c-N` (nguồn `changes`, không tính vào ≥ 2 nguồn, không vào RRF), tool chỉ đọc `get_recent_changes`, một luật prompt chỉ chèn khi có sổ, `RCAResult.changes` do code phân loại, mục thay đổi trong post-mortem. Replay giữ nguyên: 30 case Dev cho cùng messages tới LLM (60/60 lần chạy single + react, so sha256) và cùng kết quả. Ticket G5-26.2 | Khuất Duy Hiếu |
 | 03/12/2026 | 2.25 | F10, API 8.3, §9 Live: thêm kịch bản deploy lỗi `productcatalog-bad-deploy` vào nút F10 (đổi Deployment thật: thêm `EXTRA_LATENCY` cho productcatalogservice, tự hoàn tác 10 phút, cùng khoá / cooldown / reset; `chaos-injector` chỉ `get, patch` đúng Deployment đó); đo thành đợt riêng, báo cáo tách khỏi 7 kịch bản gốc, thêm `changes.seen_rate` / `changes.cited_rate`. Track B S108. Lý do: RCAEval và 7 kịch bản Chaos Mesh không có thay đổi nào nên không có số cho G5-26.2; cũng là màn demo "deploy lỗi → phát hiện → đề xuất". Quyết định đưa vào nút F10 (thay vì chỉ make target) để dùng lại nhãn trước khi tiêm, TTL, reset, audit. Ticket G5-26.3 | Khuất Duy Hiếu |
+| 04/12/2026 | 2.27 | F8, F9, 8.2, API 8.3: post-mortem SRE đã lưu thành memory live, thay kết luận của AI (incident resolved cùng root cause, G4-10). Khi lưu, SRE xác nhận service / loại lỗi / hiệu quả xử lý và chọn dùng làm kinh nghiệm (`memory` trong `GET` / `PUT /postmortem`, migration 010); agent tra theo service trong top-5, trích `pm-<incident>`; trang Memory thêm tab Post-mortem (`GET /knowledge/postmortems`). Lý do: kết luận của AI có thể sai mà SRE đã sửa trong post-mortem, memory cũ lặp lại cái sai và không biết xử lý có hiệu quả không; memory chỉ lấy từ nội dung đã được người xác nhận cũng bỏ được rò rỉ giữa các case Track C (lần chạy đo không lưu post-mortem). Replay không đổi. Ticket G5-29.1 (backend), G5-29.2 (frontend) | Khuất Duy Hiếu |
 

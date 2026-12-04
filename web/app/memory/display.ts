@@ -5,6 +5,7 @@ export const SOURCE_LABEL: Record<KnowledgeSource, string> = {
   runbook: "Runbook",
   train_incident: "Sự cố Train",
   rejection: "Lý do bị từ chối",
+  postmortem: "Post-mortem", // G5-29.1: chưa nằm trong summary.sources (số ở postmortems_in_memory)
 };
 
 export const SOURCE_ORDER: KnowledgeSource[] = ["rejection", "runbook", "train_incident"];

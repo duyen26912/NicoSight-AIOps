@@ -70,17 +70,18 @@ class Evidence(BaseModel):
     )
 
 
-KnowledgeSource = Literal["runbook", "train_incident", "rejection"]
+KnowledgeSource = Literal["runbook", "train_incident", "rejection", "postmortem"]
 
 
 class Citation(BaseModel):
     """Một tài liệu RAG (F9) mà kết luận dựa vào, đã được Verifier xác nhận là có trong kết quả tra cứu của chính
-    lượt chẩn đoán này (G4-08). Không phải bằng chứng của sự cố: runbook, sự cố tập Train, lý do reject cũ.
+    lượt chẩn đoán này (G4-08). Không phải bằng chứng của sự cố: runbook, sự cố tập Train, lý do reject cũ,
+    post-mortem SRE đã lưu (G5-29.1).
 
     Dashboard (G4-13) hiện `title` + `excerpt`, link theo `source` / `ref`.
     """
 
-    source: KnowledgeSource = Field(..., description="Kho: runbook | train_incident | rejection")
+    source: KnowledgeSource = Field(..., description="Kho: runbook | train_incident | rejection | postmortem (memory live, G5-29.1)")
     ref: str = Field(..., min_length=1, description="ID tài liệu, vd. rb-02-memory-oom#phan-biet, re1-ob-0001")
     title: str = Field(default="", max_length=300)
     excerpt: str = Field(default="", max_length=600, description="Đoạn trích đúng như kết quả tra cứu (đã cắt)")

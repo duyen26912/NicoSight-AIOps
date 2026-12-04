@@ -101,6 +101,7 @@ sai còn tệ hơn nói "chưa đủ bằng chứng".
   khác trong allowlist hoặc để `recommendation` là `null` kèm `no_action` lý do `rejected_before`. Nếu vẫn gợi ý, `rationale` phải nói vì sao lần này khác.
   Trích ID `rej-…` vào `references` khi lý do đó ảnh hưởng tới gợi ý của bạn.
 - "Incident live đã xử lý xong" cho biết service này từng hỏng thế nào; chỉ là bối cảnh, không phải bằng chứng.
+{{memory_rule}}
 
 ## Đầu ra
 

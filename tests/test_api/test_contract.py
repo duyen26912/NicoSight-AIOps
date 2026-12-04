@@ -30,6 +30,8 @@ from src.models.finops import (
 from src.models.incident import Alert, Incident, IncidentDetail
 from src.models.knowledge import (
     KnowledgeSummary,
+    PostMortemMemoryItem,
+    PostMortemMemoryPage,
     RejectionMemoryItem,
     RejectionPage,
     Retraction,
@@ -41,7 +43,7 @@ from src.models.knowledge import (
     SourceStats,
     TrainBucket,
 )
-from src.models.postmortem import PostMortem, PostMortemSections, PostMortemUpdate
+from src.models.postmortem import PostMortem, PostMortemMemory, PostMortemSections, PostMortemUpdate
 from src.models.proposal import Proposal, ProposalCreate
 from src.models.rca import Evidence, NoAction, RCAResult, Recommendation, Suspect
 from src.models.schemas import ChatIncidentRef, ChatRequest
@@ -220,6 +222,9 @@ TS_TO_MODEL = {
     "TrainBucket": TrainBucket,
     "RejectionMemoryItem": RejectionMemoryItem,
     "RejectionPage": RejectionPage,
+    "PostMortemMemoryItem": PostMortemMemoryItem,
+    "PostMortemMemoryPage": PostMortemMemoryPage,
+    "PostMortemMemory": PostMortemMemory,
     "Retraction": Retraction,
     "RetractRequest": RetractRequest,
     "RunbookSummary": RunbookSummary,
