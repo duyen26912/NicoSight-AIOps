@@ -4,9 +4,11 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.5.0] – 05/12/2026
+
 ### Thêm
 
-- Xem post-mortem đã lưu trong Kho tri thức và mở bản gốc từ nguồn tham khảo của RCA. SRE có thể xác nhận cách xử lý và chọn dùng bản đó cho các lần chẩn đoán live sau (G5-29.2).
+- Xem post-mortem đã lưu trong Kho tri thức và mở bản gốc từ nguồn tham khảo của RCA. SRE có thể xác nhận cách xử lý và chọn dùng bản đó cho các lần chẩn đoán live sau (G5-29.2, [#204](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/204)).
 - Mở “Có gì mới” từ sidebar hoặc Cài đặt để xem lịch sử phát hành và nhận biết bản đang chạy (G5-38, [#203](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/203)).
 - Trợ lý AI đọc quá trình chẩn đoán và tìm các incident live tương tự đã kết thúc, kèm kết quả xử lý (G5-34, [#200](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/200)).
 - Đề xuất khắc phục cho biết service và số pod bị ảnh hưởng, nguy cơ rớt request và thời gian dự kiến (G5-35, [#194](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/194)).
@@ -20,6 +22,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 ### Sửa lỗi
 
 - Bỏ hiện tượng nháy form đăng nhập khi người dùng còn phiên hợp lệ (G5-36, [#202](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/202)).
+- Phạm vi ảnh hưởng của đề xuất scale ghi đúng chiều tăng / giảm so với số replica hiện tại; giữ nguyên số replica thì không ước lượng thời gian (G5-35, [#195](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/195)).
 
 ## [v2.4.0] – 04/12/2026
 
