@@ -4,6 +4,8 @@ List + chi tiết đọc từ `IncidentService` trong bộ nhớ (đã chạy). 
 (`services/diagnosis_pipeline.py`) điền, `proposals` do HITL MVP-06; chưa chẩn đoán xong thì `null` / `[]`.
 Tạo proposal (`POST /incidents/{id}/proposals`) nằm ở `api/proposals.py`.
 
+Quá trình chẩn đoán (G5-30): `GET /incidents/{id}/trace` — sổ bước `services/agent_trace.py`.
+
 Bối cảnh (G5-22): `GET /incidents/{id}/context` — ảnh hưởng, thay đổi gần đây, độ phủ (`services/incident_context.py`).
 
 Incident Commander (G5-21): `POST /incidents/{id}/commander` nhận (`claim`, SRE) hoặc chuyển (`transfer`, IC hiện tại /
@@ -18,7 +20,7 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Cookie, Depends
+from fastapi import APIRouter, Cookie, Depends, Query
 from starlette.concurrency import run_in_threadpool
 
 from src.api.audited import audited_route
@@ -27,6 +29,7 @@ from src.api.errors import ApiError, error_responses
 from src.hitl.audit import get_audit_log
 from src.hitl.commander import CommanderError, CommanderService
 from src.hitl.proposals import ProposalService, get_proposal_service
+from src.models.agent_trace import AgentTrace
 from src.models.auth import User
 from src.models.context import IncidentContext
 from src.models.incident import (
@@ -37,7 +40,7 @@ from src.models.incident import (
     IncidentStatus,
     Severity,
 )
-from src.services import auth
+from src.services import agent_trace, auth
 from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
 from src.services.incident_context import IncidentContextService, get_incident_context_service
 from src.services.incident_service import IncidentService, get_incident_service
@@ -88,6 +91,23 @@ def get_incident(
         # View là thao tác đọc: audit hỏng không được chặn người dùng xem / xử lý incident.
         logger.exception("Không ghi được incident.view cho actor=%s incident=%s", user.username, incident_id)
     return inc
+
+
+@router.get("/{incident_id}/trace", response_model=AgentTrace, responses=error_responses(401, 404, 422))
+def get_incident_trace(
+    incident_id: str,
+    generation: int | None = Query(default=None, ge=1, description="Lần chẩn đoán; bỏ trống = lần mới nhất"),
+    user: User = Depends(current_user),
+    svc: IncidentService = Depends(get_incident_service),
+) -> AgentTrace:
+    """Quá trình chẩn đoán (G5-30, PRD E.10): các bước của một lần chẩn đoán live (evidence layer, vòng ReAct, tool,
+    lời gọi LLM, checklist, Verifier, tạo đề xuất), phẳng theo `seq`, cây qua `parent_seq`. Chỉ đọc, mọi vai trò đã
+    đăng nhập. Incident chưa chẩn đoán / chẩn đoán trước G5-30 → `status = "empty"`. Có cả khi tắt Langfuse."""
+    inc = svc.get_incident(incident_id)
+    if inc is None:
+        raise ApiError(404, "NOT_FOUND", "incident không tồn tại")
+    trace_url = inc.rca.trace_url if inc.rca is not None else None
+    return agent_trace.get_trace(incident_id, generation, trace_url=trace_url)
 
 
 @router.get("/{incident_id}/context", response_model=IncidentContext, responses=error_responses(401, 404))

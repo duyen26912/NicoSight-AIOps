@@ -719,3 +719,50 @@ export interface IncidentContext {
   untraced: string[];
   partial: boolean;
 }
+
+// ---------- Quá trình chẩn đoán (G5-30, src/models/agent_trace.py) ----------
+// GET /incidents/{id}/trace?generation= (mọi vai trò đã đăng nhập; bỏ generation = lần mới nhất). Bước phẳng theo
+// seq (thứ tự bắt đầu), cây qua parent_seq. Tên bước = tên span Langfuse: incident, diagnose, topology, ranking,
+// investigate, collect, rag, search_knowledge, recall_live_memory, iteration-N, llm (lời gọi LLM, kind generation),
+// tool:<tên>, checklist, grounding, propose. Bước "running" chỉ có khi status = "running". WS: sự kiện
+// diagnosis.step {incident_id, generation, seq, name, status} mỗi khi một bước bắt đầu / xong → tải lại.
+// Mock: web/lib/mocks/trace.awaiting_approval.json, trace.empty.json.
+export type StepStage = "pipeline" | "evidence" | "rag" | "investigate" | "verify" | "propose" | "other";
+export type StepStatus = "running" | "ok" | "warning" | "error";
+export type TraceStatus = "running" | "done" | "empty";
+
+export interface AgentStep {
+  seq: number;
+  parent_seq: number | null;
+  name: string;
+  kind: string; // span | chain | tool | generation | guardrail | retriever | agent
+  stage: StepStage;
+  status: StepStatus;
+  status_message: string | null;
+  started_at: string;
+  ended_at: string | null;
+  duration_ms: number | null;
+  input: unknown; // llm: {messages: n} (không lưu prompt)
+  metadata: Record<string, unknown> | null; // round, forced, run_index…
+  output: unknown; // đã redact + cắt ngắn; quá dài → {_truncated: true, chars, preview}
+  model: string | null;
+  tokens: number;
+  cost_usd: number;
+}
+
+export interface AgentTrace {
+  incident_id: string;
+  generation: number | null;
+  generations: number[];
+  status: TraceStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+  cost_usd: number;
+  tokens: number;
+  llm_calls: number;
+  tool_calls: number;
+  trace_url: string | null; // Langfuse, chỉ cho lần mới nhất
+  storage: "postgres" | "memory";
+  steps: AgentStep[];
+}

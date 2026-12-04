@@ -39,9 +39,13 @@ def test_ws_streams_updates_until_uncertain_after_llm_failure(session_settings, 
                 r = client.post("/api/v1/alerts/alertmanager",
                                 json=am_webhook(am_alert("HighLatency", "paymentservice", at=ALERT_AT)), headers=webhook_auth)
                 inc_id = r.json()["results"][0]["incident_id"]
-                events = [socket.receive_json() for _ in range(4)]
+                events, steps = [], []
+                while len(events) < 4 and len(steps) < 200:  # G5-30: xen kẽ sự kiện diagnosis.step
+                    e = socket.receive_json()
+                    (steps if e["type"] == "diagnosis.step" else events).append(e)
             assert [e["type"] for e in events] == ["incident.created"] + ["incident.updated"] * 3
             assert {e["incident_id"] for e in events} == {inc_id}
+            assert steps and {e["incident_id"] for e in steps} == {inc_id} and steps[0]["status"] == "running"
             detail = client.get(f"/api/v1/incidents/{inc_id}").json()
             assert detail["status"] == "uncertain" and detail["rca"]["uncertain_reason"] == "error"
     finally:

@@ -129,6 +129,18 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **04/12 — G5-30, sổ quá trình chẩn đoán (PRD E.10, v2.29; backend trước agent freeze, giao diện G5-31):**
+  - Vấn đề: ngoài Langfuse không có cách xem agent đã làm gì cho một incident; tab Timeline chỉ có mốc thô. Langfuse
+    là hệ thống khác, đọc JSON, không có khi tắt key.
+  - Chọn tự ghi sổ `agent_steps` (Postgres, chỉ thêm) thay vì backend gọi API Langfuse: không phụ thuộc dịch vụ ngoài,
+    xem được khi agent đang chạy (WS `diagnosis.step`), có cả khi tắt Langfuse. Ghi ở MỘT chỗ (`tracing.observe` /
+    `traced_chat`), vì mọi bước đã là span Langfuse; chỉ trong `agent_trace.run_scope` do pipeline live mở, nên bench /
+    replay / chat không đổi.
+  - Ràng buộc trước freeze: chỉ ghi lại, không đổi prompt / tool / tham số. Có test kết quả RCA + mọi lời gọi LLM giống
+    hệt khi bật / tắt ghi sổ, và sổ lỗi không làm hỏng chẩn đoán. Thay đổi duy nhất trong agent: checklist ReAct trả
+    thêm trạng thái có cấu trúc (chuỗi gửi LLM giữ nguyên) và luôn ghi span `checklist`, kể cả khi đạt.
+  - Ghi nhận: xếp hạng hiện chỉ có BARO (`per_method = {"baro"}`), nên tab sẽ hiện đúng các phương pháp có trong dữ
+    liệu, không vẽ sẵn 5 cột.
 - **04/12 — G5-28, đợt live bd2 (deploy lỗi + rollout undo qua HITL, report C.4):**
   - Chạy trên `k3s-docker` (testing chính bận), backend apply tay như G5-13. Bước người tự động hóa theo ủy quyền
     (`approve_bd2.py`, sre1 gửi / lead1 duyệt qua API, luật cố định, không đọc diff), ghi trong giao thức trước khi tiêm.
