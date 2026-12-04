@@ -148,6 +148,9 @@ def score_case(snap: dict) -> dict:
         baro_ac1=top5[:1] == [label],
         baro_ac3=label in top5[:3],
         proposal=proposals[0]["status"] if proposals else None,
+        # G5-26.2 / G5-26.3: thay đổi của service nhãn có trong bằng chứng không, agent có trích nó không
+        change_seen=any(e.get("source") == "changes" and e.get("service") == label for e in rca.get("evidence", [])),
+        change_cited=any(n.get("service") == label and n.get("cited") for n in rca.get("changes") or []),
     )
     if conf != "uncertain":  # G5-19: agent gợi ý gì / nói không có thao tác an toàn
         rec, na = rca.get("recommendation"), rca.get("no_action")
@@ -231,6 +234,9 @@ def aggregate(rows: list[dict], quiet: dict | None) -> tuple[dict, dict]:
         "action.appropriate_in_process": _rate([r["action_appropriate"] for r in confident
                                                 if r.get("label_fault") in IN_PROCESS_FAULTS]),
         "action.no_action_rate": _rate([bool(r.get("no_action")) for r in confident]),
+        # G5-26.3: đợt deploy lỗi kỳ vọng gần 1; đợt Chaos Mesh kỳ vọng 0 (Chaos Mesh không đổi Deployment)
+        "changes.seen_rate": _rate([bool(r.get("change_seen")) for r in diag]),
+        "changes.cited_rate": _rate([bool(r.get("change_cited")) for r in diag]),
     }
     return m, extra
 

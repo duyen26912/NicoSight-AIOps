@@ -239,3 +239,22 @@ def test_quiet_from_other_batch_and_interrupted_quiet_is_missing(tmp_path):
     _quiet(tmp_path, complete=False, observed_hours=2.5)
     measure.main([str(b), "--results", str(tmp_path / "r"), "--no-report", "--quiet", str(q)])
     assert json.loads((b / "score.json").read_text(encoding="utf-8"))["status"]["detection.fp_per_8h"] == "MISSING"
+
+
+def test_change_evidence_is_scored_per_case():
+    """G5-26.3: thay đổi của service nhãn có trong evidence (seen) / được agent trích (cited)."""
+    rca = _rca("productcatalogservice", "delay", ["productcatalogservice", "frontend"])
+    rca["evidence"] += [{"id": "c-1", "source": "changes", "service": "productcatalogservice"},
+                        {"id": "c-2", "source": "changes", "service": "frontend"}]
+    rca["changes"] = [{"evidence_id": "c-1", "service": "productcatalogservice", "relation": "root_cause", "cited": True}]
+    snap = _snap("d01", "productcatalog-bad-deploy", [_inc("inc-d", rca=rca)])
+    snap["case"] = {"id": "d01", "scenario": "productcatalog-bad-deploy", "service": "productcatalogservice",
+                    "fault_type": "delay"}
+    row = measure.score_case(snap)
+    assert row["change_seen"] and row["change_cited"] and row["ac1"]
+    plain = _snap("c01", "productcatalog-delay", [_inc("inc-1", rca=_rca("productcatalogservice", "delay", []))])
+    plain["case"] = {**snap["case"], "id": "c01", "scenario": "productcatalog-delay"}
+    row2 = measure.score_case(plain)
+    assert not row2["change_seen"] and not row2["change_cited"]
+    _, extra = measure.aggregate([{**row, "excluded": None}, {**row2, "excluded": None}], None)
+    assert extra["changes.seen_rate"] == 0.5 and extra["changes.cited_rate"] == 0.5

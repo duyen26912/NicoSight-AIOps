@@ -312,6 +312,47 @@ MVP-19 bên dưới; giữ bảng b1 ở đây để so sánh.
 
 Commit / image: (điền). Can thiệp môi trường: (điền từ `env_resets`).
 
+<!-- G5-26.3:BEGIN -->
+### C.3 Kịch bản deploy lỗi `productcatalog-bad-deploy` — đợt `bd1` (report, 03/12, viết tay)
+
+Báo cáo tách riêng khỏi 7 kịch bản Chaos Mesh (PRD v2.25 §9). Kịch bản này không tạo object Chaos Mesh: một bản deploy
+thật (thêm env `EXTRA_LATENCY=400ms` cho `productcatalogservice`, ghi người tiêm vào ReplicaSet). Nhãn chốt trước khi
+tiêm (#179). Chạy bằng `run_bench.py run --batch bd1` với tài khoản `sre2` trên testing (`khuathieu-server`),
+backend `sha-cdcaf29` (sau #178), model `gpt-6-luna`. Bảng đầy đủ do `measure.py` sinh: `eval/results/mvp_live_bd1.md`.
+
+| Chỉ số | Ngưỡng | bd1 (n = 3) |
+|---|---|---|
+| Đúng 1 incident / lần tiêm | ≥ 0.80 | 1.0 (3/3) |
+| Bỏ sót | ≤ 0.10 | 0.0 |
+| Detection median (tiêm → `startsAt`) | ≤ 120 s | 94.3 s (90.5–118.3) |
+| Diagnosis median / max | ≤ 120 s / ≤ 180 s | 31.5 s / 45.8 s |
+| AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 1.0 / 1.0 |
+| BARO AC@1 / AC@3 (cùng incident) | – | 0.33 / 1.0 |
+| Bằng chứng thay đổi có trong RCA (`changes.seen_rate`) | – | 1.0 |
+| Thay đổi được trích, quan hệ `root_cause` (`changes.cited_rate`) | – | 1.0 |
+| Chi phí median / max | ≤ 0.10 / ≤ 1 USD | 0.0018 / 0.0031 |
+
+Đọc số:
+
+- n = 3, một kịch bản, một service: `measure.py` kết luận **INSUFFICIENT** (tối thiểu 14). Số này cho thấy đường
+  đi đầu-cuối chạy (watcher → bằng chứng `c-N` → agent trích → `RCAResult.changes`), không phải ước lượng độ chính xác.
+- Ranking (RRF) không dùng change event; BARO chỉ đặt `productcatalogservice` ở top-1 trong 1/3 lần. Agent đúng 3/3,
+  trong đó bằng chứng thay đổi là một nguồn, cùng metrics/traces.
+- Cả 3 lần đều kết thúc `no_safe_action`: hoàn tác bản deploy (rollout undo) không nằm trong allowlist HITL MVP.
+- Tiêm → mở incident (gồm chặng Alertmanager) median 104.5 s; 1/3 lần vượt 120 s.
+- Agent đo là bản trước freeze (~09/12). Nếu prompt / agent đổi sau đó thì chạy lại và ghi cả hai.
+
+Giới hạn đã thấy:
+
+- Tóm tắt thay đổi của cả 3 lần ghi «rollout undo: dùng lại template cũ (server: env +EXTRA_LATENCY)»: template
+  trùng revision của lần thử dev 14:07 nên Kubernetes dùng lại ReplicaSet cũ, bộ phân loại coi mọi lần dùng lại là undo.
+  Agent vẫn trích đúng; cách ghi được sửa ở PR riêng (không đổi số đo ở đây).
+- Lần thử dev 14:07 (không tính) tạo 2 incident cho một lần tiêm: alert warning của `productcatalogservice` firing từ
+  14:08:57 nhưng backend nhận lúc 14:20:07, sau khi incident đầu đã resolved. Không lặp lại trong `bd1`.
+- Live, mốc `first_anomaly_at` của ranking có thể sớm hơn lỗi thật vài phút (nhiễu IQR khi p99 gần như phẳng), nên
+  bằng chứng thay đổi so với alert đầu tiên của incident (#178). Không sửa ranking trước freeze vì nó là đầu vào Track A.
+<!-- G5-26.3:END -->
+
 ### C.2 Quiet 8 giờ (false positive) — xong 03/12: 0 incident / 8 giờ
 
 Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Lượt G5-13 chạy trên `k3s-docker`

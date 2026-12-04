@@ -60,6 +60,7 @@ export const EVIDENCE_SOURCE_VI: Record<EvidenceSource, string> = {
   logs: "Log",
   traces: "Trace",
   topology: "Topology",
+  changes: "Thay đổi",
 };
 
 /** Hành động trong allowlist — thuật ngữ Kubernetes giữ tiếng Anh. */

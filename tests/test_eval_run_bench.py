@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from src.models.chaos import CHAOS_SCENARIOS
+from src.models.chaos import CHAOS_SCENARIOS, ORIGINAL_SCENARIOS
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,7 +26,7 @@ def test_plan_covers_every_scenario_with_labels_and_no_back_to_back(tmp_path):
     assert mod.main(["plan", "--batch", "t", "--reps", "2", "--seed", "3"]) == 0
     plan = yaml.safe_load((tmp_path / "t" / "plan.yaml").read_text(encoding="utf-8"))
     cases = plan["cases"]
-    assert len(cases) == 2 * len(CHAOS_SCENARIOS)
+    assert len(cases) == 2 * len(ORIGINAL_SCENARIOS) and plan["kind"] == "chaos_mesh"  # không lẫn deploy lỗi
     by_id = {s.id: s for s in CHAOS_SCENARIOS}
     for c in cases:
         assert c["service"] == by_id[c["scenario"]].target and c["fault_type"] == by_id[c["scenario"]].fault_type
@@ -272,3 +272,13 @@ def test_quiet_without_plan_survives_api_errors_and_writes_partial(tmp_path, mon
     assert [i["id"] for i in out["incidents"]] == ["fp1"] and out["incidents"][0]["detail"]
     assert len(out["gaps"]) == 1 and out["chaos_violations"] == [] and len(out["backends"]) == 1
     assert not (tmp_path / "q1" / "plan.yaml").exists()
+
+
+def test_plan_deploy_kind_is_a_separate_batch(tmp_path):
+    """G5-26.3: kịch bản deploy lỗi chạy thành đợt riêng, báo cáo tách khỏi 7 kịch bản gốc."""
+    mod = _mod(tmp_path)
+    assert mod.main(["plan", "--batch", "d", "--reps", "3", "--kind", "deploy"]) == 0
+    plan = yaml.safe_load((tmp_path / "d" / "plan.yaml").read_text(encoding="utf-8"))
+    assert plan["kind"] == "deploy"
+    assert [c["scenario"] for c in plan["cases"]] == ["productcatalog-bad-deploy"] * 3
+    assert {c["service"] for c in plan["cases"]} == {"productcatalogservice"}

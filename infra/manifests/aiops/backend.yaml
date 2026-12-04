@@ -121,6 +121,7 @@ spec:
             - secretRef: { name: aiops-auth }  # AUTH_<USER>_PASSWORD_HASH, SESSION_SECRET
             - secretRef: { name: aiops-db }    # DATABASE_URL (role aiops_runtime)
             - secretRef: { name: aiops-webhook }  # ALERTMANAGER_WEBHOOK_TOKEN (G3-22, make aiops-webhook-secret)
+            - secretRef: { name: aiops-changes, optional: true }  # CHANGES_WEBHOOK_TOKEN (G5-26.1, make aiops-changes-secret)
             - secretRef: { name: aiops-langfuse, optional: true }  # LANGFUSE_* (G3-10), chỉ khuathieu-server + production
             - secretRef: { name: aiops-notify, optional: true }  # SLACK_WEBHOOK_URL, DASHBOARD_URL... (G5-01), channel riêng mỗi môi trường
             # G4-25: SESSION_COOKIE_DOMAIN / SESSION_REDIRECT_HOSTS / SESSION_COOKIE_SECURE cho domain public (chỉ production,

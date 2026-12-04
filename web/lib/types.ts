@@ -112,7 +112,7 @@ export interface IncidentDetail extends Incident {
 // ---------- RCA ----------
 export type FaultType = "cpu" | "mem" | "disk" | "delay" | "loss" | "socket" | "pod_failure" | "code";
 export type Confidence = "high" | "medium" | "uncertain";
-export type EvidenceSource = "metrics" | "logs" | "traces" | "topology";
+export type EvidenceSource = "metrics" | "logs" | "traces" | "topology" | "changes"; // changes: G5-26.2, chỉ live
 export type UncertainReason =
   | "insufficient_sources" | "path_invalid" | "no_consensus" | "budget_exceeded"
   | "timeout" | "no_suspects" | "error" | "not_implemented";
@@ -126,12 +126,25 @@ export interface Suspect {
 }
 
 export interface Evidence {
-  id: string; // m-1 metrics, l-1 logs, t-1 traces, g-1 topology
+  id: string; // m-1 metrics, l-1 logs, t-1 traces, g-1 topology, c-1 changes (G5-26.2)
   source: EvidenceSource;
   service: string | null;
   text: string;
   observed_at: string | null;
   ref: Record<string, unknown>;
+}
+
+/** G5-26.2: thay đổi (sổ change_events) trong cửa sổ chẩn đoán và quan hệ với kết luận; code phân loại. */
+export type ChangeRelation = "root_cause" | "propagation_path" | "suspect" | "not_involved" | "remediation";
+
+export interface ChangeNote {
+  evidence_id: string; // c-N trong evidence ledger
+  service: string | null;
+  at: string | null;
+  text: string;
+  source: string | null; // k8s | cicd | hitl | manual
+  relation: ChangeRelation;
+  cited: boolean; // agent đã trích làm bằng chứng
 }
 
 export interface RuledOut {
@@ -196,6 +209,8 @@ export interface RCAResult {
   // G5-19: luôn null khi uncertain, không bao giờ cùng recommendation. Status incident vẫn `uncertain` (phương án A).
   // Tuỳ chọn vì RCA lưu trước G5-19 không có trường này.
   no_action?: NoAction | null;
+  // G5-26.2: rỗng khi replay / không có sổ thay đổi. Tuỳ chọn vì RCA lưu trước G5-26.2 không có trường này.
+  changes?: ChangeNote[];
   runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
   cost_usd: number;
   elapsed_s: number;
@@ -432,7 +447,11 @@ export type ChatStreamEvent =
 // ---------- chaos ----------
 export type ScenarioId =
   | "payment-memory-leak" | "productcatalog-delay" | "cart-pod-kill" | "currency-cpu-stress"
-  | "redis-network-loss" | "checkout-payment-partition" | "recommendation-pod-failure";
+  | "redis-network-loss" | "checkout-payment-partition" | "recommendation-pod-failure"
+  | "productcatalog-bad-deploy"; // G5-26.3
+
+/** chaos_mesh: object Chaos Mesh; deploy: đổi Deployment thật (deploy lỗi, có trong sổ thay đổi) — G5-26.3 */
+export type ScenarioKind = "chaos_mesh" | "deploy";
 
 export interface ChaosScenario {
   id: ScenarioId;
@@ -440,6 +459,7 @@ export interface ChaosScenario {
   target: string;
   fault_type: FaultType;
   description: string;
+  kind: ScenarioKind;
 }
 
 export interface ChaosRun {
@@ -602,8 +622,17 @@ export type ChangeKind =
   | "k8s_warning"
   | "rollout"
   | "image_change"
-  | "proposal_executed";
-export type ContextSource = "prometheus" | "k8s_pods" | "k8s_events" | "k8s_replicasets" | "proposals";
+  | "proposal_executed"
+  | "config_change" // G5-26.1: revision đổi env (chỉ tên biến) / resources
+  | "scale" // G5-26.1: spec.replicas đổi
+  | "external_change"; // G5-26.1: nguồn ngoài K8s báo qua POST /changes
+export type ContextSource =
+  | "prometheus"
+  | "k8s_pods"
+  | "k8s_events"
+  | "k8s_replicasets"
+  | "proposals"
+  | "change_log";
 
 export interface ImpactSeries {
   service: string;
@@ -623,6 +652,7 @@ export interface Change {
   object: string;
   message: string;
   count: number;
+  source: string | null; // G5-26.1: sổ thay đổi k8s | cicd | hitl | manual; null = đọc trực tiếp K8s / đề xuất
 }
 
 export interface SourceCoverage {

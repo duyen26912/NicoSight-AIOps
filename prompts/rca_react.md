@@ -84,6 +84,7 @@ sai còn tệ hơn nói "chưa đủ bằng chứng".
   thường thường là root cause.
 - Bằng chứng gắn `[bất thường]` do code đánh dấu theo ngưỡng; các dòng khác là mức bình thường, hữu ích để
   loại trừ.
+{{changes_rule}}
 
 ## Tách loại lỗi: tìm dấu hiệu PHÂN BIỆT
 

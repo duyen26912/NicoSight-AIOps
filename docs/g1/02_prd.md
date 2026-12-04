@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.22 | Ngày cập nhật | 03/12/2026 |
+| Phiên bản | v2.25 | Ngày cập nhật | 03/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -201,7 +201,7 @@ sequenceDiagram
 | [F7](#f7) | Dashboard cho SRE và Team Lead | Có tài khoản sre1, sre2, lead1; SRE bấm Approve thì bị chặn và hiện lý do |
 | [F8](#f8) | Post-mortem tự sinh và lịch sử incident | Có timeline, root cause, cách xử lý; SRE sửa được trước khi lưu |
 | [F9](#f9) | RAG và memory | Kho RAG không chứa case Dev / Test; kết luận ghi rõ tài liệu đã tham khảo |
-| [F10](#f10) | Nút inject sự cố cho giám khảo | 1 trong 7 kịch bản; tự xóa sau 10 phút; tối đa 1 lần / 5 phút mỗi tài khoản |
+| [F10](#f10) | Nút inject sự cố cho giám khảo | 1 trong 7 kịch bản Chaos Mesh hoặc 1 kịch bản deploy lỗi (v2.25); tự xóa / hoàn tác sau 10 phút; tối đa 1 lần / 5 phút mỗi tài khoản |
 | [F12](#f12).1 | Phát hiện bất thường nền (anomaly detection) | Đo trên ~10 sự cố live (Track C), báo tách riêng đường rule và đường anomaly: detection time median < 2 phút, FN ≤ 1/10, FP ≤ 1 / 8 giờ yên tĩnh. Chi tiết ở [F12](#f12).1 |
 | D1 | Chạy benchmark RCAEval | Có kết quả trên tập Test chính, so sánh với các baseline ([mục 9](#muc-9)) |
 | D2 | Đo ~10 sự cố live | Có số detection time, diagnosis time, chi phí, false positive ([mục 9](#muc-9)) |
@@ -221,7 +221,7 @@ sequenceDiagram
 | [F12](#f12).4 | Regression test trên Dev | Chạy lại 30 case Dev mỗi khi đổi prompt hoặc config |
 | E.1 | Chạy thêm ITBench-AA hoặc OpenRCA | Kiểm tra trên benchmark khác ngoài RCAEval |
 | E.2 | So sánh với HolmesGPT | Thêm một mốc so sánh là AI agent mã nguồn mở |
-| E.3 | Sự kiện deploy giả lập | Giúp agent xét thêm nguyên nhân do deploy mới |
+| E.3 | Sự kiện thay đổi (change events) thật, thay "sự kiện deploy giả lập" (v2.23) | Cho agent và SRE thấy "vừa thay đổi gì" (deploy, đổi cấu hình, scale), không chỉ triệu chứng. (1) **Sổ thay đổi** `change_events` (Postgres, chỉ thêm): watcher của backend đọc Deployment / ReplicaSet của namespace app qua `rca-reader` mỗi 30 giây, ghi mỗi revision mới (so pod template với revision trước: image, **tên** biến env, resources, rollout restart / undo) và mỗi lần `spec.replicas` đổi; thay đổi khớp một đề xuất HITL đã chạy ghi `source=hitl` (agent không đổ lỗi cho chính hành động khắc phục); không ghi object Chaos Mesh. Nguồn ngoài K8s (CD, hệ khác) gửi qua `POST /changes` (token riêng). Tab Tổng quan trang incident đọc sổ (giữ đọc ReplicaSet trực tiếp làm dự phòng). Giới hạn: scale xảy ra lúc backend tắt không được ghi; thời điểm scale sai lệch ≤ 1 chu kỳ. Ticket G5-26.1. (2) Agent dùng sổ làm **bằng chứng** qua tool chỉ đọc (ID trong evidence ledger, Verifier kiểm), RCA / post-mortem có "thay đổi liên quan"; **không** đưa vào xếp hạng RRF (Dev RCAEval không có change event nên không tune được); replay trả rỗng, 30 case Dev phải giữ kết quả; merge trước agent freeze. Ticket G5-26.2. (3) 1–2 kịch bản live "bad deploy" (đổi Deployment thật trong `boutique`, tự hoàn tác sau 10 phút, nhãn ghi trước khi tiêm), báo cáo **tách riêng** khỏi 7 kịch bản Track C gốc. Ticket G5-26.3. Ngoài phạm vi đợt này: change event trong ranking, `rollout_undo` (E.4) |
 | E.4 | Rollout undo | Thêm thao tác quay về phiên bản trước |
 | E.5 | Mức tự chủ theo từng hành động | Cấu hình hành động nào cần duyệt; vẫn phải qua Policy |
 | E.6 | SRE chấm điểm phần giải thích (1–5) | Đo chất lượng giải thích từ góc nhìn người
@@ -402,6 +402,7 @@ stateDiagram-v2
 
 **Tiêu chí nghiệm thu:**
 - Chỉ chọn 1 trong 7 kịch bản Chaos Mesh, chỉ trong namespace `boutique`; mỗi lần 1 sự cố, tự xóa sau 10 phút; mỗi tài khoản tối đa 1 lần / 5 phút.
+- (v2.25, G5-26.3) Thêm 1 kịch bản **deploy lỗi** `productcatalog-bad-deploy`: không tạo object Chaos Mesh mà đổi Deployment thật (thêm biến env `EXTRA_LATENCY=400ms` cho `productcatalogservice`) → rollout mới, hiện trong sổ thay đổi ([E.3](#muc-3-2)) như một deploy bình thường (người tiêm là actor; không có chữ "chaos"). Cùng luật 1 sự cố / cooldown / reset; hết 10 phút hoặc Team Lead reset thì bỏ biến env, revision hoàn tác ghi actor và ghi chú "không phải nguyên nhân". `chaos-injector` chỉ được `get, patch` đúng Deployment đó (`resourceNames`). Không đếm vào 7 kịch bản Track C gốc.
 - Team Lead có nút reset: xóa chaos và restart các service boutique. Mọi lần inject và reset đều ghi audit log.
 
 <a id="f11"></a>
@@ -679,7 +680,8 @@ flowchart TD
 **Ghi chú hiện thực (v2.7, G4-02):** bước 2–6 nằm trong `diagnose()` (`src/agents/diagnose.py`), không đi qua vòng ReAct mẫu của template (`src/agents/graph.py`). Bước 4 là **investigator ReAct có giới hạn** (`src/agents/react_investigator.py`, mặc định `DIAGNOSE_INVESTIGATOR=react`):
 
 - Lượt 0: code thu sẵn evidence top-5 vào sổ có ID (`collect.py`) và tra RAG (sự cố Train tương tự theo nghi phạm, runbook, memory live).
-- Mỗi vòng: LLM gọi tool **chỉ đọc** qua allowlist trong code (golden signals, resources, pods, logs, traces, hàng xóm, cạnh lỗi theo 1 service + khung giờ; `search_knowledge` tra kho RAG theo nguồn: runbook, sự cố Train, lý do reject — G4-12). Kết quả tool ghi vào sổ evidence. Tool lạ / tool ghi bị từ chối, ghi Langfuse. Giao thức tool là JSON trên chat thường (`DIAGNOSE_TOOL_PROTOCOL=json`), vì `gpt-6-luna` từ chối native tool calling khi bật reasoning.
+- Mỗi vòng: LLM gọi tool **chỉ đọc** qua allowlist trong code (golden signals, resources, pods, logs, traces, hàng xóm, cạnh lỗi theo 1 service + khung giờ; `search_knowledge` tra kho RAG theo nguồn: runbook, sự cố Train, lý do reject — G4-12); `get_recent_changes` đọc sổ thay đổi, chỉ có khi datasource có sổ (live), v2.24 — G5-26.2). Kết quả tool ghi vào sổ evidence. Tool lạ / tool ghi bị từ chối, ghi Langfuse. Giao thức tool là JSON trên chat thường (`DIAGNOSE_TOOL_PROTOCOL=json`), vì `gpt-6-luna` từ chối native tool calling khi bật reasoning.
+- Live (v2.24, G5-26.2): bước 3 nạp thêm các thay đổi trong cửa sổ (sổ `change_events`, tối đa 10, evidence `c-N`, thời điểm so với lúc service bất thường đầu tiên, summary đặt trong «» như dữ liệu, HITL ghi rõ "không phải nguyên nhân"); prompt có thêm một luật về thay đổi. Evidence thay đổi **không** tính vào luật ≥ 2 nguồn và không vào RRF. Kết quả có `changes` (code phân loại: root_cause / propagation_path / suspect / not_involved / remediation), post-mortem có mục "Thay đổi trong cửa sổ". Replay không có sổ nên prompt, tool và evidence giữ nguyên byte-for-byte.
 - Dừng khi LLM kết luận **và** checklist code đạt (root cause có evidence từ ≥ 2 nguồn, path ∈ topology, đủ 5 nghi phạm đã xét), hoặc chạm `max_iterations` (12) / ngân sách (`budget_usd` 1 USD) / 70% `timeout_s` (150 s) → ép kết luận với cái đang có.
 - Bước 5–6 (Verifier, confidence theo luật, kiểm path, chặn ngân sách) vẫn bằng code, áp như nhau cho mọi investigator.
 - Đường lùi: `DIAGNOSE_INVESTIGATOR=single` hoặc `max_iterations = 0` = code thu evidence + 1 lời gọi LLM.
@@ -695,7 +697,7 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | Evidence | `graph` (topology), `top5` (service, điểm, thời điểm bất thường đầu tiên), `ledger` (sổ evidence có ID) — `InvestigationContext` |
 | Tri thức | `knowledge` (kho RAG chỉ đọc), `retrievals` (sổ tài liệu đã tra; Verifier chỉ giữ citation có trong sổ) — `InvestigationContext` |
 | Vòng điều tra | `tool_trace` (tool, tham số, ok / lỗi, evidence ID; code đếm), `max_iterations`, `budget_usd`, `timeout_s` — `InvestigationContext`, `DiagnoseConfig`; `iterations`, `cost_usd`, `tokens` — `RunResult` |
-| Kết quả | `runs` (1 bản, hoặc 3 bản khi bật self-consistency), root cause, fault type, evidence, propagation path, ruled_out, references / citations, confidence, recommendation — `RCAResult` |
+| Kết quả | `runs` (1 bản, hoặc 3 bản khi bật self-consistency), root cause, fault type, evidence, propagation path, ruled_out, references / citations, confidence, recommendation, `changes` (v2.24) — `RCAResult` |
 
 <a id="muc-8-3"></a>
 
@@ -731,8 +733,9 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `GET /auth/turnstile` | Người dùng (chưa đăng nhập) | Trang login hỏi có cần widget Cloudflare Turnstile không (v2.20): `{enabled, site_key}`. Khi bật, `POST /auth/login` và `POST /auth/demo-login` cần `turnstile_token`; sai / thiếu → 401 `CAPTCHA_FAILED`; Cloudflare không trả lời → cho qua, audit `captcha: "unavailable"` |
 | `POST /alerts/alertmanager` | Alertmanager (token) | Webhook: gom alert vào incident, kích hoạt chẩn đoán |
 | `POST /alerts/pagerduty` | Mock PagerDuty (token) | Nhận sự kiện theo schema Events API v2 |
+| `POST /changes` · `GET /changes` | CD / hệ ngoài (token) · SRE, Team Lead | Sổ thay đổi ([E.3](#muc-3-2), v2.23). `POST`: webhook báo một thay đổi từ nguồn ngoài K8s, `Authorization: Bearer <CHANGES_WEBHOOK_TOKEN>` (token riêng, khác token Alertmanager; chưa đặt → từ chối mọi request); body `service`, `kind` (`image`, `env`, `resources`, `replicas`, `rollout`, `other`), `source` chỉ `cicd` / `manual` (`k8s`, `hitl` do backend tự ghi), `summary` (dữ liệu không tin cậy: bỏ ký tự điều khiển, cắt 500 ký tự), `at`, `actor`, `ref`, `revision`; 201 ghi mới, 200 `created: false` khi trùng `ref`; 401 / 422 có audit `change.webhook` blocked. `GET ?service=&from=&to=&limit=`: đọc sổ, mới nhất trước, mặc định 24 giờ |
 | `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian, `commander=me\|none`) và chi tiết incident |
-| `GET /incidents/{id}/context` | SRE, Team Lead | Bối cảnh cho tab Tổng quan (v2.19, [F7](#f7)): ảnh hưởng (golden signals service đầu vào, nền trước alert), thay đổi gần đây trong namespace app (không có event Chaos Mesh), độ phủ từng nguồn. Code thuần, chỉ đọc (`rca-reader`), cache 20 giây; nguồn lỗi / quá giờ → `partial`, phần còn lại vẫn trả |
+| `GET /incidents/{id}/context` | SRE, Team Lead | Bối cảnh cho tab Tổng quan (v2.19, [F7](#f7)): ảnh hưởng (golden signals service đầu vào, nền trước alert), thay đổi gần đây trong namespace app (không có event Chaos Mesh; v2.23 thêm sổ `change_events`: đổi image / env / resources, scale, thay đổi từ CD, trường `source`), độ phủ từng nguồn. Code thuần, chỉ đọc (`rca-reader`), cache 20 giây; nguồn lỗi / quá giờ → `partial`, phần còn lại vẫn trả |
 | `POST /incidents/{id}/commander` | SRE (nhận), IC / Team Lead (chuyển) | Nhận hoặc chuyển Incident Commander (v2.17, [F4](#f4)); chuyển bắt buộc lý do, có audit |
 | `POST /incidents/{id}/diagnose` | SRE | Chạy lại chẩn đoán |
 | `GET` · `PUT /incidents/{id}/postmortem` | SRE (PUT), cả hai (GET) | Lấy post-mortem tự sinh (4 phần Markdown); SRE sửa trước khi lưu, mỗi lần lưu là một revision, có audit |
@@ -744,7 +747,7 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `POST /knowledge/rejections/{id}/retract` | Team Lead | Thu hồi một lý do bị từ chối, lý do thu hồi bắt buộc, có audit; chỉ thêm, agent bỏ qua lý do đã thu hồi (v2.5) |
 | `GET /finops/summary` | SRE, Team Lead | Chi phí LLM ([E.9](#muc-3-2)): theo ngày so với ngân sách, theo thành phần / model, top incident, chat theo người hỏi, phân vị chi phí và thời gian; `?days=` 1–31 (mặc định 7) |
 | `POST /chat` · `POST /chat/stream` | SRE, Team Lead | Trợ lý AI chỉ đọc ([E.8](#muc-3-2)); gửi lại `session_id` để giữ ngữ cảnh; `context.incident_id` (v2.19) khi hỏi từ trang incident, incident không có → 404 trước khi stream. `/chat` trả một lần; `/chat/stream` trả SSE: `start` → `status` (bắt đầu chặng guardrail / reason / act / finalize) và `tool_call` (mỗi tool ngay khi chạy xong) → `final` (cùng body với `/chat`) hoặc `error`; hết giờ thì `final` trả lời một phần kèm tool đã chạy; (v2.21) quá `CHAT_RATE_PER_MIN` câu / phút / người → 429 `RATE_LIMITED` trước khi chạy (và trước khi mở stream); (v2.22) cũng 429 `RATE_LIMITED` khi người hỏi đã tiêu hết `CHAT_DAILY_BUDGET_USD` hôm nay, `Retry-After` tới 0 giờ hôm sau |
-| `POST /chaos` · `POST /chaos/reset` | Người dùng / Team Lead | Inject 1 trong 7 kịch bản; reset môi trường (chỉ Team Lead) |
+| `POST /chaos` · `POST /chaos/reset` | Người dùng / Team Lead | Inject 1 trong 7 kịch bản Chaos Mesh hoặc kịch bản deploy lỗi (v2.25, `kind: deploy` trong danh mục); reset môi trường (chỉ Team Lead, gồm hoàn tác deploy lỗi) |
 | `WS /ws` | Dashboard | Đẩy sự kiện realtime: incident, RCA, đề xuất, audit |
 
 **Severity** lấy từ nhãn `severity` của alert Alertmanager hoặc `payload.severity` của PagerDuty; incident nhận mức cao nhất trong các alert đã gom.
@@ -937,7 +940,7 @@ Event thay đổi trạng thái ghi vào bảng audit (PostgreSQL, hash chain); 
 - **MM-BARO:** bản mở rộng của BARO, kết hợp nhiều loại dữ liệu hơn như metrics, logs, traces.
 - **Reference agent của RCAEval:** một AI agent có sẵn trong RCAEval, dùng cùng model gpt-6-luna với agent của nhóm để so sánh công bằng.
 
-Trên Live, nhóm dùng **blind injection**: tạo ~10 sự cố từ 7 kịch bản Chaos Mesh mà agent không biết trước thời điểm và loại lỗi.
+Trên Live, nhóm dùng **blind injection**: tạo ~10 sự cố từ 7 kịch bản Chaos Mesh mà agent không biết trước thời điểm và loại lỗi. Kịch bản deploy lỗi (v2.25, G5-26.3) chạy thành đợt riêng 2–3 lần (`eval/live/run_bench.py plan --kind deploy`), báo cáo **tách riêng**, thêm hai chỉ số: thay đổi của service nhãn có trong bằng chứng (`changes.seen_rate`) và được agent trích (`changes.cited_rate`). Không gộp vào số Track C gốc.
 
 | Nhóm | Chỉ số | Mục tiêu | Đo bằng |
 |---|---|---|---|
@@ -1122,4 +1125,7 @@ gantt
 | 03/12/2026 | 2.20 | F7, API (8.3): Cloudflare Turnstile cho trang login production: thêm `GET /auth/turnstile`, trường `turnstile_token` của `POST /auth/login` và `POST /auth/demo-login`, mã lỗi `CAPTCHA_FAILED`. Fail-open khi Cloudflare không trả lời. Chỉ bật trên production. Không đổi vai trò, SoD. Lý do: trang login công khai trên Internet, chưa có gì chặn bot dò mật khẩu / bấm đăng nhập nhanh. Ticket G5-25 | Khuất Duy Hiếu |
 | 03/12/2026 | 2.21 | E.8, API (8.3): guardrail trợ lý AI: chặn injection tiếng Việt (có dấu / không dấu) như tiếng Anh; che số thẻ, CVV, email, token ở câu trả lời cuối; rate limit mỗi người `CHAT_RATE_PER_MIN` (mặc định 10) câu / phút cho `POST /chat` và `POST /chat/stream`, vượt → 429 `RATE_LIMITED` + `Retry-After`. Không đổi tool, vai trò, SoD. Lý do: regex input chỉ có tiếng Anh, che dữ liệu chỉ ở tầng tool, và một tài khoản gửi được không giới hạn câu hỏi (mỗi câu tới 0,05 USD). Trần chi phí theo ngày tách sang G5-15. Ticket G5-11 | Đỗ Hoàng |
 | 03/12/2026 | 2.22 | E.8, E.9, API (8.3): trần chi phí trợ lý AI mỗi người mỗi ngày `CHAT_DAILY_BUDGET_USD` (mặc định 0,5 USD), đọc sổ `llm_usage` (chỉ chi phí chat của người hỏi, ngày theo UTC+7); hết trần → 429 `RATE_LIMITED` + `Retry-After` tới 0 giờ hôm sau, không gọi model, cho cả `POST /chat` và `POST /chat/stream`. Không áp dụng cho RCA (giữ trần 1 USD / incident). Đọc sổ lỗi thì cho qua. Không đổi tool, vai trò, SoD. Lý do: rate limit theo phút vẫn cho một tài khoản tiêu tới 30 USD / giờ (10 câu × 0,05 USD mỗi phút); cần trần tổng theo ngày. Ticket G5-15 | Đỗ Hoàng |
+| 03/12/2026 | 2.23 | Phạm vi (3.2), API (8.3): E.3 đổi từ "sự kiện deploy giả lập" thành change events thật: sổ `change_events` (chỉ thêm) do watcher Deployment ghi (revision: image, tên env, resources, restart / undo; scale; khớp đề xuất HITL → `source=hitl`; không chaos), webhook `POST /changes` (token riêng) + `GET /changes`, tab Tổng quan đọc sổ. Agent dùng làm bằng chứng (không vào ranking) và kịch bản live bad-deploy báo cáo riêng là hai bước sau (G5-26.2, G5-26.3). Không đổi HITL, policy, allowlist. Lý do: nguồn dữ liệu hiện chỉ cho thấy triệu chứng; "có gì vừa đổi?" là câu hỏi đầu tiên của SRE và đề yêu cầu tương quan đa nguồn, thay đổi liên đới nhiều dịch vụ; K8s Event sống ~1 giờ, ReplicaSet giữ 10 revision, scale không tạo revision nên phải ghi lại. Ticket G5-26, G5-26.1 | Khuất Duy Hiếu |
+| 03/12/2026 | 2.24 | 8.2: agent dùng sổ thay đổi làm bằng chứng ở live (G5-26.2): evidence `c-N` (nguồn `changes`, không tính vào ≥ 2 nguồn, không vào RRF), tool chỉ đọc `get_recent_changes`, một luật prompt chỉ chèn khi có sổ, `RCAResult.changes` do code phân loại, mục thay đổi trong post-mortem. Replay giữ nguyên: 30 case Dev cho cùng messages tới LLM (60/60 lần chạy single + react, so sha256) và cùng kết quả. Ticket G5-26.2 | Khuất Duy Hiếu |
+| 03/12/2026 | 2.25 | F10, API 8.3, §9 Live: thêm kịch bản deploy lỗi `productcatalog-bad-deploy` vào nút F10 (đổi Deployment thật: thêm `EXTRA_LATENCY` cho productcatalogservice, tự hoàn tác 10 phút, cùng khoá / cooldown / reset; `chaos-injector` chỉ `get, patch` đúng Deployment đó); đo thành đợt riêng, báo cáo tách khỏi 7 kịch bản gốc, thêm `changes.seen_rate` / `changes.cited_rate`. Track B S108. Lý do: RCAEval và 7 kịch bản Chaos Mesh không có thay đổi nào nên không có số cho G5-26.2; cũng là màn demo "deploy lỗi → phát hiện → đề xuất". Quyết định đưa vào nút F10 (thay vì chỉ make target) để dùng lại nhãn trước khi tiêm, TTL, reset, audit. Ticket G5-26.3 | Khuất Duy Hiếu |
 

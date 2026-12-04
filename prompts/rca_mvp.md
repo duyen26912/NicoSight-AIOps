@@ -84,6 +84,7 @@ sai còn tệ hơn nói "chưa đủ bằng chứng".
   nằm sâu nhất trên chuỗi gọi mà chính nó có dấu hiệu bất thường thường là root cause.
 - Bằng chứng gắn `[bất thường]` do code đánh dấu theo ngưỡng; các dòng khác là mức bình thường, hữu ích để
   loại trừ.
+{{changes_rule}}
 
 ## Dùng tri thức tham khảo
 

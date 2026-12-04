@@ -4,48 +4,63 @@
     "title": "Payment rò rỉ bộ nhớ",
     "target": "paymentservice",
     "fault_type": "mem",
-    "description": "Memory tăng dần tới limit 192Mi → OOMKilled, checkout lỗi"
+    "description": "Memory tăng dần tới limit 192Mi → OOMKilled, checkout lỗi",
+    "kind": "chaos_mesh"
   },
   {
     "id": "productcatalog-delay",
     "title": "Product catalog chậm",
     "target": "productcatalogservice",
     "fault_type": "delay",
-    "description": "Thêm 400ms độ trễ mạng, frontend và checkout chậm theo"
+    "description": "Thêm 400ms độ trễ mạng, frontend và checkout chậm theo",
+    "kind": "chaos_mesh"
   },
   {
     "id": "cart-pod-kill",
     "title": "Cart pod bị kill",
     "target": "cartservice",
     "fault_type": "pod_failure",
-    "description": "Kill 1 pod cartservice, lỗi ngắn trong lúc pod khởi động lại"
+    "description": "Kill 1 pod cartservice, lỗi ngắn trong lúc pod khởi động lại",
+    "kind": "chaos_mesh"
   },
   {
     "id": "currency-cpu-stress",
     "title": "Currency nghẽn CPU",
     "target": "currencyservice",
     "fault_type": "cpu",
-    "description": "2 worker ép CPU, đổi tiền tệ chậm trên mọi trang"
+    "description": "2 worker ép CPU, đổi tiền tệ chậm trên mọi trang",
+    "kind": "chaos_mesh"
   },
   {
     "id": "redis-network-loss",
     "title": "Redis mất gói",
     "target": "redis-cart",
     "fault_type": "loss",
-    "description": "Mất 40% gói từ cartservice tới redis-cart; triệu chứng hiện ở cartservice"
+    "description": "Mất 40% gói từ cartservice tới redis-cart; triệu chứng hiện ở cartservice",
+    "kind": "chaos_mesh"
   },
   {
     "id": "checkout-payment-partition",
     "title": "Checkout mất kết nối Payment",
     "target": "checkoutservice",
     "fault_type": "loss",
-    "description": "Cắt mạng checkout → payment, đặt hàng thất bại"
+    "description": "Cắt mạng checkout → payment, đặt hàng thất bại",
+    "kind": "chaos_mesh"
   },
   {
     "id": "recommendation-pod-failure",
     "title": "Recommendation ngừng chạy",
     "target": "recommendationservice",
     "fault_type": "pod_failure",
-    "description": "Mọi pod recommendation không phục vụ trong 3 phút"
+    "description": "Mọi pod recommendation không phục vụ trong 3 phút",
+    "kind": "chaos_mesh"
+  },
+  {
+    "id": "productcatalog-bad-deploy",
+    "title": "Deploy lỗi Product catalog",
+    "target": "productcatalogservice",
+    "fault_type": "delay",
+    "description": "Bản deploy mới thêm cấu hình làm mỗi lệnh gọi chậm thêm 400ms (đổi Deployment thật, hiện trong sổ thay đổi); tự hoàn tác sau 10 phút",
+    "kind": "deploy"
   }
 ]

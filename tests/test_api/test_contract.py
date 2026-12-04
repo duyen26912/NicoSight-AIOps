@@ -144,9 +144,12 @@ async def test_chaos_scenarios_match_manifests(api):
     r = await api.get("/api/v1/chaos/scenarios")
     assert r.status_code == 200
     ids = [s["id"] for s in r.json()]
-    assert len(ids) == len(set(ids)) == 7
+    assert len(ids) == len(set(ids)) == 8
     manifests = {p.stem for p in (ROOT / "infra" / "manifests" / "chaos-examples").glob("*.yaml")}
-    assert set(ids) == manifests
+    assert {s["id"] for s in r.json() if s["kind"] == "chaos_mesh"} == manifests  # 7 kịch bản Chaos Mesh
+    from src.services.chaos import DEPLOY_FAULTS  # G5-26.3: kịch bản deploy lỗi có đặc tả trong code
+
+    assert {s["id"] for s in r.json() if s["kind"] == "deploy"} == set(DEPLOY_FAULTS)
 
 
 async def test_incident_list_filters_by_workflow_status(api):

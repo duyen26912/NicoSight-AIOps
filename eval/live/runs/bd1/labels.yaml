@@ -1,0 +1,9 @@
+inc-035b4a5d9d:
+  fault_type: delay
+  service: productcatalogservice
+inc-2e9603349e:
+  fault_type: delay
+  service: productcatalogservice
+inc-d6f1bddb8c:
+  fault_type: delay
+  service: productcatalogservice
