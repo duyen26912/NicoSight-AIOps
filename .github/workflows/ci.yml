@@ -38,7 +38,7 @@ jobs:
         run: uv pip install -r requirements.txt
 
       - name: Lint with ruff
-        run: ruff check src/ tests/ eval/run_eval.py eval/chat
+        run: ruff check src/ tests/ eval/run_eval.py eval/chat eval/cost_report.py
 
       # G4-22: eval agent chat chỉ đọc, offline (LLM giả theo kịch bản + thế giới giả trong bộ nhớ): không key, không
       # Postgres, không cluster. Đặt TRƯỚC bước Postgres để chứng minh không cần DB. Exit 1 khi ngưỡng
