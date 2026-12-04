@@ -1338,6 +1338,14 @@ def render_markdown(
     chat_on_task_p90 = (chat.on_task.p90 or 0.0) if chat else 0.0
     chat_daily_for_m = m_per_day * chat_on_task_mean
 
+    def _pct(val: float, cap: float, decimals: int = 1) -> str:
+        return f"{(val / cap * 100.0):.{decimals}f}%" if cap > 0 else "—"
+
+    def _verdict(val: float, cap: float) -> str:
+        if cap <= 0:
+            return "—"
+        return "**PASS**" if val <= cap else "**FAIL**"
+
     lines.extend(
         [
             "",
@@ -1346,15 +1354,15 @@ def render_markdown(
             "| # | Mốc / Trần | Giá trị | Bản chất thực thi | Thực đo / Dự phóng |",
             "|---|---|---|---|---|",
             f"| 1 | Mục tiêu PRD §9 (`cost.median_usd`) | median ≤ `{_fmt_usd(thresholds.rca_median_usd)}` / incident | Ngưỡng đánh giá (PASS/FAIL) | "
-            f"Bench react p50 `{_fmt_usd(react_p50)}` ({react_p50 / thresholds.rca_median_usd * 100:.1f}% trần) → **PASS** |",
+            f"Bench react p50 `{_fmt_usd(react_p50)}` ({_pct(react_p50, thresholds.rca_median_usd, 1)} trần) → {_verdict(react_p50, thresholds.rca_median_usd)} |",
             f"| 2 | Hard cap RCA (`DiagnoseConfig.budget_usd`) | `{_fmt_usd(thresholds.rca_max_usd)}` / lần chẩn đoán | **Chặn thật** (`uncertain/budget_exceeded`) | "
-            f"Max quan sát `{_fmt_usd(overall_max_rca)}` ({overall_max_rca / thresholds.rca_max_usd * 100:.2f}% trần) → **PASS** |",
+            f"Max quan sát `{_fmt_usd(overall_max_rca)}` ({_pct(overall_max_rca, thresholds.rca_max_usd, 2)} trần) → {_verdict(overall_max_rca, thresholds.rca_max_usd)} |",
             f"| 3 | Trần câu chat (`CHAT_BUDGET_USD`) | `{_fmt_usd(thresholds.chat_p90_usd)}` / câu hỏi | **Chặn thật** (trả lời một phần) | "
-            f"Chat đúng việc p90 `{_fmt_usd(chat_on_task_p90)}` ({chat_on_task_p90 / thresholds.chat_p90_usd * 100:.2f}% trần) → **PASS** |",
+            f"Chat đúng việc p90 `{_fmt_usd(chat_on_task_p90)}` ({_pct(chat_on_task_p90, thresholds.chat_p90_usd, 2)} trần) → {_verdict(chat_on_task_p90, thresholds.chat_p90_usd)} |",
             f"| 4 | Trần chat ngày / người (`CHAT_DAILY_BUDGET_USD`) | `{_fmt_usd(thresholds.chat_daily_usd)}` / người / ngày | **Chặn thật** (HTTP 429 `RATE_LIMITED`) | "
-            f"M={m_per_day:g} câu đúng việc ≈ `{_fmt_usd(chat_daily_for_m)}`/ngày ({chat_daily_for_m / thresholds.chat_daily_usd * 100:.1f}% trần) |",
+            f"M={m_per_day:g} câu đúng việc ≈ `{_fmt_usd(chat_daily_for_m)}`/ngày ({_pct(chat_daily_for_m, thresholds.chat_daily_usd, 1)} trần) |",
             f"| 5 | Ngân sách LLM ngày (`LLM_DAILY_BUDGET_USD`) | `{_fmt_usd(thresholds.llm_daily_usd)}` / ngày (~`${thresholds.llm_daily_usd * DAYS_PER_MONTH:.0f}`/tháng) | **Chỉ cảnh báo `over_budget`, KHÔNG chặn** | "
-            f"N={n_per_day:g}, M={m_per_day:g} (mean) ≈ `{_fmt_usd(primary_proj_daily)}`/ngày ({primary_proj_daily / thresholds.llm_daily_usd * 100:.1f}% ngân sách) |",
+            f"N={n_per_day:g}, M={m_per_day:g} (mean) ≈ `{_fmt_usd(primary_proj_daily)}`/ngày ({_pct(primary_proj_daily, thresholds.llm_daily_usd, 1)} ngân sách) |",
             "",
         ]
     )

@@ -364,6 +364,28 @@ class TestMonthlyProjectionAndCaps:
         assert "LLM_DAILY_BUDGET_USD" in md
         assert "Chỉ cảnh báo `over_budget`, KHÔNG chặn" in md
 
+    def test_zero_thresholds_do_not_raise_zero_division_error(self):
+        zero_t = cr.Thresholds(
+            rca_median_usd=0.0,
+            rca_max_usd=0.0,
+            chat_p90_usd=0.0,
+            chat_daily_usd=0.0,
+            llm_daily_usd=0.0,
+        )
+        md, _ = cr.render_markdown(
+            bench_runs=[],
+            live_batches=[],
+            chat=None,
+            finops=None,
+            langfuse=None,
+            thresholds=zero_t,
+            n_per_day=10.0,
+            m_per_day=50.0,
+            diagnoses_per_fault=1.0,
+            scenarios=[(10.0, 50.0)],
+        )
+        assert "Đối chiếu đủ 5 mốc trần" in md
+
 
 # ---------------------------------------------------------------------------
 # 4. Độ trễ theo chặng (Langfuse không double-count & Tầng 2)

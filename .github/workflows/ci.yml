@@ -19,8 +19,17 @@ permissions:
 # Job trên self-hosted không được để lại container/port cố định (runner dùng chung, chạy lại nhiều lần).
 
 jobs:
+  # Hai nhánh chạy song song trên hai runner, mỗi nhánh một Postgres riêng:
+  #   all            : ruff + eval chat offline + toàn bộ pytest (profile online-boutique) + safety gate
+  #   safety-generic : tests/safety với APP_PROFILE=generic (G4-20)
   lint-and-test:
     runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60-build"]' || '["self-hosted","team-60-pr"]') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [all, safety-generic]
+    env:
+      PG_NAME: ci-pg-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.suite }}
 
     steps:
       - uses: actions/checkout@v4
@@ -38,12 +47,14 @@ jobs:
         run: uv pip install -r requirements.txt
 
       - name: Lint with ruff
+        if: matrix.suite == 'all'
         run: ruff check src/ tests/ eval/run_eval.py eval/chat eval/cost_report.py
 
       # G4-22: eval agent chat chỉ đọc, offline (LLM giả theo kịch bản + thế giới giả trong bộ nhớ): không key, không
       # Postgres, không cluster. Đặt TRƯỚC bước Postgres để chứng minh không cần DB. Exit 1 khi ngưỡng
       # `chat_offline` (eval/thresholds.yaml) FAIL: lớp che dữ liệu nhạy cảm / allowlist / bộ chấm hỏng là regression thật.
       - name: Eval agent chat (offline)
+        if: matrix.suite == 'all'
         run: python eval/run_eval.py
         env:
           APP_ENV: test
@@ -56,7 +67,7 @@ jobs:
       - name: Postgres cho test
         id: pg
         run: |
-          name="ci-pg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          name="$PG_NAME"
           docker run -d --name "$name" -p 127.0.0.1::5432 \
             -e POSTGRES_DB=aiops -e POSTGRES_PASSWORD=ci-postgres \
             -e AIOPS_APP_PASSWORD=ci-app -e AIOPS_RUNTIME_PASSWORD=ci-runtime \
@@ -75,6 +86,7 @@ jobs:
           docker exec -i "$name" psql -X -q -U postgres -d aiops -f - < infra/db/bootstrap.sql
 
       - name: Run tests
+        if: matrix.suite == 'all'
         run: pytest tests/ -v --tb=short --junitxml=pytest-junit.xml
         env:
           APP_ENV: test
@@ -87,6 +99,7 @@ jobs:
       # G4-20: Track B phải đạt cả với app profile khác Online Boutique (k3s của khách). Test cần target cấm /
       # chaos của Online Boutique tự bỏ qua (tests/safety/profile_marks.py); mọi bất biến còn lại phải đạt.
       - name: Safety suite với app profile generic
+        if: matrix.suite == 'safety-generic'
         run: pytest tests/safety -q --tb=short
         env:
           APP_ENV: test
@@ -101,16 +114,16 @@ jobs:
       # MVP-21: tỉ lệ pass theo kịch bản an toàn (tests/safety/SCENARIOS.md). Test fail đã làm step trên đỏ;
       # step này còn đỏ khi một kịch bản trong SCENARIOS.md chưa có test nào.
       - name: Safety gate (Track B)
-        if: always()
+        if: always() && matrix.suite == 'all'
         run: python scripts/safety_summary.py pytest-junit.xml | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Postgres logs
         if: failure()
-        run: docker logs "ci-pg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" 2>&1 | tail -50 || true
+        run: docker logs "$PG_NAME" 2>&1 | tail -50 || true
 
       - name: Dọn Postgres
         if: always()
-        run: docker rm -f -v "ci-pg-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" || true
+        run: docker rm -f -v "$PG_NAME" || true
 
   # Dashboard Next.js (web/): lint + build.
   web:
