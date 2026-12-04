@@ -34,7 +34,8 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { ProposalStatusBadge, StateBadge } from "@/components/incident-badges";
-import { ACTION_LABEL, countdown, describeAction, emptyProposalMessage, formatDateTime, isActiveProposal } from "@/components/incident-display";
+import { CommandBox } from "@/components/command-box";
+import { ACTION_LABEL, countdown, describeAction, emptyProposalMessage, formatDateTime, isActiveProposal, kubectlCommand } from "@/components/incident-display";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -724,9 +725,10 @@ function ApproveDialog({
 /**
  * Nút thao tác của MỘT đề xuất. Chỉ hiện khi còn việc để làm: nháp / hết hạn (incident chưa xử lý) → Gửi duyệt; chờ
  * duyệt → Cancel + Accept (cả hai mở hộp thoại, chưa gọi API). Hết giờ duyệt → khoá cả hai trong ≤ 1 s (useNow) và trang
- * tự tải lại một lượt (RefetchAtExpiry). Trạng thái khác → không có nút.
+ * tự tải lại một lượt (RefetchAtExpiry). Trạng thái khác → không có nút. Card tiến trình đầu trang (G5-33) dùng lại
+ * đúng component này (hộp thoại + gọi API như nhau), không viết lại logic duyệt.
  */
-function ProposalButtons({ p, incident, action }: { p: Proposal; incident: IncidentDetail; action: ProposalActionState }) {
+export function ProposalButtons({ p, incident, action }: { p: Proposal; incident: IncidentDetail; action: ProposalActionState }) {
   const { user } = useAuth();
   const now = useNow();
   const [rejecting, setRejecting] = useState(false);
@@ -827,9 +829,13 @@ function ActionZone({ p, children }: { p: Proposal; children?: ReactNode }) {
         </span>
       }
     >
-      <pre className="max-h-32 overflow-auto rounded-lg border bg-muted/50 px-3 py-2 font-mono text-sm font-semibold break-all whitespace-pre-wrap">
-        <code>{describeAction(p)}</code>
-      </pre>
+      {kubectlCommand(p) ? (
+        <CommandBox command={kubectlCommand(p)!} />
+      ) : (
+        <pre className="max-h-32 overflow-auto rounded-lg border bg-muted/50 px-3 py-2 font-mono text-sm font-semibold break-all whitespace-pre-wrap">
+          <code>{describeAction(p)}</code>
+        </pre>
+      )}
       {children}
     </Zone>
   );

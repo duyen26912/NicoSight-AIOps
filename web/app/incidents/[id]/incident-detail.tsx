@@ -4,13 +4,15 @@
 // Đọc GET /api/v1/incidents/{id}: tải lại ngay khi WebSocket báo thay đổi; poll dự phòng 3 s (đang chạy) / 15 s (yên),
 // 30 s khi có WebSocket; dừng khi Pause (lib/live-updates.tsx). NEXT_PUBLIC_USE_MOCKS=1 → mock.
 //
-// Bố cục (G5-22): trang cuộn dọc, một cột.
+// Bố cục (G5-22, G5-33): trang cuộn dọc, một cột, hai chế độ xem (giữ trên URL, detail-view.ts):
 //   [Tiêu đề + badge + meta + Incident Commander (G5-21) | làm mới]
-//   [Dòng tiêu đề dựng theo mẫu: kết luận → ảnh hưởng người dùng]
-//   [Tabs: Tổng quan · Top-5 & đã loại · Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · Dòng thời gian · ...]
-// Trợ lý AI: nút nổi góc dưới phải, bấm thì mở khung nổi position: fixed từ cạnh phải (đè lên trang, không đổi bố cục).
-// Tab mặc định "Tổng quan" (overview-panel.tsx): Làm gì bây giờ (card Đề xuất: Gửi duyệt / Duyệt / Từ chối) → Ảnh hưởng
-// → Nguyên nhân → Bằng chứng → Vừa thay đổi gì → Diễn biến → Độ phủ → Thông tin incident. Bỏ 4 KPI đầu trang (G5-22).
+//   [Công tắc: NicoSight | Chi tiết kỹ thuật]
+//   NicoSight (mặc định, progress-panel.tsx): tiến trình 5 bước | card theo bước (kết luận + đề xuất + Duyệt / đang
+//     chạy / đã xử lý); ô hỏi nhanh dính đáy màn hình.
+//   Chi tiết kỹ thuật (?view=tech&tab=…): Tabs Tổng quan · Đề xuất · Top-5 & đã loại · Phân tích AI · Alert · Bằng chứng ·
+//     Nguồn tham khảo · Dòng thời gian · Post-mortem.
+// Trợ lý AI: nút nổi góc dưới phải, bấm thì mở khung nổi position: fixed từ cạnh phải (đè lên trang, không đổi bố cục);
+// dùng chung cho cả hai chế độ.
 import {
   ArrowLeftIcon,
   BellIcon,
@@ -23,9 +25,11 @@ import {
   RefreshCwIcon,
   SearchXIcon,
   SparklesIcon,
+  WrenchIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
@@ -45,12 +49,15 @@ import { ActivityPanel } from "./activity-panel";
 import { CitationsPanel } from "./citations-panel";
 import { CommanderControl } from "./commander-control";
 import { AlertsTable, EvidenceGrid, SectionTitle, TimelineList } from "./evidence-cards";
+import { detailQuery, parseDetailLocation, type DetailLocation, type DetailView } from "./detail-view";
 import { contextVersion, useIncidentContext, useIncidentDetail } from "./hooks";
 import { IncidentChat } from "./incident-chat";
 import { setMockActor } from "./mock-backend";
-import { evidenceAnchor, headline, type HeadlineTone } from "./overview";
+import { evidenceAnchor } from "./overview";
 import { OverviewPanel, type DetailTab } from "./overview-panel";
 import { PostMortemPanel } from "./postmortem-panel";
+import { ProgressOverview, QuickAsk } from "./progress-panel";
+import { ProposalSection } from "./proposal-panel";
 import { RcaAnalysis } from "./rca-panel";
 import { SuspectsPanel } from "./suspects-panel";
 
@@ -162,24 +169,6 @@ function Header({
   );
 }
 
-const HEADLINE_TONE: Record<HeadlineTone, string> = {
-  critical: "border-l-critical",
-  warning: "border-l-warning",
-  info: "border-l-info",
-  success: "border-l-success",
-};
-
-/** Một câu đầu trang dựng theo mẫu (không LLM): kết luận → ảnh hưởng người dùng; dòng phụ: đường lan truyền / số alert. */
-function Headline({ incident, ctx }: { incident: IncidentDetail; ctx: IncidentContext | null }) {
-  const h = headline(incident, ctx);
-  return (
-    <div className={cn("rounded-lg border border-l-4 bg-card px-4 py-3", HEADLINE_TONE[h.tone])}>
-      <p className="text-base font-semibold wrap-break-word md:text-lg">{h.title}</p>
-      {h.sub ? <p className="mt-(--title-gap) text-sm text-muted-foreground">{h.sub}</p> : null}
-    </div>
-  );
-}
-
 function TabCount({ n }: { n: number }) {
   return (
     <Badge
@@ -193,11 +182,11 @@ function TabCount({ n }: { n: number }) {
 
 /**
  * Tab dạng viên giống Kho tri thức, rộng bằng card bên dưới; chỗ thừa chia đều vào các tab. Theo bề rộng khung
- * (container): đủ rộng (≥ 73rem) 8 tab một hàng · vừa (≥ 42rem) lưới 4 cột × 2 hàng · hẹp hơn tự xuống hàng, mỗi
+ * (container): đủ rộng (≥ 80rem) 9 tab một hàng · vừa (≥ 42rem) lưới 5 cột × 2 hàng · hẹp hơn tự xuống hàng, mỗi
  * hàng vẫn lấp đầy. Không cuộn ngang.
  */
 const TAB_LIST =
-  "flex w-full flex-wrap justify-normal gap-1 group-data-horizontal/tabs:h-auto @2xl:grid @2xl:grid-cols-[repeat(4,auto)] @[73rem]:flex @[73rem]:flex-nowrap";
+  "flex w-full flex-wrap justify-normal gap-1 group-data-horizontal/tabs:h-auto @2xl:grid @2xl:grid-cols-[repeat(5,auto)] @[80rem]:flex @[80rem]:flex-nowrap";
 const TAB_TRIGGER = "h-6.5 flex-auto px-3";
 
 /**
@@ -238,6 +227,10 @@ function DetailTabs({
             <LayoutDashboardIcon aria-hidden />
             Tổng quan
           </TabsTrigger>
+          <TabsTrigger value="proposals" className={TAB_TRIGGER}>
+            <WrenchIcon aria-hidden />
+            Đề xuất <TabCount n={incident.proposals.length} />
+          </TabsTrigger>
           <TabsTrigger value="suspects" className={TAB_TRIGGER}>
             <ListOrderedIcon aria-hidden />
             Top-5 & đã loại
@@ -275,10 +268,13 @@ function DetailTabs({
             ctx={ctx}
             ctxError={ctxError}
             ctxLoading={ctxLoading}
-            onProposalChange={onProposalChange}
-            onRefresh={onRefresh}
             onTab={onTab}
           />
+        </TabsContent>
+        {/* Card Đề xuất đầy đủ: lệnh, dry-run, phạm vi ảnh hưởng, hoàn tác, đề xuất trước, tự tạo đề xuất. Deep link
+            #proposal-{id} mở tab này (detail-view.ts) và card tự cuộn tới đề xuất. */}
+        <TabsContent value="proposals" className={cn(panel, "p-4")}>
+          <ProposalSection incident={incident} onProposalChange={onProposalChange} onRefresh={onRefresh} className="shadow-none" />
         </TabsContent>
         <TabsContent value="suspects" className={panel}>
           <SuspectsPanel incident={incident} />
@@ -313,6 +309,34 @@ function DetailTabs({
   );
 }
 
+/**
+ * Công tắc hai chế độ (G5-33): NicoSight (theo dõi + quyết định) · Chi tiết kỹ thuật (điều tra). Dạng nút bật / tắt
+ * (aria-pressed) như Kho tri thức; chế độ lưu trên URL.
+ */
+function ViewSwitch({ view, onView }: { view: DetailView; onView: (v: DetailView) => void }) {
+  const item = (v: DetailView, icon: ReactNode, label: string) => (
+    <button
+      type="button"
+      aria-pressed={view === v}
+      onClick={() => onView(v)}
+      className={cn(
+        "inline-flex h-8 flex-1 cursor-pointer items-center justify-center gap-2 rounded-md px-4 text-sm font-medium whitespace-nowrap transition-colors sm:flex-none",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&_svg]:size-4",
+        view === v ? "bg-primary text-primary-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+      )}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+  return (
+    <div id="che-do" role="group" aria-label="Chế độ xem" className="flex scroll-mt-(--app-header-height) rounded-lg bg-muted p-1 sm:w-fit">
+      {item("nico", <SparklesIcon aria-hidden />, "NicoSight")}
+      {item("tech", <WrenchIcon aria-hidden />, "Chi tiết kỹ thuật")}
+    </div>
+  );
+}
+
 const HIGHLIGHT = ["ring-2", "ring-primary", "ring-offset-2"];
 
 /** Dưới bề rộng này khung chat phủ gần hết màn hình, bấm ID bằng chứng thì đóng chat để thấy bằng chứng. */
@@ -332,12 +356,31 @@ export function IncidentDetailView({ id }: { id: string }) {
   const { user } = useAuth();
   const { data, error, loading, fetching, updatedAt, pollMs, refresh, mutate } = useIncidentDetail(id);
   const context = useIncidentContext(id, contextVersion(data));
-  const [tab, setTab] = useState<DetailTab>("overview");
+  // Chế độ + tab đọc từ URL (gửi link được); hash chỉ dùng cho link cũ #proposal-{id}, đọc sau khi mount.
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const [hash, setHash] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setHash(window.location.hash), 0);
+    return () => clearTimeout(t);
+  }, []);
+  const { view, tab } = parseDetailLocation(params, hash);
+  const go = useCallback(
+    (loc: DetailLocation) => {
+      setHash("");
+      router.replace(`${pathname}${detailQuery(params, loc)}`, { scroll: false });
+    },
+    [router, pathname, params],
+  );
+  const setTab = useCallback((t: DetailTab) => go({ view: "tech", tab: t }), [go]);
+  const setView = useCallback((v: DetailView) => go({ view: v, tab }), [go, tab]);
   // Trợ lý AI mặc định đóng. `chatUsed`: chỉ dựng khung chat từ lần mở đầu, sau đó giữ lại (ẩn) để đóng / mở không mất
   // câu đang gõ hay câu trả lời đang chạy.
   const [chatOpen, setChatOpen] = useState(false);
   const [chatUsed, setChatUsed] = useState(false);
   const [chatExpanded, setChatExpanded] = useState(false);
+  const [chatQuestion, setChatQuestion] = useState<{ id: number; text: string } | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   const chatButtonRef = useRef<HTMLButtonElement>(null);
   // Mở chat thì đưa con trỏ vào ô nhập (effect chạy sau khi khung đã dựng và đã hiện, không cần hẹn giờ).
@@ -348,20 +391,39 @@ export function IncidentDetailView({ id }: { id: string }) {
     setChatUsed(true);
     setChatOpen(true);
   };
+  // Ô hỏi nhanh đầu trang (G5-33): mở khung chat và gửi câu hỏi vào cùng phiên chat của incident.
+  const askChat = useCallback((text: string) => {
+    setChatUsed(true);
+    setChatOpen(true);
+    setChatQuestion({ id: Date.now(), text });
+  }, []);
   const closeChat = () => {
     setChatOpen(false);
     setChatExpanded(false);
     chatButtonRef.current?.focus();
   };
 
-  // Bấm ID bằng chứng trong câu trả lời chat: cuộn tới (Tổng quan có 3 cái mạnh nhất), không có thì sang tab Bằng chứng.
-  const onCite = useCallback((evidenceId: string) => {
-    setChatExpanded(false);
-    if (!window.matchMedia(CHAT_SIDE_BY_SIDE).matches) setChatOpen(false);
-    if (focusEvidence(evidenceId)) return;
-    setTab("evidence");
-    setTimeout(() => focusEvidence(evidenceId), 120);
-  }, []);
+  // Bấm ID bằng chứng trong câu trả lời chat: cuộn tới (tab Tổng quan kỹ thuật có 3 cái mạnh nhất), không có thì sang
+  // tab Bằng chứng của chế độ kỹ thuật.
+  const onCite = useCallback(
+    (evidenceId: string) => {
+      setChatExpanded(false);
+      if (!window.matchMedia(CHAT_SIDE_BY_SIDE).matches) setChatOpen(false);
+      if (focusEvidence(evidenceId)) return;
+      setTab("evidence");
+      setTimeout(() => focusEvidence(evidenceId), 200);
+    },
+    [setTab],
+  );
+
+  // Nút ở chế độ NicoSight (Xem bằng chứng, Phân tích AI, post-mortem…): sang chế độ kỹ thuật đúng tab, về đầu khu vực.
+  const openTab = useCallback(
+    (t: DetailTab) => {
+      setTab(t);
+      requestAnimationFrame(() => document.getElementById("che-do")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    },
+    [setTab],
+  );
 
   // Mock kiểm vai trò / SoD theo user đang đăng nhập (như cookie session ở backend thật).
   useEffect(() => {
@@ -430,24 +492,36 @@ export function IncidentDetailView({ id }: { id: string }) {
           />
         ) : null}
 
-        <Headline incident={data} ctx={context.data} />
+        <ViewSwitch view={view} onView={setView} />
 
-        <DetailTabs
-          incident={data}
-          tab={tab}
-          onTab={setTab}
-          ctx={context.data}
-          ctxError={context.error}
-          ctxLoading={context.loading}
-          onProposalChange={onProposalChange}
-          onRefresh={refresh}
-        />
+        {view === "nico" ? (
+          <ProgressOverview incident={data} ctx={context.data} onProposalChange={onProposalChange} onTab={openTab} />
+        ) : (
+          <DetailTabs
+            incident={data}
+            tab={tab}
+            onTab={setTab}
+            ctx={context.data}
+            ctxError={context.error}
+            ctxLoading={context.loading}
+            onProposalChange={onProposalChange}
+            onRefresh={refresh}
+          />
+        )}
+
+        {/* Ô hỏi nhanh dính đáy màn hình (chế độ NicoSight): nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ
+            trong tầm nhìn khi cuộn. Chế độ này không có nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat). */}
+        {view === "nico" ? (
+          <div className="sticky bottom-4 z-20 mt-auto">
+            <QuickAsk incident={data} onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} />
+          </div>
+        ) : null}
       </main>
 
       <Button
         ref={chatButtonRef}
         size="lg"
-        className="fixed right-6 bottom-6 z-30 rounded-full shadow-lg"
+        className={cn("fixed right-6 bottom-6 z-30 rounded-full shadow-lg", view === "nico" && "hidden")}
         aria-expanded={chatOpen}
         onClick={openChat}
       >
@@ -474,6 +548,7 @@ export function IncidentDetailView({ id }: { id: string }) {
             onClose={closeChat}
             expanded={chatExpanded}
             onToggleExpand={() => setChatExpanded((v) => !v)}
+            question={chatQuestion}
             className="w-full"
           />
         ) : null}
