@@ -11,12 +11,32 @@ import {
   distinctActions,
   distinctServices,
   EMPTY_FILTERS,
+  filterPostMortems,
   hasActiveFilters,
+  memoryTab,
   trainMatrix,
 } from "./display";
 import { rejectionActionText } from "./retract-dialog";
 
 const items = mocks.knowledge.rejections.items as RejectionMemoryItem[];
+
+describe("post-mortem trong Memory", () => {
+  it("mở Post-mortem mặc định và giữ query của các tab cũ", () => {
+    expect(memoryTab(null)).toBe("postmortems");
+    expect(memoryTab("khac")).toBe("postmortems");
+    for (const tab of ["rejections", "runbooks", "train"]) expect(memoryTab(tab)).toBe(tab);
+  });
+
+  it("lọc đồng thời theo service gốc, loại lỗi và trạng thái dùng", () => {
+    const [active, unused] = mocks.knowledge.postmortems.items;
+    const confirmedUnused = { ...unused, service: "cartservice", fault_type: "pod_failure" };
+    const records = [active, confirmedUnused];
+    expect(filterPostMortems(records, "cartservice", "pod_failure", true)).toEqual(records);
+    expect(filterPostMortems(records, "cartservice", "pod_failure", false)).toEqual([active]);
+    expect(filterPostMortems(records, "frontend", "", true)).toEqual([]);
+    expect(filterPostMortems(records, "", "mem", true)).toEqual([]);
+  });
+});
 
 describe("rejection filters", () => {
   it("no filter keeps everything", () => {

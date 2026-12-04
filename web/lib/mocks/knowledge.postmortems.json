@@ -24,7 +24,7 @@
       "service": null,
       "fault_type": null,
       "remediation": "unknown",
-      "content": "Nguyên nhân gốc: - **Service gốc:** chưa xác định, agent trả Uncertain\nCách xử lý: _Không có._\nKết quả: - **Trạng thái cuối:** Đề xuất quá hạn duyệt",
+      "content": "Nguyên nhân gốc: Chưa xác định nguyên nhân gốc.\nCách xử lý: _Không có._\nKết quả: Đề xuất chưa được thực thi.",
       "saved_by": "sre1",
       "saved_at": "2026-11-18T16:40:00Z",
       "incident_status": "expired",

@@ -1,16 +1,17 @@
 "use client";
 
 // Sidebar chính (kiểu Langfuse): logo NicoSight; menu theo nhóm (Tổng quan / Vận hành / Quản trị / Thử nghiệm, G5-36),
-// mục đang chọn nền xám nhạt chữ đậm, badge số incident đang mở và số chờ duyệt; cuối sidebar: Help & Support và menu
-// Tài khoản (Cài đặt, Đăng xuất).
+// Mục đang chọn nền xám nhạt chữ đậm, badge số incident đang mở và số chờ duyệt.
+// Cuối sidebar: Có gì mới, Trợ giúp và menu Tài khoản (Cài đặt, Đăng xuất).
 // Thu gọn về icon trên desktop (nút trên đầu sidebar hoặc Ctrl/⌘+B), thành Sheet trên mobile.
-import { AlignJustifyIcon, ChevronsUpDownIcon, CircleHelpIcon, LogOutIcon, SidebarCloseIcon } from "lucide-react";
+import { AlignJustifyIcon, ChevronsUpDownIcon, CircleHelpIcon, HistoryIcon, LogOutIcon, SidebarCloseIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
 import { HELP_URL, isNavActive, NAV_GROUPS, SETTINGS_NAV, type NavItem } from "@/components/app-nav";
 import { BrandMark } from "@/components/brand-logo";
+import { ChangelogDrawer } from "@/components/changelog-drawer";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -206,9 +207,15 @@ export function AppSidebar({ counts }: { counts: Counts }) {
         </Suspense>
       </SidebarContent>
 
-      {/* Cuối sidebar: Trợ giúp và menu Tài khoản (Cài đặt, Đăng xuất). Chaos chuyển lên nhóm Thử nghiệm (G5-36). */}
+      {/* Cuối sidebar: Có gì mới, Trợ giúp và menu Tài khoản (Cài đặt, Đăng xuất). Chaos chuyển lên nhóm Thử nghiệm (G5-36). */}
       <SidebarFooter className={cn("px-3 pt-3 pb-5", RAIL_PX)}>
         <SidebarMenu className="gap-1">
+          <SidebarMenuItem className={RAIL_ITEM}>
+            <ChangelogDrawer trigger={<SidebarMenuButton tooltip="Có gì mới" className={ITEM} />}>
+              <HistoryIcon aria-hidden />
+              <span>Có gì mới</span>
+            </ChangelogDrawer>
+          </SidebarMenuItem>
           <SidebarMenuItem className={RAIL_ITEM}>
             <SidebarMenuButton
               tooltip="Trợ giúp"

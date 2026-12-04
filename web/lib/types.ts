@@ -784,3 +784,10 @@ export interface AgentTrace {
   storage: "postgres" | "memory";
   steps: AgentStep[];
 }
+
+/** GET /changelog, theo thứ tự trong CHANGELOG.md. */
+export interface ChangelogEntry {
+  version: string;
+  date: string | null;
+  markdown: string;
+}

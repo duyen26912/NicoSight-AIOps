@@ -33,6 +33,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # Test CHANGELOG.md kiểm đủ mọi tag phát hành.
 
       # uv thay setup-python: setup-python không có bản dựng cho Debian (server self-hosted).
       - name: Set up Python 3.11 (uv)

@@ -4,8 +4,8 @@ import { ApiError } from "@/lib/api";
 import { mocks } from "@/lib/mocks";
 import type { AuditRecord, User } from "@/lib/types";
 
-import { mockGetIncidentAudit, mockGetPostMortem, mockSavePostMortem, setMockActor } from "./mock-backend";
-import { activityRows, isIncidentEnded, overLimitKeys, SECTION_MAX, sectionsEqual } from "./postmortem";
+import { mockGetIncidentAudit, mockGetPostMortem, mockPostMortemItems, mockSavePostMortem, setMockActor } from "./mock-backend";
+import { activityRows, editableMemory, isIncidentEnded, memoryServiceError, overLimitKeys, SECTION_MAX, sectionsEqual } from "./postmortem";
 
 const sre: User = { username: "sre1", role: "sre", display_name: "SRE 1" };
 const lead: User = { username: "lead1", role: "lead", display_name: "Lead 1" };
@@ -32,6 +32,21 @@ describe("trạng thái incident và nội dung các phần", () => {
     expect(sectionsEqual(a, { ...a, outcome: "e" })).toBe(false);
     expect(overLimitKeys({ ...a, root_cause: "x".repeat(SECTION_MAX + 1) })).toEqual(["root_cause"]);
   });
+
+  it("điền gợi ý từ bản nháp nhưng yêu cầu SRE chủ động chọn dùng", () => {
+    expect(editableMemory(mocks.postmortem.draft)).toEqual({ ...mocks.postmortem.draft.memory, use: false });
+    expect(editableMemory(mocks.postmortem.saved)).toEqual(mocks.postmortem.saved.memory);
+    expect(editableMemory({ ...mocks.postmortem.saved, memory: null })).toMatchObject({ use: false, service: null });
+  });
+
+  it("kiểm tên Deployment nếu đã nhập và yêu cầu có service nếu chọn dùng", () => {
+    const edit = editableMemory(mocks.postmortem.draft);
+    expect(memoryServiceError({ ...edit, service: null })).toBeNull();
+    expect(memoryServiceError({ ...edit, use: true, service: null })).not.toBeNull();
+    expect(memoryServiceError({ ...edit, service: "apps/cart" })).not.toBeNull();
+    expect(memoryServiceError({ ...edit, service: "x".repeat(64) })).not.toBeNull();
+    expect(memoryServiceError({ ...edit, service: " cart-service " })).toBeNull();
+  });
 });
 
 describe("mock post-mortem: xem, lưu, 409", () => {
@@ -42,12 +57,15 @@ describe("mock post-mortem: xem, lưu, 409", () => {
     expect(code(() => mockGetPostMortem(open.id))).toBe("409 INCIDENT_NOT_ENDED");
   });
 
-  it("lần đầu là bản nháp revision 0; SRE lưu thì thành Đã lưu revision 1 kèm người lưu", () => {
+  it("SRE lưu thay đổi xác nhận và Memory hiển thị revision mới", () => {
     const first = mockGetPostMortem(ENDED);
-    expect(first).toMatchObject({ status: "draft", revision: 0 });
-    const saved = mockSavePostMortem(ENDED, { sections: { ...first.sections, outcome: "đã sửa" }, base_revision: 0 });
-    expect(saved).toMatchObject({ status: "saved", revision: 1, saved_by: "sre1" });
-    expect(mockGetPostMortem(ENDED).sections.outcome).toBe("đã sửa");
+    expect(first).toMatchObject({ status: "saved", revision: 1 });
+    const memory = { ...editableMemory(first), use: false, service: "checkoutservice" };
+    const saved = mockSavePostMortem(ENDED, { sections: first.sections, base_revision: first.revision, memory });
+    expect(saved).toMatchObject({ status: "saved", revision: 2, saved_by: "sre1", memory });
+    expect(mockPostMortemItems().find((pm) => pm.incident_id === ENDED)).toMatchObject({
+      revision: 2, in_memory: false, service: "checkoutservice", cited_count: 1,
+    });
   });
 
   it("base_revision cũ: 409 POSTMORTEM_CONFLICT, bản đã lưu không bị ghi đè", () => {
@@ -65,6 +83,7 @@ describe("mock post-mortem: xem, lưu, 409", () => {
     const latest = mockGetPostMortem(ENDED);
     expect(latest.revision).toBe(cur.revision + 1);
     expect(latest.saved_by).toBe("sre2");
+    expect(latest.memory).toEqual(cur.memory);
   });
 
   it("Team Lead đọc được nhưng không lưu được (403)", () => {
