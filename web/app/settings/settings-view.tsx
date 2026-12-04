@@ -3,13 +3,13 @@
 // Trang Cài đặt — chỉ các mục có tác dụng thật:
 // - Tài khoản: thông tin đăng nhập (GET /auth/me qua useAuth), đăng xuất.
 // - Giao diện: sáng / tối / hệ thống, màu chủ đạo xanh / đen / cam, thu gọn sidebar (useSidebar, lưu cookie).
-// - Hệ thống: phiên bản backend (GET /api/v1/version) và giao diện (GET /version) để kiểm nhanh CD (G4-18),
-//   trạng thái agent (GET /api/v1/status), chế độ dữ liệu.
+// - Hệ thống: phiên bản đang chạy để kiểm nhanh CD (G4-18). Backend và giao diện build cùng commit, deploy cùng tag
+//   (ci.yml, deploy.yml) nên gộp một dòng "Phiên bản" (G5-36); chỉ khi hai bên khác commit (đang deploy dở) mới hiện
+//   riêng phiên bản giao diện kèm cảnh báo. Trợ lý AI: LangGraph, model LLM, model embedding (GET /api/v1/status).
 // - Công cụ giám sát (G4-23): URL Prometheus / Grafana / Jaeger / Alertmanager cho nút mở công cụ ở bằng chứng
 //   (GET/PUT /api/v1/settings/monitoring, lưu DB của cụm). Mọi người xem; chỉ Team Lead sửa (backend chặn + audit).
 import {
   ActivityIcon,
-  BotIcon,
   CircleHelpIcon,
   CircleUserIcon,
   LogOutIcon,
@@ -49,6 +49,24 @@ import { commitMismatch, commitUrl, displayTag, formatDateTime, formatUptime, sh
 interface AgentStatus {
   status: string;
   agent: string;
+  /** G5-36; backend cũ không có. */
+  langgraph_version?: string | null;
+  llm_provider?: string;
+  llm_model?: string;
+  embedding_provider?: string;
+  embedding_model?: string;
+  /** Có OPENAI_API_KEY; không có thì agent chạy stub (mock), RAG tìm theo từ khoá. */
+  llm_configured?: boolean;
+}
+
+/** Một thành phần của stack AI: nhãn xám + giá trị mono. */
+function StackItem({ label, value }: { label: string; value: string }) {
+  return (
+    <span className="flex items-baseline justify-end gap-1.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className="font-mono">{value}</span>
+    </span>
+  );
 }
 
 type Loaded<T> = { state: "loading" } | { state: "ok"; data: T } | { state: "error" };
@@ -216,7 +234,16 @@ export function SettingsView() {
   const version = useEndpoint<VersionInfo>("/version", MOCK_VERSION);
   const webVersion = useEndpoint<VersionInfo>("/version", MOCK_VERSION, fetchWebVersion);
   const mismatch = version.state === "ok" && webVersion.state === "ok" && commitMismatch(version.data, webVersion.data);
-  const agent = useEndpoint<AgentStatus>("/status", { status: "ready", agent: "LangGraph Agent (mock)" });
+  const agent = useEndpoint<AgentStatus>("/status", {
+    status: "ready",
+    agent: "LangGraph Agent (mock)",
+    langgraph_version: "1.2.24",
+    llm_provider: "openai",
+    llm_model: "gpt-6-luna",
+    embedding_provider: "openai",
+    embedding_model: "text-embedding-3-small",
+    llm_configured: false,
+  });
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
@@ -270,32 +297,42 @@ export function SettingsView() {
         <MonitoringSection canEdit={user?.role === "lead"} />
 
         <Section icon={ServerIcon} title="Hệ thống" description="Thông tin bản đang chạy">
-          <Row label="Phiên bản backend" hint="GET /api/v1/version">
+          <Row label="Phiên bản" hint="Backend và giao diện (cùng commit, deploy cùng lúc)">
             <Value v={version} render={(d) => <VersionLine d={d} />} />
           </Row>
-          <Row
-            label="Phiên bản giao diện"
-            hint={mismatch ? (
-              <span className="flex items-center gap-1 text-warning">
-                <TriangleAlertIcon className="size-3.5" aria-hidden /> Khác commit với backend: một bên chưa deploy xong
-              </span>
-            ) : "GET /version"}
-          >
-            <Value v={webVersion} render={(d) => <VersionLine d={d} />} />
-          </Row>
-          <Row label="Trợ lý AI" hint="GET /api/v1/status">
+          {mismatch ? (
+            <Row
+              label="Phiên bản giao diện"
+              hint={
+                <span className="flex items-center gap-1 text-warning">
+                  <TriangleAlertIcon className="size-3.5" aria-hidden /> Khác commit với backend: một bên chưa deploy xong
+                </span>
+              }
+            >
+              <Value v={webVersion} render={(d) => <VersionLine d={d} />} />
+            </Row>
+          ) : null}
+          <Row label="Trợ lý AI" hint="LangGraph, model LLM và model embedding đang dùng">
             <Value v={agent} render={(d) => (
-              <span className="flex items-center gap-2">
-                <BotIcon className="size-4 text-muted-foreground" aria-hidden />
-                <span>{d.agent}</span>
-                <Badge className={d.status === "ready" ? "bg-success/15 text-success" : "bg-warning/15 text-warning"}>
-                  {d.status === "ready" ? "Sẵn sàng" : d.status}
-                </Badge>
+              // Mỗi thông tin một dòng, căn phải (G5-36).
+              <span className="flex flex-col items-end gap-1 text-right">
+                {d.langgraph_version ? <StackItem label="LangGraph" value={`v${d.langgraph_version}`} /> : null}
+                {d.llm_model ? <StackItem label="LLM" value={`${d.llm_provider ?? "openai"} ${d.llm_model}`} /> : null}
+                {d.embedding_model ? (
+                  <StackItem label="Embedding" value={`${d.embedding_provider ?? "openai"} ${d.embedding_model}`} />
+                ) : null}
+                {!d.llm_model ? <span>{d.agent}</span> : null}
+                {d.llm_configured === false ? (
+                  <Badge className="bg-warning/15 text-warning" title="Chưa có OPENAI_API_KEY: agent chạy stub, RAG tìm theo từ khoá">
+                    Chưa có API key (mock)
+                  </Badge>
+                ) : (
+                  <Badge className={d.status === "ready" ? "bg-success/15 text-success" : "bg-warning/15 text-warning"}>
+                    {d.status === "ready" ? "Sẵn sàng" : d.status}
+                  </Badge>
+                )}
               </span>
             )} />
-          </Row>
-          <Row label="Nguồn dữ liệu" hint={USE_MOCKS ? "NEXT_PUBLIC_USE_MOCKS=1 — không gọi backend" : "Gọi backend qua /api"}>
-            <Badge variant={USE_MOCKS ? "secondary" : "default"}>{USE_MOCKS ? "Dữ liệu mẫu (mock)" : "Backend thật"}</Badge>
           </Row>
           <Row label="Hướng dẫn & hỗ trợ" hint="README dự án: luồng demo, chạy local, liên hệ nhóm">
             <a href={HELP_URL} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}>

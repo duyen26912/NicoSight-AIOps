@@ -18,7 +18,6 @@ import {
   MessageSquarePlusIcon,
   Minimize2Icon,
   ScrollTextIcon,
-  SendIcon,
   SparklesIcon,
   XIcon,
   type LucideIcon,
@@ -26,6 +25,7 @@ import {
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AskBar, askMotion } from "@/components/ask-bar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import type { IncidentDetail } from "@/lib/types";
@@ -41,7 +41,7 @@ import {
   type Conversation,
   type StoredMessage,
 } from "@/app/agent/chat-history";
-import { AGENT_ICON, Bubble, Composer, LiveBubble } from "@/app/agent/chat-ui";
+import { AGENT_ICON, Bubble, LiveBubble } from "@/app/agent/chat-ui";
 import { HistoryPanel } from "@/app/agent/history-panel";
 import { fromStored, newSessionId, toStored, useChatSession } from "@/app/agent/use-chat-session";
 
@@ -91,6 +91,7 @@ export function IncidentChat({
   expanded = false,
   onToggleExpand,
   question = null,
+  open = true,
   className,
 }: {
   incident: IncidentDetail;
@@ -101,12 +102,20 @@ export function IncidentChat({
   onToggleExpand?: () => void;
   /** Câu hỏi gửi từ ô hỏi nhanh đầu trang (G5-33); `id` đổi mỗi lần hỏi để gửi lại được cùng một câu. */
   question?: { id: number; text: string } | null;
+  /** Khung đang mở: điều khiển chuyển động bật lên / hạ xuống của ô hỏi (G5-36). */
+  open?: boolean;
   className?: string;
 }) {
   const { user } = useAuth();
   const key = incidentChatKey(user?.username, incident.id);
   const [input, setInput] = useState("");
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  // Khung dựng lần đầu khi vừa mở: hiện ô hỏi ở khung hình sau để chuyển động bật lên vẫn chạy.
+  const [shown, setShown] = useState(false);
+  useEffect(() => {
+    const f = requestAnimationFrame(() => setShown(true));
+    return () => cancelAnimationFrame(f);
+  }, []);
   const endRef = useRef<HTMLDivElement>(null);
   const { messages, setMessages, live, sending, send, stop, sessionId, setSessionId } = useChatSession({
     context: { incident_id: incident.id },
@@ -339,24 +348,30 @@ export function IncidentChat({
                 />
               );
             })}
-            {sending ? <LiveBubble live={live} compact /> : null}
+            {sending ? <LiveBubble live={live} compact plain /> : null}
           </ul>
         )}
         <div ref={endRef} />
       </div>
 
-      <Composer
-        value={input}
-        onChange={setInput}
-        onSend={() => ask(input)}
-        onStop={stop}
-        running={!!live}
-        sending={sending}
-        inputRef={inputRef}
-        placeholder="Hỏi về incident này…"
-        sendIcon={SendIcon}
-        className={cn("shrink-0 bg-card p-3 md:p-3", showHistory && "hidden")}
-      />
+      {/* Cùng ô hỏi với chế độ NicoSight (`AskBar`, G5-36); khung mở thì bật lên từ đáy, đóng thì hạ xuống. */}
+      <div className={cn("shrink-0 p-3", showHistory && "hidden")}>
+        <AskBar
+          id="incident-chat-ask"
+          value={input}
+          onChange={setInput}
+          onSubmit={ask}
+          chips={chips.slice(0, 3)}
+          running={!!live}
+          busy={sending}
+          onStop={stop}
+          chatOpen
+          onToggleChat={() => onClose?.()}
+          inputRef={inputRef}
+          className={askMotion(open && shown, "translate-y-[calc(100%_+_1rem)]")}
+        />
+      </div>
     </section>
   );
 }
+

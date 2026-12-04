@@ -26,7 +26,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { SeverityBadge, SeverityText } from "@/components/incident-badges";
-import { countdown, describeAction, formatDateTime, incidentSummary, relativeTime, SEVERITY_LABEL } from "@/components/incident-display";
+import { countdown, describeAction, formatDateTime, incidentSummary, relativeTime, SEVERITY_FULL } from "@/components/incident-display";
 import type { Tone } from "@/components/stat-card";
 import { EmptyState } from "@/components/states/empty-state";
 import { MetaItem } from "@/components/update-status";
@@ -311,7 +311,7 @@ export function TopServicesCard({
                       <SeverityBadge
                         severity={imp.severity}
                         tone="soft"
-                        title={`${imp.count} incident mức ${SEVERITY_LABEL[imp.severity]}`}
+                        title={`${imp.count} incident mức ${SEVERITY_FULL[imp.severity]}`}
                       />
                     </TableCell>
                   </TableRow>
@@ -394,8 +394,8 @@ export function ActivityCard({
                       <MetaItem icon={HashIcon}>
                         <span className="font-mono">{it.incidentId}</span>
                       </MetaItem>
-                      {/* Cột mức độ rộng cố định (vừa "Nghiêm trọng") để đồng hồ + thời gian thẳng một trục dọc ở mọi dòng. */}
-                      <SeverityText severity={it.severity} className="w-[6.5rem] shrink-0" />
+                      {/* Cột mức độ rộng cố định (vừa "SEV0") để đồng hồ + thời gian thẳng một trục dọc ở mọi dòng. */}
+                      <SeverityText severity={it.severity} className="w-16 shrink-0" />
                       <MetaItem icon={ClockIcon}>{relativeTime(it.event.at, now)}</MetaItem>
                     </p>
                   </Link>

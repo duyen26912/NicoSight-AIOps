@@ -11,13 +11,11 @@ import { api, ApiError } from "@/lib/api";
 import { mocks } from "@/lib/mocks";
 import type { DemoLoginInfo, Role, TurnstileInfo, User } from "@/lib/types";
 
-export const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "1";
-export const LOGIN_PATH = "/login";
-/** Trang chào mừng, ai cũng xem được (G5-32). */
-export const WELCOME_PATH = "/";
-/** Trang Tổng quan sau khi đăng nhập. */
-export const HOME_PATH = "/dashboard";
+import { HOME_PATH, LOGIN_PATH, safeNext, WELCOME_PATH } from "./auth-paths";
 
+export { HOME_PATH, LOGIN_PATH, safeNext, WELCOME_PATH };
+
+export const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "1";
 export const ROLE_LABEL: Record<Role, string> = { sre: "SRE", lead: "Team Lead" };
 
 function mockUser(username?: string): User {
@@ -35,14 +33,6 @@ export function fetchDemoLogin(): Promise<DemoLoginInfo> {
  *  của Cloudflare (luôn qua) để dựng UI. */
 export function fetchTurnstile(): Promise<TurnstileInfo> {
   return USE_MOCKS ? Promise.resolve(mocks.turnstile.enabled) : api<TurnstileInfo>("/auth/turnstile");
-}
-
-/** Chỉ nhận đường dẫn nội bộ (chống open redirect qua ?next=https://...). */
-export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.startsWith("/\\")) return HOME_PATH;
-  // Link cũ "?next=/" từng là Tổng quan: giờ "/" là trang chào mừng nên vẫn đưa vào Tổng quan.
-  if (next === WELCOME_PATH || next === LOGIN_PATH || next.startsWith(`${LOGIN_PATH}?`)) return HOME_PATH;
-  return next;
 }
 
 interface AuthContextValue {

@@ -5,7 +5,7 @@
 import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
-import { SEVERITY_LABEL, STATUS_LABEL } from "@/components/incident-display";
+import { SEVERITY_FULL, STATUS_LABEL } from "@/components/incident-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -45,7 +45,7 @@ interface FilterBarProps {
 export function FilterBar({ filters, services, setFilter, clearFilters }: FilterBarProps) {
   const severityItems = [
     { value: ALL, label: "Tất cả" },
-    ...SEVERITY_ORDER.map((s) => ({ value: s, label: SEVERITY_LABEL[s] })),
+    ...SEVERITY_ORDER.map((s) => ({ value: s, label: SEVERITY_FULL[s] })),
   ];
   // Service đang chọn có thể không còn trong dữ liệu (link cũ) — vẫn giữ trong danh sách để hiện đúng nhãn.
   const serviceList = filters.service && !services.includes(filters.service) ? [filters.service, ...services] : services;

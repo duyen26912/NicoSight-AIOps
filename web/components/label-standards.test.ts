@@ -38,8 +38,10 @@ describe("label maps cover exactly the backend enums", () => {
 });
 
 describe("severity labels (D6)", () => {
-  it("are exactly the 4 backend levels, in Vietnamese (G4-15)", () => {
-    expect(SEVERITY_LABEL).toEqual({ critical: "Nghiêm trọng", error: "Lỗi", warning: "Cảnh báo", info: "Thông tin" });
+  it("are exactly the 4 backend levels as SEV codes, SEV0 = most severe (G5-36)", () => {
+    expect(SEVERITY_LABEL).toEqual({ critical: "SEV0", error: "SEV1", warning: "SEV2", info: "SEV3" });
+    expect(display.SEVERITY_NAME).toEqual({ critical: "Nghiêm trọng", error: "Lỗi", warning: "Cảnh báo", info: "Thông tin" });
+    expect(display.SEVERITY_FULL.critical).toBe("SEV0 · Nghiêm trọng");
   });
 
   it("no priority map is exported any more", () => {

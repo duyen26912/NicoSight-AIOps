@@ -2,14 +2,13 @@
 
 // Drawer chi tiết một bản ghi audit (MVP-16): đủ metadata backend trả về, CHỈ ĐỌC — không có nút sửa / xoá.
 // Bố cục (Enterprise Observability): header cố định (tiêu đề, #ID, badge kết quả, thông báo chỉ đọc) · Thông tin bản
-// ghi (lưới 2 cột) · Thông tin hành động · Hash chain (prev / current hash, copy từng hash, chú thích SHA256).
-// Không tự hiển thị "Verified": trạng thái xác minh hash chain chỉ đến từ backend (chain_ok, banner đầu trang).
-import { CheckIcon, ClipboardListIcon, CopyIcon, InfoIcon, Link2Icon, XIcon, type LucideIcon } from "lucide-react";
+// ghi (lưới 2 cột) · Thông tin hành động. G5-36: bỏ khu vực "Chuỗi hash" (prev / current hash); cảnh báo chuỗi bị
+// phá chỉ ở banner đầu trang (chain_ok do backend tính).
+import { ClipboardListIcon, InfoIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { READ_ONLY_CLASS, ReadOnlyContent } from "@/components/read-only-notice";
-import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { AuditRecord } from "@/lib/types";
 
@@ -60,40 +59,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
     <div className="grid grid-cols-1 gap-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-3">
       <dt className="text-xs text-muted-foreground">{label}</dt>
       <dd className="min-w-0 text-sm font-semibold text-foreground">{children}</dd>
-    </div>
-  );
-}
-
-function CopyButton({ value, label }: { value: string; label: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const done = (s: "copied" | "failed") => {
-    setState(s);
-    setTimeout(() => setState("idle"), 2000);
-  };
-  const copy = () => {
-    if (!navigator.clipboard) return done("failed");
-    navigator.clipboard.writeText(value).then(
-      () => done("copied"),
-      () => done("failed"),
-    );
-  };
-  return (
-    <Button variant="outline" size="xs" onClick={copy} aria-label={`Sao chép ${label}`} aria-live="polite" className="shrink-0 text-xs">
-      {state === "copied" ? <CheckIcon aria-hidden /> : state === "failed" ? <XIcon aria-hidden /> : <CopyIcon aria-hidden />}
-      {state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Sao chép"}
-    </Button>
-  );
-}
-
-/** Một hash: nhãn + nút copy riêng; giá trị đầy đủ, font mono, xuống dòng an toàn (không tràn drawer). */
-function HashField({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-sm font-semibold text-foreground">{label}</span>
-        <CopyButton value={value} label={label} />
-      </div>
-      <p className="rounded-md bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed break-all text-foreground">{value}</p>
     </div>
   );
 }
@@ -162,13 +127,6 @@ function DetailBody({ r }: { r: AuditRecord }) {
         </dl>
       </Section>
 
-      <Section icon={Link2Icon} title="Chuỗi hash">
-        <HashField label="Hash trước" value={r.prev_hash} />
-        <HashField label="Hash hiện tại" value={r.hash} />
-        <p className="text-xs text-muted-foreground">
-          Thuật toán SHA256: <span className="font-mono">hash = sha256(prev_hash + JSON chuẩn hoá các trường còn lại)</span>
-        </p>
-      </Section>
       </div>
     </>
   );

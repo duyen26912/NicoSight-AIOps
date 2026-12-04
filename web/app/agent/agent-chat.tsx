@@ -14,6 +14,7 @@ import { HistoryIcon, PlusIcon } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { AskBar } from "@/components/ask-bar";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -31,14 +32,14 @@ import {
   upsertConversation,
   type Conversation,
 } from "./chat-history";
-import { AGENT_ICON, Bubble, Composer, LiveBubble } from "./chat-ui";
+import { AGENT_ICON, Bubble, LiveBubble } from "./chat-ui";
 import { HistoryPanel } from "./history-panel";
 import { fromStored, newSessionId, toStored, useChatSession } from "./use-chat-session";
 
 export function AgentChat() {
   const { user } = useAuth();
   const [input, setInput] = useState("");
-  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const { messages, setMessages, live, sending, send: sendMessage, stop, sessionId, setSessionId } = useChatSession({
     onSettled: () => inputRef.current?.focus(),
   });
@@ -129,8 +130,9 @@ export function AgentChat() {
     />
   );
 
+  // Lề dưới nhỏ hơn lề trên (G5-36): cột Lịch sử và khung chat kéo gần xuống đáy màn hình.
   return (
-    <main className="flex h-[calc(100svh-var(--app-header-height))] flex-col gap-4 p-4 md:p-6 lg:p-8">
+    <main className="flex h-[calc(100svh-var(--app-header-height))] flex-col gap-4 p-4 pb-3 md:p-6 md:pb-4 lg:p-8 lg:pb-4">
       <PageHeader
         title="Trợ lý AI"
         description={<>Hỏi đáp với agent về sự cố, dịch vụ và quy trình xử lý{USE_MOCKS ? " (dữ liệu mock)" : ""}</>}
@@ -161,8 +163,9 @@ export function AgentChat() {
         {/* Desktop: cột lịch sử bên trái. */}
         <Card className="hidden min-h-0 gap-0 py-0 lg:flex">{history("h-full")}</Card>
 
-        <Card className="min-h-0 flex-1 gap-0 py-0">
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-5 md:px-6" aria-live="polite">
+        {/* Khung chat không bọc card (G5-36): tin và ô hỏi nằm thẳng trên nền trang, rộng tới max-w-5xl. */}
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="min-h-0 flex-1 overflow-y-auto px-1 py-5 md:px-2" aria-live="polite">
             {messages.length === 0 ? (
               <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center gap-5 text-center">
                 <span className="relative size-28" aria-hidden>
@@ -189,7 +192,7 @@ export function AgentChat() {
                 </div>
               </div>
             ) : (
-              <ul className="mx-auto flex max-w-3xl flex-col gap-5">
+              <ul className="mx-auto flex max-w-5xl flex-col gap-5">
                 {messages.map((m) => (
                   <Bubble key={m.id} m={m} />
                 ))}
@@ -199,17 +202,25 @@ export function AgentChat() {
             <div ref={endRef} />
           </div>
 
-          <Composer
-            value={input}
-            onChange={setInput}
-            onSend={() => send(input)}
-            onStop={stop}
-            running={!!live}
-            sending={sending}
-            inputRef={inputRef}
-            autoFocus
-          />
-        </Card>
+          {/* Cùng ô hỏi với trang incident (`AskBar`, G5-36). */}
+          {/* Đáy ô hỏi cách đáy màn hình bằng lề trang incident (16 / 24 / 32 px), như ô hỏi chế độ NicoSight. */}
+          <div className="pt-3 pb-1 md:pb-2 lg:pb-4">
+            <AskBar
+              id="agent-ask"
+              value={input}
+              onChange={setInput}
+              onSubmit={send}
+              label="Hỏi NicoSight"
+              placeholder="Hỏi NicoSight về sự cố, dịch vụ, quy trình xử lý…"
+              running={!!live}
+              busy={sending}
+              onStop={stop}
+              inputRef={inputRef}
+              autoFocus
+              className="mx-auto max-w-5xl"
+            />
+          </div>
+        </div>
       </div>
     </main>
   );

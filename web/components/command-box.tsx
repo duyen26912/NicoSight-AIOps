@@ -3,12 +3,31 @@
 // Khung lệnh kiểu terminal (G5-33): nền đen, dấu "$" đầu dòng, font code (JetBrains Mono, khai báo ở app/layout.tsx →
 // class `font-code`), nút sao chép ở cuối. Trình duyệt không cho dùng clipboard (HTTP qua IP, không phải secure
 // context) → báo rõ, không im lặng (giống nút sao chép mã incident).
+// `shell={false}` (G5-36): cùng khung cho nội dung không phải lệnh shell (truy vấn PromQL…), bỏ dấu "$".
+// `language="yaml"`: tô màu YAML (manifest); `fullHeight`: không giới hạn chiều cao (hiện đủ manifest).
 import { CheckIcon, CopyIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "@/lib/utils";
 
-export function CommandBox({ command, className }: { command: string; className?: string }) {
+import { highlightYaml } from "./yaml-highlight";
+
+export function CommandBox({
+  command,
+  shell = true,
+  language,
+  fullHeight = false,
+  className,
+}: {
+  command: string;
+  /** Tô màu cú pháp; hiện chỉ có YAML. */
+  language?: "yaml";
+  /** Hiện đủ nội dung, không giới hạn chiều cao / không cuộn bên trong. */
+  fullHeight?: boolean;
+  /** Lệnh shell: có dấu "$" đầu dòng. false: truy vấn / đoạn code khác, không có "$". */
+  shell?: boolean;
+  className?: string;
+}) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   const done = (s: "copied" | "failed") => {
     setState(s);
@@ -21,7 +40,7 @@ export function CommandBox({ command, className }: { command: string; className?
       () => done("failed"),
     );
   };
-  const label = state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Sao chép lệnh";
+  const label = state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : shell ? "Sao chép lệnh" : "Sao chép";
   return (
     <div
       className={cn(
@@ -29,11 +48,18 @@ export function CommandBox({ command, className }: { command: string; className?
         className,
       )}
     >
-      <code className="min-w-0 flex-1 py-0.5 font-code text-[13px] leading-relaxed break-all whitespace-pre-wrap">
-        <span className="text-zinc-500 select-none" aria-hidden>
-          ${" "}
-        </span>
-        {command}
+      <code
+        className={cn(
+          "min-w-0 flex-1 py-0.5 font-code text-[13px] leading-relaxed break-all whitespace-pre-wrap",
+          !fullHeight && "max-h-40 overflow-y-auto",
+        )}
+      >
+        {shell ? (
+          <span className="text-zinc-500 select-none" aria-hidden>
+            ${" "}
+          </span>
+        ) : null}
+        {language === "yaml" ? highlightYaml(command) : command}
       </code>
       <span className="flex shrink-0 items-center gap-1.5" aria-live="polite">
         {state === "failed" ? <span className="text-xs text-red-400">Không sao chép được</span> : null}
