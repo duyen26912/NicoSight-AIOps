@@ -3,7 +3,7 @@
 // Khung ứng dụng: Sidebar + top bar (tìm kiếm toàn hệ thống, chuông thông báo). Tài khoản, Cài đặt, Đăng xuất nằm ở menu Tài khoản cuối sidebar.
 // Số incident đang mở (badge sidebar) và thông báo của chuông dựng từ GET /incidents, poll thưa (15 s; 30 s khi
 // có WebSocket). Nút Live / Pause (LiveToggle) điều khiển việc tự cập nhật của mọi màn (lib/live-updates.tsx).
-// Trang /login không có khung. Chiều cao top bar = --app-header-height (globals.css) để trang con trừ ra khi cần
+// Trang chào mừng "/" và /login không có khung. Chiều cao top bar = --app-header-height (globals.css) để trang con trừ ra khi cần
 // vừa khít một màn hình (chi tiết incident).
 import { AlignJustifyIcon } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -20,12 +20,12 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { LOGIN_PATH } from "@/lib/auth";
+import { LOGIN_PATH, WELCOME_PATH } from "@/lib/auth";
 import { LiveUpdatesProvider } from "@/lib/live-updates";
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
-  if (pathname === LOGIN_PATH) return <>{children}</>;
+  if (pathname === LOGIN_PATH || pathname === WELCOME_PATH) return <>{children}</>;
   return (
     <LiveUpdatesProvider>
       <Chrome>{children}</Chrome>

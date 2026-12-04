@@ -20,7 +20,7 @@ export const DATA_LIMIT = 5;
 export const APPROVALS_HREF = "/incidents?status=awaiting_approval";
 
 const PAGE_KEYWORDS: Record<string, string> = {
-  "/": "tong quan overview dashboard",
+  "/dashboard": "tong quan overview dashboard",
   "/audit": "audit log nhat ky",
   "/finops": "finops chi phi llm ngan sach cost",
   "/incidents": "incident su co danh sach",
@@ -33,7 +33,7 @@ const PAGE_KEYWORDS: Record<string, string> = {
 /** Mọi trang có thật trong menu, kèm "Duyệt đề xuất" (danh sách incident lọc sẵn Chờ duyệt) đứng sau Incident. */
 export function pageEntries(): PageEntry[] {
   const byHref = (href: string) => NAV.filter((n) => n.href === href);
-  const first = [...byHref("/"), ...byHref("/incidents")];
+  const first = [...byHref("/dashboard"), ...byHref("/incidents")];
   const rest = NAV.filter((n) => !first.includes(n));
   const toEntry = (n: (typeof NAV)[number]): PageEntry => ({
     id: `page:${n.href}`,

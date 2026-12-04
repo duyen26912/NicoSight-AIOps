@@ -21,7 +21,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: NAV_VI.groupOverview,
     items: [
-      { href: "/", label: NAV_VI.dashboard, icon: LayoutDashboardIcon },
+      { href: "/dashboard", label: NAV_VI.dashboard, icon: LayoutDashboardIcon },
       { href: "/audit", label: NAV_VI.audit, icon: ScrollTextIcon },
       { href: "/finops", label: NAV_VI.finops, icon: CircleDollarSignIcon },
     ],
@@ -49,5 +49,5 @@ export const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...LAB_NAV
 export const HELP_URL = "https://github.com/AI20K-Build-Phase-Cohort-5/P-060#readme";
 
 export function isNavActive(href: string, pathname: string): boolean {
-  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+  return pathname === href || pathname.startsWith(`${href}/`);
 }

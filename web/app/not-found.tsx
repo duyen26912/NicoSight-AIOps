@@ -18,7 +18,7 @@ export default function NotFound() {
         description="Đường dẫn không tồn tại hoặc đã bị đổi."
         action={
           <>
-            <Link href="/" className={buttonVariants({ variant: "outline" })}>
+            <Link href="/dashboard" className={buttonVariants({ variant: "outline" })}>
               <ArrowLeftIcon aria-hidden />
               Về Tổng quan
             </Link>

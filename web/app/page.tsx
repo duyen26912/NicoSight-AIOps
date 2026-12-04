@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 
-import { Dashboard } from "./_dashboard/dashboard";
+import { Landing } from "./_landing/landing";
 
-export const metadata: Metadata = { title: "Tổng quan · ITOPS-03" };
+export const metadata: Metadata = {
+  title: "Nico Sight: giám sát hạ tầng và chẩn đoán sự cố bằng AI",
+  description: "Chào mừng và hướng dẫn sử dụng nền tảng ITOPS-03 của nhóm Nico AI",
+};
 
-export default function OverviewPage() {
-  return <Dashboard />;
+export default function WelcomePage() {
+  return <Landing />;
 }
