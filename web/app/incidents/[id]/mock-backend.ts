@@ -11,11 +11,14 @@ import type {
   IncidentDetail,
   IncidentStatus,
   PostMortem,
+  PostMortemMemoryItem,
   PostMortemUpdate,
   Proposal,
   ProposalCreate,
   User,
 } from "@/lib/types";
+
+import { isIncidentEnded, memoryServiceError, SECTION_LABEL } from "./postmortem";
 
 const TTL_MS = 15 * 60 * 1000;
 const EXECUTION_MS = 4000; // mô phỏng rollout ~ vài giây
@@ -268,27 +271,44 @@ export function mockRejectProposal(id: string, reason: string): Proposal {
 // Mô phỏng src/api/postmortem.py: GET sinh bản nháp (revision 0) lần đầu, PUT kiểm vai trò → base_revision → lưu.
 // Để dựng nhánh 409 POSTMORTEM_CONFLICT mà không cần hai người: gõ "/409" vào phần Dòng thời gian rồi Lưu — mock coi như
 // một SRE khác vừa lưu bản mới (revision tăng, chữ của họ khác chữ bạn).
-const ENDED_STATUSES: IncidentStatus[] = ["resolved", "failed", "rejected", "expired"];
-const postmortems = new Map<string, PostMortem>();
+const postmortems = new Map(
+  [mocks.postmortem.saved, mocks.postmortem.unused].map((pm) => [pm.incident_id, clone(pm)]),
+);
+const postmortemFixtures = new Map(mocks.knowledge.postmortems.items.map((item) => [item.incident_id, item]));
 
 function requireEnded(id: string): IncidentDetail {
   const inc = store.get(id);
   if (!inc) throw new ApiError(404, "NOT_FOUND", "incident không tồn tại");
-  if (!ENDED_STATUSES.includes(inc.status)) {
+  if (!isIncidentEnded(inc.status)) {
     throw new ApiError(409, "INCIDENT_NOT_ENDED", "Incident chưa kết thúc, chưa có post-mortem");
   }
   return inc;
 }
 
+function postmortemMarkdown(id: string, sections: PostMortem["sections"]): string {
+  const parts = (Object.keys(SECTION_LABEL) as (keyof typeof SECTION_LABEL)[])
+    .map((key) => "## " + SECTION_LABEL[key] + "\n\n" + sections[key]);
+  return ["# Post-mortem " + id, ...parts].join("\n\n") + "\n";
+}
+
 export function mockGetPostMortem(id: string): PostMortem {
   requireActor();
-  requireEnded(id);
-  let pm = postmortems.get(id);
-  if (!pm) {
-    pm = { ...clone(mocks.postmortem.draft), incident_id: id };
-    postmortems.set(id, pm);
-  }
-  return clone(pm);
+  const inc = requireEnded(id);
+  const pm = postmortems.get(id);
+  if (pm) return clone(pm);
+  const rca = inc.rca;
+  const service = rca?.confidence !== "uncertain" ? rca?.root_cause ?? null : null;
+  const sections = {
+    timeline: inc.timeline.map((event) => "- " + event.message).join("\n"),
+    root_cause: rca?.summary ?? "Chưa xác định nguyên nhân gốc.",
+    remediation: "",
+    outcome: "",
+  };
+  return {
+    incident_id: id, status: "draft", revision: 0, sections, markdown: postmortemMarkdown(id, sections),
+    generated_at: nowIso(), saved_by: null, saved_at: null,
+    memory: { use: !!service, service, fault_type: service ? rca?.fault_type ?? null : null, remediation: "unknown" },
+  };
 }
 
 export function mockSavePostMortem(id: string, body: PostMortemUpdate): PostMortem {
@@ -311,17 +331,48 @@ export function mockSavePostMortem(id: string, body: PostMortemUpdate): PostMort
   if (body.base_revision !== current.revision) {
     throw new ApiError(409, "POSTMORTEM_CONFLICT", "Post-mortem đã được người khác lưu, hãy tải lại bản mới");
   }
+  if (body.memory) {
+    const error = memoryServiceError(body.memory);
+    if (error) throw new ApiError(422, "VALIDATION_ERROR", error);
+  }
   const saved: PostMortem = {
     ...current,
     status: "saved",
     revision: current.revision + 1,
     sections: clone(body.sections),
-    markdown: ["# Post-mortem " + id, ...Object.values(body.sections)].join("\n\n") + "\n",
+    markdown: postmortemMarkdown(id, body.sections),
     saved_by: user.username,
     saved_at: nowIso(),
+    memory: clone(body.memory ?? null),
   };
   postmortems.set(id, saved);
   return clone(saved);
+}
+
+/** Cùng kho revision với PUT post-mortem, để quay lại Memory thấy thay đổi vừa lưu. */
+export function mockPostMortemItems(): PostMortemMemoryItem[] {
+  const items: PostMortemMemoryItem[] = [];
+  for (const pm of postmortems.values()) {
+    if (!pm.saved_by || !pm.saved_at) continue;
+    const fixture = postmortemFixtures.get(pm.incident_id);
+    items.push({
+      id: "pm-" + pm.incident_id,
+      incident_id: pm.incident_id,
+      revision: pm.revision,
+      in_memory: pm.memory?.use === true,
+      service: pm.memory?.service ?? null,
+      fault_type: pm.memory?.fault_type ?? null,
+      remediation: pm.memory?.remediation ?? null,
+      content: pm.revision === fixture?.revision ? fixture.content : [pm.sections.root_cause, pm.sections.remediation, pm.sections.outcome].join("\n"),
+      saved_by: pm.saved_by,
+      saved_at: pm.saved_at,
+      incident_status: store.get(pm.incident_id)?.status ?? null,
+      cited_count: fixture?.cited_count ?? 0,
+      last_cited_at: fixture?.last_cited_at ?? null,
+      last_cited_incident_id: fixture?.last_cited_incident_id ?? null,
+    });
+  }
+  return items.sort((a, b) => Date.parse(b.saved_at) - Date.parse(a.saved_at));
 }
 
 /** GET /audit?incident_id=: mock chỉ có bản ghi cho incident đã giải quyết; incident khác trả danh sách rỗng. */

@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { MEMORY_VI } from "@/lib/i18n";
 import type { RejectionMemoryItem, RejectionStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -80,7 +81,7 @@ export function RejectionsTab({
       <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6">
         <div className="flex min-w-0 flex-col gap-(--title-gap)">
           <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
-            Lý do bị từ chối
+            {MEMORY_VI.rejections}
             {loaded ? (
               <span className="text-sm font-normal text-muted-foreground tabular-nums">
                 {rows.length} / {items.length}

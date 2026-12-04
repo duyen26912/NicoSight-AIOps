@@ -91,7 +91,7 @@ def incident_pending() -> IncidentDetail:
         ruled_out=[RuledOut(service="checkoutservice", reason="Lỗi chỉ ở lời gọi tới payment, CPU/memory bình thường",
                             evidence_ids=["t-1"])],
         summary="paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
-        references=["rb-02-memory-oom#phan-biet", "re1-ob-0002"],
+        references=["rb-02-memory-oom#phan-biet", "re1-ob-0002", "pm-inc-9a0b1c2d3e"],
         cost_usd=0.04, tokens=9800, iterations=1,
     )
     # Citation RAG (G4-08): chỉ những ID agent trích VÀ có trong kết quả tra cứu của lượt chạy (Verifier).
@@ -103,6 +103,9 @@ def incident_pending() -> IncidentDetail:
                  excerpt="## Dấu hiệu ở service gốc\n- memory: tăng rất mạnh (z=+99, ×45.36 so với nền)\n"
                          "- CPU: tăng rất mạnh (z=+99, ×7.38 so với nền)",
                  location="rcaeval:re1-ob/re1-ob-0002", score=0.9133),
+        Citation(source="postmortem", ref="pm-inc-9a0b1c2d3e", title="Post-mortem inc-9a0b1c2d3e · cartservice",
+                 excerpt="Ở incident trước, cartservice bị kill từ bên ngoài. Cách xử lý đã xác nhận: khởi động lại Deployment.",
+                 location="incident:inc-9a0b1c2d3e"),
     ]
     rca = RCAResult(
         incident_id=inc_id, mode="live", root_cause="paymentservice", fault_type="mem", confidence="high",
@@ -293,6 +296,14 @@ def incident_resolved() -> IncidentDetail:
     )
 
 
+def incident_expired() -> IncidentDetail:
+    return IncidentDetail(
+        id="inc-0a1b2c3d4e", status="expired", severity="warning", services=["frontend"],
+        opened_at=t(-2040), last_alert_at=t(-2039),
+        timeline=[TimelineEvent(at=t(-2010), kind="proposal_expired", message="Đề xuất quá hạn duyệt")],
+    )
+
+
 def audit_log() -> AuditLog:
     rows = [
         (t(-55), "sre2", "proposal.submit", "p_9c0d1e2f", "ok", {}),
@@ -360,18 +371,23 @@ def postmortems() -> tuple[PostMortem, PostMortem]:
     return draft, saved
 
 
-def knowledge_postmortems() -> PostMortemMemoryPage:
-    """`GET /knowledge/postmortems` (G5-29.1): post-mortem đã lưu ở trên + một cái không dùng làm kinh nghiệm."""
+def postmortem_unused() -> PostMortem:
+    inc = incident_expired()
+    sections = PostMortemSections(timeline="- Đề xuất quá hạn duyệt", root_cause="Chưa xác định nguyên nhân gốc.",
+                                  remediation="_Không có._", outcome="Đề xuất chưa được thực thi.")
+    return PostMortem(incident_id=inc.id, status="saved", revision=2, sections=sections,
+                      markdown=render_markdown(inc.id, sections), generated_at=t(-2010), saved_by="sre1",
+                      saved_at=t(-2000), memory=PostMortemMemory(use=False))
+
+
+def knowledge_postmortems(saved: PostMortem, unused: PostMortem) -> PostMortemMemoryPage:
     from src.services.knowledge_catalog import _pm_item
 
-    _, saved = postmortems()
-    other = PostMortemSections(timeline="- …", root_cause="- **Service gốc:** chưa xác định, agent trả Uncertain",
-                               remediation="_Không có._", outcome="- **Trạng thái cuối:** Đề xuất quá hạn duyệt")
     rows = [
         (saved.incident_id, saved.revision, saved.sections.model_dump(), saved.memory.model_dump(), saved.saved_by,
          saved.saved_at, "resolved", 1, t(-5), "inc-7f3a9c21d0"),
-        ("inc-0a1b2c3d4e", 2, other.model_dump(), PostMortemMemory(use=False).model_dump(), "sre1", t(-2000),
-         "expired", 0, None, None),
+        (unused.incident_id, unused.revision, unused.sections.model_dump(), unused.memory.model_dump(), unused.saved_by,
+         unused.saved_at, "expired", 0, None, None),
     ]
     items = [_pm_item(r) for r in rows]
     return PostMortemMemoryPage(items=items, total=len(items), limit=50, offset=0)
@@ -501,6 +517,7 @@ def build() -> dict[str, object]:
         "incident.uncertain": incident_uncertain(),
         "incident.no_action": incident_no_action(),  # G5-20: vào danh sách để UI thấy badge "Cần người xử lý"
         "incident.resolved": incident_resolved(),
+        "incident.expired": incident_expired(),
     }
     dump = lambda m: m.model_dump(mode="json")  # noqa: E731
     out: dict[str, object] = {name: dump(d) for name, d in details.items()}
@@ -526,12 +543,14 @@ def build() -> dict[str, object]:
     out["audit"] = dump(audit_log())
     out["audit.incident.resolved"] = dump(incident_audit())
     draft, saved = postmortems()
+    unused = postmortem_unused()
     out["postmortem.draft"] = dump(draft)
     out["postmortem.saved"] = dump(saved)
+    out["postmortem.unused"] = dump(unused)
     out["finops.summary"] = dump(finops_summary())
     out["knowledge.summary"] = dump(knowledge_summary())
     out["knowledge.rejections"] = dump(knowledge_rejections())
-    out["knowledge.postmortems"] = dump(knowledge_postmortems())
+    out["knowledge.postmortems"] = dump(knowledge_postmortems(saved, unused))
     runbooks, runbook = knowledge_runbooks()
     out["knowledge.runbooks"] = [dump(r) for r in runbooks]
     out["knowledge.runbook.rb-02-memory-oom"] = dump(runbook)

@@ -199,6 +199,10 @@
     messages, 0 lần tra memory live. Không chạy lại Dev bằng LLM thật.
   - Trang Memory: thêm tab Post-mortem (G5-29.2), **giữ** tab lý do bị từ chối (kinh nghiệm về hành động, có thu hồi;
     post-mortem là kinh nghiệm về sự cố, sửa bằng revision mới).
+- **05/12 — G5-29.2:** Kho tri thức mở tab Post-mortem mặc định. SRE xác nhận service gốc, loại lỗi và hiệu quả xử lý khi
+  lưu, với ô dùng làm kinh nghiệm tắt sẵn ở bản nháp. Form luôn nhắc về việc chọn dùng kết quả thử nghiệm chaos vì
+  API incident không có dấu hiệu đáng tin cậy cho mọi cách tiêm lỗi. Team Lead chỉ xem. Citation mở thẳng tab Post-mortem
+  của incident nguồn, chấp nhận cả ref có hậu tố `#…`.
 - **04/12 — G5-27, `rollout_undo` vào allowlist HITL (S6, PRD v2.26 E.4, Track B nhóm V S109–S116; ref G5-26):**
   - Vì sao: đợt live bd1 (report C.3) agent đúng 3/3 và trích đúng bản deploy lỗi, nhưng 3/3 kết thúc `no_safe_action`:
     restart / scale / xoá pod không bỏ được thay đổi nằm trong pod template (`EXTRA_LATENCY` vẫn còn). Có undo thì khép

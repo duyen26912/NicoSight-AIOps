@@ -12,6 +12,7 @@ import type {
   IncidentStatus,
   ProposalAction,
   ProposalStatus,
+  RemediationEffect,
   Severity,
 } from "@/lib/types";
 
@@ -68,6 +69,22 @@ export const EVIDENCE_SOURCE_VI: Record<EvidenceSource, string> = {
   topology: "Topology",
   changes: "Thay đổi",
 };
+
+export const REMEDIATION_EFFECT_VI: Record<RemediationEffect, string> = {
+  effective: "Có hiệu quả",
+  not_effective: "Không hiệu quả",
+  unknown: "Chưa rõ hiệu quả",
+};
+
+export const MEMORY_VI = {
+  postmortems: "Post-mortem",
+  rejections: "Đề xuất bị từ chối",
+  used: "Đang dùng",
+  unused: "Không dùng",
+  service: "Service gốc",
+  faultType: "Loại lỗi",
+  remediation: "Hiệu quả xử lý",
+} as const;
 
 /** Hành động trong allowlist — thuật ngữ Kubernetes giữ tiếng Anh. */
 export const ACTION_VI: Record<ProposalAction, string> = {

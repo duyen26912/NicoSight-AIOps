@@ -6,6 +6,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ### Thêm
 
+- Xem post-mortem đã lưu trong Kho tri thức và mở bản gốc từ nguồn tham khảo của RCA. SRE có thể xác nhận cách xử lý và chọn dùng bản đó cho các lần chẩn đoán live sau (G5-29.2).
 - Mở “Có gì mới” từ sidebar hoặc Cài đặt để xem lịch sử phát hành và nhận biết bản đang chạy (G5-38, [#203](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/203)).
 - Trợ lý AI đọc quá trình chẩn đoán và tìm các incident live tương tự đã kết thúc, kèm kết quả xử lý (G5-34, [#200](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/200)).
 - Đề xuất khắc phục cho biết service và số pod bị ảnh hưởng, nguy cơ rớt request và thời gian dự kiến (G5-35, [#194](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/194)).
