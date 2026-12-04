@@ -129,6 +129,19 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **04/12 — G5-35, blast radius + ước lượng thời gian cho đề xuất HITL (PRD F5 P1, v2.30):**
+  - Vấn đề: người duyệt hỏi "chạy bây giờ ảnh hưởng gì, bao lâu xong?" mà `blast_radius` luôn trống (card hiện
+    "Chưa ước lượng (P1)").
+  - Tính bằng code lúc tạo đề xuất (`src/hitl/blast_radius.py`, không LLM): caller bắc cầu trên topology live + cạnh
+    tĩnh của profile; số pod; có rớt request không theo strategy + readinessProbe (ghi giả định); thời gian theo thứ tự
+    (1) median các lần cùng target + action đã chạy qua HITL, (2) lần rollout gần nhất đọc từ K8s, (3) ước lượng thô từ
+    readinessProbe; thiếu thì để trống và nói thiếu. Mỗi số kèm cơ sở tính.
+  - Cân nhắc nguồn thời gian ngoài HITL: sổ `change_events` chỉ có lúc rollout bắt đầu, không có lúc xong. Không cho
+    watcher ghi thêm lúc xong (poll 30 s ≈ chính thời lượng cần đo; sổ này là evidence của agent, sát agent freeze).
+    Chọn đọc thẳng K8s: ReplicaSet mới nhất tạo → `Progressing/NewReplicaSetAvailable`; bỏ revision 1 và ReplicaSet
+    dùng lại sau undo (testing 04/12: frontend rev 2 mất 13 s, probe ước lượng thô ~20 s).
+  - Chỉ thông tin: không đổi policy / allowlist / SoD; lỗi K8s / topology không chặn tạo đề xuất (Track B S122–S123).
+    Topology đọc ngoài lock / transaction DB. Lưu trong JSON `proposals.data` nên không cần migration.
 - **04/12 — G5-30, sổ quá trình chẩn đoán (PRD E.10, v2.29; backend trước agent freeze, giao diện G5-31):**
   - Vấn đề: ngoài Langfuse không có cách xem agent đã làm gì cho một incident; tab Timeline chỉ có mốc thô. Langfuse
     là hệ thống khác, đọc JSON, không có khi tắt key.

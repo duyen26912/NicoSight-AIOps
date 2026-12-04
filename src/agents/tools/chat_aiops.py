@@ -115,8 +115,7 @@ def _proposal_facts(p) -> list[str]:
     if p.dry_run is not None:
         facts.append("dry-run đạt" if p.dry_run.ok else f"dry-run lỗi: {_one_line(p.dry_run.output, 160)}")
     if p.blast_radius is not None:
-        facts.append(f"phạm vi ảnh hưởng: {', '.join(p.blast_radius.services) or 'không service nào khác'}, "
-                     f"{p.blast_radius.pods} pod")
+        facts += _blast_facts(p.blast_radius)
     if p.rollback:
         facts.append(f"hoàn tác: {_one_line(p.rollback, 160)}")
     if p.status == "pending" and p.expires_at:
@@ -124,6 +123,24 @@ def _proposal_facts(p) -> list[str]:
     if p.error:
         facts.append(f"lỗi khi chạy: {_one_line(p.error, 160)}")
     return facts
+
+
+DISRUPTION_VI = {"none": "không rớt request", "brief": "có thể rớt request trong chốc lát", "unknown": "chưa rõ có rớt request không"}
+
+
+def _blast_facts(b) -> list[str]:
+    """Blast radius (G5-35) kèm cơ sở tính, để chat trả lời "ảnh hưởng gì, bao lâu xong" bằng số đã tính, không tự đoán."""
+    services = ", ".join(b.services) or "không service nào khác"
+    out = [f"service bị ảnh hưởng: {services}" + (f" ({_one_line(b.services_basis, 120)})" if b.services_basis else "")]
+    if b.pods is None:
+        out.append("số pod: không đọc được Deployment")
+    else:
+        out.append(f"số pod: {b.pods} → {b.pods_after}" if b.pods_after is not None else f"số pod bị ảnh hưởng: {b.pods}")
+    out.append(f"gián đoạn: {DISRUPTION_VI.get(b.disruption, b.disruption)}"
+               + (f" ({_one_line(b.disruption_basis, 200)})" if b.disruption_basis else ""))
+    when = f"~{b.estimate_seconds} s" if b.estimate_seconds is not None else "chưa ước lượng được"
+    out.append(f"thời gian ước lượng: {when}" + (f" ({_one_line(b.estimate_basis, 160)})" if b.estimate_basis else ""))
+    return out
 
 
 def _list_active_alerts(ctx: ChatContext, service: str | None = None, limit: int = 20) -> str:

@@ -37,6 +37,7 @@ from functools import lru_cache
 from typing import Literal, Protocol
 
 from src.config import get_settings
+from src.hitl.blast_radius import DeploymentInfo, LastRollout, Probe, resolve_int_or_percent
 from src.hitl.dry_run import restart_patch, scale_patch, undo_patch, undo_template
 from src.models.proposal import (
     ALLOWED_ACTIONS,
@@ -48,7 +49,7 @@ from src.models.proposal import (
     protected_reason,
     undo_pinned,
 )
-from src.services.change_log import revision_of, template_diff
+from src.services.change_log import REVISION_HISTORY, revision_of, template_diff
 
 logger = logging.getLogger("itops.hitl.executor")
 
@@ -87,6 +88,10 @@ class Executor(Protocol):
 
     def undo_plan(self, target: str) -> UndoPlan | None:
         """rollout_undo: revision hiện tại + revision ngay trước còn ReplicaSet; None nếu không có revision trước."""
+        ...
+
+    def deployment_info(self, target: str) -> DeploymentInfo | None:
+        """Blast radius (G5-35): replicas, strategy, readinessProbe, lần rollout gần nhất. Chỉ đọc; None nếu lỗi."""
         ...
 
     def dry_run(self, proposal: Proposal) -> DryRunResult: ...
@@ -187,6 +192,15 @@ class K8sExecutor:
             return None
         pods.sort(key=lambda p: (_is_ready(p), -_restarts(p), p.metadata.creation_timestamp or _now()))
         return pods[0].metadata.name
+
+    # ----- blast radius (G5-35, chỉ đọc) -----
+    def deployment_info(self, target: str) -> DeploymentInfo | None:
+        try:
+            dep, cur, owned = self._revisions(target)
+        except Exception as e:
+            logger.warning("Không đọc được Deployment %s cho blast radius: %s", target, e)
+            return None
+        return deployment_info_of(dep, cur, owned)
 
     # ----- dry-run -----
     def dry_run(self, proposal: Proposal) -> DryRunResult:
@@ -427,6 +441,53 @@ def rollout_state(dep) -> tuple[bool, str, bool]:
     return True, f"rollout xong, {available}/{spec_replicas} replica available", False
 
 
+def deployment_info_of(dep, cur: int, owned: list) -> DeploymentInfo:
+    """V1Deployment (+ ReplicaSet do nó sở hữu, sắp theo revision) → `DeploymentInfo`. Hàm thuần để test."""
+    spec_replicas = dep.spec.replicas if dep.spec.replicas is not None else 1
+    strategy = dep.spec.strategy
+    kind = (strategy.type if strategy else None) or "RollingUpdate"
+    ru = strategy.rolling_update if strategy else None
+    surge = resolve_int_or_percent(ru.max_surge if ru else None, spec_replicas, round_up=True)
+    unavailable = resolve_int_or_percent(ru.max_unavailable if ru else None, spec_replicas, round_up=False)
+    if kind == "RollingUpdate" and surge == 0 and unavailable == 0:
+        unavailable = 1  # như Deployment controller: không thể cả hai bằng 0
+    pod_spec = dep.spec.template.spec if dep.spec.template else None
+    containers = (pod_spec.containers or []) if pod_spec else []
+    rp = containers[0].readiness_probe if containers else None
+    probe = Probe(rp.initial_delay_seconds or 0, rp.period_seconds or 10, rp.success_threshold or 1) if rp else None
+    return DeploymentInfo(
+        replicas=spec_replicas,
+        ready=(dep.status.ready_replicas or 0) if dep.status else 0,
+        strategy=kind,
+        max_surge=surge if kind == "RollingUpdate" else 0,
+        max_unavailable=unavailable if kind == "RollingUpdate" else spec_replicas,
+        probe=probe,
+        last_rollout=last_rollout(dep, cur, owned),
+    )
+
+
+def last_rollout(dep, cur: int, owned: list) -> LastRollout | None:
+    """Thời gian lần rollout gần nhất: ReplicaSet revision `cur` tạo lúc nào → Deployment báo `Progressing` với reason
+    `NewReplicaSetAvailable` (lastUpdateTime) và message nêu đúng ReplicaSet đó. Bỏ qua (None) khi: revision 1 (lần
+    tạo Deployment, gồm cả kéo image), ReplicaSet được dùng lại sau undo (annotation `revision-history`:
+    creationTimestamp là lúc tạo lần đầu), rollout chưa xong, hoặc khoảng thời gian bất thường (≤ 0 hay > 1 giờ)."""
+    if cur <= 1:
+        return None
+    rs = next((r for r in owned if revision_of(r) == cur), None)
+    if rs is None or (rs.metadata.annotations or {}).get(REVISION_HISTORY):
+        return None
+    created = rs.metadata.creation_timestamp
+    cond = next((c for c in (dep.status.conditions or []) if c.type == "Progressing"), None) if dep.status else None
+    if created is None or cond is None or cond.reason != "NewReplicaSetAvailable" or cond.last_update_time is None:
+        return None
+    if f'"{rs.metadata.name}"' not in (cond.message or ""):  # message: ReplicaSet "<tên>" has successfully progressed.
+        return None
+    seconds = (cond.last_update_time - created).total_seconds()
+    if not 0 < seconds <= 3600:
+        return None
+    return LastRollout(seconds=seconds, revision=cur)
+
+
 def _controller(meta, kind: str) -> str | None:
     """Tên owner kiểu `kind` có controller=true, None nếu không có."""
     for ref in meta.owner_references or []:
@@ -491,6 +552,12 @@ class FakeExecutor:
             return None
         cur = self.revisions.get(target, 2)
         return UndoPlan(cur, cur - 1, "server: env -FAKE_FLAG") if cur > 1 else None
+
+    def deployment_info(self, target: str) -> DeploymentInfo | None:
+        if target in self.missing:
+            return None
+        n = self.replicas.get(target, 1)
+        return DeploymentInfo(replicas=n, ready=n, max_surge=1, max_unavailable=0, probe=Probe(0, 10, 1))
 
     def dry_run(self, proposal: Proposal) -> DryRunResult:
         guard(proposal)

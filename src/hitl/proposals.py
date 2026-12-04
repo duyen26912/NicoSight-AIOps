@@ -30,12 +30,14 @@ from functools import lru_cache
 from typing import Protocol
 
 from src.config import get_settings
-from src.hitl import policy
+from src.evidence.known_topology import with_known_edges
+from src.evidence.topology import ServiceGraph, build_service_graph
+from src.hitl import blast_radius, policy
 from src.hitl.audit import AuditLog, get_audit_log
 from src.hitl.executor import ActionNotAllowedError, ExecutionResult, Executor, get_executor
 from src.hitl.policy import PolicyError
 from src.hitl.rollback import rollback_plan
-from src.models.proposal import DryRunResult, Proposal, ProposalCreate, Recheck
+from src.models.proposal import BlastRadius, DryRunResult, Proposal, ProposalCreate, Recheck
 from src.services import events
 from src.services.db import ProposalRepository, get_database
 from src.services.rejection_memory import RejectionMemory, build_record
@@ -123,6 +125,7 @@ class ProposalService:
         clock: Callable[[], datetime] = _now,
         runner: Runner = thread_runner,
         memory: RejectionSink | None = None,
+        topology: Callable[[], ServiceGraph | None] | None = None,
     ):
         # `is None` (không dùng `or`): AuditLog rỗng có len 0 nên bị coi là falsy.
         self.audit = audit if audit is not None else get_audit_log()
@@ -132,6 +135,8 @@ class ProposalService:
         self._clock = clock
         self._runner = runner
         self.memory = memory  # G4-10: lưu lý do reject vào kho tri thức (None = không lưu, vd. chạy không DB)
+        # G5-35: topology live (đã bù cạnh tĩnh) cho blast radius; None / lỗi → chỉ call graph tĩnh của app profile.
+        self.topology = topology
         self._lock = threading.RLock()
 
     @contextmanager
@@ -192,6 +197,27 @@ class ProposalService:
         ensure = getattr(self.incidents, "ensure_commander", None)
         return bool(ensure(incident_id, actor)) if ensure is not None else False
 
+    def _blast_graph(self) -> tuple[ServiceGraph, bool]:
+        """(graph, có phải topology live). Lỗi / không có provider → call graph tĩnh của app profile."""
+        if self.topology is not None:
+            try:
+                graph = self.topology()
+                if graph is not None and graph.edges:
+                    return graph, True
+            except Exception as e:
+                logger.warning("Không đọc được topology live cho blast radius: %s", e)
+        return with_known_edges(build_service_graph([], include_root=False)), False
+
+    def _blast_radius(self, p: Proposal, graph: tuple[ServiceGraph, bool]) -> BlastRadius | None:
+        """G5-35: chỉ thông tin cho người duyệt. Mọi lỗi → None (card ghi "chưa ước lượng"), không chặn tạo đề xuất."""
+        try:
+            info = getattr(self.executor, "deployment_info", None)
+            dep = info(p.target) if info is not None else None
+            return blast_radius.estimate(p, graph[0], dep, self.store.all(), live_topology=graph[1])
+        except Exception:
+            logger.exception("Không tính được blast radius cho đề xuất %s", p.id)
+            return None
+
     def _incident_status(self, incident_id: str) -> str | None:
         return self.incidents.incident_status(incident_id) if self.incidents else "new"
 
@@ -228,12 +254,13 @@ class ProposalService:
     ) -> Proposal:
         """`expected_from_revision` (chỉ agent, rollout_undo): revision của thay đổi agent trích làm căn cứ. Deployment
         không còn ở revision đó (đã có thay đổi khác, vd. bản undo HITL) → dry-run lỗi, không gửi duyệt được (G5-28)."""
+        graph = self._blast_graph()  # đọc Prometheus NGOÀI lock / transaction DB
         with self._guard():
-            return self._create(incident_id, body, actor, role, rationale, expected_from_revision)
+            return self._create(incident_id, body, actor, role, rationale, expected_from_revision, graph)
 
     def _create(
         self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = "",
-        expected_from_revision: int | None = None,
+        expected_from_revision: int | None = None, graph: tuple[ServiceGraph, bool] | None = None,
     ) -> Proposal:
         action = "proposal.create"
         self.expire_due()
@@ -275,6 +302,7 @@ class ProposalService:
                 p.dry_run = self.executor.dry_run(p)
         except ActionNotAllowedError as e:  # executor kiểm allowlist lần nữa
             raise self._fail(actor, role, action, incident_id, PolicyError(403, "ACTION_NOT_ALLOWED", str(e))) from e
+        p.blast_radius = self._blast_radius(p, graph or self._blast_graph())
         self._save(p)
         self.audit.append(
             actor,
@@ -502,11 +530,12 @@ class _IncidentServiceGateway:
 @lru_cache
 def get_proposal_service() -> ProposalService:
     """Service của tiến trình. Test thay bằng `app.dependency_overrides[get_proposal_service]`."""
-    from src.services.incident_service import get_incident_service
+    from src.services.incident_service import get_incident_service, live_topology
 
     settings = get_settings()
+    topology = live_topology if settings.datasource_mode == "live" else None  # G5-35: blast radius
     if not settings.database_url:
-        return ProposalService(incidents=_IncidentServiceGateway(get_incident_service()))
+        return ProposalService(incidents=_IncidentServiceGateway(get_incident_service()), topology=topology)
     database = get_database(settings.database_url)
     return ProposalService(incidents=_IncidentServiceGateway(get_incident_service()), store=ProposalRepository(database),
-                           memory=RejectionMemory(database))
+                           memory=RejectionMemory(database), topology=topology)

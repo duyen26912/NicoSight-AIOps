@@ -38,6 +38,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { BlastRadiusView } from "./blast-radius";
 import type { DetailTab } from "./detail-view";
 import { useNow } from "./hooks";
 import { chatChips } from "./overview";
@@ -704,6 +705,9 @@ function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
             <span className="text-muted-foreground">Chưa chạy</span>
           )}
         </Fact>
+        <Fact label="Phạm vi ảnh hưởng">
+          <BlastRadiusView p={p} />
+        </Fact>
         <Fact label="Hoàn tác">{p.rollback || "—"}</Fact>
       </dl>
       {p.status === "draft" || p.status === "pending" ? (
@@ -724,6 +728,9 @@ function ApproveDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
         <Fact label="Gửi duyệt">{p.requester ? `${p.requester} · ${formatDateTime(p.submitted_at)}` : "Chưa gửi"}</Fact>
         <Fact label="Người duyệt">
           {p.approver ? `${p.approver} · ${formatDateTime(p.decided_at)}` : p.status === "pending" ? "Đang chờ Team Lead" : "—"}
+        </Fact>
+        <Fact label="Nếu duyệt">
+          <BlastRadiusView p={p} />
         </Fact>
         {p.comment ? <Fact label="Ghi chú">{p.comment}</Fact> : null}
         {p.reject_reason ? <Fact label="Lý do từ chối">{p.reject_reason}</Fact> : null}
