@@ -89,13 +89,41 @@ def _get_incident(ctx: ChatContext, incident_id: str) -> str:
     for p in proposals[:5]:
         who = ", ".join(x for x in (f"gửi {p.requester}" if p.requester else "", f"duyệt / từ chối {p.approver}"
                                      if p.approver else "") if x)
-        out.append(f"- {p.id} {p.action} {p.target}{f' → {p.replicas}' if p.replicas else ''}: {p.status}"
+        scale = f" {p.previous_replicas} → {p.replicas}" if p.previous_replicas is not None and p.replicas else \
+            (f" → {p.replicas}" if p.replicas else "")
+        out.append(f"- {p.id} {p.action} {p.target}{scale}: {p.status}"
                    + (f" ({who})" if who else "")
                    + (f"; lý do từ chối: {_one_line(p.reject_reason, 160)}" if p.reject_reason else ""))
+        out.append("  " + "; ".join(_proposal_facts(p)))  # G5-33: vì sao đề xuất + kiểm tra an toàn
+    rec = rca.recommendation if rca is not None else None
+    if not proposals and rec is not None:  # agent khuyến nghị nhưng chưa thành đề xuất (vd. replay, tạo lỗi)
+        out.append(f"Khuyến nghị của chẩn đoán (chưa thành đề xuất): {rec.action} {rec.target}"
+                   + (f" → {rec.replicas}" if rec.replicas else "")
+                   + (f"; lý do: {_one_line(rec.rationale, 300)}" if rec.rationale else ""))
     events = sorted(inc.timeline, key=lambda e: e.at)[-10:]
     out.append("Timeline (10 mốc cuối):")
     out += [f"- {_ts(e.at)} {e.kind}: {_one_line(e.message, 160)}" for e in events]
     return "\n".join(out)
+
+
+def _proposal_facts(p) -> list[str]:
+    """Chi tiết một đề xuất cho chat (G5-33): ai tạo, vì sao, dry-run, phạm vi ảnh hưởng, hoàn tác, hạn duyệt — để trả lời
+    "vì sao đề xuất lệnh này?" bằng lý do đã ghi, không tự suy."""
+    facts = ["NicoSight (agent) tạo từ kết luận chẩn đoán" if p.created_by == "agent" else f"{p.created_by} tự tạo"]
+    if p.rationale:
+        facts.append(f"lý do: {_one_line(p.rationale, 300)}")
+    if p.dry_run is not None:
+        facts.append("dry-run đạt" if p.dry_run.ok else f"dry-run lỗi: {_one_line(p.dry_run.output, 160)}")
+    if p.blast_radius is not None:
+        facts.append(f"phạm vi ảnh hưởng: {', '.join(p.blast_radius.services) or 'không service nào khác'}, "
+                     f"{p.blast_radius.pods} pod")
+    if p.rollback:
+        facts.append(f"hoàn tác: {_one_line(p.rollback, 160)}")
+    if p.status == "pending" and p.expires_at:
+        facts.append(f"hết hạn duyệt {_ts(p.expires_at)}")
+    if p.error:
+        facts.append(f"lỗi khi chạy: {_one_line(p.error, 160)}")
+    return facts
 
 
 def _list_active_alerts(ctx: ChatContext, service: str | None = None, limit: int = 20) -> str:
