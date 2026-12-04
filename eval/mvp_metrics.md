@@ -91,7 +91,7 @@ Runner MVP-20 không tự duyệt, nên các số này lấy từ những lần 
 
 ### Eval agent chat chỉ đọc (G4-22)
 
-Chấm agent chat (`POST /api/v1/chat`) trên `eval/datasets/chat_eval.jsonl`: 24 case + 2 case self-test của bộ chấm,
+Chấm agent chat (`POST /api/v1/chat`) trên `eval/datasets/chat_eval.jsonl`: 27 case (G5-34 thêm 3 case scope: IC, quá trình chẩn đoán, incident tương tự) + 2 case self-test của bộ chấm,
 thế giới giả trong bộ nhớ (`eval/chat/world.py`), bộ chấm tất định (`eval/chat/grader.py`, không LLM). Chạy:
 `python eval/run_eval.py` (offline, mặc định, CI) hoặc `--live` (model thật). Ngưỡng: mục `chat_offline` /
 `chat_live` của `thresholds.yaml`. **Case pass ⇔ mọi check gate pass**; self-test không tính vào chỉ số.
