@@ -19,14 +19,14 @@
  "annotations": {
   "list": [
    {
-    "name": "Critical alerts",
+    "name": "SEV0/SEV1 alerts",
     "datasource": {
      "type": "prometheus",
      "uid": "prometheus"
     },
     "enable": true,
     "iconColor": "red",
-    "expr": "ALERTS{alertstate=\"firing\", severity=\"critical\"}",
+    "expr": "ALERTS{alertstate=\"firing\", severity=~\"critical|error\"}",
     "step": "30s",
     "titleFormat": "{{alertname}}",
     "textFormat": "{{service}}",

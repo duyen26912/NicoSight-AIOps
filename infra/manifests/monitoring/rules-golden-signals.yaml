@@ -7,6 +7,9 @@
 # frontend has no instrumented caller, so it uses its own server spans.
 #
 # Baselines measured 2026-11-11 (p99): checkout ~200ms, frontend ~75ms, others <60ms.
+#
+# Severity (G5-37, PRD 8.3 "Mức độ"): critical = SEV0 người dùng thấy lỗi trên site (chỉ rule frontend 5xx /
+# error budget) · error = SEV1 một service lỗi / chết · warning = SEV2 suy giảm · info = SEV3 thông tin.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -47,14 +50,14 @@ spec:
         - alert: ServiceErrorRateHigh
           expr: aiops:service_error_ratio:1m > 0.01 and on (service) aiops:service_request_rate:1m > 0.02
           for: 1m
-          labels: { severity: critical, signal: errors }
+          labels: { severity: error, signal: errors }
           annotations:
             summary: "{{ $labels.service }} error rate {{ $value | humanizePercentage }} > 1%"
 
         - alert: ServiceLatencyP99High
           expr: aiops:service_latency_p99_seconds:2m{service=~"frontend|checkoutservice"} > 0.8
           for: 1m
-          labels: { severity: critical, signal: latency }
+          labels: { severity: error, signal: latency }
           annotations:
             summary: "{{ $labels.service }} p99 {{ $value | humanizeDuration }} > 800ms"
 

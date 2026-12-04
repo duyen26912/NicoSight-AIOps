@@ -32,6 +32,9 @@ from src.models.rca import Confidence, RCAResult
 AlertSource = Literal["alertmanager", "pagerduty", "anomaly"]
 AlertStatus = Literal["firing", "resolved"]
 Severity = Literal["critical", "error", "warning", "info"]
+# Mã SEV hiển thị (PRD 8.3, G5-37; SEV0 nặng nhất). Prompt RCA dùng mã này thay giá trị API: giá trị `error`
+# dễ bị LLM đọc như alert về lỗi (signal errors) dù alert là latency.
+SEVERITY_SEV: dict[str, str] = {"critical": "SEV0", "error": "SEV1", "warning": "SEV2", "info": "SEV3"}
 IncidentStatus = Literal[
     "new", "diagnosing", "uncertain", "awaiting_approval", "executing", "resolved", "rejected", "expired", "failed"
 ]

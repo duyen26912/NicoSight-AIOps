@@ -13,6 +13,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ### Thay đổi
 
+- Chia lại mức độ alert theo SEV0–SEV3 theo ảnh hưởng tới người dùng: SEV0 chỉ còn lỗi người dùng thấy trên site, lỗi hoặc pod hỏng của một service là SEV1. Agent đọc mức độ theo mã SEV khi chẩn đoán (G5-37, [#205](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/205)).
 - Sắp xếp lại menu, thêm lối tắt Duyệt đề xuất, rút gọn thông tin phiên bản và hiển thị mã SEV0–SEV3 trên dashboard (G5-36, [#202](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/202)).
 - Làm gọn trang chi tiết incident, màn hình đăng nhập và luồng chọn kịch bản chaos (G5-36, [#202](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/202)).
 
