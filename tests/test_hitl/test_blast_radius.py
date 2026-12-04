@@ -124,6 +124,27 @@ def test_history_keeps_only_most_recent_runs():
     assert br.estimate(prop(), static_graph(), dep(), history).estimate_samples == br.HISTORY_MAX
 
 
+def test_scale_to_same_count_has_no_estimate_even_with_history():
+    # Lỗi thấy trên testing 04/12: scale 2 → 2 lấy thời gian của một lần scale lên trước đó.
+    history = [done("scale", seconds=2, replicas=2, previous_replicas=1)]
+    b = br.estimate(prop("scale", replicas=2), static_graph(), dep(replicas=2), history)
+    assert (b.estimate_seconds, b.estimate_samples) == (None, 0)
+    assert b.estimate_basis == "giữ nguyên 2 replica: không có gì phải chờ"
+
+
+def test_scale_down_uses_scale_down_history_against_current_replicas():
+    history = [done("scale", seconds=25, replicas=3, previous_replicas=1),
+               done("scale", seconds=4, replicas=1, previous_replicas=3)]
+    b = br.estimate(prop("scale", replicas=1), static_graph(), dep(replicas=2), history)
+    assert (b.estimate_seconds, b.estimate_samples) == (4, 1)
+
+
+def test_scale_history_ignored_when_deployment_unreadable():
+    history = [done("scale", seconds=25, replicas=2, previous_replicas=1)]
+    b = br.estimate(prop("scale", replicas=2), static_graph(), None, history)
+    assert b.estimate_seconds is None and b.estimate_basis.startswith("thiếu dữ liệu")
+
+
 def test_scale_history_matches_direction():
     history = [done("scale", seconds=25, replicas=2, previous_replicas=1),
                done("scale", seconds=3, replicas=1, previous_replicas=2)]
