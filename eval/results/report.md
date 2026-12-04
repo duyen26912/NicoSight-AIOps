@@ -346,11 +346,24 @@ Giới hạn đã thấy:
 
 - Tóm tắt thay đổi của cả 3 lần ghi «rollout undo: dùng lại template cũ (server: env +EXTRA_LATENCY)»: template
   trùng revision của lần thử dev 14:07 nên Kubernetes dùng lại ReplicaSet cũ, bộ phân loại coi mọi lần dùng lại là undo.
-  Agent vẫn trích đúng; cách ghi được sửa ở PR riêng (không đổi số đo ở đây).
+  Agent vẫn trích đúng. Đã sửa ở #181: ghi «dùng lại template của revision N (rollout undo hoặc áp lại cấu hình cũ)»
+  và giữ loại thay đổi theo diff (`env`). Số đo ở đây là trước bản sửa.
 - Lần thử dev 14:07 (không tính) tạo 2 incident cho một lần tiêm: alert warning của `productcatalogservice` firing từ
   14:08:57 nhưng backend nhận lúc 14:20:07, sau khi incident đầu đã resolved. Không lặp lại trong `bd1`.
 - Live, mốc `first_anomaly_at` của ranking có thể sớm hơn lỗi thật vài phút (nhiễu IQR khi p99 gần như phẳng), nên
   bằng chứng thay đổi so với alert đầu tiên của incident (#178). Không sửa ranking trước freeze vì nó là đầu vào Track A.
+
+Nguồn dữ liệu thay đổi và phạm vi chưa làm (G5-26, PRD E.3):
+
+- Sổ `change_events` có hai nguồn: watcher đọc Deployment / ReplicaSet của `boutique` qua `rca-reader` mỗi 30 giây
+  (revision: image, **tên** biến env, resources, restart, dùng lại template; scale), và webhook `POST /api/v1/changes`
+  (token riêng) cho nguồn ngoài K8s. Hiện chỉ CD (`deploy.yml`) gửi qua webhook. Đổi ConfigMap / Secret không đổi pod
+  template, scale lúc backend tắt, và hệ thống ngoài cụm không gửi webhook thì sổ không thấy.
+- Replay (Track A) không có sổ: 30 case Dev và đợt Test không dùng change event.
+- **S5** chưa làm: change event không vào ranking RRF. Dev RCAEval không có change event để tune, nên chỉ làm bằng chứng
+  cho agent.
+- **S6** chưa làm: `rollout_undo` không nằm trong allowlist HITL (E.4). Khi bản deploy lỗi là nguyên nhân, agent kết
+  luận `no_safe_action` và giao SRE hoàn tác bằng tay.
 <!-- G5-26.3:END -->
 
 ### C.2 Quiet 8 giờ (false positive) — chờ
