@@ -115,7 +115,7 @@ export function NoActionBox({ rca }: { rca: RCAResult }) {
         <UserRoundCogIcon className="size-4" aria-hidden />
         Đã xác định nguyên nhân · Không có thao tác an toàn trong allowlist
       </p>
-      <p className="mt-1 text-xs font-medium text-muted-foreground">{NO_ACTION_REASON_LABEL[na.reason] ?? na.reason}</p>
+      <p className="mt-(--title-gap) text-xs font-medium text-muted-foreground">{NO_ACTION_REASON_LABEL[na.reason] ?? na.reason}</p>
       <p className="mt-2 leading-relaxed text-foreground">{na.explanation}</p>
       {na.suggested_steps.length ? (
         <ol className="mt-2 list-decimal space-y-1 pl-5 text-foreground">

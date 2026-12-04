@@ -21,7 +21,7 @@ const NUM = "text-right tabular-nums";
 function TableCard({ title, description, children }: { title: string; description: string; children: ReactNode }) {
   return (
     <Card className="min-w-0 gap-0 py-0">
-      <CardHeader className="gap-1 border-b py-4 md:px-6">
+      <CardHeader className="border-b py-4 md:px-6">
         <CardTitle className="text-base font-semibold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </CardHeader>

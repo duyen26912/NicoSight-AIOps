@@ -78,7 +78,7 @@ export function RejectionsTab({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6">
-        <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex min-w-0 flex-col gap-(--title-gap)">
           <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
             Lý do bị từ chối
             {loaded ? (

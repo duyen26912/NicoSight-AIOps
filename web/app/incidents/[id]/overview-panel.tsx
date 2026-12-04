@@ -56,7 +56,7 @@ import { NoActionBox } from "./rca-panel";
 import { Sparkline } from "./sparkline";
 import { buildTimeline } from "./timeline";
 
-export type DetailTab = "overview" | "suspects" | "analysis" | "alerts" | "evidence" | "sources" | "timeline" | "postmortem" | "activity";
+export type DetailTab = "overview" | "suspects" | "analysis" | "alerts" | "evidence" | "sources" | "timeline" | "postmortem";
 
 function Section({
   title,
@@ -123,7 +123,7 @@ function NowCard({ incident }: { incident: IncidentDetail }) {
       <div className="mt-1 flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <p className="text-base font-semibold wrap-break-word">{step.title}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{step.detail}</p>
+          <p className="mt-(--title-gap) text-sm text-muted-foreground">{step.detail}</p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
           {step.kind === "decide" ? (

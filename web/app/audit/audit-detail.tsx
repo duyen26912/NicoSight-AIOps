@@ -36,7 +36,7 @@ function Section({ icon: Icon, title, description, children }: { icon: LucideIco
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           {title}
         </h3>
-        {description ? <p className="mt-1 pl-6 text-sm text-muted-foreground">{description}</p> : null}
+        {description ? <p className="mt-(--title-gap) pl-6 text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {children}
     </section>

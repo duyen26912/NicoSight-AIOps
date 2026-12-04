@@ -23,7 +23,7 @@ export const RANGE_SHORT: Record<RangeKey, string> = { "24h": "24h", "7d": "7 ng
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const RANGE_MS: Record<RangeKey, number> = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, all: Infinity };
+export const RANGE_MS: Record<RangeKey, number> = { "24h": DAY, "7d": 7 * DAY, "30d": 30 * DAY, all: Infinity };
 
 export const SEVERITY_RANK: Record<Severity, number> = { critical: 0, error: 1, warning: 2, info: 3 };
 const ts = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);

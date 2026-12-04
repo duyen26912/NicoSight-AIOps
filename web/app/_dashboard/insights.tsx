@@ -1,16 +1,15 @@
 "use client";
 
 // Khối bổ sung của Tổng quan (benchmark: PagerDuty Analytics, Langfuse / LangSmith, SAP Fiori Overview Page):
-// - TimingCard: MTTR + MTTD-AI so với kỳ trước.
-// - AiQualityCard: tỉ lệ High / Medium / Uncertain + tỉ lệ AI không chắc.
+// - AiQualityCard: vòng tỉ lệ AI không chắc + số lượng, tỉ lệ từng mức độ tin cậy.
 // - SreWorkCard (SRE): "Công việc cần xử lý", hai tab Cần phân loại (New / Diagnosing / Uncertain) và Đề xuất cần gửi duyệt.
 // Thiếu dữ liệu → "—" / trạng thái rỗng, không bao giờ tự hiện 0.
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, CircleCheckIcon, ClockIcon } from "lucide-react";
+import { ArrowRightIcon, CircleCheckIcon, ClockIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
-import { ConfidenceBadge, ProposalStatusBadge, SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { describeAction, incidentSummary, needsHumanAction, relativeTime } from "@/components/incident-display";
+import { ProposalStatusBadge, SeverityBadge, StatusBadge } from "@/components/incident-badges";
+import { CONFIDENCE_LABEL, describeAction, incidentSummary, needsHumanAction, relativeTime } from "@/components/incident-display";
 import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -20,19 +19,8 @@ import { MetaItem } from "@/components/update-status";
 import type { Confidence, Incident, IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { formatDuration, submittableProposals, type AiQuality, type Timing } from "./metrics";
-
-function Header({ title, description, action }: { title: string; description: ReactNode; action?: ReactNode }) {
-  return (
-    <CardHeader>
-      <div className="row-span-2 min-w-0 space-y-1">
-        <CardTitle className="text-base font-semibold">{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
-      </div>
-      {action ? <CardAction>{action}</CardAction> : null}
-    </CardHeader>
-  );
-}
+import { CardHeading, KPI_CARD } from "./kpi-row";
+import { submittableProposals, type AiQuality } from "./metrics";
 
 function ViewAll({ href }: { href: string }) {
   return (
@@ -43,123 +31,90 @@ function ViewAll({ href }: { href: string }) {
   );
 }
 
-// ---------- Thời gian xử lý ----------
+// ---------- Chất lượng chẩn đoán AI ----------
 
-/** Thay đổi so với kỳ trước; với thời gian, GIẢM là tốt (xanh), TĂNG là xấu (đỏ). */
-function Delta({ cur, prev }: { cur: number | null; prev: number | null }) {
-  if (cur === null || prev === null) return <span className="text-muted-foreground">Chưa có kỳ trước để so</span>;
-  const diff = cur - prev;
-  if (Math.abs(diff) < 1000) return <span className="text-muted-foreground">Bằng kỳ trước</span>;
-  const Icon = diff < 0 ? ArrowDownIcon : ArrowUpIcon;
-  return (
-    <span className="inline-flex items-center gap-1">
-      <span className={cn("inline-flex items-center gap-0.5 font-medium", diff < 0 ? "text-success" : "text-critical")}>
-        <Icon className="size-3.5" aria-hidden />
-        {formatDuration(Math.abs(diff))}
-      </span>
-      <span className="text-muted-foreground">so với kỳ trước</span>
-    </span>
-  );
+const CONFIDENCE_ORDER: Confidence[] = ["high", "medium", "uncertain"];
+const DOT_CLASS: Record<Confidence, string> = { high: "bg-conf-high", medium: "bg-conf-medium", uncertain: "bg-conf-uncertain" };
+const ARC_CLASS: Record<Confidence, string> = { high: "stroke-conf-high", medium: "stroke-conf-medium", uncertain: "stroke-conf-uncertain" };
+
+/** Khe hở giữa hai cung liền nhau (tỉ lệ của cả vòng). */
+const ARC_GAP = 0.012;
+
+/**
+ * Cung tròn từ tỉ lệ `start` tới `end` (0–1, tính từ đỉnh, theo chiều kim đồng hồ), tâm (50,50). Vẽ bằng path thật
+ * thay cho stroke-dasharray (dasharray làm lệch mép, để lại vệt ở chỗ nối).
+ */
+function arcPath(start: number, end: number, r = 43): string {
+  const at = (t: number) => `${50 + r * Math.sin(t * 2 * Math.PI)} ${50 - r * Math.cos(t * 2 * Math.PI)}`;
+  return `M ${at(start)} A ${r} ${r} 0 ${end - start > 0.5 ? 1 : 0} 1 ${at(end)}`;
 }
 
-function TimingRow({ label, hint, value, prev, n, unit }: { label: string; hint: string; value: number | null; prev: number | null; n: number; unit: string }) {
+/**
+ * Vòng tỉ lệ ba mức độ tin cậy (theo thứ tự danh sách, theo chiều kim đồng hồ từ đỉnh); giữa là % AI không chắc.
+ * Chưa có chẩn đoán → vòng xám, "—".
+ */
+function Doughnut({ ai }: { ai: AiQuality }) {
+  const text = ai.uncertainRate === null ? "—" : `${Math.round(ai.uncertainRate * 100)}%`;
+  const share = (c: Confidence) => (ai.diagnosed ? ai.mix[c] / ai.diagnosed : 0);
+  const arcs = CONFIDENCE_ORDER.map((c, i) => ({
+    c,
+    length: share(c),
+    start: CONFIDENCE_ORDER.slice(0, i).reduce((sum, prev) => sum + share(prev), 0),
+  })).filter((a) => a.length > 0);
+  const label = ai.diagnosed
+    ? `Độ tin cậy: ${CONFIDENCE_ORDER.map((c) => `${CONFIDENCE_LABEL[c]} ${Math.round(share(c) * 100)}%`).join(", ")}`
+    : "Độ tin cậy: chưa có dữ liệu";
   return (
-    <div className="space-y-1 py-3 first:pt-0 last:pb-0">
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="text-sm text-muted-foreground" title={hint}>
-          {label}
-        </span>
-        <span className="text-xs text-muted-foreground tabular-nums">{n ? `${n} ${unit}` : null}</span>
-      </div>
-      <div className="text-3xl leading-9 font-semibold tracking-tight tabular-nums">{formatDuration(value)}</div>
-      <div className="text-xs">
-        <Delta cur={value} prev={prev} />
+    <div className="relative size-34 shrink-0 @[21rem]:size-44 @[26rem]:size-48" role="img" aria-label={label}>
+      <svg viewBox="0 0 100 100" className="size-full" aria-hidden>
+        {/* Vòng nền chỉ khi trống; một nhóm chiếm 100% thì vẽ cả vòng (cung trùng đầu cuối không vẽ được). */}
+        {arcs.length === 0 || arcs[0].length === 1 ? (
+          <circle cx="50" cy="50" r="43" fill="none" strokeWidth="12" className={arcs[0] ? ARC_CLASS[arcs[0].c] : "stroke-border"} />
+        ) : (
+          arcs.map((a) => (
+            <path key={a.c} d={arcPath(a.start + ARC_GAP / 2, a.start + a.length - ARC_GAP / 2)} fill="none" strokeWidth="12" className={ARC_CLASS[a.c]} />
+          ))
+        )}
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden>
+        <span className="text-[2rem]/none font-bold tracking-tight text-kpi-text tabular-nums">{text}</span>
+        <span className="text-sm text-muted-foreground">{CONFIDENCE_LABEL.uncertain}</span>
       </div>
     </div>
   );
 }
 
-/** MTTR + MTTD-AI so với kỳ trước (PagerDuty Analytics). Thiếu dữ liệu → "—". */
-export function TimingCard({ timing, rangePhrase }: { timing: Timing; rangePhrase: string }) {
-  return (
-    <Card className="gap-3">
-      <Header title="Thời gian xử lý" description={`Trung bình ${rangePhrase}`} />
-      <CardContent className="divide-y">
-        <TimingRow
-          label="MTTR"
-          hint="Mean time to resolve: trung bình từ lúc mở incident tới khi xử lý xong"
-          value={timing.mttrMs}
-          prev={timing.prevMttrMs}
-          n={timing.resolvedN}
-          unit="incident đã xử lý"
-        />
-        <TimingRow
-          label="MTTD-AI"
-          hint="Trung bình từ lúc mở incident tới khi AI chẩn đoán xong (sự kiện rca_completed)"
-          value={timing.mttdMs}
-          prev={timing.prevMttdMs}
-          n={timing.diagnosedN}
-          unit="đã chẩn đoán"
-        />
-      </CardContent>
-    </Card>
-  );
-}
-
-// ---------- Chất lượng chẩn đoán AI ----------
-
-const CONFIDENCE_ORDER: Confidence[] = ["high", "medium", "uncertain"];
-/** Màu thanh theo đúng màu badge confidence (text-success / text-high / text-muted-foreground). */
-const BAR_CLASS: Record<Confidence, string> = { high: "bg-success", medium: "bg-high", uncertain: "bg-muted-foreground/60" };
-
 export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase: string }) {
-  const pct = (n: number) => (ai.diagnosed ? Math.round((n / ai.diagnosed) * 100) : 0);
   return (
-    <Card className="gap-3">
-      <Header
-        title="Chất lượng chẩn đoán AI"
-        description={ai.diagnosed ? `${ai.diagnosed} incident ${rangePhrase}` : `Chưa có chẩn đoán ${rangePhrase}`}
-      />
-      {/* Ngang như Phân bố trạng thái: số lớn bên trái, tỉ lệ từng mức bên phải, thanh tỉ lệ (dày 14px) dưới cùng.
-          Khung cao 155px = vị trí mép dưới donut card bên cạnh (donut 152px căn giữa danh sách trạng thái cao ~157px),
-          hai card cùng hàng, cùng chiều cao header → mép dưới thanh ngang mép dưới donut. */}
-      <CardContent>
-        <div className="flex h-[155px] flex-col">
-          {/* flex-1: hàng trên chiếm hết phần còn lại phía trên thanh; danh sách mức độ căn giữa theo chiều dọc
-              trong khoảng đó (giữa đầu card và thanh tỉ lệ), số "Tỉ lệ AI không chắc" vẫn ở trên cùng. */}
-          <div className="flex flex-1 items-start gap-5">
-            <div className="shrink-0">
-              <div className="text-[13px] whitespace-nowrap text-muted-foreground">Tỉ lệ AI không chắc</div>
-              <div className="mt-1 text-3xl leading-9 font-semibold tracking-tight tabular-nums">
-                {ai.uncertainRate === null ? "—" : `${Math.round(ai.uncertainRate * 100)}%`}
-              </div>
-            </div>
-            {ai.diagnosed ? (
-              <ul className="min-w-0 flex-1 space-y-2 self-center">
-                {CONFIDENCE_ORDER.map((c) => (
-                  <li key={c} className="flex items-center gap-2 text-[13px]">
-                    <ConfidenceBadge confidence={c} />
-                    <span className="flex-1" />
-                    <span className="font-medium tabular-nums">{ai.mix[c]}</span>
-                    <span className="w-9 text-right font-mono text-xs text-muted-foreground tabular-nums">{pct(ai.mix[c])}%</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="min-w-0 flex-1 text-sm text-muted-foreground">
-                Tỉ lệ độ tin cậy Cao / Trung bình / Không chắc hiện khi có incident được AI chẩn đoán trong kỳ.
-              </p>
-            )}
-          </div>
-          {ai.diagnosed ? (
-            <div className="mt-auto flex h-3.5 w-full gap-0.5 overflow-hidden rounded-full bg-muted" role="img" aria-label="Tỉ lệ độ tin cậy">
-              {CONFIDENCE_ORDER.filter((c) => ai.mix[c] > 0).map((c) => (
-                <span key={c} className={cn("h-full", BAR_CLASS[c])} style={{ width: `${(ai.mix[c] / ai.diagnosed) * 100}%` }} />
-              ))}
-            </div>
-          ) : null}
+    <Card className={cn(KPI_CARD, "gap-3")}>
+      <div className="flex flex-col gap-(--title-gap)">
+        <CardHeading
+          title="Chất lượng chẩn đoán AI"
+          hint="Mức độ tin cậy của AI khi chẩn đoán incident. Số ở giữa vòng tròn thể hiện tỷ lệ AI chưa chắc chắn."
+        />
+        <p className="text-sm text-muted-foreground">
+          {ai.diagnosed} incident {rangePhrase}
+        </p>
+      </div>
+      {/* Cỡ vòng và khoảng cách co theo bề ngang card (container query) để chú thích không bị cắt chữ. */}
+      <div className="@container flex flex-1">
+        <div className="flex flex-1 flex-col items-center justify-center gap-5 sm:flex-row sm:gap-2.5 @[21rem]:sm:gap-4 @[26rem]:sm:gap-8">
+          <Doughnut ai={ai} />
+          <ul className="w-full min-w-0 flex-1 space-y-3">
+            {CONFIDENCE_ORDER.map((c) => (
+              <li key={c} className="flex items-center gap-1.5 text-[13px] leading-5">
+                <span className={cn("size-2 shrink-0 rounded-full", DOT_CLASS[c])} aria-hidden />
+                <span className="min-w-0 flex-1 truncate text-kpi-text">{CONFIDENCE_LABEL[c]}</span>
+                <span className="w-5 text-right font-semibold text-kpi-text tabular-nums">{ai.mix[c]}</span>
+                {/* Chưa có chẩn đoán thì bỏ hẳn cột tỉ lệ, số lượng nằm sát mép phải. */}
+                {ai.diagnosed ? (
+                  <span className="w-8 text-right text-muted-foreground tabular-nums">{Math.round((ai.mix[c] / ai.diagnosed) * 100)}%</span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
         </div>
-      </CardContent>
+      </div>
     </Card>
   );
 }
@@ -172,11 +127,11 @@ const SRE_VISIBLE = 4;
 
 function RowLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <li>
-      {/* Card chỉ rộng 40% (hàng 2 Tổng quan): mỗi dòng hai tầng, tầng trên tiêu đề, tầng dưới thông tin phụ. */}
+    <li className="@container">
+      {/* Mỗi mục một hàng ngang, căn giữa theo chiều dọc (xem RowBody). */}
       <Link
         href={href}
-        className="flex items-center gap-3 px-4 py-3 text-sm transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50"
+        className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm @2xl:flex-nowrap transition-colors outline-none hover:bg-muted/50 focus-visible:bg-muted/50"
       >
         {children}
       </Link>
@@ -185,7 +140,7 @@ function RowLink({ href, children }: { href: string; children: ReactNode }) {
 }
 
 /**
- * "Công việc cần xử lý" (SRE, card trái hàng 2 Tổng quan): hai tab kèm số lượng, đổi tab chỉ đổi danh sách bên dưới:
+ * "Công việc cần xử lý" (SRE, hàng 3 Tổng quan): hai tab kèm số lượng, đổi tab chỉ đổi danh sách bên dưới:
  * Cần phân loại (New / Diagnosing / Uncertain) và Đề xuất cần gửi duyệt (nháp / hết hạn, từ GET /incidents/{id}).
  * Mở mặc định tab đang có việc. Team Lead thấy ProposalApprovalsCard ở cùng vị trí (panels.tsx).
  */
@@ -209,7 +164,7 @@ export function SreWorkCard({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b pt-4 pb-0">
-        <div className="row-span-2 min-w-0 space-y-1">
+        <div className="row-span-2 flex min-w-0 flex-col gap-(--title-gap)">
           <CardTitle className="text-base font-semibold">Công việc cần xử lý</CardTitle>
           <CardDescription>Các nhiệm vụ đang chờ SRE thực hiện</CardDescription>
         </div>
@@ -235,15 +190,11 @@ export function SreWorkCard({
             <ul className="divide-y">
               {triage.slice(0, SRE_VISIBLE).map((inc) => (
                 <RowLink key={inc.id} href={`/incidents/${encodeURIComponent(inc.id)}`}>
-                  <SeverityBadge severity={inc.severity} tone="soft" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate font-medium">{incidentSummary(inc) ?? inc.id}</p>
-                    <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                      <span className="font-mono">{inc.id}</span>
-                      <MetaItem icon={ClockIcon}>{relativeTime(inc.opened_at, now)}</MetaItem>
-                    </p>
-                  </div>
-                  <StatusBadge status={inc.status} needsHuman={needsHumanAction(inc)} />
+                  <span className={BADGE_SLOT}>
+                    <SeverityBadge severity={inc.severity} tone="soft" />
+                  </span>
+                  <RowBody title={incidentSummary(inc) ?? inc.id} id={inc.id} time={inc.opened_at} now={now} />
+                  <StatusBadge status={inc.status} needsHuman={needsHumanAction(inc)} className="ml-auto @2xl:ml-0" />
                   <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                 </RowLink>
               ))}
@@ -259,18 +210,16 @@ export function SreWorkCard({
           <ul className="divide-y">
             {drafts.slice(0, SRE_VISIBLE).map(({ inc, p }) => (
               <RowLink key={p.id} href={`/incidents/${encodeURIComponent(inc.id)}#proposal-${encodeURIComponent(p.id)}`}>
-                <ProposalStatusBadge status={p.status} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-mono font-medium" title={describeAction(p)}>
-                    {describeAction(p)}
-                  </p>
-                  <p className="flex min-w-0 flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                    <span className="font-mono">{inc.id}</span>
-                    <span className="font-mono">{p.id}</span>
-                    {incidentSummary(inc) ? <span className="truncate">{incidentSummary(inc)}</span> : null}
-                  </p>
-                </div>
-                <span className="shrink-0 text-xs text-muted-foreground">Mở để gửi duyệt</span>
+                <span className={BADGE_SLOT}>
+                  <ProposalStatusBadge status={p.status} />
+                </span>
+                <RowBody title={describeAction(p)} titleClassName="font-mono" id={inc.id} time={p.created_at} now={now}>
+                  {/* Mã đề xuất và tóm tắt chỉ hiện khi card đủ rộng, để hàng không bị chật. */}
+                  <span className="hidden min-w-0 truncate text-xs text-muted-foreground @5xl:block">
+                    <span className="font-mono">{p.id}</span> {incidentSummary(inc)}
+                  </span>
+                </RowBody>
+                <span className="ml-auto shrink-0 text-xs text-muted-foreground @2xl:ml-0">Mở để gửi duyệt</span>
                 <ArrowRightIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
               </RowLink>
             ))}
@@ -290,6 +239,42 @@ export function SreWorkCard({
         </div>
       ) : null}
     </Card>
+  );
+}
+
+/** Ô badge đầu dòng rộng cố định để tên, mã Incident và thời gian bắt đầu cùng một cột ở mọi dòng, cả hai tab. */
+const BADGE_SLOT = "flex w-28 shrink-0";
+
+/**
+ * Một hàng: tên → mã Incident → đồng hồ + thời gian. Card hẹp (dưới 42rem, vd. điện thoại) không đủ chỗ nên
+ * phần này xuống hàng riêng dưới hai badge, tên một dòng, mã và thời gian dòng kế.
+ */
+function RowBody({
+  title,
+  titleClassName,
+  id,
+  time,
+  now,
+  children,
+}: {
+  title: string;
+  titleClassName?: string;
+  id: string;
+  time: string;
+  now: number;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="order-last flex min-w-0 basis-full flex-wrap items-center gap-x-3 @2xl:order-none @2xl:flex-1 @2xl:basis-0 @2xl:flex-nowrap">
+      <p className={cn("min-w-0 basis-full truncate font-medium @2xl:basis-auto", titleClassName)} title={title}>
+        {title}
+      </p>
+      <span className="shrink-0 font-mono text-xs text-muted-foreground">{id}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">
+        <MetaItem icon={ClockIcon}>{relativeTime(time, now)}</MetaItem>
+      </span>
+      {children}
+    </div>
   );
 }
 

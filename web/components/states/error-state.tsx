@@ -98,7 +98,7 @@ export function ErrorState({
     <Card role="alert" className={cn("max-w-xl gap-3 px-6", className)}>
       <div className="flex items-start gap-3">
         <Icon className="mt-1 size-5 shrink-0 text-destructive" aria-hidden />
-        <div className="min-w-0 space-y-1">
+        <div className="flex min-w-0 flex-col gap-(--title-gap)">
           <h1 className="text-xl font-semibold">{title}</h1>
           {description ? <p className="text-muted-foreground">{description}</p> : null}
           {error ? <p className="font-mono text-xs text-muted-foreground">{errorCode(error)}</p> : null}

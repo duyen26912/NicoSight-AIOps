@@ -4,15 +4,14 @@
 // Đọc GET /api/v1/incidents/{id}: tải lại ngay khi WebSocket báo thay đổi; poll dự phòng 3 s (đang chạy) / 15 s (yên),
 // 30 s khi có WebSocket; dừng khi Pause (lib/live-updates.tsx). NEXT_PUBLIC_USE_MOCKS=1 → mock.
 //
-// Bố cục (G5-22): trang cuộn dọc; cột chat bên phải dính theo màn hình.
-//   [Tiêu đề + badge + meta + Incident Commander (G5-21) | làm mới]                     | Trợ lý AI (≥ xl, thu gọn được;
-//   [Dòng tiêu đề dựng theo mẫu: kết luận → ảnh hưởng người dùng]                       |  < xl: nút mở Sheet bên phải)
-//   [Tabs: Tổng quan · Top-5 & đã loại · Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · Dòng thời gian · ...] |
+// Bố cục (G5-22): trang cuộn dọc, một cột.
+//   [Tiêu đề + badge + meta + Incident Commander (G5-21) | làm mới]
+//   [Dòng tiêu đề dựng theo mẫu: kết luận → ảnh hưởng người dùng]
+//   [Tabs: Tổng quan · Top-5 & đã loại · Phân tích AI · Alert · Bằng chứng · Nguồn tham khảo · Dòng thời gian · ...]
+// Trợ lý AI: nút nổi góc dưới phải, bấm thì mở khung nổi position: fixed từ cạnh phải (đè lên trang, không đổi bố cục).
 // Tab mặc định "Tổng quan" (overview-panel.tsx): Làm gì bây giờ (card Đề xuất: Gửi duyệt / Duyệt / Từ chối) → Ảnh hưởng
 // → Nguyên nhân → Bằng chứng → Vừa thay đổi gì → Diễn biến → Độ phủ → Thông tin incident. Bỏ 4 KPI đầu trang (G5-22).
-// Màn < 1500px khi mở chat: thu gọn sidebar điều hướng để cột chính đủ rộng (trả lại như cũ khi rời trang).
 import {
-  ActivityIcon,
   ArrowLeftIcon,
   BellIcon,
   ClipboardListIcon,
@@ -26,7 +25,7 @@ import {
   SparklesIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
@@ -35,8 +34,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorBanner, errorMessage, ErrorState } from "@/components/states/error-state";
 import { DetailPageSkeleton } from "@/components/states/page-skeleton";
 import { Card } from "@/components/ui/card";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { useSidebar } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ApiError } from "@/lib/api";
 import { useAuth, USE_MOCKS } from "@/lib/auth";
@@ -47,7 +44,7 @@ import { cn } from "@/lib/utils";
 import { ActivityPanel } from "./activity-panel";
 import { CitationsPanel } from "./citations-panel";
 import { CommanderControl } from "./commander-control";
-import { AlertsTable, EvidenceGrid, TimelineList } from "./evidence-cards";
+import { AlertsTable, EvidenceGrid, SectionTitle, TimelineList } from "./evidence-cards";
 import { contextVersion, useIncidentContext, useIncidentDetail } from "./hooks";
 import { IncidentChat } from "./incident-chat";
 import { setMockActor } from "./mock-backend";
@@ -144,7 +141,7 @@ function Header({
           <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
         </div>
         {/* Dạng gọn: "ServiceLatencyHigh, phát hiện lúc 20 Th11, 09:30, gồm 1 alert" (không giây, không nguồn alert). */}
-        <p className="mt-1 truncate text-sm text-muted-foreground">
+        <p className="mt-(--title-gap) truncate text-sm text-muted-foreground">
           {summary ? <span className="font-medium text-foreground">{summary}</span> : null}
           {summary ? ", p" : "P"}hát hiện lúc {formatShortDateTime(incident.opened_at)}, gồm {alertCountLabel(incident.alert_ids.length)}
         </p>
@@ -178,21 +175,30 @@ function Headline({ incident, ctx }: { incident: IncidentDetail; ctx: IncidentCo
   return (
     <div className={cn("rounded-lg border border-l-4 bg-card px-4 py-3", HEADLINE_TONE[h.tone])}>
       <p className="text-base font-semibold wrap-break-word md:text-lg">{h.title}</p>
-      {h.sub ? <p className="mt-0.5 text-sm text-muted-foreground">{h.sub}</p> : null}
+      {h.sub ? <p className="mt-(--title-gap) text-sm text-muted-foreground">{h.sub}</p> : null}
     </div>
   );
 }
 
 function TabCount({ n }: { n: number }) {
   return (
-    <Badge variant="secondary" className="h-4.5 min-w-4.5 px-1.5 text-[11px] tabular-nums">
+    <Badge
+      variant="secondary"
+      className="h-4.5 min-w-4.5 bg-background px-1.5 text-[11px] tabular-nums in-data-active:bg-active-foreground/20 in-data-active:text-active-foreground"
+    >
       {n}
     </Badge>
   );
 }
 
-/** Tab trigger: padding ngang rộng hơn (px-4 thay px-2) cho thoáng; chiều cao, khoảng cách, icon, font, trạng thái giữ nguyên. */
-const TAB_TRIGGER = "px-4";
+/**
+ * Tab dạng viên giống Kho tri thức, rộng bằng card bên dưới; chỗ thừa chia đều vào các tab. Theo bề rộng khung
+ * (container): đủ rộng (≥ 73rem) 8 tab một hàng · vừa (≥ 42rem) lưới 4 cột × 2 hàng · hẹp hơn tự xuống hàng, mỗi
+ * hàng vẫn lấp đầy. Không cuộn ngang.
+ */
+const TAB_LIST =
+  "flex w-full flex-wrap justify-normal gap-1 group-data-horizontal/tabs:h-auto @2xl:grid @2xl:grid-cols-[repeat(4,auto)] @[73rem]:flex @[73rem]:flex-nowrap";
+const TAB_TRIGGER = "h-6.5 flex-auto px-3";
 
 /**
  * Khu vực Tabs: CAO THEO NỘI DUNG — không cuộn bên trong, trang cuộn bình thường nên nội dung bên dưới luôn tới được.
@@ -223,50 +229,46 @@ function DetailTabs({
   const citations = incident.rca?.citations ?? [];
   const panel = "min-w-0";
   return (
-    <Card className={cn("@container gap-0 py-0", className)}>
-      <Tabs value={tab} onValueChange={(v) => onTab(v as DetailTab)} className="gap-0">
-        {/* overflow-y-hidden: overflow-x-auto kéo theo cuộn dọc vì nội dung cao hơn 1px → trình duyệt hiện mũi tên cuộn
-            ▲▼ thừa ở cuối hàng tab. Màn hẹp vẫn cuộn ngang được. */}
-        <div className="shrink-0 overflow-x-auto overflow-y-hidden border-b px-3">
-          <TabsList variant="line" className="h-11 gap-2">
-            <TabsTrigger value="overview" className={TAB_TRIGGER}>
-              <LayoutDashboardIcon aria-hidden />
-              Tổng quan
-            </TabsTrigger>
-            <TabsTrigger value="suspects" className={TAB_TRIGGER}>
-              <ListOrderedIcon aria-hidden />
-              Top-5 & đã loại
-            </TabsTrigger>
-            <TabsTrigger value="analysis" className={TAB_TRIGGER}>
-              <SparklesIcon aria-hidden />
-              Phân tích AI
-            </TabsTrigger>
-            <TabsTrigger value="alerts" className={TAB_TRIGGER}>
-              <BellIcon aria-hidden />
-              Alert <TabCount n={incident.alerts.length} />
-            </TabsTrigger>
-            <TabsTrigger value="evidence" className={TAB_TRIGGER}>
-              <FileSearchIcon aria-hidden />
-              Bằng chứng <TabCount n={evidence.length} />
-            </TabsTrigger>
-            <TabsTrigger value="sources" className={TAB_TRIGGER}>
-              <LibraryIcon aria-hidden />
-              Nguồn tham khảo <TabCount n={citations.length} />
-            </TabsTrigger>
-            <TabsTrigger value="timeline" className={TAB_TRIGGER}>
-              <HistoryIcon aria-hidden />
-              Dòng thời gian <TabCount n={incident.timeline.length} />
-            </TabsTrigger>
-            <TabsTrigger value="postmortem" className={TAB_TRIGGER}>
-              <ClipboardListIcon aria-hidden />
-              Post-mortem
-            </TabsTrigger>
-            <TabsTrigger value="activity" className={TAB_TRIGGER}>
-              <ActivityIcon aria-hidden />
-              Hoạt động
-            </TabsTrigger>
-          </TabsList>
-        </div>
+    <Tabs value={tab} onValueChange={(v) => onTab(v as DetailTab)} className={cn("gap-4", className)}>
+      {/* Thanh tab đứng ngoài card (như Kho tri thức) và dính dưới header khi cuộn. sticky thay cho fixed: vẫn giữ chỗ
+          trong trang nên không đè nội dung. Màn hẹp thanh cao nhiều hàng nên không dính, tránh che mất màn hình. */}
+      <div className="@container z-20 -my-2 bg-background py-2 md:sticky md:top-(--app-header-height)">
+        <TabsList className={TAB_LIST}>
+          <TabsTrigger value="overview" className={TAB_TRIGGER}>
+            <LayoutDashboardIcon aria-hidden />
+            Tổng quan
+          </TabsTrigger>
+          <TabsTrigger value="suspects" className={TAB_TRIGGER}>
+            <ListOrderedIcon aria-hidden />
+            Top-5 & đã loại
+          </TabsTrigger>
+          <TabsTrigger value="analysis" className={TAB_TRIGGER}>
+            <SparklesIcon aria-hidden />
+            Phân tích AI
+          </TabsTrigger>
+          <TabsTrigger value="alerts" className={TAB_TRIGGER}>
+            <BellIcon aria-hidden />
+            Alert <TabCount n={incident.alerts.length} />
+          </TabsTrigger>
+          <TabsTrigger value="evidence" className={TAB_TRIGGER}>
+            <FileSearchIcon aria-hidden />
+            Bằng chứng <TabCount n={evidence.length} />
+          </TabsTrigger>
+          <TabsTrigger value="sources" className={TAB_TRIGGER}>
+            <LibraryIcon aria-hidden />
+            Nguồn tham khảo <TabCount n={citations.length} />
+          </TabsTrigger>
+          <TabsTrigger value="timeline" className={TAB_TRIGGER}>
+            <HistoryIcon aria-hidden />
+            Dòng thời gian <TabCount n={incident.timeline.length} />
+          </TabsTrigger>
+          <TabsTrigger value="postmortem" className={TAB_TRIGGER}>
+            <ClipboardListIcon aria-hidden />
+            Post-mortem
+          </TabsTrigger>
+        </TabsList>
+      </div>
+      <Card className="@container gap-0 py-0">
         <TabsContent value="overview" className={panel}>
           <OverviewPanel
             incident={incident}
@@ -293,36 +295,28 @@ function DetailTabs({
         <TabsContent value="sources" className={panel}>
           <CitationsPanel incident={incident} />
         </TabsContent>
+        {/* Dòng thời gian gồm cả Hoạt động (trước là tab riêng): diễn biến sự cố ở trên, ai đã làm gì ở dưới. */}
         <TabsContent value="timeline" className={panel}>
           <TimelineList incident={incident} />
+          <section className="border-t p-4">
+            <SectionTitle hint="Ai đã xem, gửi duyệt, duyệt hoặc từ chối">Hoạt động</SectionTitle>
+            <div className="overflow-hidden rounded-lg border">
+              <ActivityPanel incidentId={incident.id} />
+            </div>
+          </section>
         </TabsContent>
         <TabsContent value="postmortem" className={panel}>
           <PostMortemPanel incident={incident} />
         </TabsContent>
-        <TabsContent value="activity" className={panel}>
-          <ActivityPanel incidentId={incident.id} />
-        </TabsContent>
-      </Tabs>
-    </Card>
+      </Card>
+    </Tabs>
   );
 }
 
-const CHAT_OPEN_KEY = "itops.incident-chat.open";
-const NARROW_FOR_CHAT = "(max-width: 1499px)";
 const HIGHLIGHT = ["ring-2", "ring-primary", "ring-offset-2"];
 
-const WIDE_FOR_CHAT = "(min-width: 1280px)"; // = xl: cột chat cạnh trang; hẹp hơn thì Sheet
-
-/** Màn đủ rộng cho cột chat. Chỉ mount MỘT bản chat (cột hoặc Sheet): hai bản cùng khoá localStorage sẽ ghi đè nhau. */
-function subscribeWide(onChange: () => void) {
-  const mq = window.matchMedia(WIDE_FOR_CHAT);
-  mq.addEventListener("change", onChange);
-  return () => mq.removeEventListener("change", onChange);
-}
-
-function useWideForChat(): boolean {
-  return useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE_FOR_CHAT).matches, () => true);
-}
+/** Dưới bề rộng này khung chat phủ gần hết màn hình, bấm ID bằng chứng thì đóng chat để thấy bằng chứng. */
+const CHAT_SIDE_BY_SIDE = "(min-width: 1024px)";
 
 /** Cuộn tới bằng chứng `id` và tô sáng 2 s. Trả false nếu phần tử chưa có trên trang (tab khác đang mở). */
 function focusEvidence(id: string): boolean {
@@ -334,44 +328,33 @@ function focusEvidence(id: string): boolean {
   return true;
 }
 
-/** Mở chat trên màn < 1500px: thu gọn sidebar điều hướng; rời trang / đóng chat thì trả lại như cũ. */
-function useCollapseSidebarFor(chatOpen: boolean) {
-  const { open, setOpen, isMobile } = useSidebar();
-  useEffect(() => {
-    if (!chatOpen || isMobile || !open || !window.matchMedia(NARROW_FOR_CHAT).matches) return;
-    setOpen(false);
-    return () => setOpen(true);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- chỉ chạy khi mở / đóng chat, không theo từng lần đổi `open`
-  }, [chatOpen, isMobile]);
-}
-
 export function IncidentDetailView({ id }: { id: string }) {
   const { user } = useAuth();
   const { data, error, loading, fetching, updatedAt, pollMs, refresh, mutate } = useIncidentDetail(id);
   const context = useIncidentContext(id, contextVersion(data));
   const [tab, setTab] = useState<DetailTab>("overview");
-  const [chatOpen, setChatOpen] = useState(true);
-  const [chatSheet, setChatSheet] = useState(false); // màn < xl
-  const wide = useWideForChat();
-  useCollapseSidebarFor(chatOpen && wide);
-
-  // Nhớ chat đang thu gọn hay mở giữa các trang incident (callback hẹn giờ: không setState trực tiếp trong effect).
-  useEffect(() => {
-    const t = setTimeout(() => setChatOpen(window.localStorage.getItem(CHAT_OPEN_KEY) !== "0"), 0);
-    return () => clearTimeout(t);
-  }, []);
-  const toggleChat = (open: boolean) => {
-    setChatOpen(open);
-    try {
-      window.localStorage.setItem(CHAT_OPEN_KEY, open ? "1" : "0");
-    } catch {
-      // không lưu được: chỉ mất ghi nhớ
-    }
+  // Trợ lý AI mặc định đóng. `chatUsed`: chỉ dựng khung chat từ lần mở đầu, sau đó giữ lại (ẩn) để đóng / mở không mất
+  // câu đang gõ hay câu trả lời đang chạy.
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatUsed, setChatUsed] = useState(false);
+  const [chatExpanded, setChatExpanded] = useState(false);
+  const chatRef = useRef<HTMLDivElement>(null);
+  const chatButtonRef = useRef<HTMLButtonElement>(null);
+  const openChat = () => {
+    setChatUsed(true);
+    setChatOpen(true);
+    setTimeout(() => chatRef.current?.querySelector("textarea")?.focus(), 50);
+  };
+  const closeChat = () => {
+    setChatOpen(false);
+    setChatExpanded(false);
+    chatButtonRef.current?.focus();
   };
 
   // Bấm ID bằng chứng trong câu trả lời chat: cuộn tới (Tổng quan có 3 cái mạnh nhất), không có thì sang tab Bằng chứng.
   const onCite = useCallback((evidenceId: string) => {
-    setChatSheet(false);
+    setChatExpanded(false);
+    if (!window.matchMedia(CHAT_SIDE_BY_SIDE).matches) setChatOpen(false);
     if (focusEvidence(evidenceId)) return;
     setTab("evidence");
     setTimeout(() => focusEvidence(evidenceId), 120);
@@ -419,10 +402,6 @@ export function IncidentDetailView({ id }: { id: string }) {
     );
   }
 
-  const chat = (className?: string, onClose?: () => void) => (
-    <IncidentChat incident={data} onCite={onCite} onClose={onClose} className={className} />
-  );
-
   return (
     <div className="flex min-w-0 flex-1">
       <main className={cn(PAGE, "min-w-0")}>
@@ -462,30 +441,39 @@ export function IncidentDetailView({ id }: { id: string }) {
         />
       </main>
 
-      {/* ≥ xl: cột chat dính bên phải, thu gọn được. < xl: nút nổi mở Sheet bên phải. */}
-      {wide && chatOpen ? (
-        <aside className="sticky top-(--app-header-height) flex h-[calc(100svh-var(--app-header-height))] w-96 shrink-0 border-l">
-          {chat("w-full", () => toggleChat(false))}
-        </aside>
-      ) : (
-        <Button
-          size="lg"
-          className="fixed right-6 bottom-6 z-30 rounded-full shadow-lg"
-          onClick={() => (wide ? toggleChat(true) : setChatSheet(true))}
-        >
-          <SparklesIcon aria-hidden />
-          Hỏi trợ lý AI
-        </Button>
-      )}
-      <Sheet open={!wide && chatSheet} onOpenChange={setChatSheet}>
-        <SheetContent side="right" className="w-full gap-0 p-0 sm:max-w-md">
-          <SheetHeader className="sr-only">
-            <SheetTitle>Trợ lý AI</SheetTitle>
-            <SheetDescription>Hỏi trợ lý AI về incident này</SheetDescription>
-          </SheetHeader>
-          {chat("h-full")}
-        </SheetContent>
-      </Sheet>
+      <Button
+        ref={chatButtonRef}
+        size="lg"
+        className="fixed right-6 bottom-6 z-30 rounded-full shadow-lg"
+        aria-expanded={chatOpen}
+        onClick={openChat}
+      >
+        <SparklesIcon aria-hidden />
+        Hỏi trợ lý AI
+      </Button>
+      {/* Khung nổi (không backdrop): fixed nên trang phía sau giữ nguyên và vẫn cuộn / bấm được. Rộng 1/3 màn hình từ lg;
+          màn hẹp hơn 1/3 không đủ để đọc nên rộng hơn. Dưới Dialog / Sheet (z-50) để ngăn bằng chứng vẫn mở đè lên. */}
+      <div
+        ref={chatRef}
+        // contains: bỏ qua Escape từ hộp thoại render qua portal (xác nhận xoá lịch sử).
+        onKeyDown={(e) => e.key === "Escape" && e.currentTarget.contains(e.target as Node) && closeChat()}
+        className={cn(
+          "fixed top-0 right-0 z-40 flex h-dvh w-full border-l bg-card shadow-2xl transition-[translate,visibility,width] duration-200 sm:w-112",
+          chatExpanded ? "lg:w-[66.66vw]" : "lg:w-[33.33vw]",
+          chatOpen ? "visible translate-x-0" : "invisible translate-x-full",
+        )}
+      >
+        {chatUsed ? (
+          <IncidentChat
+            incident={data}
+            onCite={onCite}
+            onClose={closeChat}
+            expanded={chatExpanded}
+            onToggleExpand={() => setChatExpanded((v) => !v)}
+            className="w-full"
+          />
+        ) : null}
+      </div>
     </div>
   );
 }

@@ -153,7 +153,7 @@ export function LoginForm({ next }: { next?: string }) {
         >
           Chào mừng trở lại!
         </h1>
-        <p className="mt-2 text-base leading-[1.65] font-normal text-balance text-muted-foreground">
+        <p className="mt-(--title-gap) text-base leading-[1.65] font-normal text-balance text-muted-foreground">
           Đăng nhập hệ thống giám sát và chẩn đoán sự cố
         </p>
       </div>
@@ -245,7 +245,7 @@ export function LoginForm({ next }: { next?: string }) {
             Quên mật khẩu?
           </button>
           {showForgot && (
-            <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm text-foreground">
+            <p role="status" className="rounded-lg bg-accent px-3 py-2 text-sm text-foreground">
               Liên hệ quản trị viên hệ thống để được cấp lại mật khẩu.
             </p>
           )}
@@ -267,7 +267,7 @@ export function LoginForm({ next }: { next?: string }) {
         <button
           type="submit"
           disabled={pending}
-          className={`flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground transition-colors hover:bg-primary/85 disabled:cursor-default disabled:opacity-70 ${FOCUS_RING}`}
+          className={`flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/85 disabled:cursor-default disabled:opacity-70 ${FOCUS_RING}`}
         >
           {busy && <Loader2Icon className="size-4.5 animate-spin" aria-hidden />}
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
@@ -292,7 +292,7 @@ export function LoginForm({ next }: { next?: string }) {
                 disabled={pending}
                 onClick={() => onDemoLogin(acc.username)}
                 aria-busy={demoBusy === acc.username || undefined}
-                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-border bg-card px-2 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-60 ${FOCUS_RING}`}
+                className={`flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/30 bg-accent px-2 text-sm font-semibold text-accent-foreground transition-colors hover:bg-primary/15 disabled:cursor-default disabled:opacity-60 ${FOCUS_RING}`}
               >
                 {demoBusy === acc.username && <Loader2Icon className="size-4 animate-spin" aria-hidden />}
                 {demoButtonLabel(acc)}

@@ -7,7 +7,7 @@ import { AlignJustifyIcon, ChevronsUpDownIcon, CircleHelpIcon, LogOutIcon, Sideb
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { HELP_URL, isNavActive, NAV_GROUPS, SETTINGS_NAV } from "@/components/app-nav";
+import { HELP_URL, isNavActive, LAB_NAV, NAV_GROUPS, SETTINGS_NAV, type NavItem } from "@/components/app-nav";
 import { BrandMark } from "@/components/brand-logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -118,6 +118,32 @@ export function AppSidebar({ openIncidents }: { openIncidents: number | null }) 
   const { user } = useAuth();
   const closeMobile = () => isMobile && setOpenMobile(false);
 
+  const navItem = (item: NavItem) => {
+    const active = isNavActive(item.href, pathname);
+    const count = item.badge === "openIncidents" ? openIncidents : null;
+    return (
+      <SidebarMenuItem key={item.href} className={RAIL_ITEM}>
+        <SidebarMenuButton
+          isActive={active}
+          tooltip={item.label}
+          className={`${ITEM} ${ACTIVE}`}
+          render={<Link href={item.href} aria-current={active ? "page" : undefined} onClick={closeMobile} />}
+        >
+          <item.icon />
+          <span>{item.label}</span>
+        </SidebarMenuButton>
+        {count ? (
+          <SidebarMenuBadge
+            className="top-2! right-2.5 rounded-full bg-critical px-1.5 text-critical-foreground peer-hover/menu-button:text-critical-foreground peer-data-active/menu-button:text-critical-foreground"
+            aria-label={`${count} incident đang mở`}
+          >
+            {count}
+          </SidebarMenuBadge>
+        ) : null}
+      </SidebarMenuItem>
+    );
+  };
+
   return (
     <Sidebar collapsible="icon">
       {/* Logo: biểu tượng (ảnh nền trong suốt) + chữ Nico (foreground) + Sight (xanh nhận diện), căn giữa theo chiều dọc với biểu tượng.
@@ -150,31 +176,7 @@ export function AppSidebar({ openIncidents }: { openIncidents: number | null }) 
               </SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu className="gap-1">
-                  {group.items.map((item) => {
-                    const active = isNavActive(item.href, pathname);
-                    const count = item.badge === "openIncidents" ? openIncidents : null;
-                    return (
-                      <SidebarMenuItem key={item.href} className={RAIL_ITEM}>
-                        <SidebarMenuButton
-                          isActive={active}
-                          tooltip={item.label}
-                          className={`${ITEM} ${ACTIVE}`}
-                          render={<Link href={item.href} aria-current={active ? "page" : undefined} onClick={closeMobile} />}
-                        >
-                          <item.icon />
-                          <span>{item.label}</span>
-                        </SidebarMenuButton>
-                        {count ? (
-                          <SidebarMenuBadge
-                            className="top-2! right-2.5 rounded-full bg-critical px-1.5 text-critical-foreground peer-hover/menu-button:text-critical-foreground peer-data-active/menu-button:text-critical-foreground"
-                            aria-label={`${count} incident đang mở`}
-                          >
-                            {count}
-                          </SidebarMenuBadge>
-                        ) : null}
-                      </SidebarMenuItem>
-                    );
-                  })}
+                  {group.items.map(navItem)}
                 </SidebarMenu>
               </SidebarGroupContent>
             </SidebarGroup>
@@ -182,9 +184,10 @@ export function AppSidebar({ openIncidents }: { openIncidents: number | null }) 
         ))}
       </SidebarContent>
 
-      {/* Cuối sidebar: Help & Support và menu Tài khoản (Cài đặt, Đăng xuất). */}
+      {/* Cuối sidebar: công cụ thử nghiệm (LAB_NAV), Trợ giúp và menu Tài khoản (Cài đặt, Đăng xuất). */}
       <SidebarFooter className={cn("px-3 pt-3 pb-5", RAIL_PX)}>
         <SidebarMenu className="gap-1">
+          {LAB_NAV.map(navItem)}
           <SidebarMenuItem className={RAIL_ITEM}>
             <SidebarMenuButton
               tooltip="Trợ giúp"
