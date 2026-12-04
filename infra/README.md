@@ -89,7 +89,8 @@ Fault scenarios (`manifests/chaos-examples/`):
 push/PR main|develop ─▶ CI (.github/workflows/ci.yml)
    backend: ruff + pytest ─▶ build ─▶ smoke test ─▶ push GHCR  .../aiops-backend:{sha-<commit>,<branch>}
    web:     pnpm lint + build ─▶ build image ─▶ smoke test ─▶ push GHCR  .../aiops-web:{sha-<commit>,<branch>}
-   (PR: chỉ build + test, không push, không deploy; chạy trên runner [self-hosted, team-60-pr])
+   (PR: chỉ build + test, không push, không deploy; chạy trên runner [self-hosted, team-60-pr] (VM OCI);
+    push main/develop: chạy trên [self-hosted, team-60-build]; chỉ deploy chạy trên team-60)
 push develop ─▶ deploy-testing ─▶ deploy.yml, environment testing, runner [self-hosted, team-60], tag sha-<commit>
 push main    ─▶ chỉ build + push image (sha-<commit>, main), KHÔNG deploy
 tag vX.Y.Z   ─▶ release.yml: kiểm tra tag (semver, annotated, trên main)
@@ -141,11 +142,13 @@ Cài đặt một lần trên server (không cần sudo):
    `sudo loginctl enable-linger khuathieu`.
    Runner cần `kubectl`, `curl`, `docker` (buildx) và `gh` trên PATH (`gh`, buildx cho release.yml;
    `gh` cài không sudo vào `~/.local/bin`).
-   Runner này chỉ nhận job của push main/develop (CI + deploy). Job của PR chạy trên runner riêng
-   `team-60-KhuatHieu-pr` (nhãn `team-60-pr`, v2.336.0): LXC 108 `gh-runner-pr` trên
-   `khuathieu-proxmox` (Debian 13, unprivileged, nesting + keyctl, 4 vCPU, 4 GiB RAM + 2 GiB swap,
-   40 GB), Docker, user `runner`, service `actions.runner.*` (`./svc.sh`), cron dọn Docker > 72h lúc 4h.
-   LXC này không có kubeconfig hay secret.
+   Runner này chỉ nhận deploy (deploy.yml) và release.yml. CI của push main/develop (nhãn `team-60-build`)
+   và của PR (nhãn `team-60-pr`) chạy trên 5 runner `team-60-oci-1..5` (nhãn cả hai, v2.338.2): VM OCI
+   `ci-runners` (ap-singapore-1, E5.Flex 4 OCPU/8 vCPU, 16 GB + 8 GB swap, 100 GB, Ubuntu 24.04, ssh `ubuntu@`),
+   Docker, user `runner`, `~runner/r{1..5}`, service `actions.runner.*` (`./svc.sh`), cron dọn Docker > 72h
+   lúc 4h. VM không có kubeconfig hay secret; các job của một run và nhiều PR chạy song song.
+   Runner PR cũ `team-60-KhuatHieu-pr` (LXC 108 trên `khuathieu-proxmox`) đã dừng từ 04/12 (LXC 107, 108
+   stopped, onboot=0; chưa xoá, bật lại bằng `pct start 108` nếu cần).
 4. Package GHCR `aiops-backend`, `aiops-web` là **private** (team không có quyền đổi visibility
    trong org khóa học), nên pod kéo image bằng secret `aiops/ghcr-pull`. Tạo classic PAT chỉ có
    scope `read:packages` (Settings → Developer settings → Tokens (classic)), rồi trên server:
