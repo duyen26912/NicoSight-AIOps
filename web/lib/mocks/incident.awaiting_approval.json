@@ -267,7 +267,8 @@
       "action": "rollout_restart",
       "target": "paymentservice",
       "replicas": null,
-      "rationale": "Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"
+      "rationale": "Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ",
+      "expected_revision": null
     },
     "no_action": null,
     "changes": [],

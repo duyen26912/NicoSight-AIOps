@@ -139,6 +139,9 @@ class Recommendation(BaseModel):
     target: str = Field(..., min_length=1, description="Deployment trong namespace của app")
     replicas: int | None = Field(default=None, description="Chỉ với scale, 1–3")
     rationale: str = Field(default="", max_length=500)
+    expected_revision: int | None = Field(
+        default=None, description="Chỉ rollout_undo, CODE điền (không phải LLM): revision của thay đổi được trích; "
+        "Deployment không còn ở revision này thì đề xuất không gửi duyệt được (G5-28)")
 
     @model_validator(mode="after")
     def _replicas_match_action(self) -> Recommendation:
