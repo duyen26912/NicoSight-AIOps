@@ -67,6 +67,12 @@ describe("describeAction", () => {
       describeAction({ action: "delete_pod", target: "paymentservice", replicas: null, pod: "paymentservice-7d4f9c-aaaaa" }),
     ).toBe("delete pod/paymentservice-7d4f9c-aaaaa (deployment/paymentservice)");
   });
+
+  it("rollout_undo nêu revision đích do backend chốt", () => {
+    expect(describeAction({ action: "rollout_undo", target: "productcatalogservice", replicas: null, revision: 6 })).toBe(
+      "rollout undo deployment/productcatalogservice --to-revision=6",
+    );
+  });
 });
 
 describe("isActiveProposal", () => {

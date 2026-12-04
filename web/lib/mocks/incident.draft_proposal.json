@@ -177,6 +177,9 @@
       "created_by": "agent",
       "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
       "previous_replicas": 1,
+      "from_revision": null,
+      "revision": null,
+      "undo_diff": "",
       "dry_run": {
         "ok": true,
         "output": "deployment.apps/productcatalogservice scaled (server dry run)"

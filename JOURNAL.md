@@ -129,6 +129,26 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **04/12 — G5-27, `rollout_undo` vào allowlist HITL (S6, PRD v2.26 E.4, Track B nhóm V S109–S116; ref G5-26):**
+  - Vì sao: đợt live bd1 (report C.3) agent đúng 3/3 và trích đúng bản deploy lỗi, nhưng 3/3 kết thúc `no_safe_action`:
+    restart / scale / xoá pod không bỏ được thay đổi nằm trong pod template (`EXTRA_LATENCY` vẫn còn). Có undo thì khép
+    vòng deploy lỗi → phát hiện → đề xuất → Team Lead duyệt → hồi phục. Trước đó (03/12) S6 xếp "sau Demo Day" vì rủi ro
+    mở rộng bề mặt an toàn; làm sớm vì RBAC `remediation-executor` đã có patch Deployment + list ReplicaSet (không đổi
+    infra, không rollout tay 3 server) và `proposals.data` là jsonb (không migration).
+  - Chốt 3 điểm: (1) agent **được gợi ý** undo nhưng qua cổng code `undo_grounded`: target = root cause, agent đã trích
+    một thay đổi `c-…` trên chính target, loại image / env / resources, không do HITL; thiếu → `no_safe_action`.
+    (2) Chỉ về **revision ngay trước**; backend chốt `from_revision` / `revision` / `undo_diff` lúc tạo như `delete_pod`
+    chốt pod, body không có các trường này. (3) Đợt live bd2 (G5-28) do người thật submit / approve.
+  - Executor: JSON patch `test /metadata/annotations/deployment.kubernetes.io~1revision == from_revision` + `replace
+    /spec/template` (template của ReplicaSet đích, bỏ `pod-template-hash`). Không dùng strategic merge: env gộp theo tên
+    nên không bỏ được biến thừa. Op `test` làm kiểm TOCTOU nguyên tử phía API server; đã thử trên testing bằng
+    `--dry-run=server --as remediation-executor`: revision đúng → chấp nhận, revision sai → 422, cluster không đổi.
+    Rollout lỗi → áp lại template trước undo (`rolled_back`; tức bản đang lỗi nhưng vẫn chạy) → lỗi tiếp → escalate.
+  - Liên quan G5-26: sổ thay đổi gắn revision dùng lại ReplicaSet do undo HITL là `source=hitl` (slack 90 s vì thời điểm
+    = lúc watcher thấy); kịch bản deploy lỗi F10 mà env đã bị undo thì chỉ gỡ nhãn (metadata, không thêm revision) và
+    kết thúc như "xoá ngoài dashboard".
+  - Dev: luật undo nằm trong `prompts/rca_changes_rule.md`, chỉ render khi datasource có sổ thay đổi (live), và replay
+    bỏ mọi recommendation → prompt / kết quả replay không đổi; không thêm runbook (RAG đọc runbook cả ở replay).
 - **04/12 — G5-13, Track C quiet 8 giờ (`detection.fp_per_8h`):**
   - Hiện trạng: lượt 18/11 bị ngắt khi VM khởi động lại, `fp_per_8h` MISSING. Ticket định chạy trên testing và khoá
     merge `develop` cả đêm; `quiet` lại đòi `plan.yaml` của b2 (chưa sinh) và chỉ ghi `quiet.json` lúc kết thúc, nên lượt

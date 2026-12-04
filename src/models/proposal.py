@@ -9,7 +9,8 @@ Vòng đời (PRD §8.3, F4/F5):
       │                                                                                  └─▶ escalated  (lỗi, cần người xử lý)
 
 - Agent (MVP-04) tạo proposal ở trạng thái `draft` với `created_by="agent"`; SRE cũng có thể tự tạo.
-- Allowlist: `rollout_restart`, `scale` (1–3 replica), `delete_pod` (1 pod, P1 F12.2, G4-16), chỉ MỘT namespace
+- Allowlist: `rollout_restart`, `scale` (1–3 replica), `delete_pod` (1 pod, P1 F12.2, G4-16), `rollout_undo` (về đúng
+  revision ngay trước, PRD E.4, G5-27; backend chốt `revision` / `from_revision` lúc tạo), chỉ MỘT namespace
   (`allowed_namespace()`, theo app profile, G4-20; mặc định `boutique`), trừ các cặp (target, action) trong
   `protected_targets()` của app profile. Kiểm bằng code ở `src/hitl/`, không bao giờ bằng LLM; AI không bao giờ
   approve. File này là nguồn DUY NHẤT của allowlist: `hitl/policy.py`, `hitl/executor.py` import từ đây;
@@ -27,7 +28,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from src.app_profile import allowed_namespace, get_profile
 
-ProposalAction = Literal["rollout_restart", "scale", "delete_pod"]
+ProposalAction = Literal["rollout_restart", "scale", "delete_pod", "rollout_undo"]
 ProposalStatus = Literal["draft", "pending", "executing", "executed", "rejected", "expired", "rolled_back", "escalated"]
 CheckOutcome = Literal["pass", "fail"]
 
@@ -66,6 +67,12 @@ def check_params(action: str, replicas: int | None, pod: str | None = None) -> N
         raise ValueError(f"{action} không nhận replicas")
     if pod is not None and action != "delete_pod":
         raise ValueError(f"{action} không nhận pod")
+
+
+def undo_pinned(p) -> bool:
+    """rollout_undo đã chốt (G5-27): hai số nguyên dương, đích nhỏ hơn hiện tại (chỉ quay lùi)."""
+    rev, cur = getattr(p, "revision", None), getattr(p, "from_revision", None)
+    return isinstance(rev, int) and isinstance(cur, int) and 0 < rev < cur
 
 
 def utcnow() -> datetime:
@@ -132,6 +139,12 @@ class Proposal(ProposalCreate):
     created_by: str = Field(..., description="'agent' hoặc username của SRE tự tạo")
     rationale: str = Field(default="", max_length=2000, description="Vì sao đề xuất (lấy từ kết luận RCA)")
     previous_replicas: int | None = Field(default=None, description="Số replica trước khi scale, dùng để rollback")
+    # G5-27: chỉ với rollout_undo, do backend chốt lúc tạo (body không có các trường này: client không chọn revision).
+    from_revision: int | None = Field(default=None, description="rollout_undo: revision hiện tại lúc tạo; thực thi chỉ "
+                                      "khi Deployment vẫn ở revision này (JSON patch `test`)")
+    revision: int | None = Field(default=None, description="rollout_undo: revision đích = revision ngay trước from_revision")
+    undo_diff: str = Field(default="", max_length=500, description="rollout_undo: thay đổi của pod template khi quay về "
+                           "(image, TÊN biến env, resources; không giá trị env)")
     dry_run: DryRunResult | None = None
     rollback: str = Field(default="", description="Kế hoạch hoàn tác, đọc được cho người duyệt")
     blast_radius: BlastRadius | None = None

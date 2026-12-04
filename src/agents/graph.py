@@ -186,7 +186,7 @@ async def finalize_node(state: DiagnosisState) -> dict:
     if state["mode"] == "replay":
         run = run.model_copy(update={"recommendation": None, "no_action": None})
     elif confidence != "uncertain":
-        recommendation, no_action = dg._decide_action(run, state["graph"], state["top5"])
+        recommendation, no_action = dg._decide_action(run, state["graph"], state["top5"], state["ledger"])
     return {"result": _result(
         state,
         confidence=confidence,

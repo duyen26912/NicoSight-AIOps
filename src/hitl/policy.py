@@ -1,6 +1,7 @@
 """Policy xác định cho đề xuất (MVP-06, PRD F4/F5). Code thuần, không LLM, không I/O.
 
-- Allowlist (nguồn: `src/models/proposal.py`): `rollout_restart`, `scale` 1–3 replica, `delete_pod` đúng 1 pod; chỉ
+- Allowlist (nguồn: `src/models/proposal.py`): `rollout_restart`, `scale` 1–3 replica, `delete_pod` đúng 1 pod,
+  `rollout_undo` về đúng revision ngay trước (G5-27: `revision` < `from_revision`, backend chốt); chỉ
   MỘT namespace (`allowed_namespace()` theo app profile, G4-20; mặc định `boutique`), target là tên Deployment hợp lệ
   và không bị app profile cấm với hành động đó (`protected_reason`, G4-16).
 - RBAC: SRE tạo / gửi duyệt; chỉ Team Lead approve / reject; `agent` chỉ được tạo draft.
@@ -26,6 +27,7 @@ from src.models.proposal import (
     allowed_namespace,
     check_params,
     protected_reason,
+    undo_pinned,
 )
 
 APPROVAL_TTL = timedelta(minutes=APPROVAL_TTL_MINUTES)
@@ -64,6 +66,9 @@ def check_action(p: ProposalCreate | Proposal) -> None:
         raise PolicyError(403, "ACTION_NOT_ALLOWED", str(e)) from e
     if pod is not None and not (_POD_NAME.match(pod) and pod.startswith(f"{p.target}-")):
         raise PolicyError(403, "ACTION_NOT_ALLOWED", f"Pod {pod!r} không phải pod của Deployment {p.target}")
+    revs = (getattr(p, "revision", None), getattr(p, "from_revision", None))
+    if p.action != "rollout_undo" and revs != (None, None):
+        raise PolicyError(403, "ACTION_NOT_ALLOWED", f"{p.action} không nhận revision")
 
 
 def check_ready(p: Proposal) -> None:
@@ -71,6 +76,8 @@ def check_ready(p: Proposal) -> None:
     check_action(p)
     if p.action == "delete_pod" and not p.pod:
         raise PolicyError(403, "ACTION_NOT_ALLOWED", "delete_pod cần đúng 1 pod")
+    if p.action == "rollout_undo" and not undo_pinned(p):
+        raise PolicyError(403, "ACTION_NOT_ALLOWED", "rollout_undo cần revision đích (revision trước) đã chốt")
 
 
 def _require_role(role: str, *allowed: str, what: str) -> None:
