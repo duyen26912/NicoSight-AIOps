@@ -340,17 +340,15 @@ export function IncidentDetailView({ id }: { id: string }) {
   const [chatExpanded, setChatExpanded] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
   const chatButtonRef = useRef<HTMLButtonElement>(null);
-  // Hẹn giờ đưa con trỏ vào ô nhập sau khi mở: huỷ khi đóng chat hoặc rời trang.
-  const focusTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(focusTimer.current), []);
+  // Mở chat thì đưa con trỏ vào ô nhập (effect chạy sau khi khung đã dựng và đã hiện, không cần hẹn giờ).
+  useEffect(() => {
+    if (chatOpen) chatRef.current?.querySelector("textarea")?.focus();
+  }, [chatOpen]);
   const openChat = () => {
     setChatUsed(true);
     setChatOpen(true);
-    clearTimeout(focusTimer.current);
-    focusTimer.current = setTimeout(() => chatRef.current?.querySelector("textarea")?.focus(), 50);
   };
   const closeChat = () => {
-    clearTimeout(focusTimer.current);
     setChatOpen(false);
     setChatExpanded(false);
     chatButtonRef.current?.focus();
@@ -463,9 +461,10 @@ export function IncidentDetailView({ id }: { id: string }) {
         // contains: bỏ qua Escape từ hộp thoại render qua portal (xác nhận xoá lịch sử).
         onKeyDown={(e) => e.key === "Escape" && e.currentTarget.contains(e.target as Node) && closeChat()}
         className={cn(
-          "fixed top-0 right-0 z-40 flex h-dvh w-full border-l bg-card shadow-2xl transition-[translate,visibility,width] duration-200 sm:w-112",
+          "fixed top-0 right-0 z-40 flex h-dvh w-full border-l bg-card shadow-2xl duration-200 sm:w-112",
           chatExpanded ? "lg:w-[66.66vw]" : "lg:w-[33.33vw]",
-          chatOpen ? "visible translate-x-0" : "invisible translate-x-full",
+          // visibility chỉ chuyển dần lúc đóng; lúc mở phải hiện ngay thì mới đưa được con trỏ vào ô nhập.
+          chatOpen ? "visible translate-x-0 transition-[translate,width]" : "invisible translate-x-full transition-[translate,visibility,width]",
         )}
       >
         {chatUsed ? (

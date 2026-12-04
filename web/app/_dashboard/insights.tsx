@@ -71,9 +71,13 @@ function Doughnut({ ai }: { ai: AiQuality }) {
         {arcs.length === 0 || arcs[0].length === 1 ? (
           <circle cx="50" cy="50" r="43" fill="none" strokeWidth="12" className={arcs[0] ? ARC_CLASS[arcs[0].c] : "stroke-border"} />
         ) : (
-          arcs.map((a) => (
-            <path key={a.c} d={arcPath(a.start + ARC_GAP / 2, a.start + a.length - ARC_GAP / 2)} fill="none" strokeWidth="12" className={ARC_CLASS[a.c]} />
-          ))
+          arcs.map((a) => {
+            // Cung nhỏ hơn khe hở (vd. 1 trên 100) thì thu khe lại, nếu không điểm cuối đứng trước điểm đầu và cung vẽ sai.
+            const gap = Math.min(ARC_GAP, a.length / 2);
+            return (
+              <path key={a.c} d={arcPath(a.start + gap / 2, a.start + a.length - gap / 2)} fill="none" strokeWidth="12" className={ARC_CLASS[a.c]} />
+            );
+          })
         )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden>
