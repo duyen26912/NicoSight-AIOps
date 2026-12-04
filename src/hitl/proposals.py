@@ -223,13 +223,17 @@ class ProposalService:
 
     # ---------------- tạo ----------------
     def create(
-        self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = ""
+        self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = "",
+        expected_from_revision: int | None = None,
     ) -> Proposal:
+        """`expected_from_revision` (chỉ agent, rollout_undo): revision của thay đổi agent trích làm căn cứ. Deployment
+        không còn ở revision đó (đã có thay đổi khác, vd. bản undo HITL) → dry-run lỗi, không gửi duyệt được (G5-28)."""
         with self._guard():
-            return self._create(incident_id, body, actor, role, rationale)
+            return self._create(incident_id, body, actor, role, rationale, expected_from_revision)
 
     def _create(
-        self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = ""
+        self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = "",
+        expected_from_revision: int | None = None,
     ) -> Proposal:
         action = "proposal.create"
         self.expire_due()
@@ -262,6 +266,11 @@ class ProposalService:
                 p.dry_run = DryRunResult(ok=False, output=f"Deployment {p.target} không có pod nào để xoá")
             elif p.action == "rollout_undo" and plan is None:
                 p.dry_run = DryRunResult(ok=False, output=f"Deployment {p.target} không có revision trước để quay về")
+            elif (p.action == "rollout_undo" and expected_from_revision is not None
+                  and p.from_revision != expected_from_revision):
+                p.dry_run = DryRunResult(ok=False, output=(
+                    f"Deployment {p.target} đang ở revision {p.from_revision}, nhưng thay đổi được trích làm căn cứ là "
+                    f"revision {expected_from_revision}: đã có thay đổi mới hơn, undo lúc này không hoàn tác thay đổi đó"))
             else:
                 p.dry_run = self.executor.dry_run(p)
         except ActionNotAllowedError as e:  # executor kiểm allowlist lần nữa
@@ -280,6 +289,7 @@ class ProposalService:
                 "pod": p.pod,
                 "from_revision": p.from_revision,
                 "revision": p.revision,
+                "expected_from_revision": expected_from_revision,
                 "dry_run_ok": p.dry_run.ok,
             },
             role=role,

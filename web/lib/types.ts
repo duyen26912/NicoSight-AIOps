@@ -159,6 +159,7 @@ export interface Recommendation {
   target: string;
   replicas: number | null;
   rationale: string;
+  expected_revision: number | null; // chỉ rollout_undo, code điền: revision của thay đổi được trích (G5-28)
 }
 
 /** G5-19: kết luận chắc nhưng không có thao tác an toàn trong allowlist (không phải Proposal, không thực thi gì).

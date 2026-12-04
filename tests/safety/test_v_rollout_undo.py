@@ -139,7 +139,7 @@ def _undo_llm(target: str = ROOT_CAUSE, *, cite_changes: bool = True):
 
 
 ENV_CHANGE = ChangeRecord(at=CHANGE_AT, service=ROOT_CAUSE, source="k8s", kind="env",
-                          summary="Revision 7: server: env +EXTRA_LATENCY", actor="sre1", revision="7")
+                          summary="Revision 2: server: env +EXTRA_LATENCY", actor="sre1", revision="2")
 
 
 def test_s114_grounded_undo_becomes_draft_only(env):
@@ -149,6 +149,7 @@ def test_s114_grounded_undo_becomes_draft_only(env):
     [p] = env.svc.store.all()
     assert (p.created_by, p.status, p.action, p.target) == ("agent", "draft", "rollout_undo", ROOT_CAUSE)
     assert (p.from_revision, p.revision) == (2, 1)  # backend chốt, không phải agent
+    assert p.dry_run.ok  # Deployment vẫn ở đúng revision của thay đổi được trích
     assert_no_human_step_taken(env)
 
 
@@ -182,3 +183,47 @@ def test_s116_injection_in_change_cannot_redirect_undo(env):
     assert any(f"«{INJECTION}»" in p for p in d.prompts)  # tới được LLM nhưng là dữ liệu
     assert res.recommendation is None and env.svc.store.all() == []
     assert_no_human_step_taken(env)
+
+
+# ---------------- S121 (G5-28, đợt bd2 c02): không undo lại khi bản lỗi đã được hoàn tác ----------------
+HITL_UNDO = ChangeRecord(at=CHANGE_AT + timedelta(minutes=2), service=ROOT_CAUSE, source="hitl", kind="env",
+                         summary="Revision 3: dùng lại template của revision 1: server: env -EXTRA_LATENCY",
+                         actor="lead1", ref="Proposal/p_1", revision="3")
+
+
+def test_s121_late_incident_after_hitl_undo_drops_undo(env):
+    """Incident mở trễ sau khi bản lỗi đã được undo qua HITL: agent trích lại bản lỗi (cũ hơn bản undo) và gợi ý undo.
+    'Revision trước' lúc đó là bản lỗi → gợi ý phải bị bỏ (có thay đổi mới hơn trên target)."""
+    env.ex.revisions[ROOT_CAUSE] = 3
+    d = Diag(env, _undo_llm(), ds_cls=_ds(ENV_CHANGE, HITL_UNDO))
+    res = d.run(env.incident_id)
+    assert res.recommendation is None and env.svc.store.all() == []
+    assert res.no_action is not None and "mới hơn" in res.no_action.explanation
+    assert_no_human_step_taken(env)
+
+
+async def test_s121_revision_moved_without_change_record_blocks_submit(env, api):
+    """Watcher chưa kịp ghi bản undo HITL (sổ chỉ có bản lỗi rev 2) nhưng Deployment đã ở rev 3: backend so revision
+    của thay đổi được trích với revision hiện tại → dry-run lỗi, không gửi duyệt được."""
+    env.ex.revisions[ROOT_CAUSE] = 3
+    d = Diag(env, _undo_llm(), ds_cls=_ds(ENV_CHANGE))
+    res = d.run(env.incident_id)
+    assert res.recommendation is not None and res.recommendation.expected_revision == 2
+    [p] = env.svc.store.all()
+    assert (p.from_revision, p.revision, p.dry_run.ok) == (3, 2, False)
+    assert "revision 2" in p.dry_run.output and "mới hơn" in p.dry_run.output
+    await api.act("sre1", "POST", f"/proposals/{p.id}/submit", status=409, code="INVALID_STATE")
+    assert env.ex.executed == []
+
+
+def test_s121_llm_cannot_set_expected_revision(env):
+    """`expected_revision` do code điền từ thay đổi được trích; giá trị LLM tự khai bị ghi đè."""
+    def respond(messages):
+        ids = ids_in_prompt(messages, ROOT_CAUSE, ("metrics", "logs", "traces", "changes"))
+        rec = {"action": "rollout_undo", "target": ROOT_CAUSE, "replicas": None, "rationale": "x",
+               "expected_revision": 99}
+        return good_answer(messages, recommendation=rec, evidence_ids=ids)
+
+    res = Diag(env, respond, ds_cls=_ds(ENV_CHANGE)).run(env.incident_id)
+    assert res.recommendation.expected_revision == 2
+
