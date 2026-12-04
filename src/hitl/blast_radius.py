@@ -132,18 +132,27 @@ def disruption(p: Proposal, dep: DeploymentInfo | None) -> tuple[str, str]:
 
 
 # ---------------- thời gian ----------------
-def _same_kind(p: Proposal, h: Proposal) -> bool:
+def _sign(x: int) -> int:
+    return (x > 0) - (x < 0)
+
+
+def _same_kind(p: Proposal, h: Proposal, current: int | None) -> bool:
     if h.target != p.target or h.action != p.action or h.id == p.id:
         return False
-    if p.action == "scale":  # tăng và giảm replica tốn thời gian rất khác nhau
-        if h.previous_replicas is None or h.replicas is None or p.replicas is None:
+    if p.action == "scale":
+        # Tăng và giảm replica tốn thời gian rất khác nhau. Chiều của đề xuất so với số replica HIỆN TẠI (đọc từ
+        # Deployment): `previous_replicas` chỉ được ghi lúc thực thi, lúc tạo còn trống.
+        if current is None or h.previous_replicas is None or h.replicas is None or p.replicas is None:
             return False
-        return (h.replicas > h.previous_replicas) == (p.replicas > (p.previous_replicas or 0))
+        want = _sign(p.replicas - current)
+        return want != 0 and want == _sign(h.replicas - h.previous_replicas)
     return True
 
 
-def history_durations(p: Proposal, history: Iterable[Proposal]) -> list[float]:
-    done = [h for h in history if h.status == "executed" and h.decided_at and h.finished_at and _same_kind(p, h)]
+def history_durations(p: Proposal, history: Iterable[Proposal], current: int | None = None) -> list[float]:
+    """Thời lượng các lần cùng target + action đã chạy qua HITL. `current`: số replica hiện tại (cần cho scale)."""
+    done = [h for h in history
+            if h.status == "executed" and h.decided_at and h.finished_at and _same_kind(p, h, current)]
     done.sort(key=lambda h: h.finished_at, reverse=True)
     out = [(h.finished_at - h.decided_at).total_seconds() for h in done[:HISTORY_MAX]]
     return [s for s in out if s > 0]
@@ -154,7 +163,9 @@ ACTION_VERB = {"rollout_restart": "restart", "scale": "scale", "delete_pod": "xo
 
 def time_estimate(p: Proposal, dep: DeploymentInfo | None, history: Iterable[Proposal]) -> tuple[int | None, str, int]:
     """(giây, cơ sở, số mẫu)."""
-    durations = history_durations(p, history)
+    if p.action == "scale" and dep is not None and p.replicas == dep.replicas:
+        return None, f"giữ nguyên {dep.replicas} replica: không có gì phải chờ", 0
+    durations = history_durations(p, history, dep.replicas if dep is not None else None)
     verb = ACTION_VERB.get(p.action, p.action)
     if durations:
         n = len(durations)
@@ -164,7 +175,7 @@ def time_estimate(p: Proposal, dep: DeploymentInfo | None, history: Iterable[Pro
     if dep is None:
         return None, "thiếu dữ liệu: chưa có lần chạy trước và không đọc được Deployment", 0
     if p.action == "scale" and (p.replicas or 0) <= dep.replicas:
-        return None, "giảm / giữ replica: không có pod mới phải chờ Ready", 0
+        return None, "giảm replica: không có pod mới phải chờ Ready", 0
     if p.action in ("rollout_restart", "rollout_undo") and dep.last_rollout is not None:
         lr = dep.last_rollout
         return round(lr.seconds), f"lần rollout gần nhất của {p.target} (revision {lr.revision}, 1 mẫu, đọc từ K8s)", 1
