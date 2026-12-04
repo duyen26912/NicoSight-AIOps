@@ -5,6 +5,7 @@ import type { IncidentDetail } from "@/lib/types";
 
 import {
   chatChips,
+  TRACE_CHIP,
   citedEvidence,
   formatSignal,
   headline,
@@ -112,6 +113,8 @@ describe("chat", () => {
     u.rca!.confidence = "uncertain";
     expect(chatChips(u)[0]).toBe("Vì sao agent chưa kết luận được?");
     expect(chatChips({ ...clone(pending), rca: null })).toHaveLength(2);
+    expect(chatChips(pending)).toContain(TRACE_CHIP);
+    expect(chatChips(u)).toContain(TRACE_CHIP);
   });
 
   it("một phiên cho mỗi (tài khoản, incident)", () => {
