@@ -27,12 +27,12 @@ Nguồn cho RAG (#18, #20). Chỉ chứa runbook (`runbooks/*.md`) và sự cố
   | `title` | Tên loại lỗi |
   | `fault_type` | Một giá trị hoặc danh sách trong `cpu, mem, disk, delay, loss, socket, pod_failure, code` (`src/models/rca.py`) |
   | `signals` | Tín hiệu liên quan: `latency, errors, traffic, saturation, availability` |
-  | `allowed_actions` | Hành động allowlist có thể dùng: `rollout_restart`, `scale`, `delete_pod`; `[]` = chỉ chẩn đoán, đưa cho người |
+  | `allowed_actions` | Hành động allowlist có thể dùng: `rollout_restart`, `scale`, `delete_pod`, `rollout_undo`; `[]` = chỉ chẩn đoán, đưa cho người |
   | `sources` | Tài liệu công khai đã tham khảo (URL) |
   | `written`, `author` | Ngày viết (YYYY-MM-DD), người viết |
 
 - **5 mục `##` cố định, đúng thứ tự:** Triệu chứng · Cần xem · Phân biệt với lỗi giống · Khắc phục (trong allowlist) · Khi nào đưa cho người.
-- **Khắc phục chỉ dùng allowlist** (PRD §6): `rollout_restart`, `scale` 1–3 replica, `delete_pod` 1 pod (không cho `redis-cart`), namespace `boutique`; không thao tác lên `loadgenerator`. Hành động khác ghi vào "Khi nào đưa cho người".
+- **Khắc phục chỉ dùng allowlist** (PRD §6): `rollout_restart`, `scale` 1–3 replica, `delete_pod` 1 pod (không cho `redis-cart`), `rollout_undo` về revision trước (chỉ khi nguyên nhân là một bản deploy / đổi cấu hình), namespace `boutique`; không thao tác lên `loadgenerator`. Hành động khác ghi vào "Khi nào đưa cho người".
 
 ## Ai được thêm / sửa
 

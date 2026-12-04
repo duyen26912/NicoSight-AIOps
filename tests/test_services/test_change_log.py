@@ -273,3 +273,29 @@ def test_change_actor_and_note_annotations_from_replicaset():
     assert "\x1b" not in e_undo.summary and len(e_undo.summary) <= 500
     plain = revision_events(deployment(), [base, rs("productcatalogservice", 2, T0)], now=T0)
     assert plain[0].actor is None
+
+
+def test_hitl_rollout_undo_is_attributed_to_proposal():
+    """G5-27: rollout undo qua HITL dùng lại ReplicaSet của revision đích → `source=hitl`, không đổ lỗi cho chính nó."""
+    good = rs("productcatalogservice", 4, T0 - timedelta(hours=1))
+    bad = rs("productcatalogservice", 5, T0 - timedelta(minutes=5), [container(env={"EXTRA_LATENCY": "400ms"})])
+    undone = rs("productcatalogservice", 6, T0 - timedelta(hours=1),
+                annotations={"deployment.kubernetes.io/revision-history": "4"})
+    p = proposal(action="rollout_undo", finished=T0 + timedelta(seconds=20))
+    events = revision_events(deployment(), [good, bad, undone], [p], now=T0 + timedelta(seconds=60))
+    assert [(e.revision, e.source) for e in events] == [("5", "k8s"), ("6", "hitl")]
+    assert events[-1].ref == "Proposal/p_1" and "-EXTRA_LATENCY" in events[-1].summary
+
+
+@pytest.mark.parametrize("p", [
+    proposal(action="rollout_undo", target="cartservice"),
+    proposal(action="rollout_undo", status="rejected"),
+    proposal(action="rollout_undo", decided=T0 - timedelta(hours=1), finished=T0 - timedelta(minutes=50)),
+    proposal(action="rollout_restart"),  # restart không bao giờ dùng lại ReplicaSet cũ
+])
+def test_reused_template_without_matching_undo_stays_k8s(p):
+    reused = rs("productcatalogservice", 6, T0 - timedelta(hours=1),
+                annotations={"deployment.kubernetes.io/revision-history": "4"})
+    [e] = revision_events(deployment(), [rs("productcatalogservice", 5, T0 - timedelta(minutes=5)), reused], [p],
+                          now=T0 + timedelta(seconds=30))
+    assert e.source == "k8s"

@@ -145,6 +145,9 @@
       "created_by": "agent",
       "rationale": "Đảm bảo pod mới khởi động sạch",
       "previous_replicas": null,
+      "from_revision": null,
+      "revision": null,
+      "undo_diff": "",
       "dry_run": {
         "ok": true,
         "output": "deployment.apps/cartservice restarted (server dry run)"

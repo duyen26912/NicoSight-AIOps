@@ -127,7 +127,7 @@ async def test_not_found_and_validation_use_error_shape(api):
         {"action": "scale", "target": "paymentservice", "replicas": 4},  # quá 3
         {"action": "scale", "target": "paymentservice", "replicas": 0},
         {"action": "rollout_restart", "target": "paymentservice", "replicas": 2},
-        {"action": "rollout_undo", "target": "paymentservice"},  # ngoài allowlist
+        {"action": "rollout_undo", "target": "paymentservice", "replicas": 2},  # undo không nhận replicas
         {"action": "rollout_restart", "target": "paymentservice", "pod": "paymentservice-abc-12345"},  # pod chỉ với delete_pod
     ],
 )

@@ -39,6 +39,7 @@ MAX_LIST = 500
 # backend đặt lúc chạy (cùng đồng hồ) nên chỉ cần vài giây; 60 giây (bản đầu) gán nhầm một restart tay 10 giây sau khi
 # đề xuất xong trên testing. Scale: thời điểm là lúc watcher thấy, nên cộng thêm một chu kỳ watcher (`scale_event`).
 HITL_SLACK = timedelta(seconds=5)
+UNDO_SLACK = timedelta(seconds=90)  # watcher 30 s + rollout xong trước khi watcher kịp thấy
 # Người thay đổi / ghi chú do công cụ của dự án đặt trên Deployment, controller chép xuống ReplicaSet mới (G5-26.3:
 # kịch bản deploy lỗi của nút F10 ghi người tiêm; lần hoàn tác ghi rõ không phải nguyên nhân). Dữ liệu, bị cắt độ dài.
 ANN_CHANGE_ACTOR = "aiops.itops03/change-actor"
@@ -341,7 +342,11 @@ def revision_events(deployment, replicasets: list, proposals: Iterable = (), *,
             summary=clean_text(f"Revision {rev}: {text}" + (f" ({note})" if note else ""), MAX_SUMMARY),
             dedup_key=f"k8s:{uid}:rev:{rev}")
         restarted = _parse_time(_template_annotations(rs).get(RESTARTED_AT))
-        if kind == "rollout" and not reused and (
+        if reused and (p := match_proposal(proposals, name, "rollout_undo", at, now, slack=UNDO_SLACK)):
+            # G5-27: rollout undo HITL dùng lại ReplicaSet của revision đích (lần áp lại template cũ khi undo lỗi cũng
+            # vậy, cùng đề xuất). Thời điểm = lúc watcher thấy (trễ ≤ 1 chu kỳ) nên slack rộng hơn restart.
+            event = _hitl(event, p)
+        elif kind == "rollout" and not reused and (
                 p := match_proposal(proposals, name, "rollout_restart", restarted, now, exclude=used)):
             used.add(p.id)
             event = _hitl(event, p)

@@ -68,6 +68,7 @@ export const ACTION_VI: Record<ProposalAction, string> = {
   rollout_restart: "rollout restart",
   scale: "scale",
   delete_pod: "xoá pod",
+  rollout_undo: "rollout undo",
 };
 
 /** Tên sự kiện timeline theo `kind` của backend (src/hitl/proposals.py, src/services/incident_service.py). */

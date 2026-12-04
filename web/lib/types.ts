@@ -223,7 +223,7 @@ export interface RCAResult {
 
 // ---------- proposal ----------
 // Nguồn: src/models/proposal.py (ProposalAction); test_contract.py giữ đồng bộ.
-export type ProposalAction = "rollout_restart" | "scale" | "delete_pod";
+export type ProposalAction = "rollout_restart" | "scale" | "delete_pod" | "rollout_undo";
 export type ProposalStatus =
   | "draft" | "pending" | "executing" | "executed"
   | "rejected" | "expired" | "rolled_back" | "escalated";
@@ -243,6 +243,10 @@ export interface Proposal extends ProposalCreate {
   created_by: string; // "agent" hoặc username
   rationale: string;
   previous_replicas: number | null;
+  // Chỉ rollout_undo (G5-27): backend chốt lúc tạo, client không chọn. Diff chỉ có TÊN biến env.
+  from_revision?: number | null;
+  revision?: number | null;
+  undo_diff?: string;
   dry_run: { ok: boolean; output: string } | null;
   rollback: string;
   blast_radius: { services: string[]; pods: number } | null;

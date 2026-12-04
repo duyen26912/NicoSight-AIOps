@@ -49,4 +49,15 @@ describe("preChecks", () => {
     expect(allow({ action: "rollout_restart", target: "loadgenerator" }).state).toBe("fail");
     expect(allow({ action: "rollout_restart", target: "redis-cart" }).state).toBe("ok"); // restart vẫn được, qua HITL
   });
+
+  it("G5-27: rollout_undo needs a pinned backwards revision; loadgenerator forbidden", () => {
+    const allow = (over: Partial<Proposal>) => preChecks({ ...p, replicas: null, ...over }, lead, NOW).find((c) => c.id === "allowlist")!;
+    expect(allow({ action: "rollout_undo", target: "productcatalogservice", from_revision: 7, revision: 6 })).toMatchObject({
+      state: "ok",
+      note: "rollout undo revision 7 → 6 · namespace boutique",
+    });
+    expect(allow({ action: "rollout_undo", target: "productcatalogservice", from_revision: null, revision: null }).state).toBe("fail");
+    expect(allow({ action: "rollout_undo", target: "productcatalogservice", from_revision: 6, revision: 7 }).state).toBe("fail");
+    expect(allow({ action: "rollout_undo", target: "loadgenerator", from_revision: 3, revision: 2 }).state).toBe("fail");
+  });
 });

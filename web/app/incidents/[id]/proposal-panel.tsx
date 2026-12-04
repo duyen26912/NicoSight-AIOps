@@ -646,6 +646,18 @@ function ApproveDialog({
                 <span className="font-mono break-all">{p.pod ?? "?"}</span>
               </ConfirmRow>
             ) : null}
+            {p.action === "rollout_undo" ? (
+              <>
+                <ConfirmRow label="Revision">
+                  <span className="tabular-nums">
+                    {p.from_revision ?? "?"} → {p.revision ?? "?"}
+                  </span>
+                </ConfirmRow>
+                <ConfirmRow label="Thay đổi khi quay về">
+                  <span className="font-mono break-all">{p.undo_diff || "—"}</span>
+                </ConfirmRow>
+              </>
+            ) : null}
             {p.action === "scale" ? (
               <ConfirmRow label="Số replica">
                 <span className="tabular-nums">
