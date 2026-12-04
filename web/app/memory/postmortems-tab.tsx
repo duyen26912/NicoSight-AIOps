@@ -9,7 +9,7 @@ import { EmptyTableRow } from "@/components/states/empty-state";
 import { TablePagination, usePagination } from "@/components/table-pagination";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MEMORY_VI, REMEDIATION_EFFECT_VI } from "@/lib/i18n";
@@ -42,6 +42,9 @@ export function PostMortemsTab({ items, loading }: { items: PostMortemMemoryItem
           {MEMORY_VI.postmortems}
           {items ? <span className="text-sm font-normal text-muted-foreground tabular-nums">{rows.length} / {items.length}</span> : null}
         </CardTitle>
+        <CardDescription>
+          Mỗi incident hiển thị phiên bản đã lưu mới nhất. Agent tham khảo các bản SRE chọn làm kinh nghiệm khi chẩn đoán live.
+        </CardDescription>
       </CardHeader>
       <CardContent className="border-b py-4 md:px-6">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-[repeat(2,minmax(0,12rem))_auto] sm:items-end">
