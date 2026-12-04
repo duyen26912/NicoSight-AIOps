@@ -46,6 +46,8 @@ import type { MonitoringSettings, MonitoringTool } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { commitMismatch, commitUrl, displayTag, formatDateTime, formatUptime, shortSha, type VersionInfo } from "@/lib/version";
 
+import { ChangelogDrawer } from "./changelog-drawer";
+
 interface AgentStatus {
   status: string;
   agent: string;
@@ -94,7 +96,7 @@ async function fetchWebVersion(path: string): Promise<VersionInfo> {
   return res.json() as Promise<VersionInfo>;
 }
 
-const MOCK_VERSION: VersionInfo = { version: "mock", git_sha: "—", commit_date: null, env: "development", started_at: new Date().toISOString() };
+const MOCK_VERSION: VersionInfo = { version: "v2.4.0", git_sha: "—", commit_date: null, env: "development", started_at: "" };
 
 const ENV_BADGE: Record<string, string> = {
   production: "bg-success/15 text-success",
@@ -298,7 +300,10 @@ export function SettingsView() {
 
         <Section icon={ServerIcon} title="Hệ thống" description="Thông tin bản đang chạy">
           <Row label="Phiên bản" hint="Backend và giao diện (cùng commit, deploy cùng lúc)">
-            <Value v={version} render={(d) => <VersionLine d={d} />} />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <Value v={version} render={(d) => <VersionLine d={d} />} />
+              <ChangelogDrawer runningVersion={version.state === "ok" ? version.data.version : undefined} />
+            </div>
           </Row>
           {mismatch ? (
             <Row

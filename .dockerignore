@@ -10,6 +10,7 @@ docs/
 presentation/
 eval/
 *.md
+!CHANGELOG.md
 !prompts/*.md
 # G4-06: init container ingest-knowledge nạp runbook từ image
 !knowledge/runbooks/*.md

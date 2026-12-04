@@ -1,0 +1,17 @@
+[
+  {
+    "version": "Chưa phát hành",
+    "date": null,
+    "markdown": "### Thêm\n\n- Mở “Có gì mới” trong Cài đặt để xem lịch sử phát hành và nhận biết bản đang chạy (G5-38)."
+  },
+  {
+    "version": "v2.4.0",
+    "date": "2026-12-04",
+    "markdown": "### Thêm\n\n- Theo dõi incident qua năm bước: Phát hiện, Chẩn đoán, Đề xuất, Duyệt và Khắc phục. Chọn một bước để xem chi tiết (G5-33).\n- Dùng ô hỏi nhanh để hỏi Trợ lý AI về incident, lý do đề xuất, kết quả chạy thử và phương án hoàn tác (G5-33).\n\n### Thay đổi\n\n- Trang incident có chế độ NicoSight và chế độ Chi tiết kỹ thuật. Có tab Đề xuất riêng và nút sao chép lệnh (G5-33)."
+  },
+  {
+    "version": "v2.3.0",
+    "date": "2026-12-04",
+    "markdown": "### Thêm\n\n- Gửi thông báo incident sang Slack qua Incoming Webhook (G5-01).\n\n### Thay đổi\n\n- Chat trả thông báo khi chạm ngân sách ngày. Trang FinOps cho phép xem chi phí LLM theo ngày, model, incident và người sử dụng (G5-10, G5-15)."
+  }
+]

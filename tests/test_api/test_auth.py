@@ -578,3 +578,17 @@ async def test_turnstile_demo_login_off_is_404_without_calling_cloudflare(api, c
     _demo_until(monkeypatch, None)
     r = await api.post(DEMO, json={"username": "lead1", "turnstile_token": GOOD_TOKEN})
     assert r.status_code == 404 and captcha == []
+
+
+@pytest.mark.parametrize("username", ["sre1", "lead1"])
+async def test_changelog_requires_session_and_returns_release_notes(api, username):
+    response = await api.get("/api/v1/changelog")
+    assert response.status_code == 401
+
+    assert (await login(api, username)).status_code == 200
+    response = await api.get("/api/v1/changelog")
+    assert response.status_code == 200
+    entries = response.json()
+    first_release = next(entry for entry in entries if entry["version"] == "v0.1.0")
+    assert first_release["date"] == "2026-11-19"
+    assert "### Thêm" in first_release["markdown"]
