@@ -10,9 +10,9 @@ permissions:
   contents: read
 
 # Runner: từ 15/11 GitHub-hosted runner của org bị chặn (billing/spending limit), nên:
-#   push main/develop -> self-hosted team-60-build (5 runner trên VM OCI `ci-runners`, không kubeconfig);
+#   push main/develop -> self-hosted team-60-build (8 runner trên VM OCI `ci-runners`, không kubeconfig);
 #                        chỉ job deploy (deploy.yml) chạy trên team-60 (server testing, có kubeconfig);
-#   pull_request      -> self-hosted team-60-pr (cùng 5 runner OCI trên; LXC cũ trên khuathieu-proxmox đã dừng,
+#   pull_request      -> self-hosted team-60-pr (cùng 8 runner OCI trên; LXC cũ trên khuathieu-proxmox đã dừng,
 #                        không kubeconfig, không secret; PR không push image, không deploy).
 # Runner OCI mang cả hai label nên các job của một run (và nhiều PR) chạy song song.
 # Khi billing được sửa: đặt repo variable CI_RUNNER=github (cần admin) để mọi job quay về ubuntu-latest.
@@ -141,18 +141,23 @@ jobs:
   # develop: job deploy-testing gọi deploy.yml với tag sha-<commit>.
   # main: chỉ build + push; production deploy khi tạo tag vX.Y.Z (release.yml đổi tên đúng image này).
   image:
-    needs: lint-and-test
     runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60-build"]' || '["self-hosted","team-60-pr"]') }}
-    # PR trên runner self-hosted team-60-pr (5 runner chung một Docker daemon trên VM OCI, chạy liên tục):
-    # dùng driver docker + cache layer local trên đĩa runner, không đọc/ghi cache GHA (ghi cache mode=max
-    # qua đường upload nhà mất vài phút). Push và GitHub-hosted giữ cache GHA.
+    # Self-hosted (PR lẫn push: các runner chung một Docker daemon trên VM OCI): driver docker + cache layer
+    # local, không đọc/ghi cache GHA (export mode=max mất vài phút). Push đẩy đúng image đã smoke test
+    # (docker tag + push), không build lại. GitHub-hosted giữ cache GHA và bước Push build lại như cũ.
+    # Không `needs` job test: build chạy song song với test; deploy-testing chờ cả bốn job xanh.
     env:
-      LOCAL_CACHE: ${{ vars.CI_RUNNER != 'github' && github.event_name == 'pull_request' }}
+      LOCAL_CACHE: ${{ vars.CI_RUNNER != 'github' }}
+      CI_TAG: ci-${{ github.run_id }}-${{ github.run_attempt }}
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
+
+      # Các runner self-hosted chạy chung user: login/logout GHCR của job khác không được đụng credential job này.
+      - name: Docker config riêng cho job
+        run: echo "DOCKER_CONFIG=${RUNNER_TEMP}/docker-config" >> "$GITHUB_ENV"
 
       - name: Image name (GHCR cần chữ thường)
         id: name
@@ -180,7 +185,8 @@ jobs:
         with:
           context: .
           load: true
-          tags: aiops-backend:ci
+          tags: aiops-backend:${{ env.CI_TAG }}
+          labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             GIT_SHA=${{ github.sha }}
             GIT_COMMIT_DATE=${{ steps.commit.outputs.date }}
@@ -192,7 +198,7 @@ jobs:
       - name: Smoke test image
         run: |
           docker run -d --name "ci-backend-${GITHUB_RUN_ID}" -p 127.0.0.1::8000 --read-only --tmpfs /tmp --tmpfs /app/data \
-            -e APP_ENV=production -e ALERTMANAGER_WEBHOOK_TOKEN=ci-webhook-token aiops-backend:ci
+            -e APP_ENV=production -e ALERTMANAGER_WEBHOOK_TOKEN=ci-webhook-token "aiops-backend:${CI_TAG}"
           base="http://$(docker port "ci-backend-${GITHUB_RUN_ID}" 8000/tcp | head -1)"
           for i in $(seq 1 30); do
             if curl -fsS "$base/healthz"; then echo; break; fi
@@ -230,8 +236,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Push (self-hosted, đẩy đúng image đã smoke test)
+        if: github.event_name == 'push' && env.LOCAL_CACHE == 'true'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          for t in $TAGS; do
+            docker tag "aiops-backend:${CI_TAG}" "$t"
+            docker push --quiet "$t"
+            docker rmi "$t" > /dev/null
+          done
+
       - name: Push
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && env.LOCAL_CACHE != 'true'
         uses: docker/build-push-action@v6
         with:
           context: .
@@ -243,20 +261,29 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
 
+      - name: Dọn image
+        if: always()
+        run: docker rmi "aiops-backend:${CI_TAG}" > /dev/null 2>&1 || true
+
   # Image dashboard (web/Dockerfile). Cùng quy tắc tag với backend.
   web-image:
-    needs: web
     runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON(github.event_name == 'push' && '["self-hosted","team-60-build"]' || '["self-hosted","team-60-pr"]') }}
-    # PR trên runner self-hosted team-60-pr (5 runner chung một Docker daemon trên VM OCI, chạy liên tục):
-    # dùng driver docker + cache layer local trên đĩa runner, không đọc/ghi cache GHA (ghi cache mode=max
-    # qua đường upload nhà mất vài phút). Push và GitHub-hosted giữ cache GHA.
+    # Self-hosted (PR lẫn push: các runner chung một Docker daemon trên VM OCI): driver docker + cache layer
+    # local, không đọc/ghi cache GHA (export mode=max mất vài phút). Push đẩy đúng image đã smoke test
+    # (docker tag + push), không build lại. GitHub-hosted giữ cache GHA và bước Push build lại như cũ.
+    # Không `needs` job test: build chạy song song với test; deploy-testing chờ cả bốn job xanh.
     env:
-      LOCAL_CACHE: ${{ vars.CI_RUNNER != 'github' && github.event_name == 'pull_request' }}
+      LOCAL_CACHE: ${{ vars.CI_RUNNER != 'github' }}
+      CI_TAG: ci-${{ github.run_id }}-${{ github.run_attempt }}
     permissions:
       contents: read
       packages: write
     steps:
       - uses: actions/checkout@v4
+
+      # Các runner self-hosted chạy chung user: login/logout GHCR của job khác không được đụng credential job này.
+      - name: Docker config riêng cho job
+        run: echo "DOCKER_CONFIG=${RUNNER_TEMP}/docker-config" >> "$GITHUB_ENV"
 
       - name: Image name (GHCR cần chữ thường)
         id: name
@@ -284,7 +311,8 @@ jobs:
         with:
           context: web
           load: true
-          tags: aiops-web:ci
+          tags: aiops-web:${{ env.CI_TAG }}
+          labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             GIT_SHA=${{ github.sha }}
             GIT_COMMIT_DATE=${{ steps.commit.outputs.date }}
@@ -293,7 +321,7 @@ jobs:
 
       - name: Smoke test image
         run: |
-          docker run -d --name "ci-web-${GITHUB_RUN_ID}" -p 127.0.0.1::3000 --read-only --tmpfs /tmp --tmpfs /app/.next/cache aiops-web:ci
+          docker run -d --name "ci-web-${GITHUB_RUN_ID}" -p 127.0.0.1::3000 --read-only --tmpfs /tmp --tmpfs /app/.next/cache "aiops-web:${CI_TAG}"
           base="http://$(docker port "ci-web-${GITHUB_RUN_ID}" 3000/tcp | head -1)"
           curl -fsS --retry 10 --retry-delay 1 --retry-all-errors -o /dev/null "$base/login"
           # G4-18: /version (không cần đăng nhập) trả commit nướng trong image
@@ -316,8 +344,20 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Push (self-hosted, đẩy đúng image đã smoke test)
+        if: github.event_name == 'push' && env.LOCAL_CACHE == 'true'
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          set -euo pipefail
+          for t in $TAGS; do
+            docker tag "aiops-web:${CI_TAG}" "$t"
+            docker push --quiet "$t"
+            docker rmi "$t" > /dev/null
+          done
+
       - name: Push
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && env.LOCAL_CACHE != 'true'
         uses: docker/build-push-action@v6
         with:
           context: web
@@ -329,11 +369,15 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=web
 
+      - name: Dọn image
+        if: always()
+        run: docker rmi "aiops-web:${CI_TAG}" > /dev/null 2>&1 || true
+
   # CD (chỉ push, không bao giờ cho pull_request): develop -> testing.
   # main KHÔNG tự deploy: production chỉ nhận bản release (tag vX.Y.Z -> .github/workflows/release.yml).
   deploy-testing:
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
-    needs: [image, web-image]
+    needs: [lint-and-test, web, image, web-image]
     uses: ./.github/workflows/deploy.yml
     with:
       environment: testing
