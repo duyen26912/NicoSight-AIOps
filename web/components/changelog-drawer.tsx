@@ -1,5 +1,5 @@
 import { ChevronDownIcon } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 
 import { MarkdownLite } from "@/components/markdown-lite";
 import { Badge } from "@/components/ui/badge";
@@ -10,15 +10,29 @@ import { api } from "@/lib/api";
 import { USE_MOCKS } from "@/lib/auth";
 import mockChangelog from "@/lib/mocks/changelog.json";
 import type { ChangelogEntry } from "@/lib/types";
+import { MOCK_RELEASE_VERSION, type VersionInfo } from "@/lib/version";
 
-export function ChangelogDrawer({ runningVersion }: { runningVersion?: string }) {
+export function ChangelogDrawer({
+  runningVersion,
+  trigger = <Button variant="link" size="sm" className="h-auto shrink-0 p-0" />,
+  children = "Có gì mới",
+}: {
+  runningVersion?: string;
+  trigger?: ReactElement;
+  children?: ReactNode;
+}) {
   const [entries, setEntries] = useState<ChangelogEntry[] | null>(USE_MOCKS ? mockChangelog : null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [fetchedVersion, setFetchedVersion] = useState<string>();
+  const activeVersion = runningVersion ?? (USE_MOCKS ? MOCK_RELEASE_VERSION : fetchedVersion);
 
   async function load() {
     setLoading(true);
     setError(false);
+    if (!activeVersion) {
+      void api<VersionInfo>("/version").then((info) => setFetchedVersion(info.version), () => undefined);
+    }
     try {
       setEntries(await api<ChangelogEntry[]>("/changelog"));
     } catch {
@@ -34,9 +48,7 @@ export function ChangelogDrawer({ runningVersion }: { runningVersion?: string })
     <Sheet onOpenChange={(open) => {
       if (open && entries === null && !loading) void load();
     }}>
-      <SheetTrigger render={<Button variant="link" size="sm" className="h-auto shrink-0 p-0" />}>
-        Có gì mới
-      </SheetTrigger>
+      <SheetTrigger render={trigger}>{children}</SheetTrigger>
       <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
         <SheetHeader className="shrink-0 border-b px-5 py-5 pr-12 sm:px-6">
           <SheetTitle className="text-lg font-semibold">Có gì mới</SheetTitle>
@@ -66,7 +78,7 @@ export function ChangelogDrawer({ runningVersion }: { runningVersion?: string })
                     {entry.date.split("-").reverse().join("/")}
                   </time>
                 )}
-                {entry.date && entry.version === runningVersion && (
+                {entry.date && entry.version === activeVersion && (
                   <Badge variant="secondary" className="bg-success/15 text-success">Đang chạy</Badge>
                 )}
                 <ChevronDownIcon className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />

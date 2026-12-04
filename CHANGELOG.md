@@ -6,7 +6,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ### Thêm
 
-- Mở “Có gì mới” trong Cài đặt để xem lịch sử phát hành và nhận biết bản đang chạy (G5-38).
+- Mở “Có gì mới” từ sidebar hoặc Cài đặt để xem lịch sử phát hành và nhận biết bản đang chạy (G5-38).
 - Trợ lý AI đọc quá trình chẩn đoán và tìm các incident live tương tự đã kết thúc, kèm kết quả xử lý (G5-34, #200).
 - Đề xuất khắc phục cho biết service và số pod bị ảnh hưởng, nguy cơ rớt request và thời gian dự kiến (G5-35).
 

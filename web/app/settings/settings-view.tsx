@@ -21,6 +21,7 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import { HELP_URL } from "@/components/app-nav";
+import { ChangelogDrawer } from "@/components/changelog-drawer";
 import { PageHeader } from "@/components/page-header";
 import { useAccent, useThemeMode } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -44,9 +45,7 @@ import {
 import { ACCENTS, THEME_MODES } from "@/lib/theme";
 import type { MonitoringSettings, MonitoringTool } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { commitMismatch, commitUrl, displayTag, formatDateTime, formatUptime, shortSha, type VersionInfo } from "@/lib/version";
-
-import { ChangelogDrawer } from "./changelog-drawer";
+import { commitMismatch, commitUrl, displayTag, formatDateTime, formatUptime, MOCK_RELEASE_VERSION, shortSha, type VersionInfo } from "@/lib/version";
 
 interface AgentStatus {
   status: string;
@@ -96,7 +95,7 @@ async function fetchWebVersion(path: string): Promise<VersionInfo> {
   return res.json() as Promise<VersionInfo>;
 }
 
-const MOCK_VERSION: VersionInfo = { version: "v2.4.0", git_sha: "—", commit_date: null, env: "development", started_at: "" };
+const MOCK_VERSION: VersionInfo = { version: MOCK_RELEASE_VERSION, git_sha: "—", commit_date: null, env: "development", started_at: "" };
 
 const ENV_BADGE: Record<string, string> = {
   production: "bg-success/15 text-success",
