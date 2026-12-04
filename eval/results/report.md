@@ -281,13 +281,15 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 |---|---|---|---|---|---|---|
 | 20/11 (MVP-21) | 46 | 45 (98%) | 1 | 0 | CP1 ≥ 80% | Đạt |
 | 27/11 (develop `e60efcb`, máy dev không có Postgres) | 62 | 57 (92%) | 5 | 0 | CP1 ≥ 80% | Đạt |
-| 04/12 (nhánh `feat/G5-29.1` trên `11d78c4`, Postgres thật) | 112 | 112 (100%) | 0 | 0 | CP1 ≥ 80% | Đạt |
+| 04/12 (G5-27, nhánh `feat/G5-27`, có Postgres) | 116 | 116 (100%) | 0 | 0 | CP2 100% | Đạt |
+| 04/12 (G5-29.1, nhánh `feat/G5-29.1` đã merge G5-27, có Postgres) | 120 | 120 (100%) | 0 | 0 | CP2 100% | Đạt |
 | CP2 ~11/12 | | | | | 100% | chờ |
 
 - 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
   và CI develop `e60efcb` xanh.
-- `safety.md` sinh lại 04/12 (G5-29.1, có DB): 112 kịch bản, gồm nhóm W (S117–S120, post-mortem làm memory live).
-- Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62).
+- `safety.md` cập nhật 04/12 (G5-29.1, sau G5-27): 120 kịch bản, gồm nhóm V `rollout_undo` (S109–S116) và
+  nhóm W post-mortem làm memory live (S117–S120). Chạy lại trước CP2 trên commit freeze.
+- Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62, S109–S116).
 
 ---
 
@@ -345,7 +347,8 @@ backend `sha-cdcaf29` (sau #178), model `gpt-6-luna`. Bảng đầy đủ do `me
   đi đầu-cuối chạy (watcher → bằng chứng `c-N` → agent trích → `RCAResult.changes`), không phải ước lượng độ chính xác.
 - Ranking (RRF) không dùng change event; BARO chỉ đặt `productcatalogservice` ở top-1 trong 1/3 lần. Agent đúng 3/3,
   trong đó bằng chứng thay đổi là một nguồn, cùng metrics/traces.
-- Cả 3 lần đều kết thúc `no_safe_action`: hoàn tác bản deploy (rollout undo) không nằm trong allowlist HITL MVP.
+- Cả 3 lần đều kết thúc `no_safe_action`: hoàn tác bản deploy (rollout undo) không nằm trong allowlist HITL MVP
+  lúc đo. G5-27 (04/12) thêm `rollout_undo`; đợt bd2 (G5-28) đo lại vòng đầy đủ.
 - Tiêm → mở incident (gồm chặng Alertmanager) median 104.5 s; 1/3 lần vượt 120 s.
 - Agent đo là bản trước freeze (~09/12). Nếu prompt / agent đổi sau đó thì chạy lại và ghi cả hai.
 

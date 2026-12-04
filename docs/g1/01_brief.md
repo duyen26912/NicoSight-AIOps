@@ -144,7 +144,7 @@ Hệ thống có 2 vai trò. Người đề xuất và người duyệt được
 - **P1 (nên có):** blast radius cho mỗi đề xuất; self-consistency (chạy chẩn đoán 3 lần rồi bỏ phiếu); thao tác delete pod; ablation.
 - **Làm ngay (chốt 01/12):** trợ lý AI dạng chat trên dashboard, **chỉ đọc** (hỏi về incident, telemetry, runbook; không duyệt / thực thi qua chat), xong trước khi chốt agent.
 - **Làm ngay (chốt 01/12):** FinOps: ghi chi phí mỗi lượt gọi LLM và trang xem chi phí theo ngày / thành phần / incident / người hỏi chat so với ngân sách ngày (chỉ để theo dõi, không chặn chẩn đoán).
-- **P2 (có thì tốt):** ITBench-AA / OpenRCA; so sánh với HolmesGPT; sự kiện thay đổi thật (deploy, đổi cấu hình, scale; PRD E.3 v2.23); rollout undo; SRE chấm điểm phần giải thích; thông báo incident ra Slack (chỉ thông báo, duyệt vẫn qua dashboard).
+- **P2 (có thì tốt):** ITBench-AA / OpenRCA; so sánh với HolmesGPT; sự kiện thay đổi thật (deploy, đổi cấu hình, scale; PRD E.3 v2.23); rollout undo (làm 04/12, PRD E.4 v2.26: về revision trước, qua HITL như mọi thao tác); SRE chấm điểm phần giải thích; thông báo incident ra Slack (chỉ thông báo, duyệt vẫn qua dashboard).
 
 **Out of Scope**
 

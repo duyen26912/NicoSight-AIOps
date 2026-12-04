@@ -25,7 +25,7 @@ OLD_KNOWN_EDGES = (
     ("checkoutservice", "productcatalogservice"), ("checkoutservice", "shippingservice"),
     ("recommendationservice", "productcatalogservice"), ("cartservice", "redis-cart"),
 )
-ALL_ACTIONS = frozenset({"rollout_restart", "scale", "delete_pod"})
+ALL_ACTIONS = frozenset({"rollout_restart", "scale", "delete_pod", "rollout_undo"})  # G5-27: + rollout_undo
 OLD_PROTECTED = {"loadgenerator": ALL_ACTIONS, "redis-cart": frozenset({"scale", "delete_pod"})}
 OB_SERVICES = {n for e in OLD_KNOWN_EDGES for n in e} - {"user"} | {"loadgenerator", "Online Boutique", "boutique"}
 

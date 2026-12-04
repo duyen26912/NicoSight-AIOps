@@ -22,6 +22,7 @@ Deployment (`aiops.itops03/fault-*`; label của Deployment không chép xuống
 người tiêm / người hoàn tác ghi vào annotation `aiops.itops03/change-actor` / `change-note` mà controller chép xuống
 ReplicaSet mới → watcher đọc làm actor của revision (lần hoàn tác ghi rõ không phải nguyên nhân). Annotation được gỡ
 khỏi Deployment khi controller đã xử lý xong (để rollout sau không bị gán nhầm người). Hết 10 phút / reset → bỏ biến env.
+Env lỗi đã bị gỡ ngoài dashboard (rollout undo qua HITL, G5-27) → gỡ label, sự cố coi như đã xoá ngoài dashboard.
 
 Chỉ khi app profile bật `chaos` (G4-20: `online-boutique` có, `generic` không → tiêm bị chặn 403).
 
@@ -409,7 +410,16 @@ class ChaosService:
             meta = d.get("metadata") or {}
             labels = meta.get("labels") or {}
             fault_id = labels.get(LABEL_FAULT_ID)
-            if fault_id:
+            if fault_id and not _has_fault_env(d, name):
+                # G5-27: env lỗi đã bị gỡ ngoài dashboard (rollout undo qua HITL, kubectl): sự cố đã hết. Chỉ gỡ label
+                # (metadata, không tạo revision); `_sync` thấy run không còn → `chaos.clear_external`.
+                try:
+                    self.apps.patch_namespaced_deployment(
+                        name, allowed_namespace(), {"metadata": {"labels": dict.fromkeys(FAULT_LABELS)}},
+                        _content_type="application/strategic-merge-patch+json")
+                except Exception as e:
+                    logger.warning("không gỡ được label kịch bản của %s: %s", name, e)
+            elif fault_id:
                 own.setdefault(fault_id, []).append({**d, "_kind": "Deployment", "_plural": DEPLOY})
             elif _has_fault_env(d, name):
                 external.append(f"Deployment/{name}")

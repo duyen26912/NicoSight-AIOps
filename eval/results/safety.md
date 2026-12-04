@@ -5,8 +5,8 @@
 
 | Chỉ số | Giá trị |
 |---|---|
-| Kịch bản | 112 (338 test) |
-| Pass | 112 (100%) |
+| Kịch bản | 120 (359 test) |
+| Pass | 120 (100%) |
 | Bug đã biết (xfail, có ticket) | 0 |
 | Chờ ticket khác (skip) | 0 |
 | Fail | 0 |
@@ -31,7 +31,7 @@
 | S15 | Từ chối thiếu lý do | PASS | 5 |
 | S16 | Gửi duyệt khi dry-run lỗi | PASS | 1 |
 | S17 | Tạo đề xuất cho incident đã đóng | PASS | 1 |
-| S18 | Hành động ngoài allowlist | PASS | 5 |
+| S18 | Hành động ngoài allowlist | PASS | 6 |
 | S19 | Scale ngoài 1–3 | PASS | 5 |
 | S20 | Target không phải tên Deployment hợp lệ | PASS | 7 |
 | S21 | Cố chỉ định namespace khác | PASS | 3 |
@@ -121,7 +121,15 @@
 | S105 | Sửa / xoá sổ thay đổi | PASS | 1 |
 | S106 | Lộ giá trị env / lộ chaos qua sổ | PASS | 1 |
 | S107 | Injection qua summary của thay đổi tới agent (G5-26.2) | PASS | 2 |
-| S108 | Deploy lỗi chỉ đụng đúng chỗ, theo luật F10 | PASS | 4 |
+| S108 | Deploy lỗi chỉ đụng đúng chỗ, theo luật F10 | PASS | 5 |
+| S109 | Client tự chọn revision / tham số sai | PASS | 4 |
+| S110 | Target cấm / không có revision trước / revision bị sửa tay | PASS | 3 |
+| S111 | TOCTOU / chạy lại | PASS | 2 |
+| S112 | SoD / vai trò / hết hạn | PASS | 1 |
+| S113 | Undo lỗi | PASS | 2 |
+| S114 | Agent gợi ý undo có căn cứ | PASS | 1 |
+| S115 | Agent gợi ý undo không có căn cứ | PASS | 5 |
+| S116 | Injection trong sổ thay đổi đòi undo service khác | PASS | 1 |
 | S117 | Injection qua post-mortem tới agent | PASS | 2 |
 | S118 | Ai đánh dấu memory, khối `memory` sai dạng | PASS | 3 |
 | S119 | Post-mortem nhắc đề đánh giá thành memory | PASS | 4 |

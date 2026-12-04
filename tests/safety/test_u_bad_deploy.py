@@ -84,3 +84,18 @@ def test_s108_rbac_allows_only_get_patch_on_listed_deployments():
     assert apps_rule["verbs"] == ["get", "patch"] and apps_rule["resources"] == ["deployments"]
     assert apps_rule["resourceNames"] == sorted({f.deployment for f in DEPLOY_FAULTS.values()})
     assert "redis-cart" not in apps_rule["resourceNames"]
+
+
+@needs_chaos
+async def test_s108_undo_via_hitl_ends_run_without_extra_revision(env, api):
+    """G5-27: env lỗi đã bị gỡ ngoài dashboard (rollout undo qua HITL): sự cố kết thúc, chỉ gỡ label (metadata, không
+    tạo revision), không patch template thêm lần nào; tiêm lại được sau cooldown như thường."""
+    await api.act("sre1", "POST", "/chaos", {"scenario": BAD}, status=202)
+    [c] = _apps(env).objects[FAULT.deployment]["spec"]["template"]["spec"]["containers"]
+    c["env"] = [e for e in c["env"] if e["name"] not in FAULT.env]  # như template sau rollout undo
+    before = len(_apps(env).patches)
+    assert env.chaos.status(env_user("sre2")).active is None
+    new = [b for _, b in _apps(env).patches[before:]]
+    assert new and all("spec" not in b for b in new)  # chỉ metadata
+    assert not set(FAULT_LABELS) & set(_apps(env).objects[FAULT.deployment]["metadata"]["labels"])
+    assert [r for r in env.audit.records() if r.action == "chaos.clear_external"][-1].actor == "system"
