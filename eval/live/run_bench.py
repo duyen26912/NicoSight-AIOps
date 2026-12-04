@@ -8,8 +8,8 @@ Ba lệnh:
     # 2. Chạy kế hoạch — trên node k3s (vd. trong `screen`), chỉ cần python3 + pyyaml + kubectl.
     python3 eval/live/run_bench.py run --batch b1 [--user sre2] [--only c01]
 
-    # 3. Đo thời gian yên (FP): không tiêm, ghi incident tự mở.
-    python3 eval/live/run_bench.py quiet --batch b1 --hours 8
+    # 3. Đo thời gian yên (FP): không tiêm, ghi incident tự mở. Batch không cần plan.yaml (đợt chỉ quiet, G5-13).
+    python3 eval/live/run_bench.py quiet --batch q1 --hours 8
 
 Kết quả ở `eval/live/runs/<batch>/`:
     plan.yaml             nhãn (scenario, service, fault_type) theo thứ tự tiêm — viết TRƯỚC khi tiêm
@@ -108,18 +108,20 @@ def cmd_plan(args) -> int:
         print(f"{out} đã có — không ghi đè nhãn đã chốt", file=sys.stderr)
         return 2
     rng = random.Random(args.seed)
-    scenarios = list(CHAOS_SCENARIOS)
+    # G5-26.3: mặc định 7 kịch bản Chaos Mesh của Track C gốc; `--kind deploy` = kịch bản deploy lỗi, đợt riêng.
+    scenarios = [s for s in CHAOS_SCENARIOS if s.kind == args.kind]
     order: list = []
-    for _ in range(100):  # xáo trộn, không để cùng kịch bản đứng liền nhau
+    for _ in range(100):  # xáo trộn, không để cùng kịch bản đứng liền nhau (trừ khi chỉ có 1 kịch bản)
         order = [s for s in scenarios for _ in range(args.reps)]
         rng.shuffle(order)
-        if all(a.id != b.id for a, b in zip(order, order[1:], strict=False)):
+        if len(scenarios) == 1 or all(a.id != b.id for a, b in zip(order, order[1:], strict=False)):
             break
     plan = {
         "batch": args.batch,
         "created_at": now().isoformat(timespec="seconds"),
         "seed": args.seed,
         "purpose": args.purpose,
+        "kind": args.kind,
         "note": "Nhãn chốt TRƯỚC khi tiêm (eval/mvp_metrics.md §1). Không sửa sau khi đã thấy kết quả.",
         "cases": [
             {"id": f"c{i:02d}", "scenario": s.id, "service": s.target, "fault_type": s.fault_type}
@@ -221,7 +223,10 @@ def host_sample() -> dict:
 class Batch:
     def __init__(self, name: str):
         self.dir = RUNS / name
-        self.plan = yaml.safe_load((self.dir / "plan.yaml").read_text(encoding="utf-8"))
+        plan_p = self.dir / "plan.yaml"
+        # Đợt chỉ đo quiet (G5-13) không có kế hoạch tiêm: plan rỗng, measure.py chấm riêng fp_per_8h.
+        self.plan = (yaml.safe_load(plan_p.read_text(encoding="utf-8")) if plan_p.exists()
+                     else {"batch": name, "purpose": "quiet", "cases": []})
         self.events = self.dir / "events.jsonl"
         (self.dir / "cases").mkdir(parents=True, exist_ok=True)
         (self.dir / "recordings").mkdir(parents=True, exist_ok=True)
@@ -544,28 +549,67 @@ def cmd_run(args) -> int:
 
 
 def cmd_quiet(args) -> int:
+    """Không tiêm; mỗi phút ghi incident mới mở, chaos đang chạy, backend pod, RAM / load host.
+
+    `quiet.json` được ghi lại sau mỗi vòng (`complete: false`) để lượt bị ngắt (VM khởi động lại, 18/11) vẫn còn
+    số liệu tới lúc ngắt. Lỗi API tạm thời không làm dừng lượt đo: ghi vào `gaps` rồi đo tiếp.
+    """
     batch = Batch(args.batch)
     api = Api(args.api or backend_url(), args.user, password_for(args.user))
     api.login()
     start = now()
     end = start + timedelta(hours=args.hours)
-    batch.event("quiet_start", hours=args.hours, backend=backend_pod())
+    pod0 = backend_pod()
+    batch.event("quiet_start", hours=args.hours, backend=pod0)
     log(f"quiet tới {end:%Y-%m-%d %H:%M:%S}")
     seen: dict[str, dict] = {}
-    host = []
+    host: list[dict] = []
+    gaps: list[dict] = []
+    violations: list[str] = []
+    backends = [pod0]
+
+    def dump(complete: bool) -> None:
+        details = []
+        for i, inc in seen.items():
+            try:
+                details.append(api.get(f"/incidents/{i}") if complete else inc)
+            except RuntimeError:
+                details.append(inc)
+        out = {"start": start.isoformat(), "end": now().isoformat(), "hours": args.hours,
+               "observed_hours": round((now() - start).total_seconds() / 3600, 3), "complete": complete,
+               "incidents": details, "backend": backends[-1], "backends": backends, "chaos_violations": violations,
+               "gaps": gaps, "host": host}
+        tmp = batch.dir / "quiet.json.tmp"
+        tmp.write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+        tmp.replace(batch.dir / "quiet.json")
+
     while now() < end:
-        if api.get("/chaos").get("active") is not None:
-            log("CẢNH BÁO: có chaos đang chạy trong thời gian yên")
-            batch.event("quiet_violation")
-        for inc in api.get("/incidents"):
-            if parse_dt(inc["opened_at"]) >= start and inc["id"] not in seen:
-                seen[inc["id"]] = inc
-                log(f"quiet: incident {inc['id']} services={inc.get('services')}")
+        try:
+            if api.get("/chaos").get("active") is not None:
+                log("CẢNH BÁO: có chaos đang chạy trong thời gian yên")
+                violations.append(now().isoformat(timespec="seconds"))
+                batch.event("quiet_violation")
+            for inc in api.get("/incidents"):
+                opened = parse_dt(inc["opened_at"])
+                if start <= opened < end and inc["id"] not in seen:
+                    seen[inc["id"]] = inc
+                    batch.event("quiet_incident", incident=inc["id"], services=inc.get("services"))
+                    log(f"quiet: incident {inc['id']} services={inc.get('services')}")
+        except RuntimeError as e:
+            gaps.append({"at": now().isoformat(timespec="seconds"), "error": str(e)})
+            log(f"quiet: bỏ qua vòng này ({e})")
+        try:
+            pod = backend_pod()
+        except Exception as e:  # noqa: BLE001  kubectl lỗi tạm thời không được dừng lượt đo
+            pod = {"error": str(e)}
+        if pod.get("uid") != backends[-1].get("uid") or pod.get("restarts") != backends[-1].get("restarts"):
+            log(f"CẢNH BÁO: backend đổi / restart: {pod}")
+            batch.event("quiet_backend_changed", backend=pod)
+            backends.append(pod)
         host.append(host_sample())
+        dump(complete=False)
         time.sleep(60)
-    out = {"start": start.isoformat(), "end": now().isoformat(), "hours": args.hours,
-           "incidents": [api.get(f"/incidents/{i}") for i in seen], "backend": backend_pod(), "host": host}
-    (batch.dir / "quiet.json").write_text(json.dumps(out, ensure_ascii=False, indent=1), encoding="utf-8")
+    dump(complete=True)
     batch.event("quiet_done", incidents=list(seen))
     log(f"quiet xong: {len(seen)} incident")
     return 0
@@ -579,6 +623,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--reps", type=int, default=2)
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--purpose", default="dev", choices=["dev", "report"])
+    p.add_argument("--kind", default="chaos_mesh", choices=["chaos_mesh", "deploy"],
+                   help="chaos_mesh: 7 kịch bản Track C gốc; deploy: kịch bản deploy lỗi (G5-26.3), báo cáo riêng")
     for name in ("run", "quiet"):
         p = sub.add_parser(name)
         p.add_argument("--batch", required=True)

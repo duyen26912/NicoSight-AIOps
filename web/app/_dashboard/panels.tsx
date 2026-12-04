@@ -42,6 +42,9 @@ import { useNow } from "@/app/incidents/[id]/hooks";
 
 import { rangePhrase, SEVERITY_RANK, type ActivityItem, type ServiceStat } from "./data";
 
+/** Nút Duyệt: nền xanh lá, chữ và icon trắng, hover đậm hơn. */
+const APPROVE = "bg-approve text-white hover:bg-approve-hover";
+
 function ViewAll({ href = "/incidents" }: { href?: string }) {
   return (
     <Link href={href} className={cn(buttonVariants({ variant: "link", size: "sm" }), "h-auto gap-1 px-0")}>
@@ -58,7 +61,7 @@ const LIST_PAGE_SIZE = 5;
 function ListHeader({ title, description }: { title: string; description: ReactNode }) {
   return (
     <CardHeader>
-      <div className="row-span-2 min-w-0 space-y-1">
+      <div className="row-span-2 flex min-w-0 flex-col gap-(--title-gap)">
         <CardTitle className="text-base font-semibold">{title}</CardTitle>
         <CardDescription>{description}</CardDescription>
       </div>
@@ -127,18 +130,16 @@ export function approvalRows(items: Incident[], details: Record<string, Incident
 }
 
 /**
- * "Đề xuất Team Lead duyệt" (Team Lead, card trái hàng 2 Tổng quan, cùng vị trí với "Công việc cần xử lý" của SRE).
+ * "Đề xuất Team Lead duyệt" (Team Lead, hàng 3 Tổng quan, cùng vị trí với "Công việc cần xử lý" của SRE).
  * Mỗi dòng: incident liên quan, mã đề xuất, người gửi, thời gian đã chờ, hạn duyệt; gần hết hạn lên đầu.
  * Xem / Duyệt mở trang incident (HITL: hộp thoại duyệt có dry-run, rollback ở đó). Quá hạn thì Duyệt khoá.
  */
 export function ProposalApprovalsCard({
   items,
-  now,
   details = {},
   ready = true,
 }: {
   items: Incident[];
-  now: number;
   details?: Record<string, IncidentDetail>;
   /** Đã tải xong chi tiết các incident chờ duyệt (để biết đề xuất nào đang pending). */
   ready?: boolean;
@@ -150,7 +151,7 @@ export function ProposalApprovalsCard({
   return (
     <Card className="gap-0 py-0">
       <CardHeader className="border-b py-4">
-        <div className="row-span-2 min-w-0 space-y-1">
+        <div className="row-span-2 flex min-w-0 flex-col gap-(--title-gap)">
           <CardTitle className="flex items-center gap-2 text-base font-semibold">
             Đề xuất Team Lead duyệt
             <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-xs tabular-nums" aria-label={`${count ?? "…"} đề xuất đang chờ`}>
@@ -171,60 +172,55 @@ export function ProposalApprovalsCard({
             {rows.map(({ inc, proposal: p, expiresAt }) => {
               const href = `/incidents/${encodeURIComponent(inc.id)}`;
               const expired = expiresAt !== null && expiresAt <= nowMs;
-              const waited = p?.submitted_at ? relativeTime(p.submitted_at, now).replace(/ trước$/, "") : null;
+              // Tính từ lúc gửi duyệt thật; useNow chạy lại theo thời gian nên chữ tự cập nhật.
+              const sentAgo = p?.submitted_at ? relativeTime(p.submitted_at, nowMs) : null;
               return (
-                <li key={p?.id ?? inc.id} className="space-y-2 px-4 py-3 text-sm">
-                  <div className="flex min-w-0 items-center gap-3">
+                <li key={p?.id ?? inc.id} className="@container space-y-2 px-4 py-3 text-sm">
+                  {/* Một hàng: mức độ → hành động đề xuất → mã incident → thời gian gửi → Xem chi tiết → Duyệt. Card hẹp thì xuống dòng. */}
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 @xl:flex-nowrap">
                     <SeverityBadge severity={inc.severity} tone="soft" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-medium">{incidentSummary(inc) ?? inc.id}</p>
-                      <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
-                        <MetaItem icon={HashIcon}>
-                          <span className="font-mono">{inc.id}</span>
-                        </MetaItem>
-                        {p ? (
-                          <span className="font-mono" title="Mã đề xuất">
-                            {p.id}
-                          </span>
-                        ) : null}
-                      </p>
-                    </div>
-                    {/* Xem / Duyệt cùng hàng với incident. */}
-                    <div className="flex shrink-0 gap-2">
+                    {/* Hành động đề xuất là chữ nổi bật nhất; chưa có đề xuất thì hiện tên sự cố ở chỗ này. */}
+                    <p className="min-w-0 truncate font-semibold text-foreground" title={p ? describeAction(p) : undefined}>
+                      {p ? describeAction(p) : (incidentSummary(inc) ?? inc.id)}
+                    </p>
+                    <span className="shrink-0 font-mono text-xs text-muted-foreground" title="Mã incident">
+                      {inc.id}
+                    </span>
+                    {sentAgo ? (
+                      <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums" title={`Gửi lúc ${formatDateTime(p?.submitted_at)}`}>
+                        {sentAgo}
+                      </span>
+                    ) : null}
+                    <div className="ml-auto flex shrink-0 gap-2">
                       <Link href={href} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "bg-card")}>
                         <EyeIcon aria-hidden />
-                        Xem
+                        Xem chi tiết
                       </Link>
                       {expired ? (
-                        <Button size="sm" className="px-3" disabled title="Đề xuất đã hết hạn, SRE cần gửi duyệt lại">
+                        <Button size="sm" className={cn("px-3", APPROVE)} disabled title="Đề xuất đã hết hạn, SRE cần gửi duyệt lại">
                           <CheckIcon aria-hidden />
                           Duyệt
                         </Button>
                       ) : (
-                        <Link href={`${href}#quyet-dinh`} className={cn(buttonVariants({ size: "sm" }), "px-3")}>
+                        <Link href={`${href}#quyet-dinh`} className={cn(buttonVariants({ size: "sm" }), "px-3", APPROVE)}>
                           <CheckIcon aria-hidden />
                           Duyệt
                         </Link>
                       )}
                     </div>
                   </div>
-                  {p ? (
-                    <p className="truncate font-mono text-xs text-foreground" title={describeAction(p)}>
-                      {describeAction(p)}
-                    </p>
-                  ) : !ready ? (
-                    <p className="text-xs text-muted-foreground">Đang tải đề xuất…</p>
-                  ) : null}
-                  {p?.requester || waited || expiresAt !== null ? (
+                  {!p && !ready ? <p className="text-xs text-muted-foreground">Đang tải đề xuất…</p> : null}
+                  {p || expiresAt !== null ? (
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+                      {p ? <span>{incidentSummary(inc) ?? inc.id}</span> : null}
+                      {p ? (
+                        <span className="font-mono" title="Mã đề xuất">
+                          {p.id}
+                        </span>
+                      ) : null}
                       {p?.requester ? (
                         <MetaItem icon={SendIcon}>
                           <span className="font-mono">{p.requester}</span> gửi
-                        </MetaItem>
-                      ) : null}
-                      {waited ? (
-                        <MetaItem icon={ClockIcon}>
-                          <span title={`Gửi lúc ${formatDateTime(p?.submitted_at)}`}>Đã chờ {waited}</span>
                         </MetaItem>
                       ) : null}
                       <Deadline expiresAt={expiresAt} nowMs={nowMs} />
@@ -296,9 +292,10 @@ export function TopServicesCard({
                     </TableCell>
                     {/* max-w-0 + w-full ở header: cột Service co theo chỗ trống, tên dài cắt "…" thay vì tràn ngang. */}
                     <TableCell className="max-w-0">
+                      {/* Tên service giữ chữ đen ở mọi màu chủ đạo. */}
                       <Link
                         href={`/incidents?service=${encodeURIComponent(s.service)}`}
-                        className="flex min-w-0 items-center gap-2.5 font-medium underline-offset-4 hover:underline"
+                        className="flex min-w-0 items-center gap-2.5 font-medium text-foreground underline-offset-4 hover:underline"
                         title={s.service}
                       >
                         <BoxIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />

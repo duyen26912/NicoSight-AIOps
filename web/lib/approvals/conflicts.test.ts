@@ -20,6 +20,14 @@ describe("findConflicts", () => {
     expect(m.get("p_b")).toEqual([{ kind: "duplicate", other: a }]);
   });
 
+  it("G5-27: undo to the same revision is a duplicate, to another revision a conflict", () => {
+    const a = mk("p_a", { action: "rollout_undo", target: "productcatalogservice", replicas: null, revision: 6 });
+    const b = mk("p_b", { action: "rollout_undo", target: "productcatalogservice", replicas: null, revision: 6 });
+    const c = mk("p_c", { action: "rollout_undo", target: "productcatalogservice", replicas: null, revision: 5 });
+    expect(findConflicts([a, b], NOW).get("p_a")?.[0].kind).toBe("duplicate");
+    expect(findConflicts([a, c], NOW).get("p_a")?.[0].kind).toBe("conflict");
+  });
+
   it("conflict: restart vs scale on the same Deployment", () => {
     const a = mk("p_a", { action: "rollout_restart", target: "paymentservice", replicas: null });
     const b = mk("p_b", { action: "scale", target: "paymentservice", replicas: 2 });

@@ -14,7 +14,8 @@ native tool calling khi bật reasoning), prompt ở `prompts/chat_agent.md`, to
 - Chỉ đọc: tool ghi không tồn tại; tên trông như thao tác ghi bị allowlist từ chối, `human_review` ghi nhận lần bị
   chặn (không có interrupt / resume: chat không duyệt được gì). Thay đổi hệ thống chỉ qua `src/hitl/`.
 - Mỗi câu hỏi: tối đa `AGENT_MAX_ITERATIONS` vòng tool, trần `CHAT_BUDGET_USD` (kiểm trước mỗi lời gọi LLM), timeout
-  ở route. Checkpointer `MemorySaver` theo `thread_id` = `session_id` giữ `history` cho câu hỏi tiếp theo.
+  ở route. Checkpointer `BoundedMemorySaver` (chat_memory.py: tối đa `CHAT_MAX_SESSIONS` session, TTL
+  `CHAT_SESSION_TTL_MINUTES`) theo `thread_id` = `session_id` giữ `history` cho câu hỏi tiếp theo.
 
 `build_graph()` nhận `chat_fn` / `context_factory` để test chạy bằng LLM giả + datasource giả.
 """
@@ -25,9 +26,9 @@ import logging
 from collections.abc import Callable
 from uuid import uuid4
 
-from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import END, StateGraph
 
+from src.agents.chat_memory import BoundedMemorySaver
 from src.agents.chat_state import AgentState
 from src.agents.guardrails import GuardrailViolation, guardrails
 from src.agents.llm_client import ChatFn
@@ -129,7 +130,7 @@ def build_graph(
     graph.add_conditional_edges("assess", route_after_assess, ["reason", "finalize_with_partial"])
     graph.add_edge("finalize", END)
     graph.add_edge("finalize_with_partial", END)
-    return graph.compile(checkpointer=checkpointer if checkpointer is not None else MemorySaver())
+    return graph.compile(checkpointer=checkpointer if checkpointer is not None else BoundedMemorySaver.from_settings())
 
 
 agent = build_graph()

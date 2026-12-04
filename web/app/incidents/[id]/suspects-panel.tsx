@@ -29,7 +29,7 @@ export function SuspectsPanel({ incident }: { incident: IncidentDetail }) {
           {rca.trace_url?.startsWith("https://") ? (
             <>
               {" "}
-              <a href={rca.trace_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-primary underline-offset-4 hover:underline">
+              <a href={rca.trace_url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 text-link">
                 Các bước agent trên Langfuse
                 <ExternalLinkIcon className="size-3.5" aria-hidden />
               </a>

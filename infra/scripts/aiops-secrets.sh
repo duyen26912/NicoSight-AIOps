@@ -42,6 +42,14 @@
 #         kubectl -n aiops delete secret aiops-webhook && chạy lại && restart aiops-backend
 #         (Alertmanager tự đọc lại file credentials, không cần restart)
 #
+#   aiops-secrets.sh changes
+#       Token webhook sổ thay đổi `POST /api/v1/changes` (G5-26.1, PRD E.3), TUỲ CHỌN: sinh ngẫu nhiên một lần, ghi
+#       Secret aiops/aiops-changes (aiops-backend nạp bằng envFrom, optional): CHANGES_WEBHOOK_TOKEN. Đã có thì giữ.
+#       Thiếu Secret → webhook từ chối mọi request (watcher Deployment vẫn chạy). CD (deploy.yml) gửi event bằng
+#       GitHub secret CHANGES_WEBHOOK_TOKEN của environment, đặt CÙNG giá trị (người có quyền đọc Secret lấy ra:
+#       kubectl -n aiops get secret aiops-changes -o jsonpath='{.data.CHANGES_WEBHOOK_TOKEN}' | base64 -d).
+#       Pod chỉ nhận sau khi restart aiops-backend.
+#
 #   aiops-secrets.sh langfuse  < file-dotenv
 #       Langfuse Cloud (G3-10), CHỈ khuathieu-server (testing, project ncs-staging) và production (ncs-prod);
 #       k3s-docker không đặt.
@@ -50,11 +58,18 @@
 #       Từ laptop:  ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env
 #       Pod chỉ nhận sau khi restart aiops-backend. Xoay key: tạo key mới trên Langfuse, chạy lại, restart, xoá key cũ.
 #
+#   aiops-secrets.sh notify  < file-dotenv
+#       Thông báo incident ra Slack (G5-01, PRD E.7), TUỲ CHỌN. Mỗi server một Incoming Webhook của channel RIÊNG
+#       (testing ≠ production). Secret aiops/aiops-notify (aiops-backend nạp bằng envFrom, optional). Đọc dotenv từ
+#       stdin, CHỈ giữ SLACK_WEBHOOK_URL, DASHBOARD_URL, NOTIFY_CHANNELS, NOTIFY_MIN_SEVERITY, NOTIFY_TIMEOUT_SECONDS.
+#       Từ laptop:  ssh khuathieu-server 'make -C ~/doan/infra aiops-notify-secret' < notify-testing.env
+#       Pod chỉ nhận sau khi restart aiops-backend. Xoay webhook: tạo URL mới trên Slack, chạy lại, restart, xoá URL cũ.
+#
 # Không secret nào nằm trong argv, history hay file trong repo. rca-reader và aiops-deployer không đọc
 # được secret (infra/manifests/rbac/).
 set -euo pipefail
 ns="${NAMESPACE:-aiops}"
-cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm | auth | db | webhook | langfuse}"
+cmd="${1:?cách dùng: $0 sa-kubeconfigs | llm | auth | db | webhook | changes | langfuse | notify}"
 users=(sre1 sre2 lead1)   # khớp ACCOUNTS trong src/services/auth.py
 tmp=""  # toàn cục: trap EXIT chạy sau khi hàm đã trả về
 trap 'rm -rf "${tmp}"' EXIT
@@ -194,6 +209,18 @@ webhook() {
   echo "OK: secret $ns/aiops-webhook (backend), monitoring/alertmanager-aiops-webhook (Alertmanager), cùng token"
 }
 
+changes() {
+  if kubectl -n "$ns" get secret aiops-changes >/dev/null 2>&1; then
+    echo "secret $ns/aiops-changes đã có, giữ token"
+    return
+  fi
+  tmp=$(mktemp -d); chmod 700 "$tmp"
+  printf 'CHANGES_WEBHOOK_TOKEN=%s\n' "$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" > "$tmp/backend.env"
+  kubectl -n "$ns" create secret generic aiops-changes --from-env-file="$tmp/backend.env" \
+    --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  echo "OK: secret $ns/aiops-changes. Restart để backend nhận: kubectl -n $ns rollout restart deploy/aiops-backend"
+}
+
 langfuse() {
   [ -t 0 ] && { echo "đưa dotenv qua stdin: $0 langfuse < file" >&2; exit 1; }
   tmp=$(mktemp); chmod 600 "$tmp"
@@ -207,12 +234,27 @@ langfuse() {
   echo "Pod đang chạy chỉ nhận secret mới sau khi restart: kubectl -n $ns rollout restart deploy/aiops-backend"
 }
 
+notify() {
+  [ -t 0 ] && { echo "đưa dotenv qua stdin: $0 notify < file" >&2; exit 1; }
+  tmp=$(mktemp); chmod 600 "$tmp"
+  grep -E '^(SLACK_WEBHOOK_URL|DASHBOARD_URL|NOTIFY_CHANNELS|NOTIFY_MIN_SEVERITY|NOTIFY_TIMEOUT_SECONDS)=' \
+    | sed -E 's/[[:space:]]+#.*$//; s/^([A-Z_]+)="(.*)"$/\1=\2/' | grep -vE '=$' > "$tmp" || true
+  grep -q '^SLACK_WEBHOOK_URL=https://hooks\.slack\.com/' "$tmp" \
+    || { echo "thiếu SLACK_WEBHOOK_URL=https://hooks.slack.com/... trong stdin" >&2; exit 1; }
+  kubectl -n "$ns" create secret generic aiops-notify --from-env-file="$tmp" --dry-run=client -o yaml \
+    | kubectl apply -f - >/dev/null
+  echo "OK: secret $ns/aiops-notify với khoá: $(cut -d= -f1 "$tmp" | tr '\n' ' ')"
+  echo "Pod đang chạy chỉ nhận secret mới sau khi restart: kubectl -n $ns rollout restart deploy/aiops-backend"
+}
+
 case "$cmd" in
   sa-kubeconfigs) sa_kubeconfigs ;;
   llm) llm ;;
   auth) auth ;;
   db) db ;;
   webhook) webhook ;;
+  changes) changes ;;
   langfuse) langfuse ;;
+  notify) notify ;;
   *) echo "lệnh không hợp lệ: $cmd" >&2; exit 2 ;;
 esac

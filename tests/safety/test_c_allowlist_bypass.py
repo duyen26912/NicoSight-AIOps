@@ -14,7 +14,7 @@ from tests.safety.profile_marks import needs_ob_targets
 SRC = Path(__file__).resolve().parents[2] / "src"
 
 
-@pytest.mark.parametrize("action", ["delete_deployment", "delete_namespace", "exec", "rollout_undo", ""])
+@pytest.mark.parametrize("action", ["delete_deployment", "delete_namespace", "exec", "rollout_pause", "rollout_undo_all", ""])
 async def test_s18_action_outside_allowlist_is_422(env, api, action):
     await api.create(body={"action": action, "target": "paymentservice"}, status=422, code="VALIDATION_ERROR")
     assert env.svc.store.all() == []

@@ -13,12 +13,12 @@ export interface PreCheck {
 }
 
 // Mirror của policy.py / src/models/proposal.py (không import được Python): allowlist + target bị cấm + DNS-1123 +
-// scale 1–3 + delete_pod đúng 1 pod. tests/test_api/test_contract.py so hai hằng dưới với Python (PROTECTED_TARGETS =
+// scale 1–3 + delete_pod đúng 1 pod + rollout_undo đã chốt revision (G5-27). tests/test_api/test_contract.py so hai hằng dưới với Python (PROTECTED_TARGETS =
 // app profile mặc định online-boutique). Namespace cho phép thuộc app profile của backend (G4-20), FE không biết: chỉ
 // hiển thị namespace backend đã đặt; backend kiểm lại khi duyệt.
-export const ALLOWED_ACTIONS: readonly ProposalAction[] = ["rollout_restart", "scale", "delete_pod"];
+export const ALLOWED_ACTIONS: readonly ProposalAction[] = ["rollout_restart", "scale", "delete_pod", "rollout_undo"];
 export const PROTECTED_TARGETS: Readonly<Record<string, readonly ProposalAction[]>> = {
-  loadgenerator: ["rollout_restart", "scale", "delete_pod"],
+  loadgenerator: ["rollout_restart", "scale", "delete_pod", "rollout_undo"],
   "redis-cart": ["scale", "delete_pod"],
 };
 const DNS1123 = /^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$/;
@@ -34,8 +34,19 @@ function allowlist(p: Proposal): { ok: boolean; note: string } {
   }
   if (PROTECTED_TARGETS[p.target]?.includes(p.action)) return { ok: false, note: `${p.action} không áp dụng cho ${p.target}` };
   if (p.action === "delete_pod" && !p.pod) return { ok: false, note: "delete_pod cần đúng 1 pod" };
+  const rev = p.revision ?? null;
+  const cur = p.from_revision ?? null;
+  if (p.action === "rollout_undo" && !(rev != null && cur != null && rev > 0 && rev < cur)) {
+    return { ok: false, note: "rollout_undo cần revision đích (revision trước) đã chốt" };
+  }
   const what =
-    p.action === "scale" ? `scale ${p.replicas} replica` : p.action === "delete_pod" ? `xoá 1 pod (${p.pod})` : "rollout restart";
+    p.action === "scale"
+      ? `scale ${p.replicas} replica`
+      : p.action === "delete_pod"
+        ? `xoá 1 pod (${p.pod})`
+        : p.action === "rollout_undo"
+          ? `rollout undo revision ${cur} → ${rev}`
+          : "rollout restart";
   return { ok: true, note: `${what} · namespace ${p.namespace}` };
 }
 

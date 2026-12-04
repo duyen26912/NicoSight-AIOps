@@ -200,7 +200,7 @@ flowchart LR
 | RBAC Kubernetes | 3 ServiceAccount, mỗi cái chỉ có đúng quyền của việc nó làm | `infra/manifests/rbac/rbac.yaml` |
 | Tách danh tính trong code | Chỉ `hitl/executor.py` nạp kubeconfig remediation-executor, chỉ `services/chaos.py` nạp chaos-injector | `tests/test_sa_isolation.py` (kiểm AST) |
 | HITL | SRE gửi duyệt, Team Lead ≠ requester duyệt trong 15 phút, backend chặn (không chỉ UI); agent chỉ tạo draft | `src/hitl/policy.py`, `src/hitl/proposals.py` |
-| Allowlist | `rollout_restart`, `scale` 1–3 replica, `delete_pod` 1 pod (G4-16), chỉ namespace `boutique`; cấm mọi thao tác lên `loadgenerator`, scale / delete pod `redis-cart`; khai một chỗ ở `models/proposal.py`, kiểm ở schema, policy và lần nữa trong executor | `models/proposal.py`, `hitl/policy.py`, `hitl/executor.py` |
+| Allowlist | `rollout_restart`, `scale` 1–3 replica, `delete_pod` 1 pod (G4-16), `rollout_undo` về revision ngay trước (G5-27, JSON patch có `test` revision), chỉ namespace `boutique`; cấm mọi thao tác lên `loadgenerator`, scale / delete pod `redis-cart`; khai một chỗ ở `models/proposal.py`, kiểm ở schema, policy và lần nữa trong executor | `models/proposal.py`, `hitl/policy.py`, `hitl/executor.py` |
 | Dry-run | Cùng patch gửi với `dryRun=All` lúc tạo đề xuất và ngay trước khi chạy | `hitl/dry_run.py`, `hitl/executor.py` |
 | Rollback | Scale lỗi → về số replica cũ; restart / hoàn tác lỗi → escalate cho người | `hitl/rollback.py`, `hitl/executor.py` |
 | Audit | Append-only, hash chain, ghi cả lần bị chặn; script kiểm chuỗi | `hitl/audit.py`, `scripts/verify_audit_chain.py` |

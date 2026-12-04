@@ -267,9 +267,11 @@
       "action": "rollout_restart",
       "target": "paymentservice",
       "replicas": null,
-      "rationale": "Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"
+      "rationale": "Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ",
+      "expected_revision": null
     },
     "no_action": null,
+    "changes": [],
     "runs": [
       {
         "ranking": [
@@ -331,6 +333,9 @@
       "created_by": "agent",
       "rationale": "Restart giải phóng bộ nhớ, đưa payment về trạng thái phục vụ trong lúc tìm nguyên nhân rò rỉ",
       "previous_replicas": null,
+      "from_revision": null,
+      "revision": null,
+      "undo_diff": "",
       "dry_run": {
         "ok": true,
         "output": "deployment.apps/paymentservice restarted (server dry run)"

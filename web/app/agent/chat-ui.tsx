@@ -2,7 +2,7 @@
 
 // Thành phần giao diện chat dùng chung (G5-22): trang Trợ lý AI và cột chat của trang incident.
 // Câu trả lời render Markdown chế độ `untrusted` (không HTML thô, ảnh, link ngoài); tool đã gọi thu gọn mặc định.
-import { BotIcon, LoaderCircleIcon, SendHorizontalIcon, SquareIcon, UserIcon } from "lucide-react";
+import { BotIcon, LoaderCircleIcon, SendHorizontalIcon, SquareIcon, UserIcon, type LucideIcon } from "lucide-react";
 import Image from "next/image";
 import type { FormEvent, KeyboardEvent, ReactNode, Ref } from "react";
 
@@ -94,6 +94,7 @@ export function Composer({
   placeholder = "Nhập câu hỏi cho agent… (Enter để gửi, Shift+Enter xuống dòng)",
   autoFocus,
   className,
+  sendIcon: SendIcon = SendHorizontalIcon,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -105,6 +106,7 @@ export function Composer({
   placeholder?: string;
   autoFocus?: boolean;
   className?: string;
+  sendIcon?: LucideIcon;
 }) {
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -137,7 +139,7 @@ export function Composer({
           </Button>
         ) : (
           <Button type="submit" size="icon-lg" className="size-11 shrink-0 rounded-full" disabled={sending || !value.trim()} aria-label="Gửi">
-            <SendHorizontalIcon aria-hidden />
+            <SendIcon aria-hidden />
           </Button>
         )}
       </div>

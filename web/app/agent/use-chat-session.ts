@@ -10,7 +10,7 @@ import { ApiError } from "@/lib/api";
 import { USE_MOCKS } from "@/lib/auth";
 import type { ChatIncidentRef, ChatRequest, ChatToolCall } from "@/lib/types";
 
-import { isRateLimited, RATE_LIMITED_MESSAGE } from "./chat";
+import { isRateLimited, rateLimitedText } from "./chat";
 import type { StoredMessage } from "./chat-history";
 import { failStream, initialStreamState, mockChatStream, reduceStream, stopStream, streamChat, type StreamState } from "./chat-stream";
 
@@ -103,7 +103,7 @@ export function useChatSession({ context, onSettled }: { context?: ChatIncidentR
       const err = e instanceof ApiError ? e : new ApiError(0, "NETWORK_ERROR", "không kết nối được backend");
       push({
         role: "error",
-        text: isRateLimited(err) ? RATE_LIMITED_MESSAGE : `Không gửi được tin nhắn (${errorCode(err)}): ${errorMessage(err)}`,
+        text: isRateLimited(err) ? rateLimitedText(err) : `Không gửi được tin nhắn (${errorCode(err)}): ${errorMessage(err)}`,
       });
     } finally {
       abortRef.current = null;

@@ -23,8 +23,11 @@ ChangeKind = Literal[
     "rollout",  # ReplicaSet mới của Deployment (rollout restart / đổi cấu hình)
     "image_change",  # ReplicaSet mới đổi image so với revision trước
     "proposal_executed",  # đề xuất HITL của incident đã chạy / rollback
+    "config_change",  # G5-26.1: revision mới đổi env (chỉ tên biến) / resources
+    "scale",  # G5-26.1: spec.replicas đổi
+    "external_change",  # G5-26.1: thay đổi do nguồn ngoài K8s báo (POST /changes: CD, hệ khác)
 ]
-ContextSource = Literal["prometheus", "k8s_pods", "k8s_events", "k8s_replicasets", "proposals"]
+ContextSource = Literal["prometheus", "k8s_pods", "k8s_events", "k8s_replicasets", "proposals", "change_log"]
 
 
 class ImpactSeries(BaseModel):
@@ -47,6 +50,7 @@ class Change(BaseModel):
     object: str = Field(default="", description="Kind/name, vd. Pod/cartservice-6d9f-abcde")
     message: str = Field(default="", max_length=300)
     count: int = Field(default=1, ge=1, description="Số lần (event gộp)")
+    source: str | None = Field(default=None, description="Sổ thay đổi (G5-26.1): k8s | cicd | hitl | manual")
 
 
 class SourceCoverage(BaseModel):

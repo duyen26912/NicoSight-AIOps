@@ -125,12 +125,32 @@ jobs:
           }
           check_version backend "http://${be}:8000/api/v1/version"
           check_version web "http://${web}:3000/version"
-          # 7 kịch bản chaos đọc từ manifest trong image (MVP-09/10)
-          test "$(curl -fsS "http://${be}:8000/api/v1/chaos/scenarios" | grep -o '"id"' | wc -l)" = 7
+          # 7 kịch bản chaos đọc từ manifest trong image (MVP-09/10) + 1 kịch bản deploy lỗi (G5-26.3, không có manifest)
+          scenarios=$(curl -fsS "http://${be}:8000/api/v1/chaos/scenarios")
+          test "$(echo "$scenarios" | grep -o '"kind":"chaos_mesh"' | wc -l)" = 7
+          test "$(echo "$scenarios" | grep -o '"kind":"deploy"' | wc -l)" = 1
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "http://${web}:3000/login"
           # rewrite /api/* của web phải tới được backend
           curl -fsS "http://${web}:3000/api/v1/incidents" > /dev/null
           echo "OK"
+
+      # G5-26.1 (PRD E.3): báo 1 change event source=cicd vào sổ thay đổi. Token là GitHub secret theo environment
+      # (CHANGES_WEBHOOK_TOKEN, cùng giá trị Secret aiops/aiops-changes trên server); thiếu token thì bỏ qua. Lỗi không
+      # làm đỏ deploy (deploy đã xong và đã kiểm ở bước trên). Gửi lại cùng ref (chạy lại job) không ghi trùng.
+      - name: Báo change event
+        continue-on-error: true
+        env:
+          CHANGES_TOKEN: ${{ secrets.CHANGES_WEBHOOK_TOKEN }}
+          ACTOR: ${{ github.actor }}
+          SHA: ${{ github.sha }}
+        run: |
+          [ -n "${CHANGES_TOKEN}" ] || { echo "CHANGES_WEBHOOK_TOKEN chưa đặt: bỏ qua"; exit 0; }
+          be=$(kubectl -n aiops get svc aiops-backend -o jsonpath='{.spec.clusterIP}')
+          export SUMMARY="Deploy aiops-backend + aiops-web ${TAG} lên ${ENVIRONMENT}" REF="deploy:${ENVIRONMENT}:${TAG}:${SHA:0:12}"
+          body=$(python3 -c 'import json, os; e = os.environ; print(json.dumps({"source": "cicd", "service": "aiops-backend",
+            "kind": "image", "summary": e["SUMMARY"], "ref": e["REF"], "revision": e["TAG"], "actor": e["ACTOR"]}))')
+          curl -fsS --max-time 10 -H "Authorization: Bearer ${CHANGES_TOKEN}" -H 'Content-Type: application/json' \
+            -d "$body" "http://${be}:8000/api/v1/changes"
 
       - name: Diagnose
         if: failure()

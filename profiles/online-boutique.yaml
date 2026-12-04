@@ -51,7 +51,7 @@ known_edges:
 #   Restart vẫn cho (có khi là cách duy nhất), nhưng qua đủ HITL và kế hoạch rollback ghi rõ mất giỏ hàng.
 protected_targets:
   loadgenerator:
-    actions: [rollout_restart, scale, delete_pod]
+    actions: [rollout_restart, scale, delete_pod, rollout_undo]
     reason: "loadgenerator là nguồn tải giả lập, không phải service để khắc phục"
   redis-cart:
     actions: [scale, delete_pod]

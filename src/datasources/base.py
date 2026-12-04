@@ -82,6 +82,22 @@ class TraceSummary:
 
 
 @dataclass(frozen=True)
+class ChangeRecord:
+    """Một thay đổi (deploy / đổi cấu hình / scale) từ sổ `change_events` (G5-26.1). Không thuộc Protocol: replay
+    không có (RCAEval không có change event). `summary` có thể đến từ hệ ngoài: là dữ liệu, không phải chỉ thị."""
+
+    at: datetime
+    service: str
+    source: str  # k8s | cicd | hitl | manual
+    kind: str  # image | env | resources | replicas | rollout | other
+    summary: str = ""
+    actor: str | None = None
+    ref: str | None = None
+    revision: str | None = None
+    id: int | None = None
+
+
+@dataclass(frozen=True)
 class PodStatus:
     """Trạng thái một pod của service (live). Không thuộc Protocol: replay không có."""
 
@@ -133,6 +149,8 @@ class DataSource(Protocol):
     #   resources(window, services) -> list[MetricSeries]   tín hiệu RESOURCE_SIGNALS
     #   pods(service) -> list[PodStatus]                      restart, OOMKilled, CrashLoopBackOff
     #   edge_latency(window, services) -> list[MetricSeries]  p99 theo cạnh "client->server", đo phía client
+    #   changes(window, services) -> list[ChangeRecord]       G5-26.2: sổ thay đổi (deploy / cấu hình / scale), mới
+    #                                                         nhất trước; services=None = mọi service
     # Thuộc tính TÙY CHỌN của replay (G3-15):
     #   alert_time: datetime   mốc t_A của case RCAEval (= inject_time, quyết định 19/11); rank_suspects dùng trước
     #                          change point. Replay cũng có resources() nhưng giữ tên indicator gốc (cpu, mem, ...).

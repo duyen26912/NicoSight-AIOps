@@ -26,6 +26,7 @@ from langgraph.graph import END, StateGraph
 
 from src.agents import diagnose as dg
 from src.agents.state import DiagnosisState
+from src.evidence.changes import classify_changes
 from src.evidence.grounding import check_grounding, decide_confidence
 from src.evidence.known_topology import with_known_edges
 from src.evidence.ledger import EvidenceLedger
@@ -155,6 +156,7 @@ async def verify_node(state: DiagnosisState) -> dict:
                 "confidence": confidence,
                 "uncertain_reason": reason,
                 "grounded": len(report.grounded_ids),
+                "grounded_ids": report.grounded_ids[:30],
                 "dropped_ids": report.dropped_ids,
                 "bad_edges": [f"{c}→{s}" for c, s in report.bad_edges],
                 "citations": report.cited_refs,
@@ -185,7 +187,7 @@ async def finalize_node(state: DiagnosisState) -> dict:
     if state["mode"] == "replay":
         run = run.model_copy(update={"recommendation": None, "no_action": None})
     elif confidence != "uncertain":
-        recommendation, no_action = dg._decide_action(run, state["graph"], state["top5"])
+        recommendation, no_action = dg._decide_action(run, state["graph"], state["top5"], state["ledger"])
     return {"result": _result(
         state,
         confidence=confidence,
@@ -202,6 +204,7 @@ async def finalize_node(state: DiagnosisState) -> dict:
         citations=state["citations"],
         recommendation=recommendation,
         no_action=no_action,
+        changes=classify_changes(state["ledger"], run, state["top5"], confidence != "uncertain"),
         runs=[run],
         cost_usd=run.cost_usd,
     )}

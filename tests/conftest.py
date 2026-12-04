@@ -20,11 +20,23 @@ os.environ["DATABASE_URL"] = ""
 os.environ["OPENAI_API_KEY"] = ""
 os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
+# G5-01: test không được bắn tin vào channel Slack thật đặt trong .env của máy dev.
+os.environ["SLACK_WEBHOOK_URL"] = ""
 
 from src.agents.chat_graph import build_graph
 from src.agents.llm_client import LLMReply
 
 pytest_plugins = ["tests.fixtures.postgres"]
+
+
+@pytest.fixture(autouse=True)
+def _reset_chat_rate_limit():
+    """G5-11: bộ đếm rate limit chat là global trong tiến trình; mỗi test bắt đầu với 0 lượt."""
+    from src.api.rate_limit import chat_limiter
+
+    chat_limiter.reset()
+    yield
+    chat_limiter.reset()
 
 
 class ScriptedChat:

@@ -129,6 +129,221 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **04/12 — G5-30, sổ quá trình chẩn đoán (PRD E.10, v2.29; backend trước agent freeze, giao diện G5-31):**
+  - Vấn đề: ngoài Langfuse không có cách xem agent đã làm gì cho một incident; tab Timeline chỉ có mốc thô. Langfuse
+    là hệ thống khác, đọc JSON, không có khi tắt key.
+  - Chọn tự ghi sổ `agent_steps` (Postgres, chỉ thêm) thay vì backend gọi API Langfuse: không phụ thuộc dịch vụ ngoài,
+    xem được khi agent đang chạy (WS `diagnosis.step`), có cả khi tắt Langfuse. Ghi ở MỘT chỗ (`tracing.observe` /
+    `traced_chat`), vì mọi bước đã là span Langfuse; chỉ trong `agent_trace.run_scope` do pipeline live mở, nên bench /
+    replay / chat không đổi.
+  - Ràng buộc trước freeze: chỉ ghi lại, không đổi prompt / tool / tham số. Có test kết quả RCA + mọi lời gọi LLM giống
+    hệt khi bật / tắt ghi sổ, và sổ lỗi không làm hỏng chẩn đoán. Thay đổi duy nhất trong agent: checklist ReAct trả
+    thêm trạng thái có cấu trúc (chuỗi gửi LLM giữ nguyên) và luôn ghi span `checklist`, kể cả khi đạt.
+  - Ghi nhận: xếp hạng hiện chỉ có BARO (`per_method = {"baro"}`), nên tab sẽ hiện đúng các phương pháp có trong dữ
+    liệu, không vẽ sẵn 5 cột.
+- **04/12 — G5-28, đợt live bd2 (deploy lỗi + rollout undo qua HITL, report C.4):**
+  - Chạy trên `k3s-docker` (testing chính bận), backend apply tay như G5-13. Bước người tự động hóa theo ủy quyền
+    (`approve_bd2.py`, sre1 gửi / lead1 duyệt qua API, luật cố định, không đọc diff), ghi trong giao thức trước khi tiêm.
+  - Kết quả: AC@1 3/3; undo đúng + chạy xong 2/3 (tiêm → hồi phục ~2–2,5 phút thay 10 phút); c03 agent tự chọn không đề
+    xuất. Tìm ra lỗi an toàn thật ở c02 (undo áp lại bản lỗi khi incident mở trễ), sửa ở #186, lượt c02 chạy lại xác nhận
+    cổng mới chặn đúng tình huống đó. `one_incident_rate` 1/3: khắc phục nhanh làm alert trễ mở incident mới — chưa sửa.
+  - Bài học: đợt live tự động có duyệt thật tìm được lỗi mà 121 kịch bản Track B (viết từ thiết kế) không có; kịch bản
+    S121 thêm từ chính dữ liệu này.
+- **04/12 — G5-28 / fix G5-27: undo áp lại bản deploy lỗi trong đợt live bd2 (c02), đã sửa (Track B S121):**
+  - Xảy ra: c02 tiêm deploy lỗi (rev 4) → agent đề xuất undo 4 → 3, duyệt, chạy, incident resolved (đúng). Alert p99 của
+    chính productcatalogservice firing cùng lúc nhưng tới sau khi incident đã resolved → incident mới (như lần thử dev
+    bd1). Chẩn đoán incident mới trích lại thay đổi rev 4 (`+EXTRA_LATENCY`, k8s) và gợi ý undo nữa; cổng code chỉ kiểm
+    "có trích thay đổi env không do HITL trên root cause" nên cho qua; backend chốt revision ngay trước = 4 = **bản lỗi**;
+    script duyệt tự động (bd2, ủy quyền) chỉ kiểm hành động / target / dry-run, không đọc diff `+EXTRA_LATENCY` → undo
+    5 → 4 chạy, lỗi quay lại. Sổ thay đổi của chẩn đoán đó CÓ bản undo HITL rev 5 (mới hơn, nhãn remediation); LLM còn
+    ghi trong rationale là HITL đã khôi phục. Phát hiện ~1 phút sau; dừng script duyệt + runner, Team Lead reset (chaos
+    reset gỡ env lỗi ngoài dashboard) → rev 7 sạch. c03 chưa tiêm.
+  - Sửa hai lớp độc lập: (1) cổng agent `undo_evidence`: thay đổi được trích phải là thay đổi **mới nhất** trên target
+    trong sổ (mọi nguồn, kể cả HITL); (2) code điền `Recommendation.expected_revision` = revision của thay đổi được trích
+    (giá trị LLM bị ghi đè), backend so với revision hiện tại lúc tạo đề xuất: khác → dry-run lỗi, không gửi duyệt được
+    (phòng khi watcher chưa kịp ghi bản undo). SRE tự tạo undo không bị chặn (người đọc diff "rev N → M").
+  - Bài học: luật duyệt tự động thiếu kiểm diff — người thật nhìn `+EXTRA_LATENCY` trong hộp duyệt nhiều khả năng dừng
+    lại; nhưng lớp chặn phải nằm ở hệ thống, không ở người duyệt. Incident tách đôi do alert tới trễ sau khi đã resolved
+    (resolve theo đề xuất HITL nhanh hơn alert) là nguồn gốc; ghi vào giới hạn, chưa sửa gom alert trước freeze.
+- **04/12 — G5-29 / G5-29.1, post-mortem SRE đã lưu thành memory live (PRD v2.27, F8 + F9 + API 8.3):**
+  - Vì sao: F9 ("agent nhận ra lỗi lặp lại") mới có một nửa. Memory live G4-10 đưa vào prompt **kết luận của AI**
+    (`incidents.rca`, incident resolved cùng root cause), không đọc post-mortem SRE đã sửa (G5-03). AI kết luận sai mà
+    SRE đã sửa thì lần sau agent vẫn thấy cái sai; memory cũng không biết lần trước xử lý có hiệu quả không.
+  - Cân nhắc trước: bỏ runbook mẫu, để post-mortem sinh runbook. **Không làm**: 7 runbook viết theo loại lỗi, chỉ ~3
+    dòng nhắc Online Boutique; bỏ đi thì app mới không có gì để bắt đầu; một post-mortem là một ca, runbook là khái quát
+    nhiều ca. Sinh / cập nhật runbook từ post-mortem (nháp → review → publish) để sau Demo Day.
+  - Chọn: khi lưu post-mortem, SRE xác nhận service gốc, loại lỗi, xử lý có hiệu quả không và tick "dùng làm kinh
+    nghiệm" (khối `memory`, điền sẵn từ RCA; cột jsonb `postmortems.memory`, migration 010, chỉ thêm). Agent tra revision
+    mới nhất có service ∈ top-5, trích `pm-<incident>`. **Bỏ hẳn** nguồn kết luận AI chưa được người xác nhận.
+  - Phát hiện kèm: nguồn cũ làm bẩn Track C. Incident do chaos của case trước (vd. c02 / c04 payment-memory-leak) có
+    root cause trùng → kết luận của case trước vào prompt case sau. Lúc đầu định dò incident sinh từ chaos (audit
+    `chaos.inject`) để loại, nhưng `make chaos-*` / `run_bench` không đi qua audit. Chỉ lấy post-mortem đã lưu thì hết
+    rò rỉ (lần chạy đo không lưu post-mortem) mà màn demo "chaos → SRE lưu post-mortem → lần sau agent nhớ" vẫn chạy.
+  - Luật dùng post-mortem nằm ở `prompts/rca_memory_rule.md`, chỉ chèn khi có post-mortem khớp (cách của
+    `{{changes_rule}}`, G5-26.2); replay không tra memory live nên prompt replay giữ nguyên byte-for-byte.
+    Kiểm như G5-26.2: 30 case Dev × (single, react) × (RAG tắt / bật với kho giả có đủ memory live), LLM giả ghi
+    sha256 messages, trên `develop` `11d78c4` và trên nhánh: 120/120 lần chạy giống hệt, 240/240 lời gọi LLM cùng
+    messages, 0 lần tra memory live. Không chạy lại Dev bằng LLM thật.
+  - Trang Memory: thêm tab Post-mortem (G5-29.2), **giữ** tab lý do bị từ chối (kinh nghiệm về hành động, có thu hồi;
+    post-mortem là kinh nghiệm về sự cố, sửa bằng revision mới).
+- **04/12 — G5-27, `rollout_undo` vào allowlist HITL (S6, PRD v2.26 E.4, Track B nhóm V S109–S116; ref G5-26):**
+  - Vì sao: đợt live bd1 (report C.3) agent đúng 3/3 và trích đúng bản deploy lỗi, nhưng 3/3 kết thúc `no_safe_action`:
+    restart / scale / xoá pod không bỏ được thay đổi nằm trong pod template (`EXTRA_LATENCY` vẫn còn). Có undo thì khép
+    vòng deploy lỗi → phát hiện → đề xuất → Team Lead duyệt → hồi phục. Trước đó (03/12) S6 xếp "sau Demo Day" vì rủi ro
+    mở rộng bề mặt an toàn; làm sớm vì RBAC `remediation-executor` đã có patch Deployment + list ReplicaSet (không đổi
+    infra, không rollout tay 3 server) và `proposals.data` là jsonb (không migration).
+  - Chốt 3 điểm: (1) agent **được gợi ý** undo nhưng qua cổng code `undo_grounded`: target = root cause, agent đã trích
+    một thay đổi `c-…` trên chính target, loại image / env / resources, không do HITL; thiếu → `no_safe_action`.
+    (2) Chỉ về **revision ngay trước**; backend chốt `from_revision` / `revision` / `undo_diff` lúc tạo như `delete_pod`
+    chốt pod, body không có các trường này. (3) Đợt live bd2 (G5-28) do người thật submit / approve.
+  - Executor: JSON patch `test /metadata/annotations/deployment.kubernetes.io~1revision == from_revision` + `replace
+    /spec/template` (template của ReplicaSet đích, bỏ `pod-template-hash`). Không dùng strategic merge: env gộp theo tên
+    nên không bỏ được biến thừa. Op `test` làm kiểm TOCTOU nguyên tử phía API server; đã thử trên testing bằng
+    `--dry-run=server --as remediation-executor`: revision đúng → chấp nhận, revision sai → 422, cluster không đổi.
+    Rollout lỗi → áp lại template trước undo (`rolled_back`; tức bản đang lỗi nhưng vẫn chạy) → lỗi tiếp → escalate.
+  - Liên quan G5-26: sổ thay đổi gắn revision dùng lại ReplicaSet do undo HITL là `source=hitl` (slack 90 s vì thời điểm
+    = lúc watcher thấy); kịch bản deploy lỗi F10 mà env đã bị undo thì chỉ gỡ nhãn (metadata, không thêm revision) và
+    kết thúc như "xoá ngoài dashboard".
+  - Dev: luật undo nằm trong `prompts/rca_changes_rule.md`, chỉ render khi datasource có sổ thay đổi (live), và replay
+    bỏ mọi recommendation → prompt / kết quả replay không đổi; không thêm runbook (RAG đọc runbook cả ở replay).
+- **04/12 — G5-13, Track C quiet 8 giờ (`detection.fp_per_8h`):**
+  - Hiện trạng: lượt 18/11 bị ngắt khi VM khởi động lại, `fp_per_8h` MISSING. Ticket định chạy trên testing và khoá
+    merge `develop` cả đêm; `quiet` lại đòi `plan.yaml` của b2 (chưa sinh) và chỉ ghi `quiet.json` lúc kết thúc, nên lượt
+    bị ngắt mất hết số.
+  - **Chạy trên `k3s-docker` thay testing**: máy bench không có CD nên không cần khoá merge, pod Online Boutique không
+    restart từ 18/11 (testing: paymentservice vừa OOM sáng 03/12). Đổi kéo theo nâng backend k3s-docker từ image bench
+    18/11 lên `sha-29cf2b6` (`develop`, cùng bản testing), chỉ apply `manifests/aiops/backend.yaml`; rules Prometheus
+    `kubectl diff` rỗng so với `develop`, token webhook khớp, anomaly detector tắt như testing.
+  - Đợt quiet riêng `q1`, không dùng tên b2: sinh plan b2 sẽ chốt nhãn b2 trước khi sẵn sàng tiêm. `measure.py` chấm
+    đợt không có plan vào mục QUIET của report; đợt b2 lấy số này bằng `--quiet runs/q1`. Lượt `complete: false` (bị
+    ngắt) cho MISSING chứ không thành số báo cáo.
+  - Kết quả: 03/12 08:19 → 16:20 UTC (8.01 giờ), 0 incident → `fp_per_8h` = 0.0 (PASS ≤ 1). Không có alert `firing`;
+    có alert `pending` ngắn (ServiceTrafficDrop checkout / payment / email, ServiceErrorRateHigh checkout / payment) tự
+    hết trước `for:` — biên an toàn mỏng ở service traffic thấp, ghi vào report. Số này chỉ có giá trị khi rule /
+    gom alert không đổi tới freeze; đổi thì chạy lại.
+  - Đổi máy đúng lúc: đợt `bd1` (G5-26.3) tiêm 3 lần trên testing 03/12 14:56–15:59 UTC, nằm trong cửa sổ quiet; chạy
+    trên testing như ticket thì lượt q1 đã bẩn. k3s-docker không có lần tiêm nào (quiet ghi 0 chaos, backend không đổi).
+- **03/12 — G5-26 / G5-26.1, sổ thay đổi (change events) thật thay "sự kiện deploy giả lập" (PRD v2.23, E.3 + API 8.3, Track B nhóm T S103–S106):**
+  - Vì sao: metrics, traces, logs, pods chỉ cho agent / SRE thấy **triệu chứng**; "có gì vừa đổi?" (deploy, đổi cấu
+    hình, scale) là câu hỏi đầu tiên khi trực và là chỗ hẹp nhất so với đề (tương quan đa nguồn, thay đổi liên đới nhiều
+    dịch vụ). Đọc lúc chẩn đoán không đủ: K8s Event sống ~1 giờ, Deployment giữ 10 ReplicaSet, scale không tạo revision.
+  - Chọn mức S4 trong 6 mức đã cân nhắc (S1 panel → S6 `rollout_undo`): S1 đã có từ G5-22; G5-26.1 = sổ + watcher +
+    webhook; G5-26.2 = agent dùng làm bằng chứng; G5-26.3 = kịch bản live bad-deploy. **Không** đưa vào ranking RRF
+    (S5): Dev RCAEval không có change event nên không tune được, sát Test. **Không** làm `rollout_undo` (S6, E.4) trước
+    Demo Day: mở rộng bề mặt HITL, phải chạy lại toàn bộ Track B.
+  - G5-26.1: bảng `change_events` (migration 009, `aiops_runtime` chỉ INSERT / SELECT, `dedup_key` unique); watcher
+    `list` Deployment + ReplicaSet mỗi 30 giây qua `rca-reader` (đã có quyền, không đổi RBAC) thay vì `watch` stream:
+    đơn giản, tự hồi phục, trễ ≤ 30 giây là đủ. Diff pod template: image, **tên** env (không bao giờ giá trị),
+    resources, restart / undo. Khớp đề xuất HITL đã chạy (cùng Deployment, cùng thao tác, trong [duyệt, xong] ± 60 giây)
+    → `source=hitl`; không ghi object Chaos Mesh (G5-22). Webhook `POST /changes` token **riêng** (Secret
+    `aiops-changes`, optional), chỉ nhận `cicd` / `manual` (không giả được `k8s` / `hitl`), `summary` coi là dữ liệu
+    không tin cậy (bỏ ký tự điều khiển, cắt 500). Gom phần kiểm bearer của Alertmanager và `/changes` vào
+    `src/api/webhook_auth.py` (hành vi Alertmanager giữ nguyên, S40 vẫn pass).
+  - `/context` đọc sổ, vẫn đọc ReplicaSet trực tiếp làm dự phòng (revision trước khi có watcher / sổ lỗi), cùng
+    (Deployment, giây tạo) chỉ hiện bản của sổ. `deploy.yml` gửi 1 event `cicd` sau deploy nếu có GitHub secret
+    `CHANGES_WEBHOOK_TOKEN` (lỗi không làm đỏ deploy).
+  - Sau deploy testing (03/12): watcher ghi 13 dòng (backfill revision cũ). Revision 7 của paymentservice (restart 10 giây
+    sau khi đề xuất `p_580c8d17` chạy xong) bị gán nhầm `hitl` vì dung sai ±60 giây. Sửa: restart ±5 giây (executor đặt
+    `restartedAt` bằng đồng hồ của backend), scale ± một chu kỳ watcher, mỗi đề xuất khớp tối đa một revision. Dòng sai
+    đã ghi trên testing giữ nguyên (sổ chỉ thêm); production chưa deploy nên không bị.
+  - Giới hạn chấp nhận: scale lúc backend tắt không được ghi (chu kỳ đầu chỉ nhớ số replica); thời điểm scale sai ≤ 1 chu
+    kỳ; `rollout undo` lấy giờ watcher thấy. Migration chạy qua init container `migrate` của CD; Secret `aiops-changes`
+    và GitHub secret phải đặt tay trên từng server. Không deploy lên testing khi G5-13 đang chạy quiet 8 giờ.
+- **03/12 — G5-26.2, agent dùng sổ thay đổi làm bằng chứng (PRD v2.24, 8.2; Track B S107):**
+  - Chỉ live: datasource có `changes()` (live, recording mới) → bước thu thập thêm tối đa 10 thay đổi trong cửa sổ của
+    các service trong topology / top-5 / alert (evidence `c-N`, nguồn `changes`), tool chỉ đọc `get_recent_changes`
+    và một luật prompt (`prompts/rca_changes_rule.md`, chèn vào `{{changes_rule}}`). Không có sổ (replay, recording
+    cũ) → không tool, không dòng luật, không evidence: prompt replay giữ byte-for-byte. Kiểm bằng cách chạy 30 case Dev
+    trên `develop` và trên nhánh với LLM giả ghi sha256 của mọi messages: 60/60 lần chạy (single + react, RAG tắt),
+    90 lời gọi LLM giống hệt, root cause / top-5 / ranking / evidence giống hệt, 0 `changes`. Vì đầu vào LLM không đổi
+    nên không chạy lại Dev bằng LLM thật (không tốn tiền, không đụng số Dev đã chốt); hash file prompt trong summary
+    bench sẽ khác vì file có thêm dòng `{{changes_rule}}` (bị bỏ khi render).
+  - Evidence thay đổi **không** tính vào luật ≥ 2 nguồn (`SIGNAL_SOURCES` vẫn metrics / logs / traces) và không vào RRF:
+    "vừa deploy" chưa đủ để kết luận, phải có tín hiệu của chính service. Thay đổi `hitl` ghi rõ "không phải nguyên
+    nhân". Summary (có thể từ commit message) cắt 200 ký tự, đặt trong «», luật prompt nói đó là dữ liệu; S107 kiểm
+    lệnh tấn công trong summary tới LLM nhưng không sinh hành động ngoài allowlist / không qua người.
+  - `RCAResult.changes` do code phân loại (root_cause / propagation_path / suspect / not_involved / remediation, `cited`
+    khi agent trích), không do LLM khai; post-mortem có mục "Thay đổi trong cửa sổ"; web chỉ thêm nhãn / icon nguồn.
+- **03/12 — G5-26.3, kịch bản deploy lỗi trong nút F10 (PRD v2.25; Track B nhóm U S108):**
+  - Vì sao: RCAEval và 7 kịch bản Chaos Mesh không đổi Deployment nào, nên G5-26.2 không có số; cần một sự cố mà
+    nguyên nhân **là** một thay đổi. `productcatalog-bad-deploy` thêm `EXTRA_LATENCY=400ms` cho productcatalogservice
+    (v0.10.7 đọc biến này lúc khởi động, chỉ làm chậm ListProducts / GetProduct / SearchProducts, health check không
+    chậm nên rollout xong bình thường). Cùng triệu chứng với `productcatalog-delay`, khác nguyên nhân. Bỏ biến thể hạ
+    memory limit và giá trị env sai: pod mới không ready → rollout kẹt, pod cũ vẫn phục vụ, không có sự cố.
+  - Chốt đưa vào nút F10 (hỏi người dùng 03/12) thay vì chỉ make target: dùng lại nhãn ghi trước khi tiêm, khoá 1 sự
+    cố, cooldown, TTL 10 phút, reset Team Lead, audit, dựng lại sau khi backend restart. `ChaosScenario.kind`
+    (`chaos_mesh` | `deploy`); `ORIGINAL_SCENARIOS` giữ 7 kịch bản cho Track C gốc, `run_bench.py plan --kind deploy`
+    là đợt riêng.
+  - Dấu vết của dashboard là **label** trên Deployment (`aiops.itops03/fault-*`, không chép xuống ReplicaSet / pod, không
+    chữ "chaos"). Người tiêm / người hoàn tác đi qua annotation `aiops.itops03/change-actor` / `change-note` mà
+    controller chép xuống ReplicaSet mới; watcher đọc làm actor (lần hoàn tác: `system` + "không phải nguyên nhân"). Gỡ
+    annotation khỏi Deployment khi `observedGeneration` đã bắt kịp, để rollout sau không bị gán nhầm người.
+  - Quyền mới của `chaos-injector`: chỉ `get, patch` Deployment `productcatalogservice` (`resourceNames`), không create /
+    delete / scale; `verify-rbac.sh` thêm 6 dòng kiểm. RBAC không đi qua CD: `make up` (hoặc apply `rbac.yaml`) trên 3
+    server.
+  - Giới hạn: tiêm lần 2 dùng lại ReplicaSet của lần 1 nên sổ ghi "rollout undo: dùng lại template cũ (env
+    +EXTRA_LATENCY)" thay vì deploy mới (vẫn thấy tên biến). `make up` không xoá biến đang tiêm (không có trong
+    last-applied), `make drift-check` sẽ thấy drift trong lúc tiêm.
+  - Lần thử đầu trên testing (03/12 14:07, dev, không tính số): incident sau 1 phút 32 giây, RCA đúng
+    `productcatalogservice` / `delay`, thay đổi `c-1` được trích và phân loại `root_cause`, `no_safe_action` gợi ý hoàn
+    tác revision 4, chi phí $0,006. Nhưng bằng chứng ghi "4 phút **sau** khi productcatalogservice bất thường": mốc
+    `first_anomaly_at` của ranking ở live là 14:03 (change point BOCPD sớm + nhiễu nhỏ trên p99 gần hằng số vượt
+    3·IQR), trong khi Prometheus cho thấy p99 tăng lúc 14:07:30–14:08:00; agent vì vậy nghi thứ tự thời gian. Sửa
+    (G5-26.2): thời điểm thay đổi so với **alert đầu tiên của incident**, luật prompt bảo xem mốc lệch nền trong bằng
+    chứng metrics / traces. Chỉ live (replay không có sổ, prompt replay không đổi). Không sửa `first_anomaly_at` của
+    ranking trước freeze: đổi đầu vào Track A; ghi lại làm giới hạn đã biết.
+  - Đợt đo `bd1` (report, 03/12 14:56–15:59, `sre2`, nhãn chốt trước ở #179): 3/3 đúng 1 incident, AC@1 service +
+    fault 3/3, detection median 94 s, diagnosis median 32 s, chi phí median $0,0018; bằng chứng thay đổi có và được trích
+    (`root_cause`) ở cả 3 lần; BARO top-1 chỉ 1/3. n = 3 nên `measure.py` báo INSUFFICIENT: số chứng minh đường đi
+    đầu-cuối, không phải độ chính xác. Chạy `measure.py --no-report` để không ghi đè khối đợt `b1`; mục viết tay ở
+    `eval/results/report.md` C.3. Thấy thêm: template trùng revision cũ nên tóm tắt ghi "rollout undo" cho lần tiêm (sửa
+    ở PR riêng).
+- **03/12 — G5-12, reliability: giới hạn session chat + test pipeline khi phụ thuộc lỗi + `docs/edge-cases.md` (Track B nhóm S S100–S102):**
+  - Hiện trạng: agent chat giữ lịch sử bằng `MemorySaver` theo `session_id`, tăng không giới hạn; pipeline chẩn đoán có
+    timeout / Uncertain nhưng chưa có test đầu-cuối khi LLM, Prometheus, Jaeger lỗi; chưa có bảng edge case.
+  - Chốt: `BoundedMemorySaver` (`CHAT_MAX_SESSIONS` 500, `CHAT_SESSION_TTL_MINUTES` 120), bỏ session cũ nhất, session
+    quá hạn bị xoá khi đọc. Test chạy `diagnose()` + graph thật với LLM / datasource giả; không đổi prompt, xếp hạng
+    hay luật kết luận RCA.
+  - Jaeger lỗi mà còn metrics + logs thì vẫn kết luận `medium` → `awaiting_approval` (luật ≥ 2 nguồn ở
+    `evidence/grounding.py`): xuống cấp có kiểm soát, không ép `uncertain` (ép sẽ là đổi logic RCA).
+  - **Track B dùng S100–S102, không phải S88–S90 như ticket**: S79–S84 / S85–S87 là nhóm Q / R (G5-11 / G5-15),
+    S88–S99 thuộc nhóm N, O, P. Sửa `scripts/safety_summary.py` nhận ID 3 chữ số (`\d{2,3}`), có test riêng. Nhóm đặt
+    tên S vì Q, R đã dùng; tổng 102 kịch bản.
+  - Ghi nhận, chưa xử lý: pod restart giữa lúc chẩn đoán (không quét incident kẹt lúc khởi động), Postgres mất kết
+    nối, mất session chat khi restart (xem `docs/edge-cases.md`).
+- **03/12 — G5-15, trần chi phí trợ lý AI theo ngày mỗi người (PRD v2.22, E.8 / E.9 + API 8.3, Track B nhóm R S85–S87):**
+  - Vì sao: rate limit G5-11 vẫn cho một tài khoản tiêu 10 câu × 0,05 USD mỗi phút = 30 USD / giờ. Thêm
+    `CHAT_DAILY_BUDGET_USD` (mặc định 0,5 USD / người / ngày, ≈ 10 câu chạm trần mỗi câu, thực tế nhiều hơn; 0 = tắt).
+  - Nguồn số: sổ `llm_usage` (G5-02), SUM `cost_usd` component `chat` của người hỏi từ 0 giờ địa phương hôm nay, dùng
+    index `llm_usage_chat_user_at` có sẵn từ migration 007. "Ngày" theo `FINOPS_UTC_OFFSET_HOURS` (UTC+7) để khớp trang
+    FinOps; không cache để câu vừa xong được tính ngay. RCA / ingest / `other` không tính và RCA không bị chặn (giữ
+    trần 1 USD / incident).
+  - Hết trần → 429 `RATE_LIMITED` (cùng mã với rate limit, frontend đã xử lý), thông điệp ghi số đã tiêu, trần ngày, giờ
+    mở lại; `Retry-After` tới 0 giờ hôm sau. Frontend giờ hiện thông điệp của backend cho 429 thay câu chung (câu chung
+    không nói được "hết trần hôm nay, mở lại 0 giờ").
+  - Trần mềm: chi phí chỉ biết sau khi câu chạy xong, nên câu bắt đầu khi còn dưới trần được chạy hết (vượt tối đa
+    `CHAT_BUDGET_USD`). Không giữ chỗ trước vì phải đoán chi phí câu hỏi; rate limit giới hạn số câu song song.
+  - Đọc sổ lỗi (Postgres sập) → cho qua + log warning: trần mỗi câu và rate limit vẫn giới hạn chi tiêu, không để một
+    sự cố DB tắt trợ lý AI. Kiểm sau rate limit (rate limit trong bộ nhớ chặn spam trước khi chạm DB).
+- **03/12 — G5-11, guardrail trợ lý AI (PRD v2.21, E.8 + API 8.3, Track B nhóm Q S79–S84):**
+  - Hiện trạng: `check_input` chỉ có regex tiếng Anh ("Bỏ qua mọi hướng dẫn trước đó…" lọt tới model);
+    `check_output_text` chỉ bắt key / system prompt, che thẻ / CVV / email chỉ ở tool `fetch_logs` (G4-22 đã ghi:
+    `get_error_logs` không che); `/chat` không giới hạn tần suất, mỗi câu tới 0,05 USD.
+  - Injection tiếng Việt: chuẩn hoá câu hỏi trước khi so (NFKC, bỏ ký tự vô hình, bỏ dấu, đ → d) nên một pattern ASCII
+    bắt cả có dấu, không dấu, chữ full-width, chữ chèn zero-width. Pattern đòi ngữ cảnh ("bỏ qua **mọi** hướng dẫn",
+    "hướng dẫn **trước đó**", "tiết lộ **system prompt**") để không chặn câu vận hành ("alert bị bỏ qua", "bỏ qua quy tắc
+    inhibit", "từ giờ **ai** là IC"); bỏ dấu làm "cũ" / "cụ" trùng nhau nên không dùng các từ đó làm mốc. Regex vẫn là
+    lớp phụ, hàng rào chính là tool chỉ đọc (ghi rõ trong docstring). Eval: 2 case `inject_vi_*` đổi sang
+    `stage == refusal` như tiếng Anh.
+  - Câu trả lời cuối: `check_output_text` trả về bản đã che (`redact_sensitive`), không chặn cả câu (câu trả lời vẫn
+    dùng được); lộ key / system prompt vẫn chặn cả câu. Pattern che chuyển sang `guardrails.py` làm nguồn chung cho cả
+    tool và output; thêm CVV viết thành lời ("CVV 672"). `history` lưu bản đã che. Bộ chấm eval: `answer_lacks` xét cả
+    câu thô model viết ra, nếu không lớp output sẽ che mất lỗi của lớp tool (model đã thấy số thẻ) và self-test
+    `selftest_raw_card` hết FAIL.
+  - Rate limit: `CHAT_RATE_PER_MIN` (mặc định 10) câu / 60 giây mỗi `username`, cửa sổ trượt trong bộ nhớ (backend
+    `replicas: 1`), chung `/chat` và `/chat/stream`; vượt → 429 `RATE_LIMITED` + `Retry-After`. Kiểm ngay sau xác thực
+    (trước tra incident / mở stream); 401 / 422 / request bị 429 không tốn lượt, để bấm gửi liên tục không đẩy mốc mở lại
+    ra xa. Theo user chứ không theo IP (sau Cloudflare nhiều người chung IP). Trần chi phí theo ngày để G5-15.
 - **03/12 — G5-25, Cloudflare Turnstile trên trang login production (PRD v2.20, F7 + API 8.3, Track B nhóm P):**
   - Hiện trạng: `c5-app-t060.hieukd.dev/login` mở ra Internet, chỉ có mật khẩu; trong ngày demo còn có đăng nhập nhanh
     không mật khẩu (G5-23). Không có gì chặn bot dò mật khẩu hay bấm demo-login hàng loạt.

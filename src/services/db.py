@@ -68,8 +68,10 @@ class Database:
             yield active
             return
         rejection = None
+        callbacks: list = []
         with self.pool.connection() as conn:
             self._local.connection = conn
+            self._local.after_commit = callbacks
             try:
                 if lock is not None:
                     conn.execute("SELECT pg_advisory_xact_lock(%s)", (lock,))
@@ -81,8 +83,24 @@ class Database:
                     rejection = exc
             finally:
                 del self._local.connection
+                del self._local.after_commit
+        # Tới đây là transaction ngoài cùng đã commit (lỗi thì đã ném ra ở trên, callback bị bỏ).
+        for fn in callbacks:
+            try:
+                fn()
+            except Exception:
+                logger.exception("after_commit callback lỗi")
         if rejection is not None:
             raise rejection
+
+    def after_commit(self, fn) -> None:
+        """Chạy `fn` sau khi transaction ngoài cùng của thread commit (G5-01: gửi thông báo); rollback → bỏ.
+        Không có transaction đang mở thì chạy ngay."""
+        callbacks = getattr(self._local, "after_commit", None)
+        if callbacks is None:
+            fn()
+        else:
+            callbacks.append(fn)
 
     def close(self) -> None:
         self.pool.close()

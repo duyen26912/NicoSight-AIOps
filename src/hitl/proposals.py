@@ -223,13 +223,17 @@ class ProposalService:
 
     # ---------------- tạo ----------------
     def create(
-        self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = ""
+        self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = "",
+        expected_from_revision: int | None = None,
     ) -> Proposal:
+        """`expected_from_revision` (chỉ agent, rollout_undo): revision của thay đổi agent trích làm căn cứ. Deployment
+        không còn ở revision đó (đã có thay đổi khác, vd. bản undo HITL) → dry-run lỗi, không gửi duyệt được (G5-28)."""
         with self._guard():
-            return self._create(incident_id, body, actor, role, rationale)
+            return self._create(incident_id, body, actor, role, rationale, expected_from_revision)
 
     def _create(
-        self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = ""
+        self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = "",
+        expected_from_revision: int | None = None,
     ) -> Proposal:
         action = "proposal.create"
         self.expire_due()
@@ -254,9 +258,19 @@ class ProposalService:
         try:
             if p.action == "delete_pod" and p.pod is None:
                 p.pod = self.executor.select_pod(p.target)  # chốt pod lúc tạo: người duyệt thấy đúng pod bị xoá
-            p.rollback = rollback_plan(p.action, p.target, pod=p.pod)
+            plan = self.executor.undo_plan(p.target) if p.action == "rollout_undo" else None
+            if plan is not None:  # G5-27: chốt revision lúc tạo, người duyệt thấy đúng "rev N → M" + diff
+                p.from_revision, p.revision, p.undo_diff = plan.from_revision, plan.revision, plan.diff
+            p.rollback = rollback_plan(p.action, p.target, pod=p.pod, from_revision=p.from_revision)
             if p.action == "delete_pod" and p.pod is None:  # không có pod để xoá: không gửi duyệt được
                 p.dry_run = DryRunResult(ok=False, output=f"Deployment {p.target} không có pod nào để xoá")
+            elif p.action == "rollout_undo" and plan is None:
+                p.dry_run = DryRunResult(ok=False, output=f"Deployment {p.target} không có revision trước để quay về")
+            elif (p.action == "rollout_undo" and expected_from_revision is not None
+                  and p.from_revision != expected_from_revision):
+                p.dry_run = DryRunResult(ok=False, output=(
+                    f"Deployment {p.target} đang ở revision {p.from_revision}, nhưng thay đổi được trích làm căn cứ là "
+                    f"revision {expected_from_revision}: đã có thay đổi mới hơn, undo lúc này không hoàn tác thay đổi đó"))
             else:
                 p.dry_run = self.executor.dry_run(p)
         except ActionNotAllowedError as e:  # executor kiểm allowlist lần nữa
@@ -273,6 +287,9 @@ class ProposalService:
                 "target": p.target,
                 "replicas": p.replicas,
                 "pod": p.pod,
+                "from_revision": p.from_revision,
+                "revision": p.revision,
+                "expected_from_revision": expected_from_revision,
                 "dry_run_ok": p.dry_run.ok,
             },
             role=role,
@@ -288,7 +305,7 @@ class ProposalService:
             p = self._load(actor, role, action, proposal_id)
             try:
                 policy.check_submit(actor, role or "", p)
-                policy.check_ready(p)  # G4-16: allowlist mới (vd. target bị cấm) + delete_pod đã chốt pod
+                policy.check_ready(p)  # G4-16 / G5-27: allowlist mới + delete_pod đã chốt pod / undo đã chốt revision
                 if self._incident_status(p.incident_id) in CLOSED_INCIDENT:
                     raise ProposalError(409, "INVALID_STATE", "Incident đã đóng")
                 # G5-21: kiểm cuối vì có thể đổi incident (chưa có IC → người gửi thành IC, compare-and-set).
@@ -418,6 +435,8 @@ class ProposalService:
                     "target": p.target,
                     "replicas": p.replicas,
                     "pod": p.pod,
+                    "from_revision": p.from_revision,
+                    "revision": p.revision,
                     "previous_replicas": p.previous_replicas,
                     "approver": p.approver,
                     "output": result.output[:500],

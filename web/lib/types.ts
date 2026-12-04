@@ -112,7 +112,7 @@ export interface IncidentDetail extends Incident {
 // ---------- RCA ----------
 export type FaultType = "cpu" | "mem" | "disk" | "delay" | "loss" | "socket" | "pod_failure" | "code";
 export type Confidence = "high" | "medium" | "uncertain";
-export type EvidenceSource = "metrics" | "logs" | "traces" | "topology";
+export type EvidenceSource = "metrics" | "logs" | "traces" | "topology" | "changes"; // changes: G5-26.2, chỉ live
 export type UncertainReason =
   | "insufficient_sources" | "path_invalid" | "no_consensus" | "budget_exceeded"
   | "timeout" | "no_suspects" | "error" | "not_implemented";
@@ -126,12 +126,25 @@ export interface Suspect {
 }
 
 export interface Evidence {
-  id: string; // m-1 metrics, l-1 logs, t-1 traces, g-1 topology
+  id: string; // m-1 metrics, l-1 logs, t-1 traces, g-1 topology, c-1 changes (G5-26.2)
   source: EvidenceSource;
   service: string | null;
   text: string;
   observed_at: string | null;
   ref: Record<string, unknown>;
+}
+
+/** G5-26.2: thay đổi (sổ change_events) trong cửa sổ chẩn đoán và quan hệ với kết luận; code phân loại. */
+export type ChangeRelation = "root_cause" | "propagation_path" | "suspect" | "not_involved" | "remediation";
+
+export interface ChangeNote {
+  evidence_id: string; // c-N trong evidence ledger
+  service: string | null;
+  at: string | null;
+  text: string;
+  source: string | null; // k8s | cicd | hitl | manual
+  relation: ChangeRelation;
+  cited: boolean; // agent đã trích làm bằng chứng
 }
 
 export interface RuledOut {
@@ -146,6 +159,7 @@ export interface Recommendation {
   target: string;
   replicas: number | null;
   rationale: string;
+  expected_revision: number | null; // chỉ rollout_undo, code điền: revision của thay đổi được trích (G5-28)
 }
 
 /** G5-19: kết luận chắc nhưng không có thao tác an toàn trong allowlist (không phải Proposal, không thực thi gì).
@@ -169,8 +183,8 @@ export interface NoAction {
 /** Tài liệu RAG kết luận dựa vào (G4-08), đã qua Verifier: chỉ ID có trong kết quả tra cứu của lượt chạy.
  *  Không phải bằng chứng của sự cố. Dashboard hiện ở trang chi tiết incident (G4-13). */
 export interface Citation {
-  source: "runbook" | "train_incident" | "rejection";
-  ref: string; // vd. rb-02-memory-oom#phan-biet, re1-ob-0002
+  source: "runbook" | "train_incident" | "rejection" | "postmortem"; // postmortem: memory live (G5-29.1)
+  ref: string; // vd. rb-02-memory-oom#phan-biet, re1-ob-0002, pm-inc-9a0b1c2d3e
   title: string;
   excerpt: string; // đoạn trích đúng như kết quả tra cứu (≤ 600 ký tự)
   location: string; // vd. knowledge/runbooks/rb-02-memory-oom.md, rcaeval:re1-ob/re1-ob-0002
@@ -196,6 +210,8 @@ export interface RCAResult {
   // G5-19: luôn null khi uncertain, không bao giờ cùng recommendation. Status incident vẫn `uncertain` (phương án A).
   // Tuỳ chọn vì RCA lưu trước G5-19 không có trường này.
   no_action?: NoAction | null;
+  // G5-26.2: rỗng khi replay / không có sổ thay đổi. Tuỳ chọn vì RCA lưu trước G5-26.2 không có trường này.
+  changes?: ChangeNote[];
   runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
   cost_usd: number;
   elapsed_s: number;
@@ -208,7 +224,7 @@ export interface RCAResult {
 
 // ---------- proposal ----------
 // Nguồn: src/models/proposal.py (ProposalAction); test_contract.py giữ đồng bộ.
-export type ProposalAction = "rollout_restart" | "scale" | "delete_pod";
+export type ProposalAction = "rollout_restart" | "scale" | "delete_pod" | "rollout_undo";
 export type ProposalStatus =
   | "draft" | "pending" | "executing" | "executed"
   | "rejected" | "expired" | "rolled_back" | "escalated";
@@ -228,6 +244,10 @@ export interface Proposal extends ProposalCreate {
   created_by: string; // "agent" hoặc username
   rationale: string;
   previous_replicas: number | null;
+  // Chỉ rollout_undo (G5-27): backend chốt lúc tạo, client không chọn. Diff chỉ có TÊN biến env.
+  from_revision?: number | null;
+  revision?: number | null;
+  undo_diff?: string;
   dry_run: { ok: boolean; output: string } | null;
   rollback: string;
   blast_radius: { services: string[]; pods: number } | null;
@@ -289,9 +309,20 @@ export interface PostMortemSections {
   outcome: string; // mỗi phần ≤ 20.000 ký tự
 }
 
+// G5-29.1 (PRD v2.27): SRE xác nhận để agent dùng post-mortem làm kinh nghiệm (memory live).
+export type RemediationEffect = "effective" | "not_effective" | "unknown";
+
+export interface PostMortemMemory {
+  use: boolean; // dùng làm kinh nghiệm cho agent; true thì bắt buộc có service
+  service: string | null; // service gốc SRE xác nhận (tên Deployment)
+  fault_type: FaultType | null;
+  remediation: RemediationEffect; // cách xử lý có hiệu quả không
+}
+
 export interface PostMortemUpdate {
   sections: PostMortemSections;
   base_revision: number; // = revision đang sửa; lệch → 409 POSTMORTEM_CONFLICT
+  memory?: PostMortemMemory | null; // thiếu = không dùng làm kinh nghiệm; nhắc case đề đánh giá → 422 KNOWLEDGE_LEAK
 }
 
 export interface PostMortem {
@@ -303,6 +334,7 @@ export interface PostMortem {
   generated_at: string;
   saved_by: string | null;
   saved_at: string | null;
+  memory: PostMortemMemory | null; // draft: gợi ý từ RCA; saved: như SRE lưu (null = không dùng làm kinh nghiệm)
 }
 
 // ---------- FinOps (G5-02, src/models/finops.py) ----------
@@ -432,7 +464,11 @@ export type ChatStreamEvent =
 // ---------- chaos ----------
 export type ScenarioId =
   | "payment-memory-leak" | "productcatalog-delay" | "cart-pod-kill" | "currency-cpu-stress"
-  | "redis-network-loss" | "checkout-payment-partition" | "recommendation-pod-failure";
+  | "redis-network-loss" | "checkout-payment-partition" | "recommendation-pod-failure"
+  | "productcatalog-bad-deploy"; // G5-26.3
+
+/** chaos_mesh: object Chaos Mesh; deploy: đổi Deployment thật (deploy lỗi, có trong sổ thay đổi) — G5-26.3 */
+export type ScenarioKind = "chaos_mesh" | "deploy";
 
 export interface ChaosScenario {
   id: ScenarioId;
@@ -440,6 +476,7 @@ export interface ChaosScenario {
   target: string;
   fault_type: FaultType;
   description: string;
+  kind: ScenarioKind;
 }
 
 export interface ChaosRun {
@@ -491,6 +528,8 @@ export interface KnowledgeSummary {
   rejections_retracted: number;
   embedding_models: string[];
   last_ingest_at: string | null; // lần ingest runbook / sự cố Train gần nhất
+  postmortems_saved: number; // số incident có post-mortem đã lưu (G5-29.1)
+  postmortems_in_memory: number; // số post-mortem agent đang dùng làm kinh nghiệm
 }
 
 export interface Retraction {
@@ -527,6 +566,32 @@ export interface RejectionMemoryItem {
 export interface RejectionPage {
   items: RejectionMemoryItem[];
   total: number; // tổng số khớp bộ lọc, trước phân trang
+  limit: number;
+  offset: number;
+}
+
+/** Revision mới nhất của post-mortem một incident (G5-29.1). `id` = ref của Citation nguồn "postmortem". */
+export interface PostMortemMemoryItem {
+  id: string; // vd. pm-inc-9a0b1c2d3e
+  incident_id: string;
+  revision: number;
+  in_memory: boolean; // agent đang dùng làm kinh nghiệm
+  service: string | null; // service gốc SRE xác nhận
+  fault_type: string | null;
+  remediation: RemediationEffect | null; // null = chưa xác nhận
+  content: string; // đúng đoạn agent đọc (nguyên nhân / cách xử lý / kết quả, đã cắt)
+  saved_by: string;
+  saved_at: string;
+  incident_status: string | null;
+  cited_count: number; // số incident có RCA đang lưu trích post-mortem này
+  last_cited_at: string | null;
+  last_cited_incident_id: string | null;
+}
+
+/** GET /knowledge/postmortems?service=&fault_type=&in_memory=true|false&limit=50&offset=0 */
+export interface PostMortemMemoryPage {
+  items: PostMortemMemoryItem[];
+  total: number;
   limit: number;
   offset: number;
 }
@@ -602,8 +667,17 @@ export type ChangeKind =
   | "k8s_warning"
   | "rollout"
   | "image_change"
-  | "proposal_executed";
-export type ContextSource = "prometheus" | "k8s_pods" | "k8s_events" | "k8s_replicasets" | "proposals";
+  | "proposal_executed"
+  | "config_change" // G5-26.1: revision đổi env (chỉ tên biến) / resources
+  | "scale" // G5-26.1: spec.replicas đổi
+  | "external_change"; // G5-26.1: nguồn ngoài K8s báo qua POST /changes
+export type ContextSource =
+  | "prometheus"
+  | "k8s_pods"
+  | "k8s_events"
+  | "k8s_replicasets"
+  | "proposals"
+  | "change_log";
 
 export interface ImpactSeries {
   service: string;
@@ -623,6 +697,7 @@ export interface Change {
   object: string;
   message: string;
   count: number;
+  source: string | null; // G5-26.1: sổ thay đổi k8s | cicd | hitl | manual; null = đọc trực tiếp K8s / đề xuất
 }
 
 export interface SourceCoverage {
@@ -643,4 +718,51 @@ export interface IncidentContext {
   coverage: SourceCoverage[];
   untraced: string[];
   partial: boolean;
+}
+
+// ---------- Quá trình chẩn đoán (G5-30, src/models/agent_trace.py) ----------
+// GET /incidents/{id}/trace?generation= (mọi vai trò đã đăng nhập; bỏ generation = lần mới nhất). Bước phẳng theo
+// seq (thứ tự bắt đầu), cây qua parent_seq. Tên bước = tên span Langfuse: incident, diagnose, topology, ranking,
+// investigate, collect, rag, search_knowledge, recall_live_memory, iteration-N, llm (lời gọi LLM, kind generation),
+// tool:<tên>, checklist, grounding, propose. Bước "running" chỉ có khi status = "running". WS: sự kiện
+// diagnosis.step {incident_id, generation, seq, name, status} mỗi khi một bước bắt đầu / xong → tải lại.
+// Mock: web/lib/mocks/trace.awaiting_approval.json, trace.empty.json.
+export type StepStage = "pipeline" | "evidence" | "rag" | "investigate" | "verify" | "propose" | "other";
+export type StepStatus = "running" | "ok" | "warning" | "error";
+export type TraceStatus = "running" | "done" | "empty";
+
+export interface AgentStep {
+  seq: number;
+  parent_seq: number | null;
+  name: string;
+  kind: string; // span | chain | tool | generation | guardrail | retriever | agent
+  stage: StepStage;
+  status: StepStatus;
+  status_message: string | null;
+  started_at: string;
+  ended_at: string | null;
+  duration_ms: number | null;
+  input: unknown; // llm: {messages: n} (không lưu prompt)
+  metadata: Record<string, unknown> | null; // round, forced, run_index…
+  output: unknown; // đã redact + cắt ngắn; quá dài → {_truncated: true, chars, preview}
+  model: string | null;
+  tokens: number;
+  cost_usd: number;
+}
+
+export interface AgentTrace {
+  incident_id: string;
+  generation: number | null;
+  generations: number[];
+  status: TraceStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  duration_ms: number | null;
+  cost_usd: number;
+  tokens: number;
+  llm_calls: number;
+  tool_calls: number;
+  trace_url: string | null; // Langfuse, chỉ cho lần mới nhất
+  storage: "postgres" | "memory";
+  steps: AgentStep[];
 }

@@ -305,6 +305,7 @@ const SOURCE_ICON: Record<EvidenceSource, LucideIcon> = {
   logs: ScrollTextIcon,
   traces: WaypointsIcon,
   topology: NetworkIcon,
+  changes: HistoryIcon,
 };
 
 /** Card bo 12px, viền nhẹ. */
@@ -619,7 +620,7 @@ function EvidenceDrawer({ ev, ruledOut, onClose }: { ev: Evidence | null; ruledO
                 <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden>
                   <SourceIcon className="size-5" />
                 </span>
-                <div className="min-w-0">
+                <div className="flex min-w-0 flex-col gap-(--title-gap)">
                   <SheetTitle className="text-lg font-semibold">
                     Bằng chứng <span className="font-mono text-primary">{ev.id}</span>
                   </SheetTitle>

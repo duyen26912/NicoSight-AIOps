@@ -1,6 +1,6 @@
 "use client";
 
-// Tab "Hoạt động" (G5-05, G5-04): ai xem incident, gửi duyệt, duyệt hoặc từ chối kèm lý do, lúc hệ thống thực thi và kết
+// Mục "Hoạt động" trong tab Dòng thời gian (G5-05, G5-04): ai xem incident, gửi duyệt, duyệt hoặc từ chối kèm lý do, lúc hệ thống thực thi và kết
 // quả, cả lần bị chặn. Đọc GET /audit?incident_id=; nhãn và badge dùng lại của trang Nhật ký audit để hai nơi nói cùng một thứ.
 // API còn 501 (backend cũ chưa có G5-04) thì báo "chưa sẵn sàng" thay vì lỗi.
 import { ActivityIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react";

@@ -3,7 +3,8 @@
 #
 #   rca-reader            diagnosis agent       get/list/watch, cluster-wide, no secrets
 #   remediation-executor  runs APPROVED actions restart / scale / delete pod in `boutique` only
-#   chaos-injector        "inject fault" button create/delete Chaos Mesh CRs in `boutique` only
+#   chaos-injector        "inject fault" button create/delete Chaos Mesh CRs in `boutique` only,
+#                         get/patch Deployment productcatalogservice (bad-deploy scenario, G5-26.3)
 #
 # Each identity is limited by its own RBAC below. aiops-backend runs as rca-reader and loads the two
 # write identities from mounted kubeconfigs (manifests/aiops/backend.yaml), each only in its owner
@@ -88,6 +89,12 @@ rules:
   - apiGroups: [chaos-mesh.org]
     resources: [podchaos, networkchaos, stresschaos, iochaos, httpchaos, timechaos, schedules, schedule]
     verbs: [get, list, watch, create, delete]
+  # G5-26.3: kịch bản "deploy lỗi" của nút F10 thêm / bỏ một biến env trên đúng Deployment này
+  # (src/services/chaos.py: DEPLOY_FAULTS). Không create / delete, không Deployment khác, không scale.
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [productcatalogservice]
+    verbs: [get, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

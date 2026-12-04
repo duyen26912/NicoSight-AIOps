@@ -151,9 +151,11 @@
       "action": "scale",
       "target": "productcatalogservice",
       "replicas": 2,
-      "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài"
+      "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
+      "expected_revision": null
     },
     "no_action": null,
+    "changes": [],
     "runs": [],
     "cost_usd": 0.05,
     "elapsed_s": 61.0,
@@ -176,6 +178,9 @@
       "created_by": "agent",
       "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
       "previous_replicas": 1,
+      "from_revision": null,
+      "revision": null,
+      "undo_diff": "",
       "dry_run": {
         "ok": true,
         "output": "deployment.apps/productcatalogservice scaled (server dry run)"

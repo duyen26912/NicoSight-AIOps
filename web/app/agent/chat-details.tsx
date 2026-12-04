@@ -9,7 +9,7 @@ import { formatCost, formatToolArgs, toolErrorLabel } from "./chat";
 
 export function PartialNotice() {
   return (
-    <p className="flex items-start gap-1.5 px-1 text-sm text-amber-700 dark:text-amber-400">
+    <p className="flex items-start gap-1.5 px-1 text-sm text-warning">
       <CircleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
       Trả lời một phần: agent hết thời gian, hết lượt gọi tool hoặc chạm trần chi phí. Hãy hỏi hẹp hơn.
     </p>
@@ -23,7 +23,7 @@ export function ToolCallList({ calls }: { calls: ChatToolCall[] }) {
       {calls.map((c, i) => (
         <li key={i} className="flex items-start gap-1.5">
           {c.ok ? (
-            <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-emerald-600" aria-label="Thành công" />
+            <CheckIcon className="mt-0.5 size-3.5 shrink-0 text-success" aria-label="Thành công" />
           ) : (
             <XIcon className="mt-0.5 size-3.5 shrink-0 text-destructive" aria-label="Lỗi" />
           )}

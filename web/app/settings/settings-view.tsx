@@ -2,7 +2,7 @@
 
 // Trang Cài đặt — chỉ các mục có tác dụng thật:
 // - Tài khoản: thông tin đăng nhập (GET /auth/me qua useAuth), đăng xuất.
-// - Giao diện: sáng / tối (dùng chung useDarkMode với công tắc ở sidebar), thu gọn sidebar (useSidebar, lưu cookie).
+// - Giao diện: sáng / tối / hệ thống, màu chủ đạo xanh / đen / cam, thu gọn sidebar (useSidebar, lưu cookie).
 // - Hệ thống: phiên bản backend (GET /api/v1/version) và giao diện (GET /version) để kiểm nhanh CD (G4-18),
 //   trạng thái agent (GET /api/v1/status), chế độ dữ liệu.
 // - Công cụ giám sát (G4-23): URL Prometheus / Grafana / Jaeger / Alertmanager cho nút mở công cụ ở bằng chứng
@@ -10,11 +10,9 @@
 import {
   ActivityIcon,
   BotIcon,
-  CheckIcon,
   CircleHelpIcon,
   CircleUserIcon,
   LogOutIcon,
-  MoonIcon,
   ServerIcon,
   SunIcon,
   TriangleAlertIcon,
@@ -24,7 +22,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { HELP_URL } from "@/components/app-nav";
 import { PageHeader } from "@/components/page-header";
-import { useDarkMode } from "@/components/theme-toggle";
+import { useAccent, useThemeMode } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -43,6 +41,7 @@ import {
   useMonitoringSettings,
   useMonitoringUrls,
 } from "@/lib/monitoring-settings";
+import { ACCENTS, THEME_MODES } from "@/lib/theme";
 import type { MonitoringSettings, MonitoringTool } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { commitMismatch, commitUrl, displayTag, formatDateTime, formatUptime, shortSha, type VersionInfo } from "@/lib/version";
@@ -95,7 +94,7 @@ function VersionLine({ d }: { d: VersionInfo }) {
     <span className="flex flex-wrap items-center justify-end gap-x-2 gap-y-1">
       {tag ? <span className="font-mono">{tag}</span> : null}
       {sha && url ? (
-        <a href={url} target="_blank" rel="noopener noreferrer" className="font-mono text-primary underline-offset-4 hover:underline" title={d.git_sha}>
+        <a href={url} target="_blank" rel="noopener noreferrer" className="font-mono text-link" title={d.git_sha}>
           {sha}
         </a>
       ) : (
@@ -127,7 +126,7 @@ function Section({ icon: Icon, title, description, children }: { icon: LucideIco
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden>
           <Icon className="size-5" />
         </span>
-        <div className="min-w-0">
+        <div className="flex min-w-0 flex-col gap-(--title-gap)">
           <CardTitle className="text-base font-semibold">{title}</CardTitle>
           <CardDescription>{description}</CardDescription>
         </div>
@@ -150,27 +149,58 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
         checked ? "bg-primary" : "bg-input",
       )}
     >
-      <span className={cn("inline-block size-5 rounded-full bg-white shadow-sm transition-transform", checked ? "translate-x-5.5" : "translate-x-0.5")} />
+      <span className={cn("inline-block size-5 rounded-full shadow-sm transition-transform", checked ? "translate-x-5.5 bg-primary-foreground" : "translate-x-0.5 bg-white")} />
     </button>
   );
 }
 
-function ThemeOption({ active, icon: Icon, label, onClick }: { active: boolean; icon: LucideIcon; label: string; onClick: () => void }) {
+/** Chọn chế độ màu: thanh nền xám, mục đang chọn nổi lên nền thẻ. */
+function ModePicker() {
+  const [mode, setMode] = useThemeMode();
   return (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={active}
-      onClick={onClick}
-      className={cn(
-        "flex h-10 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-        active ? "border-primary bg-primary/10 text-primary" : "bg-card text-muted-foreground hover:text-foreground",
-      )}
-    >
-      <Icon className="size-4" aria-hidden />
-      {label}
-      {active ? <CheckIcon className="size-4" aria-hidden /> : null}
-    </button>
+    <div role="radiogroup" aria-label="Chế độ màu" className="flex gap-1 rounded-xl bg-muted p-1">
+      {THEME_MODES.map((m) => (
+        <button
+          key={m.value}
+          type="button"
+          role="radio"
+          aria-checked={mode === m.value}
+          onClick={() => setMode(m.value)}
+          className={cn(
+            "h-9 rounded-lg px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            mode === m.value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {m.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Chọn màu chủ đạo: mỗi màu một chấm tròn, chấm đang chọn có viền đậm. */
+function AccentPicker() {
+  const [accent, setAccent] = useAccent();
+  return (
+    <div role="radiogroup" aria-label="Màu chủ đạo" className="flex gap-3">
+      {ACCENTS.map((a) => (
+        <button
+          key={a.value}
+          type="button"
+          role="radio"
+          aria-checked={accent === a.value}
+          aria-label={a.label}
+          title={a.label}
+          onClick={() => setAccent(a.value)}
+          className={cn(
+            "size-11 rounded-full border-2 bg-card p-1 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+            accent === a.value ? "border-foreground" : "border-border hover:border-muted-foreground",
+          )}
+        >
+          <span className="block size-full rounded-full" style={{ backgroundColor: a.swatch }} aria-hidden />
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -182,7 +212,6 @@ function Value<T>({ v, render }: { v: Loaded<T>; render: (d: T) => ReactNode }) 
 
 export function SettingsView() {
   const { user, loading, logout } = useAuth();
-  const [dark, setDark] = useDarkMode();
   const { open, setOpen, isMobile } = useSidebar();
   const version = useEndpoint<VersionInfo>("/version", MOCK_VERSION);
   const webVersion = useEndpoint<VersionInfo>("/version", MOCK_VERSION, fetchWebVersion);
@@ -225,11 +254,11 @@ export function SettingsView() {
         </Section>
 
         <Section icon={SunIcon} title="Giao diện" description="Lưu trên trình duyệt này">
-          <Row label="Chế độ màu" hint="Lưu trên trình duyệt này">
-            <div role="radiogroup" aria-label="Chế độ màu" className="flex gap-2">
-              <ThemeOption active={!dark} icon={SunIcon} label="Sáng" onClick={() => setDark(false)} />
-              <ThemeOption active={dark} icon={MoonIcon} label="Tối" onClick={() => setDark(true)} />
-            </div>
+          <Row label="Chế độ màu" hint="Sáng, tối hoặc theo hệ điều hành">
+            <ModePicker />
+          </Row>
+          <Row label="Màu chủ đạo" hint="Nút, sidebar, liên kết và biểu đồ">
+            <AccentPicker />
           </Row>
           {!isMobile ? (
             <Row label="Thu gọn sidebar" hint="Chỉ hiện biểu tượng · phím tắt Ctrl/⌘ + B">
@@ -350,7 +379,7 @@ function MonitoringSection({ canEdit }: { canEdit: boolean }) {
                 {errors?.[tool] ? <p className="text-xs text-destructive">{errors[tool]}</p> : null}
               </div>
             ) : url ? (
-              <a href={url} target="_blank" rel="noopener noreferrer" className="max-w-80 truncate font-mono text-primary hover:underline" title={url}>
+              <a href={url} target="_blank" rel="noopener noreferrer" className="max-w-80 truncate font-mono text-link" title={url}>
                 {url}
               </a>
             ) : (

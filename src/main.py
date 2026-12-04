@@ -5,13 +5,13 @@ from datetime import UTC, datetime
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from src.api import alerts, audit, auth, chaos, finops, incidents, knowledge, postmortem, proposals, ws
+from src.api import alerts, audit, auth, changes, chaos, finops, incidents, knowledge, postmortem, proposals, ws
 from src.api import settings as settings_api
 from src.api.errors import install_error_handlers
 from src.api.routes import router
 from src.app_profile import get_profile
 from src.config import get_settings
-from src.services import anomaly_monitor, db, events, tracing
+from src.services import anomaly_monitor, change_watcher, db, events, notify, tracing
 from src.services import auth as auth_service
 
 logger = logging.getLogger("itops.main")
@@ -29,6 +29,7 @@ async def lifespan(app: FastAPI):
         print("WARNING: ALERTMANAGER_WEBHOOK_TOKEN rỗng: webhook /api/v1/alerts/alertmanager từ chối mọi request")
     print(f"DB: {await db.check(settings)}")  # G3-09: không chặn khởi động; trạng thái hiện tại ở GET /health
     print(f"Langfuse: {_langfuse_status()}")  # G3-10: thiếu Secret aiops-langfuse → tracing tắt
+    print(f"Notify: {notify.get_notification_service().describe()}")  # G5-01: thiếu Secret aiops-notify → off
     # G3-20: có DB thì sự kiện đi qua pg_notify; mỗi worker một connection LISTEN đẩy vào WebSocket của nó.
     bridge = events.PostgresEventBridge(settings.database_url, events.get_event_hub()) if settings.database_url else None
     if bridge is not None:
@@ -40,13 +41,25 @@ async def lifespan(app: FastAPI):
         logger.exception("Không khởi động được detector bất thường")
         print(f"Anomaly detector: off (lỗi khởi động: {e})")
         monitor = None
+    # G5-26.1: watcher Deployment → sổ change_events (chỉ DATASOURCE_MODE=live, CHANGE_WATCH_ENABLED)
+    if not settings.changes_webhook_token:
+        print("Changes webhook: off (CHANGES_WEBHOOK_TOKEN rỗng: POST /api/v1/changes từ chối mọi request)")
+    try:
+        watcher = change_watcher.maybe_start_watcher(settings)
+    except Exception as e:  # sổ thay đổi là phụ: lỗi dựng không được chặn khởi động backend
+        logger.exception("Không khởi động được change watcher")
+        print(f"Change watcher: off (lỗi khởi động: {e})")
+        watcher = None
     yield
     print("Shutting down...")
     if monitor is not None:
         monitor.stop()
+    if watcher is not None:
+        watcher.stop()
     if bridge is not None:
         bridge.close()
     tracing.flush()  # G3-14: đẩy nốt trace chẩn đoán còn trong hàng đợi
+    notify.get_notification_service().close()  # G5-01: gửi nốt thông báo còn trong hàng đợi
     db.close_pools()
 
 
@@ -72,7 +85,7 @@ install_error_handlers(app)  # lỗi dạng {"error": {"code", "message"}} (PRD 
 
 app.include_router(router, prefix="/api/v1")
 # Contract MVP (MVP-02): endpoint chưa làm trả 501 NOT_IMPLEMENTED kèm tên ticket.
-for module in (auth, alerts, incidents, postmortem, proposals, audit, chaos, knowledge, settings_api, finops, ws):
+for module in (auth, alerts, changes, incidents, postmortem, proposals, audit, chaos, knowledge, settings_api, finops, ws):
     app.include_router(module.router, prefix="/api/v1")
 
 

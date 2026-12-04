@@ -72,6 +72,15 @@ class Settings(BaseSettings):
     chat_timeout_s: float = Field(default=90.0, gt=0)  # thời gian tối đa mỗi câu hỏi
     chat_window_minutes: int = Field(default=60, ge=5, le=360)  # cửa sổ telemetry mặc định của tool chat
     chat_history_turns: int = Field(default=6, ge=0, le=20)  # số lượt hỏi / đáp trước đưa lại cho LLM
+    # G5-11: số câu hỏi tối đa mỗi người / 60 giây (cửa sổ trượt, chung cho /chat và /chat/stream); vượt → 429
+    # RATE_LIMITED + Retry-After. Đếm trong bộ nhớ tiến trình (backend replicas: 1). 0 = tắt.
+    chat_rate_per_min: int = Field(default=10, ge=0, le=600)
+    # G5-15: trần chi phí chat mỗi người mỗi ngày (USD, cộng `cost_usd` component `chat` trong sổ `llm_usage`, "ngày"
+    # theo giờ UTC+FINOPS_UTC_OFFSET_HOURS). Đã tiêu >= trần → 429 RATE_LIMITED tới 0 giờ hôm sau. Không áp dụng cho RCA.
+    # 0 = tắt.
+    chat_daily_budget_usd: float = Field(default=0.5, ge=0)
+    chat_max_sessions: int = Field(default=500, ge=1)  # số session chat giữ trong bộ nhớ; vượt → bỏ session cũ nhất
+    chat_session_ttl_minutes: int = Field(default=120, ge=1)  # session không được dùng quá hạn này bị bỏ
 
     # FinOps (G5-02, PRD E.9): sổ chi phí `llm_usage`, `GET /finops/summary`. Ngân sách ngày chỉ để so sánh trên
     # dashboard, không chặn RCA (RCA giữ trần 1 USD / incident). "Ngày" tính theo giờ địa phương UTC+offset.
@@ -121,6 +130,15 @@ class Settings(BaseSettings):
     # Rỗng = từ chối MỌI request (fail closed); dev / test tự đặt giá trị. Trên k3s: Secret aiops-webhook
     # (`make -C infra aiops-webhook-secret`), Alertmanager đọc cùng token từ Secret monitoring/alertmanager-aiops-webhook.
     alertmanager_webhook_token: str = ""
+
+    # ---- G5-26.1: sổ thay đổi (PRD E.3, services/change_log.py, change_watcher.py) ----
+    # Webhook `POST /api/v1/changes` cho nguồn ngoài K8s (CD, hệ khác): `Authorization: Bearer <token>`, token RIÊNG
+    # (không dùng chung token Alertmanager). Rỗng = từ chối mọi request (fail closed). k3s: Secret aiops-changes
+    # (`make -C infra aiops-changes-secret`, optional: thiếu thì webhook tắt, watcher vẫn chạy).
+    changes_webhook_token: str = ""
+    # Watcher Deployment / ReplicaSet của namespace app (SA rca-reader, chỉ đọc). Chỉ chạy khi DATASOURCE_MODE=live.
+    change_watch_enabled: bool = True
+    change_watch_interval_seconds: int = Field(default=30, ge=5, le=600)
 
     # Mock PagerDuty: routing key (32 ký tự) được chấp nhận, phân cách bằng dấu phẩy.
     # Rỗng = chấp nhận mọi routing key đúng định dạng.
@@ -185,6 +203,18 @@ class Settings(BaseSettings):
     # sàn request lỗi / phút cho error_ratio (evidence/anomaly.scan): bỏ báo động do 1 request lỗi ở service ít
     # traffic (checkout / payment ~5–9 req/phút trên testing). 0 = tắt.
     anomaly_min_failed_per_min: float = Field(default=2.0, ge=0.0, le=1000.0)
+
+    # ---- G5-01: thông báo incident ra kênh chat (services/notify.py, PRD E.7) ----
+    # Chỉ thông báo, không có nút duyệt (duyệt chỉ qua dashboard + HITL). Kênh bật, phân cách bằng dấu phẩy; kênh chưa
+    # cấu hình (thiếu URL) thì bỏ qua. Hiện có: slack. Telegram cắm sau qua notify.CHANNEL_FACTORIES.
+    notify_channels: str = "slack"
+    notify_min_severity: Literal["info", "warning", "error", "critical"] = "warning"
+    # Slack Incoming Webhook: gắn với đúng một channel, mỗi môi trường một URL (channel testing ≠ production). Bí mật:
+    # k3s đặt trong Secret aiops-notify. Rỗng = tắt Slack.
+    slack_webhook_url: str = ""
+    # URL gốc của dashboard để gắn link `<DASHBOARD_URL>/incidents/<id>` vào tin. Rỗng = tin không có link.
+    dashboard_url: str = ""
+    notify_timeout_seconds: float = Field(default=5.0, gt=0, le=30)
 
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)

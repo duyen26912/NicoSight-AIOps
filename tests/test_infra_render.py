@@ -27,7 +27,7 @@ def _load(path: Path) -> list[dict]:
 def _rendered(tmp_path: Path, env: dict[str, str]) -> dict[str, list[dict]]:
     out = tmp_path / "render"
     render.render(out, env)
-    return {str(p.relative_to(out)): _load(p) for p in sorted(out.rglob("*.yaml"))}
+    return {p.relative_to(out).as_posix(): _load(p) for p in sorted(out.rglob("*.yaml"))}  # "/" cả trên Windows
 
 
 def _all(docs: dict[str, list[dict]]) -> list[dict]:

@@ -32,4 +32,9 @@ def test_chaos_role_stays_in_boutique_and_cannot_touch_workloads():
     docs = [d for d in yaml.safe_load_all((ROOT / "infra/manifests/rbac/rbac.yaml").read_text(encoding="utf-8")) if d]
     role = next(d for d in docs if d["kind"] == "Role" and d["metadata"]["name"] == "aiops-chaos-injector")
     assert role["metadata"]["namespace"] == "boutique"
-    assert all(rule["apiGroups"] == ["chaos-mesh.org"] for rule in role["rules"])
+    from src.services.chaos import DEPLOY_FAULTS
+
+    # G5-26.3: ngoài CR Chaos Mesh chỉ có get / patch đúng các Deployment của kịch bản deploy lỗi (resourceNames)
+    other = [r for r in role["rules"] if r["apiGroups"] != ["chaos-mesh.org"]]
+    assert other == [{"apiGroups": ["apps"], "resources": ["deployments"],
+                      "resourceNames": sorted({f.deployment for f in DEPLOY_FAULTS.values()}), "verbs": ["get", "patch"]}]

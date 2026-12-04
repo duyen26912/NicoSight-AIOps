@@ -16,10 +16,11 @@ Cách dựng truy vấn theo bài học G4-07 (đo LOO trên Train bằng text-e
 - Tìm RIÊNG từng nguồn (thẻ Train k=3 / nghi phạm, runbook k=2): truy vấn dạng dấu hiệu không bao giờ kéo runbook
   lên top khi trộn chung.
 
-Memory live (G4-10, chỉ `ctx.mode == "live"`): lý do Team Lead từng từ chối đề xuất cho cùng service
-(`rejection_reasons`) và incident live đã resolved có cùng root cause, khớp có cấu trúc theo service của top-5 (không
-cần embedding). Lý do reject ghi vào sổ tra cứu nên trích được (`rej-…`). Replay (RCAEval) KHÔNG tra memory live:
-giữ Dev / Test sạch và tất định.
+Memory live (G4-10, G5-29.1, chỉ `ctx.mode == "live"`): lý do Team Lead từng từ chối đề xuất cho cùng service
+(`rejection_reasons`) và post-mortem SRE đã lưu, đánh dấu dùng làm kinh nghiệm, có service đã xác nhận thuộc top-5
+(`postmortems`), khớp có cấu trúc (không cần embedding). Cả hai ghi vào sổ tra cứu nên trích được (`rej-…`, `pm-…`).
+Từ G5-29.1 không còn đưa kết luận AI của incident resolved (chưa được người xác nhận) vào prompt. Replay (RCAEval)
+KHÔNG tra memory live: giữ Dev / Test sạch và tất định.
 
 Lỗi kho (DB không với tới, embedding lỗi) không chặn chẩn đoán: ghi vào `RetrievalLog.errors`, agent chạy tiếp
 không có tri thức tham khảo.
@@ -36,6 +37,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING
 
 from src.evidence.signature import Deviation, describe, deviations, level, signature_query, split_root
+from src.models.postmortem import REMEDIATION_VI
 from src.models.rca import Citation
 from src.services import tracing
 from src.services.vector_store import SOURCE_TABLES, KnowledgeHit, SearchResult
@@ -206,29 +208,29 @@ class PromptKnowledge:
     train: dict[str, list[KnowledgeHit]] = field(default_factory=dict)  # theo nghi phạm
     runbooks: list[KnowledgeHit] = field(default_factory=list)
     rejections: list[KnowledgeHit] = field(default_factory=list)  # memory live (G4-10)
-    resolved: list[dict] = field(default_factory=list)
+    postmortems: list[KnowledgeHit] = field(default_factory=list)  # memory live (G5-29.1)
 
 
 async def recall_live_memory(ctx: InvestigationContext, services: Sequence[str], *, limit: int = 5
-                             ) -> tuple[list[KnowledgeHit], list[dict]]:
-    """Memory live cho `services`: (lý do reject, incident đã resolved). Replay / RAG tắt / không kho → rỗng."""
+                             ) -> tuple[list[KnowledgeHit], list[KnowledgeHit]]:
+    """Memory live cho `services`: (lý do reject, post-mortem đã xác nhận). Replay / RAG tắt / không kho → rỗng."""
     if ctx.mode != "live" or not ctx.config.use_rag or ctx.knowledge is None:
         return [], []
     store = ctx.knowledge
     with tracing.observe("recall_live_memory", as_type="retriever", input={"services": list(services)}) as sp:
         try:
             rejections = await asyncio.to_thread(store.rejections, services, limit)
-            resolved = await asyncio.to_thread(store.resolved_incidents, services, exclude=ctx.incident_id, limit=3)
+            postmortems = await asyncio.to_thread(store.postmortems, services, exclude=ctx.incident_id, limit=3)
         except Exception as exc:  # memory lỗi: chẩn đoán vẫn chạy
             msg = f"memory live: {type(exc).__name__}: {str(exc)[:150]}"
             logger.warning(msg)
             ctx.retrievals.errors.append(msg)
             sp.update(output={"error": msg}, level="WARNING")
             return [], []
-        ctx.retrievals.record("memory:" + ",".join(services), limit, ["rejection"],
-                              SearchResult(rejections, "structured"))
-        sp.update(output={"rejections": [h.id for h in rejections], "resolved": [r["id"] for r in resolved]})
-    return rejections, resolved
+        ctx.retrievals.record("memory:" + ",".join(services), limit, ["rejection", "postmortem"],
+                              SearchResult([*rejections, *postmortems], "structured"))
+        sp.update(output={"rejections": [h.id for h in rejections], "postmortems": [h.id for h in postmortems]})
+    return rejections, postmortems
 
 
 DISABLED_TEXT = "(RAG tắt trong lần chạy này: không có tri thức tham khảo.)"
@@ -250,7 +252,7 @@ async def retrieve_for_prompt(
         ctx.retrievals.errors.append(f"dấu hiệu: {type(exc).__name__}")
         devs = []
     suspects = [s.service for s in ctx.top5][:n_suspects]
-    rejections, resolved = await recall_live_memory(ctx, suspects)
+    rejections, postmortems = await recall_live_memory(ctx, suspects)
     queries = {svc: signature_query(devs, svc) for svc in suspects if any(d.service == svc for d in devs)}
     rb_query = runbook_query(devs, suspects[:3], [a.name for a in ctx.alerts])
     jobs = [search_knowledge(ctx, q, k_train, ["train_incident"]) for q in queries.values()]
@@ -259,10 +261,10 @@ async def retrieve_for_prompt(
     results = await asyncio.gather(*jobs)
     train = {svc: r.hits for svc, r in zip(queries, results, strict=False)}
     runbooks = results[len(queries)].hits if len(results) > len(queries) else []
-    if not any(train.values()) and not runbooks and not rejections and not resolved:
+    if not any(train.values()) and not runbooks and not rejections and not postmortems:
         return PromptKnowledge(UNAVAILABLE_TEXT if ctx.retrievals.errors else "(Kho tri thức không có tài liệu khớp.)")
-    text = "\n\n".join(t for t in (render_memory(rejections, resolved), render_knowledge(train, runbooks)) if t)
-    return PromptKnowledge(text, train, runbooks, rejections, resolved)
+    text = "\n\n".join(t for t in (render_memory(rejections, postmortems), render_knowledge(train, runbooks)) if t)
+    return PromptKnowledge(text, train, runbooks, rejections, postmortems)
 
 
 def _signature_lines(content: str) -> list[str]:
@@ -277,7 +279,7 @@ def _signature_lines(content: str) -> list[str]:
     return out
 
 
-def render_memory(rejections: list[KnowledgeHit], resolved: list[dict]) -> str:
+def render_memory(rejections: list[KnowledgeHit], postmortems: list[KnowledgeHit]) -> str:
     """Memory live: đặt TRƯỚC tri thức chung vì nói về chính hệ thống này, chính các service này."""
     parts: list[str] = []
     if rejections:
@@ -291,16 +293,15 @@ def render_memory(rejections: list[KnowledgeHit], resolved: list[dict]) -> str:
                          f"{m.get('rejected_by', '?')} từ chối lúc {str(m.get('rejected_at', '?'))[:16]}: "
                          f"\"{_excerpt(str(m.get('reason', '')), 400)}\"")
         parts.append("")
-    if resolved:
-        parts += ["### Incident live đã xử lý xong có cùng root cause", ""]
-        for r in resolved:
-            rec = r.get("recommendation") or {}
-            act = f"; đề xuất {rec.get('action')} {rec.get('target')}" if rec else ""
-            na = r.get("no_action") or {}
-            if na and not rec:  # G5-19: lần đó kết luận không có thao tác an toàn
-                act = f"; không có thao tác an toàn ({na.get('reason')})"
-            parts.append(f"- {r['id']} (resolved {str(r.get('resolved_at') or '?')[:16]}): {r.get('root_cause')} / "
-                         f"{r.get('fault_type') or '?'}{act}. {r.get('summary', '')}")
+    if postmortems:
+        # Tiêu đề giữ cụm "Incident live đã xử lý xong" mà luật tĩnh của prompt (rca_*.md) nhắc tới.
+        parts += ["### Incident live đã xử lý xong: post-mortem SRE đã xác nhận (cùng service, hệ thống này)", ""]
+        for h in postmortems:
+            m = h.metadata
+            parts.append(f"- [{h.id}] incident {m.get('incident_id', '?')}, SRE xác nhận {m.get('service', '?')} / "
+                         f"{m.get('fault_type') or '?'}, cách xử lý {REMEDIATION_VI.get(m.get('remediation'), '?')} "
+                         f"({m.get('saved_by', '?')} lưu lúc {str(m.get('saved_at') or '?')[:16]}):")
+            parts += [f"  {ln}" for ln in h.content.splitlines() if ln.strip()]
         parts.append("")
     return "\n".join(parts).strip()
 

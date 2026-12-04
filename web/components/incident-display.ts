@@ -1,7 +1,7 @@
 // Nguồn nhãn + màu DUY NHẤT cho enum của backend (spec F5): Severity, IncidentStatus, ProposalStatus, Confidence.
 // Nhãn hiển thị tiếng Việt lấy từ lib/i18n.ts (G4-15); khoá map vẫn đúng giá trị enum backend (src/models).
 // Màu theo token semantic (app/globals.css): đỏ = critical / thất bại · cam = error · vàng = warning / chờ xử lý ·
-// xanh lá = thành công · xanh dương = thông tin. Hình dạng / icon đi kèm nằm ở components/incident-badges.tsx.
+// xanh lá = thành công · đen / xám đậm = thông tin. Hình dạng / icon đi kèm nằm ở components/incident-badges.tsx.
 // Dùng chung cho Dashboard, danh sách và chi tiết incident.
 import type {
   Confidence,
@@ -140,7 +140,7 @@ export const UNCERTAIN_REASON_LABEL: Record<UncertainReason, string> = {
 
 /** G5-20: kết luận chắc nhưng không có thao tác an toàn (rca.no_action). Status vẫn `uncertain` (phương án A). */
 export const NEEDS_HUMAN_LABEL = "Cần người xử lý";
-export const NEEDS_HUMAN_CLASS = TONE.info; // thông tin (xanh dương), không dùng xám / cảnh báo của "Không chắc"
+export const NEEDS_HUMAN_CLASS = TONE.info; // thông tin (chữ đậm đen), khác xám nhạt / cảnh báo của "Không chắc"
 
 export const NO_ACTION_REASON_LABEL: Record<NoActionReason, string> = {
   no_safe_action: "Không có thao tác nào trong danh sách cho phép phù hợp",
@@ -190,8 +190,13 @@ export const PROPOSAL_STATUS_CLASS: Record<ProposalStatus, string> = {
 export const ACTION_LABEL: Record<ProposalAction, string> = ACTION_VI;
 
 /** Câu lệnh đọc được cho người duyệt, vd. "rollout restart deployment/paymentservice". */
-export function describeAction(p: Pick<Proposal, "action" | "target" | "replicas"> & Pick<Partial<Proposal>, "pod">): string {
+export function describeAction(
+  p: Pick<Proposal, "action" | "target" | "replicas"> & Pick<Partial<Proposal>, "pod" | "revision">,
+): string {
   if (p.action === "delete_pod") return `delete pod/${p.pod ?? "?"} (deployment/${p.target})`;
+  if (p.action === "rollout_undo") {
+    return `rollout undo deployment/${p.target}` + (p.revision != null ? ` --to-revision=${p.revision}` : "");
+  }
   const base = `${ACTION_LABEL[p.action]} deployment/${p.target}`;
   return p.action === "scale" ? `${base} --replicas=${p.replicas ?? "?"}` : base;
 }

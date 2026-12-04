@@ -17,6 +17,11 @@ Cách dùng (MVP-06):
 `ownerReferences` (pod → ReplicaSet → Deployment), xoá với precondition UID, rồi chờ pod thay thế Ready. Không có
 rollback (ReplicaSet tự tạo pod mới); pod mới không Ready trong hạn → `escalated`.
 
+`rollout_undo` (G5-27, PRD E.4): quay về đúng revision ngay trước. `undo_plan` chốt (from_revision, revision, diff)
+lúc tạo đề xuất; dry-run / thực thi đọc lại ReplicaSet đích (owner = Deployment target), lấy pod template của nó và
+gửi JSON patch có op `test` revision hiện tại == from_revision (nguyên tử phía API server) + `replace /spec/template`.
+Rollout lỗi → áp lại template trước undo (`rolled_back`); áp lại cũng lỗi → `escalated`.
+
 `EXECUTOR_MODE=fake` (mặc định) dùng `FakeExecutor`: không chạm cluster, để dev/test MVP-06 và dashboard.
 Chỉ môi trường deploy đặt `EXECUTOR_MODE=k8s`.
 """
@@ -32,7 +37,7 @@ from functools import lru_cache
 from typing import Literal, Protocol
 
 from src.config import get_settings
-from src.hitl.dry_run import restart_patch, scale_patch
+from src.hitl.dry_run import restart_patch, scale_patch, undo_patch, undo_template
 from src.models.proposal import (
     ALLOWED_ACTIONS,
     SCALE_MAX,
@@ -41,7 +46,9 @@ from src.models.proposal import (
     Proposal,
     allowed_namespace,
     protected_reason,
+    undo_pinned,
 )
+from src.services.change_log import revision_of, template_diff
 
 logger = logging.getLogger("itops.hitl.executor")
 
@@ -57,6 +64,18 @@ class ExecutionResult:
     finished_at: datetime | None = None
 
 
+@dataclass(frozen=True)
+class UndoPlan:
+    """rollout_undo đã chốt: Deployment đang ở `from_revision`, quay về `revision`; `diff` chỉ tên env (không giá trị)."""
+
+    from_revision: int
+    revision: int
+    diff: str
+
+
+JSON_PATCH = "application/json-patch+json"
+
+
 class ActionNotAllowedError(ValueError):
     """Hành động ngoài allowlist / ngoài namespace. Route map sang 403 ACTION_NOT_ALLOWED."""
 
@@ -64,6 +83,10 @@ class ActionNotAllowedError(ValueError):
 class Executor(Protocol):
     def select_pod(self, target: str) -> str | None:
         """delete_pod: pod nên xoá của Deployment `target` (chưa Ready → nhiều restart → cũ nhất); None nếu không có."""
+        ...
+
+    def undo_plan(self, target: str) -> UndoPlan | None:
+        """rollout_undo: revision hiện tại + revision ngay trước còn ReplicaSet; None nếu không có revision trước."""
         ...
 
     def dry_run(self, proposal: Proposal) -> DryRunResult: ...
@@ -87,10 +110,19 @@ def guard(proposal: Proposal) -> None:
         raise ActionNotAllowedError(f"{proposal.action} không nhận pod")
     if proposal.action == "delete_pod" and not proposal.pod:
         raise ActionNotAllowedError("delete_pod cần đúng 1 pod")
+    if proposal.action == "rollout_undo" and not undo_pinned(proposal):
+        raise ActionNotAllowedError("rollout_undo cần revision đích (revision trước) đã chốt")
+    if proposal.action != "rollout_undo" and (proposal.revision, proposal.from_revision) != (None, None):
+        raise ActionNotAllowedError(f"{proposal.action} không nhận revision")
 
 
 class PodNotOwnedError(LookupError):
     """Pod không còn / không thuộc Deployment target: dry-run lỗi, không xoá gì."""
+
+
+class UndoStaleError(LookupError):
+    """rollout_undo: Deployment không còn ở revision đã chốt, hoặc revision đích không còn / không còn là revision
+    ngay trước. Dry-run lỗi, không đổi gì."""
 
 
 def _now() -> datetime:
@@ -164,6 +196,11 @@ class K8sExecutor:
                 pod = self._owned_pod(proposal)
                 self._delete_pod(pod, dry_run=True)
                 return DryRunResult(ok=True, output=f'pod "{proposal.pod}" deleted (server dry run)')
+            if proposal.action == "rollout_undo":
+                _, template = self._undo_source(proposal)
+                self._patch_undo(proposal, template, dry_run=True)
+                return DryRunResult(ok=True, output=f"deployment.apps/{proposal.target} rolled back "
+                                    f"(revision {proposal.from_revision} → {proposal.revision}) (server dry run)")
             self._apply(proposal, dry_run=True)
         except Exception as e:  # ApiException 403/404/422, mạng, pod không thuộc target...
             return DryRunResult(ok=False, output=_api_error(e, proposal))
@@ -175,6 +212,8 @@ class K8sExecutor:
         guard(proposal)
         if proposal.action == "delete_pod":
             return self._execute_delete_pod(proposal)
+        if proposal.action == "rollout_undo":
+            return self._execute_undo(proposal)
         previous = None
         try:
             if proposal.action == "scale":
@@ -213,6 +252,34 @@ class K8sExecutor:
         return ExecutionResult("escalated", f"Đã xoá pod {proposal.pod} nhưng pod thay thế chưa sẵn sàng: {detail}. "
                                "Cần người xử lý.", error=detail, finished_at=_now())
 
+    def _execute_undo(self, proposal: Proposal) -> ExecutionResult:
+        """Quay về revision đã chốt; rollout lỗi → áp lại template trước undo; lỗi tiếp → escalate."""
+        what = f"rollout undo {proposal.target} (revision {proposal.from_revision} → {proposal.revision})"
+        try:
+            dep, template = self._undo_source(proposal)  # kiểm lại revision ngay trước khi chạy (TOCTOU)
+            before = _to_dict(dep.spec.template)
+            self._patch_undo(proposal, template, dry_run=True)
+            self._patch_undo(proposal, template, dry_run=False)
+        except Exception as e:
+            return ExecutionResult("escalated", f"Không thực thi được: {_api_error(e, proposal)}",
+                                   error=str(e)[:500], finished_at=_now())
+        ok, detail = self._wait_rollout(proposal.target)
+        if ok:
+            return ExecutionResult("executed", f"{what}: {detail}", finished_at=_now())
+        logger.warning("rollout undo %s lỗi: %s", proposal.target, detail)
+        try:
+            self.apps.patch_namespaced_deployment(
+                proposal.target, self.namespace, [{"op": "replace", "path": "/spec/template", "value": before}],
+                _content_type=JSON_PATCH)
+            back_ok, back = self._wait_rollout(proposal.target)
+        except Exception as e:
+            back_ok, back = False, _api_error(e, proposal)
+        if back_ok:
+            return ExecutionResult("rolled_back", f"{what} lỗi ({detail}); đã áp lại template trước undo "
+                                   f"(revision {proposal.from_revision}).", error=detail, finished_at=_now())
+        return ExecutionResult("escalated", f"{what} lỗi ({detail}) và áp lại template cũ cũng lỗi ({back}). "
+                               "Cần người xử lý.", error=f"{detail}; rollback: {back}", finished_at=_now())
+
     def _rollback_scale(self, proposal: Proposal, previous: int, cause: str) -> ExecutionResult:
         try:
             self.apps.patch_namespaced_deployment_scale(proposal.target, self.namespace, {"spec": {"replicas": previous}})
@@ -232,6 +299,50 @@ class K8sExecutor:
             self.apps.patch_namespaced_deployment(proposal.target, self.namespace, restart_patch(_now()), **kw)
         else:
             self.apps.patch_namespaced_deployment_scale(proposal.target, self.namespace, scale_patch(proposal.replicas), **kw)
+
+    def _patch_undo(self, proposal: Proposal, template: dict, *, dry_run: bool) -> None:
+        kw = {"dry_run": "All"} if dry_run else {}
+        self.apps.patch_namespaced_deployment(proposal.target, self.namespace,
+                                              undo_patch(template, proposal.from_revision),
+                                              _content_type=JSON_PATCH, **kw)
+
+    def _revisions(self, target: str):
+        """(Deployment, revision hiện tại, ReplicaSet do Deployment sở hữu sắp theo revision)."""
+        dep = self.apps.read_namespaced_deployment(target, self.namespace)
+        labels = (dep.spec.selector.match_labels or {}) if dep.spec.selector else {}
+        if not labels:
+            return dep, revision_of(dep), []
+        selector = ",".join(f"{k}={v}" for k, v in sorted(labels.items()))
+        owned = [rs for rs in self.apps.list_namespaced_replica_set(self.namespace, label_selector=selector).items
+                 if _controller(rs.metadata, "Deployment") == target]
+        return dep, revision_of(dep), sorted(owned, key=revision_of)
+
+    def undo_plan(self, target: str) -> UndoPlan | None:
+        try:
+            _, cur, owned = self._revisions(target)
+        except Exception as e:
+            logger.warning("Không đọc được revision của %s: %s", target, e)
+            return None
+        prev = [rs for rs in owned if 0 < revision_of(rs) < cur]
+        current = next((rs for rs in owned if revision_of(rs) == cur), None)
+        if not prev or current is None:
+            return None
+        _, diff = template_diff(current, prev[-1])
+        return UndoPlan(cur, revision_of(prev[-1]), diff[:500])
+
+    def _undo_source(self, proposal: Proposal):
+        """(Deployment, template đích) nếu Deployment vẫn ở `from_revision` và `revision` vẫn là revision ngay trước."""
+        dep, cur, owned = self._revisions(proposal.target)
+        if cur != proposal.from_revision:
+            raise UndoStaleError(f"deployment {proposal.target} đang ở revision {cur}, đề xuất chốt "
+                                 f"{proposal.from_revision}: đã có thay đổi khác, cần tạo đề xuất mới")
+        prev = [rs for rs in owned if 0 < revision_of(rs) < cur]
+        if not prev or revision_of(prev[-1]) != proposal.revision:
+            raise UndoStaleError(f"revision {proposal.revision} không còn là revision ngay trước của {proposal.target}")
+        template = _to_dict(prev[-1].spec.template)
+        if not template:
+            raise UndoStaleError(f"ReplicaSet revision {proposal.revision} không có pod template")
+        return dep, undo_template(template)
 
     def _deployment_pods(self, target: str) -> list:
         """Pod do Deployment `target` sở hữu (pod → ReplicaSet → Deployment), không tin vào label hay tiền tố tên."""
@@ -332,9 +443,22 @@ def _restarts(pod) -> int:
     return sum(c.restart_count or 0 for c in (pod.status.container_statuses or []))
 
 
+def _to_dict(obj) -> dict:
+    """Model của kubernetes client (hoặc dict trong test) → dict khoá camelCase như JSON của API."""
+    if obj is None:
+        return {}
+    if isinstance(obj, dict):
+        return obj
+    from kubernetes import client
+
+    return client.ApiClient().sanitize_for_serialization(obj)
+
+
 def _api_error(e: Exception, proposal: Proposal) -> str:
-    if isinstance(e, PodNotOwnedError):
+    if isinstance(e, (PodNotOwnedError, UndoStaleError)):
         return str(e)
+    if getattr(e, "status", None) == 422 and proposal.action == "rollout_undo":
+        return f"API server từ chối patch (deployment {proposal.target} đã đổi revision hoặc template không hợp lệ)"
     status = getattr(e, "status", None)
     if status == 404:
         if proposal.action == "delete_pod":
@@ -356,16 +480,30 @@ class FakeExecutor:
         self.fail = fail
         self.missing = missing or set()
         self.replicas: dict[str, int] = {}
+        self.revisions: dict[str, int] = {}  # rollout_undo: mỗi deployment bắt đầu ở revision 2 (có revision 1 trước)
         self.calls: list[tuple[str, str, str]] = []  # (dry_run|execute, action, target)
 
     def select_pod(self, target: str) -> str | None:
         return None if target in self.missing else f"{target}-fake-0"
+
+    def undo_plan(self, target: str) -> UndoPlan | None:
+        if target in self.missing:
+            return None
+        cur = self.revisions.get(target, 2)
+        return UndoPlan(cur, cur - 1, "server: env -FAKE_FLAG") if cur > 1 else None
 
     def dry_run(self, proposal: Proposal) -> DryRunResult:
         guard(proposal)
         self.calls.append(("dry_run", proposal.action, proposal.target))
         if proposal.target in self.missing:
             return DryRunResult(ok=False, output=f"deployment {proposal.target} không tồn tại trong {proposal.namespace}")
+        if proposal.action == "rollout_undo":
+            cur = self.revisions.get(proposal.target, 2)
+            if (proposal.from_revision, proposal.revision) != (cur, cur - 1):
+                return DryRunResult(ok=False, output=f"deployment {proposal.target} đang ở revision {cur}, đề xuất "
+                                    f"chốt {proposal.from_revision} → {proposal.revision}")
+            return DryRunResult(ok=True, output=f"deployment.apps/{proposal.target} rolled back "
+                                f"(revision {cur} → {cur - 1}) (fake dry run)")
         if proposal.action == "delete_pod":
             if proposal.pod != self.select_pod(proposal.target):
                 return DryRunResult(ok=False, output=f"pod {proposal.pod} không thuộc deployment {proposal.target}")
@@ -384,6 +522,8 @@ class FakeExecutor:
             return ExecutionResult(self.fail, f"(fake) giả lập {self.fail}", previous, error="fake failure", finished_at=_now())
         if proposal.action == "scale":
             self.replicas[proposal.target] = proposal.replicas
+        if proposal.action == "rollout_undo":
+            self.revisions[proposal.target] = self.revisions.get(proposal.target, 2) + 1
         return ExecutionResult("executed", f"(fake) {proposal.action} {proposal.target} xong", previous, finished_at=_now())
 
 

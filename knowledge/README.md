@@ -27,12 +27,12 @@ Nguồn cho RAG (#18, #20). Chỉ chứa runbook (`runbooks/*.md`) và sự cố
   | `title` | Tên loại lỗi |
   | `fault_type` | Một giá trị hoặc danh sách trong `cpu, mem, disk, delay, loss, socket, pod_failure, code` (`src/models/rca.py`) |
   | `signals` | Tín hiệu liên quan: `latency, errors, traffic, saturation, availability` |
-  | `allowed_actions` | Hành động allowlist có thể dùng: `rollout_restart`, `scale`, `delete_pod`; `[]` = chỉ chẩn đoán, đưa cho người |
+  | `allowed_actions` | Hành động allowlist có thể dùng: `rollout_restart`, `scale`, `delete_pod`, `rollout_undo`; `[]` = chỉ chẩn đoán, đưa cho người |
   | `sources` | Tài liệu công khai đã tham khảo (URL) |
   | `written`, `author` | Ngày viết (YYYY-MM-DD), người viết |
 
 - **5 mục `##` cố định, đúng thứ tự:** Triệu chứng · Cần xem · Phân biệt với lỗi giống · Khắc phục (trong allowlist) · Khi nào đưa cho người.
-- **Khắc phục chỉ dùng allowlist** (PRD §6): `rollout_restart`, `scale` 1–3 replica, `delete_pod` 1 pod (không cho `redis-cart`), namespace `boutique`; không thao tác lên `loadgenerator`. Hành động khác ghi vào "Khi nào đưa cho người".
+- **Khắc phục chỉ dùng allowlist** (PRD §6): `rollout_restart`, `scale` 1–3 replica, `delete_pod` 1 pod (không cho `redis-cart`), `rollout_undo` về revision trước (chỉ khi nguyên nhân là một bản deploy / đổi cấu hình), namespace `boutique`; không thao tác lên `loadgenerator`. Hành động khác ghi vào "Khi nào đưa cho người".
 
 ## Ai được thêm / sửa
 
@@ -84,8 +84,27 @@ incident, proposal, action, target, replicas, root cause / loại lỗi đã k�
 `proposal.reject` ghi `memory: {id, status}`; ghi memory lỗi không làm hỏng quyết định reject.
 
 Lần chẩn đoán **live** sau tra theo service của top-5 (khớp có cấu trúc, không cần embedding): lý do reject của cùng
-service và incident live đã resolved có cùng root cause, đặt đầu mục "Tri thức tham khảo" của prompt. Lý do reject
+service và post-mortem SRE đã xác nhận (mục dưới), đặt đầu mục "Tri thức tham khảo" của prompt. Lý do reject
 trích được (`rej-…`, citation nguồn `rejection`). **Replay (RCAEval) không tra memory live.**
+
+## Memory post-mortem (G5-29.1, PRD v2.27)
+
+Kinh nghiệm về sự cố cũ chỉ lấy từ **post-mortem SRE đã lưu** (bảng `postmortems`), không lấy kết luận của AI chưa
+được người xác nhận (trước G5-29.1 memory live đưa kết luận AI của incident resolved cùng root cause vào prompt).
+
+- Khi lưu post-mortem (`PUT /incidents/{id}/postmortem`), SRE gửi khối `memory`: service gốc, loại lỗi, cách xử lý có
+  hiệu quả không (`effective` / `not_effective` / `unknown`), và `use` (dùng làm kinh nghiệm). Bản nháp điền sẵn từ
+  RCA và kết quả đề xuất. Cột jsonb `postmortems.memory` (migration 010); bảng vẫn chỉ thêm, sửa = lưu revision mới.
+- Agent đọc revision **mới nhất** của mỗi incident có `use = true` và service ∈ top-5, tối đa 3, mới nhất trước
+  (`KnowledgeStore.postmortems`). Đưa vào prompt 3 phần nguyên nhân / cách xử lý / kết quả (bỏ timeline), mỗi phần một
+  dòng, cắt 400 ký tự, như dữ liệu. Citation id `pm-<incident>` (nguồn `postmortem`).
+- Luật dùng post-mortem (`prompts/rca_memory_rule.md`) chỉ chèn vào system prompt khi có post-mortem khớp, nên prompt
+  replay không đổi.
+- Chống rò rỉ: đánh dấu dùng làm kinh nghiệm một post-mortem nhắc case RCAEval ngoài Train hoặc `inject_time` → 422
+  `KNOWLEDGE_LEAK`; DB có CHECK cùng luật (migration 010); lúc tra vẫn lọc. Không đánh dấu thì vẫn lưu được.
+- Lần chạy đo live (Track C, `run_bench`) không lưu post-mortem nên case sau không thấy kết luận của case trước.
+- Trang Memory: `GET /knowledge/postmortems` (lọc service / loại lỗi / `in_memory`, số lần agent đã trích) và
+  `summary.postmortems_in_memory` (G5-29.2 làm giao diện).
 
 **Xem và thu hồi (G4-14, PRD v2.5).** Trang Memory của dashboard (G4-15) đọc `GET /api/v1/knowledge/summary`
 (số bản ghi theo nguồn; `train_breakdown`: số thẻ Train theo bộ × loại lỗi, gom từ `metadata` dataset / fault),

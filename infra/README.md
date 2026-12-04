@@ -79,7 +79,8 @@ Fault scenarios (`manifests/chaos-examples/`):
 | `make chaos-partition` | (2026-11-13) checkout ↛ payment 4m: PlaceOrder hangs to the 30s deadline, checkout/payment error ratio 100%, orders/min 6.9→2.9, frontend 5xx ~0.7%. Nothing fires for ~2 min, then latency + errors on checkout (critical). Both pods healthy |
 | `make chaos-podfail` | (2026-11-13) recommendationservice pod-failure 3m: PodNotReady + PodRestarting right away, error ratio 100% (critical), TrafficDrop on productcatalog (side effect). Frontend degrades gracefully (almost no 5xx). Pod takes ~3 min after clear to become Ready again |
 | `make chaos-list` | list every scenario |
-| `make chaos-clear` | stop all faults |
+| (nút F10) `productcatalog-bad-deploy` | (G5-26.3) không phải Chaos Mesh: thêm env `EXTRA_LATENCY=400ms` cho productcatalogservice → rollout mới, hiện trong sổ thay đổi; chỉ tiêm từ dashboard (dùng `chaos-injector`, quyền `get, patch` đúng Deployment này), tự hoàn tác sau 10 phút |
+| `make chaos-clear` | stop all faults (G5-26.3: cũng bỏ `EXTRA_LATENCY` và label `aiops.itops03/fault-*` của deploy lỗi nếu có) |
 | `make alerts` | what the webhook received |
 
 ## CD: backend + dashboard lên k3s (GitHub Actions + self-hosted runner)
@@ -177,6 +178,8 @@ Cài đặt một lần trên server (không cần sudo):
      xem mục "PostgreSQL" bên dưới.
    - (Chỉ `khuathieu-server` và production) `make aiops-langfuse-secret` → Secret `aiops/aiops-langfuse`, tuỳ chọn; xem
      mục "Langfuse" bên dưới.
+   - (Tuỳ chọn) `make aiops-notify-secret` → Secret `aiops/aiops-notify`: thông báo incident ra Slack, mỗi server một
+     channel riêng; xem mục "Thông báo Slack" bên dưới.
    - Backend chạy `EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s` (manifests/aiops/backend.yaml); mặc định của code
      là `fake` nên máy dev không bao giờ chạm cluster.
 6. Một URL dashboard có TLS: `infra/nginx/aiops-dashboard.conf` (hướng dẫn cài bằng sudo + certbot ở
@@ -186,6 +189,31 @@ Cài đặt một lần trên server (không cần sudo):
    deploy production phải có người duyệt. `testing` để tự động.
 
 `make aiops` (áp tay) dùng tag `:main`, tức bản mới nhất trên main.
+
+## Thông báo Slack (G5-01, PRD E.7)
+
+Backend gửi tin tóm tắt (không nút duyệt: duyệt / thực thi chỉ trên dashboard + HITL) qua Slack Incoming Webhook khi
+incident mới / nâng mức, chẩn đoán xong / Uncertain / cần người xử lý (không có thao tác an toàn), đề xuất chờ Team Lead duyệt, kết thúc. Chỉ incident severity ≥
+`NOTIFY_MIN_SEVERITY` (mặc định `warning`). Mã: `src/services/notify.py`.
+
+| Môi trường | Server | Channel | Secret |
+|---|---|---|---|
+| testing | `khuathieu-server`, `k3s-docker` | channel testing riêng | `aiops/aiops-notify` |
+| production | `doan-prod` | channel production riêng | `aiops/aiops-notify` |
+
+Một Incoming Webhook gắn với đúng một channel, nên tách channel = mỗi server đặt URL webhook của channel mình. Tin có
+nhãn `[testing]` / `[production]` theo `APP_ENV`. Secret khai báo `optional: true`: thiếu thì pod vẫn lên, log khởi động
+in `Notify: off`. Mỗi lần gửi ghi audit `notification.send` (target `slack`, outcome `ok` / `error`).
+
+```bash
+# dotenv: SLACK_WEBHOOK_URL=https://hooks.slack.com/services/..., DASHBOARD_URL=https://<dashboard>,
+# tuỳ chọn NOTIFY_MIN_SEVERITY=warning, NOTIFY_CHANNELS=slack
+ssh khuathieu-server 'make -C ~/doan/infra aiops-notify-secret' < notify-testing.env
+ssh doan-prod "su - khuathieu -c 'make -C ~/doan/infra aiops-notify-secret'" < notify-prod.env
+# rồi trên server: kubectl -n aiops rollout restart deploy/aiops-backend
+```
+
+Telegram để sau: thêm một `Notifier` vào `CHANNEL_FACTORIES` trong `notify.py` và thêm tên vào `NOTIFY_CHANNELS`.
 
 ## Langfuse (G3-10)
 

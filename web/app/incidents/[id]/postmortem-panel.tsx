@@ -257,13 +257,13 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
       ) : null}
 
       {saveError ? (
-        <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
+        <p role="alert" className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-sm text-critical">
           {saveError}
         </p>
       ) : null}
 
       {conflict ? (
-        <div role="alert" className="space-y-1 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+        <div role="alert" className="space-y-1 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">
           <p className="font-medium">
             {conflict.saved_by ?? "Người khác"} vừa lưu phiên bản {conflict.revision}. Đã tải bản mới.
           </p>

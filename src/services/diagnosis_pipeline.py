@@ -31,7 +31,7 @@ from src.datasources.base import DataSource, TimeWindow
 from src.models.incident import Alert, Incident, utcnow
 from src.models.proposal import ProposalCreate
 from src.models.rca import NoAction, RCAResult
-from src.services import llm_usage, tracing
+from src.services import agent_trace, llm_usage, tracing
 from src.services.incident_service import IncidentService
 
 logger = logging.getLogger("itops.diagnosis")
@@ -164,7 +164,9 @@ class DiagnosisPipeline:
         # Langfuse (G3-14): một trace bao cả chẩn đoán lẫn tạo đề xuất, session = incident id. `diagnose()` chạy
         # trong event loop riêng của thread này; task của loop copy context hiện tại nên span của nó nằm trong trace.
         # Sổ chi phí (G5-02): mọi lượt gọi model trong lần chẩn đoán này ghi component rca + incident + lượt.
+        # Sổ quá trình chẩn đoán (G5-30): mọi span bên trong là một bước của lần `gen`, tab "Quá trình chẩn đoán".
         with llm_usage.usage_scope("rca", incident_id=incident_id, request_id=f"{incident_id}:{gen}"), \
+                agent_trace.run_scope(incident_id, gen), \
                 tracing.diagnosis_trace(
             incident_id, mode="live", name="incident", as_type="chain",
             metadata={"generation": gen, "alerts": len(alerts)},
@@ -270,7 +272,9 @@ class DiagnosisPipeline:
             rationale += f" ({rca.fault_type})"
         rationale += f". {rec.rationale or rca.summary}"
         try:
-            return self.proposals.create(incident_id, body, actor=AGENT_ACTOR, role=None, rationale=rationale), "created"
+            created = self.proposals.create(incident_id, body, actor=AGENT_ACTOR, role=None, rationale=rationale,
+                                            expected_from_revision=getattr(rec, "expected_revision", None))
+            return created, "created"
         except Exception as e:  # policy chặn (đã ghi audit) / incident đã đóng
             logger.warning("Agent không tạo được đề xuất cho %s: %s", incident_id, e)
             return None, "blocked"

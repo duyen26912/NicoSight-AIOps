@@ -26,6 +26,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
 from src.datasources.base import DataSource, TimeWindow
@@ -203,14 +204,65 @@ def default_investigator(config: DiagnoseConfig | None = None) -> Investigator:
     return make_react_investigator(openai_chat(), protocol="json")
 
 
+UNDO_CHANGE_KINDS = frozenset({"image", "env", "resources"})
+
+
+def undo_evidence(rec: Recommendation, run: RunResult, ledger: EvidenceLedger | None):
+    """Thay đổi làm căn cứ cho `rollout_undo` (G5-27), hoặc None. Code quyết, không tin LLM:
+
+    - target là root cause, và agent đã trích một thay đổi `c-…` trên chính target đó, loại image / env / resources
+      (thay đổi pod template mà restart không bỏ được), không do HITL (hành động khắc phục không bao giờ là nguyên nhân);
+    - thay đổi đó là thay đổi **mới nhất** trên target trong sổ (mọi nguồn, kể cả HITL). Đợt bd2 (G5-28, c02): incident
+      mở trễ sau khi bản deploy lỗi đã được undo qua HITL; agent trích bản deploy lỗi (cũ hơn bản undo) và gợi ý undo
+      lần nữa → "revision trước" lúc đó chính là bản lỗi, undo áp lại lỗi. Có thay đổi mới hơn thì bỏ gợi ý.
+
+    Replay không có sổ thay đổi → luôn None."""
+    if ledger is None or rec.target != run.root_cause:
+        return None
+    cited = set(run.evidence_ids)
+    on_target = [e for e in ledger.all() if e.source == "changes" and e.service == rec.target]
+    if not on_target:
+        return None
+    floor = datetime.min.replace(tzinfo=UTC)
+    latest = max(on_target, key=lambda e: e.observed_at or floor)
+    candidates = [e for e in on_target if e.id in cited and e.ref.get("source") != "hitl"
+                  and e.ref.get("kind") in UNDO_CHANGE_KINDS]
+    if not candidates:
+        return None
+    chosen = max(candidates, key=lambda e: e.observed_at or floor)
+    if chosen.id != latest.id and (latest.observed_at or floor) > (chosen.observed_at or floor):
+        return None
+    return chosen
+
+
+def undo_grounded(rec: Recommendation, run: RunResult, ledger: EvidenceLedger | None) -> bool:
+    return undo_evidence(rec, run, ledger) is not None
+
+
+def _expected_revision(evidence) -> int | None:
+    """Revision Deployment của thay đổi được trích (sổ k8s ghi số revision); nguồn khác (CI/CD) không có → None."""
+    rev = str((evidence.ref or {}).get("revision") or "")
+    return int(rev) if rev.isdigit() else None
+
+
 def _check_recommendation(
-    rec: Recommendation | None, root_cause: str | None, graph: ServiceGraph, top5: list[Suspect]
+    rec: Recommendation | None, root_cause: str | None, graph: ServiceGraph, top5: list[Suspect],
+    run: RunResult | None = None, ledger: EvidenceLedger | None = None,
 ) -> Recommendation | None:
     """Giữ gợi ý chỉ khi target là service thật đã biết và không bị app profile cấm với hành động đó (`protected_reason`).
-    Allowlist hành động / replicas đã nằm ở schema;
+    `rollout_undo` cần thêm bằng chứng thay đổi (`undo_grounded`). Allowlist hành động / replicas đã nằm ở schema;
     policy đầy đủ (namespace, SoD, dry-run) do `src/hitl/` kiểm lại khi tạo proposal."""
     if rec is None:
         return None
+    # `expected_revision` chỉ do code điền (từ thay đổi được trích), giá trị LLM tự khai luôn bị bỏ.
+    rec = rec.model_copy(update={"expected_revision": None})
+    if rec.action == "rollout_undo":
+        evidence = undo_evidence(rec, run, ledger) if run is not None else None
+        if evidence is None:
+            logger.info("Bỏ recommendation rollout_undo %s: không có thay đổi image / env / resources mới nhất được "
+                        "trích trên root cause", rec.target)
+            return None
+        rec = rec.model_copy(update={"expected_revision": _expected_revision(evidence)})
     known = (graph.nodes | {s.service for s in top5}) - {ROOT_CLIENT}
     if rec.target not in known:
         logger.info("Bỏ recommendation: target %s không có trong topology/top-5 (%s)", rec.target, allowed_namespace())
@@ -223,7 +275,7 @@ def _check_recommendation(
 
 
 def _decide_action(
-    run: RunResult, graph: ServiceGraph, top5: list[Suspect]
+    run: RunResult, graph: ServiceGraph, top5: list[Suspect], ledger: EvidenceLedger | None = None
 ) -> tuple[Recommendation | None, NoAction | None]:
     """Kết luận chắc → đúng một trong (gợi ý hợp lệ, no_action) (G5-19). Gọi chỉ khi không uncertain.
 
@@ -233,7 +285,7 @@ def _decide_action(
     """
     rec = run.recommendation
     if rec is not None:
-        kept = _check_recommendation(rec, run.root_cause, graph, top5)
+        kept = _check_recommendation(rec, run.root_cause, graph, top5, run, ledger)
         if kept is not None:
             return kept, None
         reason = protected_reason(rec.action, rec.target)
@@ -242,6 +294,14 @@ def _decide_action(
                 reason="protected_target", source="system",
                 explanation=f"Agent gợi ý {rec.action} {rec.target} nhưng bị cấm: {reason}"[:500],
                 suggested_steps=["SRE đánh giá thao tác khác trong allowlist hoặc xử lý thủ công ngoài hệ thống"],
+            )
+        if rec.action == "rollout_undo" and rec.target in (graph.nodes | {s.service for s in top5}):
+            return None, NoAction(
+                reason="no_safe_action", source="system",
+                explanation=f"Agent gợi ý rollout_undo {rec.target} nhưng không trích thay đổi image / env / resources "
+                            "mới nhất nào trên root cause đó (không có, hoặc đã có thay đổi mới hơn, vd. bản undo HITL), "
+                            "nên gợi ý bị bỏ."[:500],
+                suggested_steps=["SRE xem tab Tổng quan (Vừa thay đổi gì) và tự tạo đề xuất nếu cần"],
             )
         return None, NoAction(
             reason="no_safe_action", source="system",
@@ -252,7 +312,7 @@ def _decide_action(
         return None, run.no_action.model_copy(update={"source": "agent"})
     return None, NoAction(
         reason="no_safe_action", source="system",
-        explanation="Agent không đề xuất thao tác nào trong allowlist (rollout_restart, scale, delete_pod) cho "
+        explanation="Agent không đề xuất thao tác nào trong allowlist (rollout_restart, scale, delete_pod, rollout_undo) cho "
                     "nguyên nhân này. SRE xử lý tiếp.",
     )
 

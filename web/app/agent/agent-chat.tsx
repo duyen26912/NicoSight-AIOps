@@ -170,7 +170,7 @@ export function AgentChat() {
                 </span>
                 <div>
                   <h2 className="text-lg font-semibold">Bạn cần agent hỗ trợ gì?</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
+                  <p className="mt-(--title-gap) text-sm text-muted-foreground">
                     Agent tra cứu incident, alert, metrics, log và tài liệu vận hành. Agent chỉ đọc: muốn khắc phục thì tạo đề
                     xuất trên trang incident.
                   </p>

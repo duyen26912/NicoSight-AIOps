@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from src.models.agent_trace import AgentStep, AgentTrace  # noqa: E402
 from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  # noqa: E402
 from src.models.auth import DemoLoginInfo, TurnstileInfo, User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
@@ -25,13 +26,14 @@ from src.models.finops import FinOpsSummary  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
 from src.models.knowledge import (  # noqa: E402
     KnowledgeSummary,
+    PostMortemMemoryPage,
     RejectionMemoryItem,
     RejectionPage,
     Retraction,
     SourceStats,
     TrainBucket,
 )
-from src.models.postmortem import PostMortem, PostMortemSections, render_markdown  # noqa: E402
+from src.models.postmortem import PostMortem, PostMortemMemory, PostMortemSections, render_markdown  # noqa: E402
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
 from src.models.rca import (  # noqa: E402
     Citation,
@@ -43,8 +45,9 @@ from src.models.rca import (  # noqa: E402
     RunResult,
     Suspect,
 )
+from src.services.agent_trace import stage_of  # noqa: E402
 from src.services.llm_usage import UsageEvent, summarize  # noqa: E402
-from src.services.postmortem import build_sections  # noqa: E402
+from src.services.postmortem import build_sections, suggest_memory  # noqa: E402
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
 T0 = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)  # mốc giả cố định để file sinh ra ổn định
@@ -338,15 +341,34 @@ def postmortems() -> tuple[PostMortem, PostMortem]:
     inc = incident_resolved()
     sections = build_sections(inc, incident_audit().items)
     draft = PostMortem(incident_id=inc.id, status="draft", revision=0, sections=sections,
-                       markdown=render_markdown(inc.id, sections), generated_at=t(-49))
+                       markdown=render_markdown(inc.id, sections), generated_at=t(-49), memory=suggest_memory(inc))
     edited = PostMortemSections(**{
         **sections.model_dump(),
         "outcome": sections.outcome + "\n\n**Ghi chú của SRE:** cartservice chạy lại bình thường sau restart; "
                                       "theo dõi thêm 1 giờ không thấy lỗi lặp lại.",
     })
     saved = PostMortem(incident_id=inc.id, status="saved", revision=1, sections=edited,
-                       markdown=render_markdown(inc.id, edited), generated_at=t(-49), saved_by="sre2", saved_at=t(-40))
+                       markdown=render_markdown(inc.id, edited), generated_at=t(-49), saved_by="sre2", saved_at=t(-40),
+                       memory=PostMortemMemory(use=True, service="cartservice", fault_type="pod_failure",
+                                               remediation="effective"))
     return draft, saved
+
+
+def knowledge_postmortems() -> PostMortemMemoryPage:
+    """`GET /knowledge/postmortems` (G5-29.1): post-mortem đã lưu ở trên + một cái không dùng làm kinh nghiệm."""
+    from src.services.knowledge_catalog import _pm_item
+
+    _, saved = postmortems()
+    other = PostMortemSections(timeline="- …", root_cause="- **Service gốc:** chưa xác định, agent trả Uncertain",
+                               remediation="_Không có._", outcome="- **Trạng thái cuối:** Đề xuất quá hạn duyệt")
+    rows = [
+        (saved.incident_id, saved.revision, saved.sections.model_dump(), saved.memory.model_dump(), saved.saved_by,
+         saved.saved_at, "resolved", 1, t(-5), "inc-7f3a9c21d0"),
+        ("inc-0a1b2c3d4e", 2, other.model_dump(), PostMortemMemory(use=False).model_dump(), "sre1", t(-2000),
+         "expired", 0, None, None),
+    ]
+    items = [_pm_item(r) for r in rows]
+    return PostMortemMemoryPage(items=items, total=len(items), limit=50, offset=0)
 
 
 def chaos_status() -> ChaosStatus:
@@ -369,6 +391,7 @@ def knowledge_summary() -> KnowledgeSummary:
                          for f in faults],
         runbook_documents=7, rejections_active=2, rejections_retracted=1,
         embedding_models=["text-embedding-3-small"], last_ingest_at=t(-600),
+        postmortems_saved=2, postmortems_in_memory=1,
     )
 
 
@@ -477,6 +500,8 @@ def build() -> dict[str, object]:
     out: dict[str, object] = {name: dump(d) for name, d in details.items()}
     out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
     out["context.awaiting_approval"] = dump(incident_context_pending())
+    out["trace.awaiting_approval"] = dump(agent_trace_pending())  # G5-30: GET /incidents/{id}/trace
+    out["trace.empty"] = dump(AgentTrace(incident_id="inc-7f3a9c21d0", status="empty", storage="postgres"))
     out["me.sre1"] = dump(User(username="sre1", role="sre", display_name="SRE 1"))
     out["me.sre2"] = dump(User(username="sre2", role="sre", display_name="SRE 2"))
     out["me.lead1"] = dump(User(username="lead1", role="lead", display_name="Team Lead"))
@@ -500,6 +525,7 @@ def build() -> dict[str, object]:
     out["finops.summary"] = dump(finops_summary())
     out["knowledge.summary"] = dump(knowledge_summary())
     out["knowledge.rejections"] = dump(knowledge_rejections())
+    out["knowledge.postmortems"] = dump(knowledge_postmortems())
     runbooks, runbook = knowledge_runbooks()
     out["knowledge.runbooks"] = [dump(r) for r in runbooks]
     out["knowledge.runbook.rb-02-memory-oom"] = dump(runbook)
@@ -526,6 +552,101 @@ def build() -> dict[str, object]:
         ]
     }
     return out
+
+
+def agent_trace_pending() -> AgentTrace:
+    """G5-30: quá trình chẩn đoán của incident 1 (payment memory leak), cùng hình dạng output thật của các span:
+    evidence layer → RAG → 2 vòng ReAct (vòng 1 gọi 2 tool, vòng 2 kết luận nhưng checklist còn thiếu, vòng 3 đạt)
+    → Verifier → tạo đề xuất. Mỗi lời gọi LLM 1 200 token, $0.0133."""
+    inc_id = "inc-7f3a9c21d0"
+    steps: list[AgentStep] = []
+
+    def step(name, kind, start, end, parent=None, *, status="ok", input=None, output=None, metadata=None,
+             model=None, tokens=0, cost=0.0, message=None) -> int:
+        seq = len(steps) + 1
+        steps.append(AgentStep(
+            seq=seq, parent_seq=parent, name=name, kind=kind, stage=stage_of(name), status=status,
+            status_message=message, started_at=t(start), ended_at=t(end),
+            duration_ms=round((end - start) * 60_000), input=input, metadata=metadata, output=output,
+            model=model, tokens=tokens, cost_usd=cost))
+        return seq
+
+    luna = "gpt-6-luna"
+    root = step("incident", "chain", 1.0, 1.8, input={"incident_id": inc_id, "generation": 1,
+                "alerts": ["MemoryNearLimit", "ServiceErrorRateHigh", "ServiceLatencyHigh"]},
+                metadata={"generation": 1, "alerts": 3})
+    diag = step("diagnose", "agent", 1.0, 1.75, root, input={"incident_id": inc_id, "alerts": 3},
+                metadata={"model": luna, "runs": 1})
+    step("topology", "span", 1.0, 1.02, diag, input={"window": [t(-11).isoformat(), t(1).isoformat()]},
+         output={"nodes": 12, "edges": 15, "static_edges": 4})
+    step("ranking", "span", 1.02, 1.06, diag, input={"k": 5, "alerts": 3}, output=[
+        {"rank": s.rank, "service": s.service, "score": s.score, "per_method": s.per_method}
+        for s in suspects(("paymentservice", 0.91), ("checkoutservice", 0.42), ("frontend", 0.31),
+                          ("currencyservice", 0.08), ("cartservice", 0.05))])
+    inv = step("investigate", "chain", 1.06, 1.68, diag, metadata={"run_index": 0, "timeout_s": 150.0},
+               output={"root_cause": "paymentservice", "ranking": ["paymentservice", "checkoutservice", "frontend"],
+                       "cost_usd": 0.04, "tokens": 3600, "iterations": 3, "tool_calls": 2})
+    step("collect", "tool", 1.06, 1.1, inv, input={"suspects": ["paymentservice", "checkoutservice", "frontend",
+                                                                 "currencyservice", "cartservice"]},
+         output={"counts": {"metrics": 9, "logs": 3, "traces": 4, "topology": 5}, "evidence": 26,
+                 "notes": ["cartservice không phát span (không có tracing): chỉ thấy qua span client của caller."]})
+    rag = step("rag", "chain", 1.1, 1.12, inv, metadata={"use_rag": True},
+               output={"documents": ["rb-02-memory-oom#phan-biet", "re1-ob-0002"], "errors": [], "cost_usd": 0.000002})
+    step("search_knowledge", "retriever", 1.1, 1.11, rag, input={"services": ["paymentservice", "checkoutservice"]},
+         output={"hits": 2})
+    it1 = step("iteration-1", "chain", 1.12, 1.3, inv, metadata={"round": 0, "forced": None},
+               output={"tool_calls": ["get_pod_status", "get_error_logs"], "final": False, "cost_usd": 0.0133})
+    step("llm", "generation", 1.12, 1.25, it1, input={"messages": 2}, metadata={"call": 1}, model=luna,
+         tokens=1200, cost=0.0133, output=(
+             '{"thought": "Memory payment tăng đều tới gần limit, cần xem pod có OOMKilled không và log lỗi phía '
+             'checkout.", "tool_calls": [{"name": "get_pod_status", "args": {"service": "paymentservice"}}, '
+             '{"name": "get_error_logs", "args": {"service": "checkoutservice"}}]}'))
+    step("tool:get_pod_status", "tool", 1.25, 1.27, inv, input={"service": "paymentservice"}, metadata={"round": 1},
+         output={"tool": "get_pod_status", "args": {"service": "paymentservice"}, "ok": True, "error": None,
+                 "evidence_ids": ["l-1"], "references": []})
+    step("tool:get_error_logs", "tool", 1.27, 1.3, inv, input={"service": "checkoutservice"}, metadata={"round": 1},
+         output={"tool": "get_error_logs", "args": {"service": "checkoutservice"}, "ok": True, "error": None,
+                 "evidence_ids": ["t-1"], "references": []})
+    it2 = step("iteration-2", "chain", 1.3, 1.45, inv, metadata={"round": 1, "forced": None},
+               output={"tool_calls": [], "final": True, "cost_usd": 0.0266})
+    step("llm", "generation", 1.3, 1.45, it2, input={"messages": 5}, metadata={"call": 2}, model=luna, tokens=1200,
+         cost=0.0133, output='{"root_cause": "paymentservice", "fault_type": "mem", "evidence_ids": ["m-1", "l-1"], …}')
+    step("checklist", "guardrail", 1.45, 1.45, inv, status="warning", input={"round": 1}, output={
+        "missing": ["nghi phạm top-5 chưa được xét (đưa vào ruled_out kèm lý do, hoặc trích evidence): "
+                    "currencyservice, cartservice"],
+        "items": {"root_cause": "paymentservice", "sources": ["logs", "metrics"], "sources_ok": True,
+                  "dropped_ids": [], "path_valid": True, "bad_edges": [],
+                  "suspects": ["paymentservice", "checkoutservice", "frontend", "currencyservice", "cartservice"],
+                  "unconsidered": ["currencyservice", "cartservice"]},
+        "accepted": False, "forced": None})
+    it3 = step("iteration-3", "chain", 1.45, 1.67, inv, metadata={"round": 1, "forced": None},
+               output={"tool_calls": [], "final": True, "cost_usd": 0.04})
+    step("llm", "generation", 1.45, 1.67, it3, input={"messages": 7}, metadata={"call": 3}, model=luna, tokens=1200,
+         cost=0.0134, output='{"root_cause": "paymentservice", "fault_type": "mem", "ruled_out": [...], …}')
+    step("checklist", "guardrail", 1.67, 1.67, inv, input={"round": 1}, output={
+        "missing": [],
+        "items": {"root_cause": "paymentservice", "sources": ["logs", "metrics", "traces"], "sources_ok": True,
+                  "dropped_ids": [], "path_valid": True, "bad_edges": [],
+                  "suspects": ["paymentservice", "checkoutservice", "frontend", "currencyservice", "cartservice"],
+                  "unconsidered": []},
+        "accepted": True, "forced": None})
+    step("grounding", "guardrail", 1.68, 1.69, diag, output={
+        "confidence": "high", "uncertain_reason": None, "grounded": 3, "grounded_ids": ["m-1", "l-1", "t-1"],
+        "dropped_ids": [], "bad_edges": [], "citations": ["rb-02-memory-oom#phan-biet", "re1-ob-0002"],
+        "dropped_refs": [], "cost_usd": 0.04, "budget_usd": 1.0})
+    step("propose", "tool", 1.75, 1.8, root,
+         input={"action": "rollout_restart", "target": "paymentservice", "replicas": None,
+                "rationale": "Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"},
+         output={"outcome": "created", "proposal": "p_1a2b3c4d", "status": "draft",
+                 "dry_run": {"ok": True, "output": "deployment.apps/paymentservice restarted (server dry run)"}})
+    steps[0] = steps[0].model_copy(update={"output": {"outcome": "awaiting_approval", "proposal": "p_1a2b3c4d",
+                                                      "cost_usd": 0.04}})
+    llm = [s for s in steps if s.kind == "generation"]
+    return AgentTrace(
+        incident_id=inc_id, generation=1, generations=[1], status="done", started_at=t(1.0), finished_at=t(1.8),
+        duration_ms=48_000, cost_usd=round(sum(s.cost_usd for s in llm), 6), tokens=sum(s.tokens for s in llm),
+        llm_calls=len(llm), tool_calls=sum(1 for s in steps if s.name.startswith("tool:")),
+        trace_url="https://cloud.langfuse.com/project/demo/traces/7f3a9c21d0", storage="postgres", steps=steps)
 
 
 def finops_summary() -> FinOpsSummary:

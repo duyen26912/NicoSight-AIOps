@@ -25,6 +25,8 @@
 # NetworkPolicy aiops-postgres. Trạng thái kết nối: GET /health -> "db".
 # Langfuse (G3-10): Secret aiops-langfuse (`make aiops-langfuse-secret`), TUỲ CHỌN: chỉ khuathieu-server (testing,
 # project ncs-staging) và production (ncs-prod) có; k3s-docker không có → tracing tắt, GET /health -> "langfuse": "off".
+# Thông báo Slack (G5-01): Secret aiops-notify (`make aiops-notify-secret`), TUỲ CHỌN; mỗi server một Incoming Webhook
+# của channel riêng (testing ≠ production). Không có → thông báo tắt, log khởi động in "Notify: off".
 # Migration (G3-13): init container `migrate` chạy scripts/migrate_db.py bằng Secret aiops-db-app (role aiops_app)
 # trước khi backend lên; container backend vẫn chỉ có aiops_runtime.
 # Bốn Secret còn lại là bắt buộc: thiếu thì pod không lên và deploy báo đỏ, thay vì chạy âm thầm ở chế độ giả.
@@ -119,7 +121,9 @@ spec:
             - secretRef: { name: aiops-auth }  # AUTH_<USER>_PASSWORD_HASH, SESSION_SECRET
             - secretRef: { name: aiops-db }    # DATABASE_URL (role aiops_runtime)
             - secretRef: { name: aiops-webhook }  # ALERTMANAGER_WEBHOOK_TOKEN (G3-22, make aiops-webhook-secret)
+            - secretRef: { name: aiops-changes, optional: true }  # CHANGES_WEBHOOK_TOKEN (G5-26.1, make aiops-changes-secret)
             - secretRef: { name: aiops-langfuse, optional: true }  # LANGFUSE_* (G3-10), chỉ khuathieu-server + production
+            - secretRef: { name: aiops-notify, optional: true }  # SLACK_WEBHOOK_URL, DASHBOARD_URL... (G5-01), channel riêng mỗi môi trường
             # G4-25: SESSION_COOKIE_DOMAIN / SESSION_REDIRECT_HOSTS / SESSION_COOKIE_SECURE cho domain public (chỉ production,
             # `make aiops-public` từ public/<PUBLIC_SITE>/backend.env). Không có ConfigMap = cookie host-only như cũ.
             - configMapRef: { name: aiops-public, optional: true }

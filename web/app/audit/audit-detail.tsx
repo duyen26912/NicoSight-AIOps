@@ -4,21 +4,22 @@
 // Bố cục (Enterprise Observability): header cố định (tiêu đề, #ID, badge kết quả, thông báo chỉ đọc) · Thông tin bản
 // ghi (lưới 2 cột) · Thông tin hành động · Hash chain (prev / current hash, copy từng hash, chú thích SHA256).
 // Không tự hiển thị "Verified": trạng thái xác minh hash chain chỉ đến từ backend (chain_ok, banner đầu trang).
-import { CheckIcon, ClipboardListIcon, CopyIcon, InfoIcon, Link2Icon, LockIcon, XIcon, type LucideIcon } from "lucide-react";
+import { CheckIcon, ClipboardListIcon, CopyIcon, InfoIcon, Link2Icon, XIcon, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
+import { READ_ONLY_CLASS, ReadOnlyContent } from "@/components/read-only-notice";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { AuditRecord } from "@/lib/types";
 
 import { ActionBadge, OutcomeBadge } from "./badges";
-import { formatFull, incidentOf, reasonOf, RESOURCE_LABEL, resourceType, roleLabel } from "./display";
+import { formatFull, incidentOf, RESOURCE_LABEL, resourceType, roleLabel } from "./display";
 
 export function AuditDetail({ record, onClose }: { record: AuditRecord | null; onClose: () => void }) {
   return (
     <Sheet open={record !== null} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent className="flex w-full flex-col gap-0 p-0 data-[side=right]:sm:max-w-lg">
+      <SheetContent className="flex w-full flex-col gap-0 p-0 data-[side=right]:w-full data-[side=right]:sm:w-[85vw] data-[side=right]:sm:max-w-none data-[side=right]:lg:w-[48vw]">
         {record ? <DetailBody r={record} /> : null}
       </SheetContent>
     </Sheet>
@@ -36,19 +37,19 @@ function Section({ icon: Icon, title, description, children }: { icon: LucideIco
           <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           {title}
         </h3>
-        {description ? <p className="mt-1 pl-6 text-sm text-muted-foreground">{description}</p> : null}
+        {description ? <p className="mt-(--title-gap) text-sm text-muted-foreground">{description}</p> : null}
       </div>
       {children}
     </section>
   );
 }
 
-/** Ô thông tin trong lưới 2 cột: nhãn xám 12px trên, giá trị 14px dưới. */
+/** Ô thông tin trong lưới 2 cột: nhãn xám 12px trên, giá trị 14px đậm dưới; Row (Thông tin hành động) dùng cùng kiểu. */
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
       <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 text-sm text-foreground">{children}</dd>
+      <dd className="mt-1 text-sm font-semibold text-foreground">{children}</dd>
     </div>
   );
 }
@@ -57,8 +58,8 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid grid-cols-1 gap-1 sm:grid-cols-[7.5rem_minmax(0,1fr)] sm:gap-3">
-      <dt className="text-sm text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-sm text-foreground">{children}</dd>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm font-semibold text-foreground">{children}</dd>
     </div>
   );
 }
@@ -77,7 +78,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     );
   };
   return (
-    <Button variant="outline" size="xs" onClick={copy} aria-label={`Sao chép ${label}`} aria-live="polite" className="shrink-0">
+    <Button variant="outline" size="xs" onClick={copy} aria-label={`Sao chép ${label}`} aria-live="polite" className="shrink-0 text-xs">
       {state === "copied" ? <CheckIcon aria-hidden /> : state === "failed" ? <XIcon aria-hidden /> : <CopyIcon aria-hidden />}
       {state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Sao chép"}
     </Button>
@@ -89,7 +90,7 @@ function HashField({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-3">
-        <span className="text-sm text-muted-foreground">{label}</span>
+        <span className="text-sm font-semibold text-foreground">{label}</span>
         <CopyButton value={value} label={label} />
       </div>
       <p className="rounded-md bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed break-all text-foreground">{value}</p>
@@ -99,7 +100,6 @@ function HashField({ label, value }: { label: string; value: string }) {
 
 function DetailBody({ r }: { r: AuditRecord }) {
   const role = roleLabel(r);
-  const reason = reasonOf(r);
   const incident = incidentOf(r);
   const hasDetail = Object.keys(r.detail).length > 0;
 
@@ -112,9 +112,8 @@ function DetailBody({ r }: { r: AuditRecord }) {
           <span className="font-mono text-2xl leading-8 font-semibold tabular-nums">#{r.id}</span>
           <OutcomeBadge outcome={r.outcome} />
         </div>
-        <SheetDescription className="flex items-center gap-1.5 text-sm">
-          <LockIcon className="size-3.5 shrink-0" aria-hidden />
-          Chỉ đọc · Append-only · Không thể chỉnh sửa hoặc xóa
+        <SheetDescription className={READ_ONLY_CLASS}>
+          <ReadOnlyContent />
         </SheetDescription>
       </SheetHeader>
 
@@ -123,16 +122,15 @@ function DetailBody({ r }: { r: AuditRecord }) {
         <dl className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2">
           <Field label="Thời gian">
             <span className="tabular-nums">{formatFull(r.at)}</span>
-            <span className="mt-0.5 block font-mono text-xs text-muted-foreground">{r.at}</span>
           </Field>
           <Field label="Người thực hiện">
-            <span className="font-mono">{r.actor}</span>
+            {r.actor}
           </Field>
           <Field label="Vai trò">{role ?? <Muted />}</Field>
           <Field label="Đối tượng">{RESOURCE_LABEL[resourceType(r)]}</Field>
           {incident ? (
             <Field label="Incident">
-              <Link href={`/incidents/${incident}`} className="font-mono text-primary underline-offset-4 hover:underline">
+              <Link href={`/incidents/${incident}`} className="text-link underline-offset-4 hover:underline">
                 {incident}
               </Link>
             </Field>
@@ -145,27 +143,26 @@ function DetailBody({ r }: { r: AuditRecord }) {
           <Row label="Hành động">
             <span className="flex flex-wrap items-center gap-2">
               <ActionBadge action={r.action} />
-              <span className="font-mono text-xs text-muted-foreground">{r.action}</span>
+              <span className="text-sm font-normal text-muted-foreground">{r.action}</span>
             </span>
           </Row>
-          <Row label="Mã đối tượng">{r.target ? <span className="font-mono break-all">{r.target}</span> : <Muted />}</Row>
+          <Row label="Mã đối tượng">{r.target ? <span className="break-all">{r.target}</span> : <Muted />}</Row>
           <Row label="Kết quả">
             <OutcomeBadge outcome={r.outcome} />
           </Row>
-          <Row label="Lý do">{reason ? <span className="break-words">{reason}</span> : <Muted />}</Row>
           <Row label="Chi tiết">
             {hasDetail ? (
-              <pre className="max-h-64 overflow-auto rounded-md bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
+              <pre className="max-h-64 overflow-auto font-normal rounded-md bg-muted/60 px-3 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all">
                 {JSON.stringify(r.detail, null, 2)}
               </pre>
             ) : (
-              <span className="text-muted-foreground">Không có thông tin thêm</span>
+              <span className="font-normal text-muted-foreground">Không có thông tin thêm</span>
             )}
           </Row>
         </dl>
       </Section>
 
-      <Section icon={Link2Icon} title="Chuỗi hash" description="Thông tin xác thực tính toàn vẹn bản ghi">
+      <Section icon={Link2Icon} title="Chuỗi hash">
         <HashField label="Hash trước" value={r.prev_hash} />
         <HashField label="Hash hiện tại" value={r.hash} />
         <p className="text-xs text-muted-foreground">
