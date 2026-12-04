@@ -31,7 +31,7 @@ import { toApiError } from "../incidents/[id]/detail-api";
 /** "rollout restart deployment/paymentservice"; hành động lạ (ngoài allowlist hiện tại) thì ghép thô. */
 export function rejectionActionText(r: Pick<RejectionMemoryItem, "action" | "target" | "replicas">): string {
   if (!r.action) return r.target ?? "—";
-  if (r.action === "rollout_restart" || r.action === "scale" || r.action === "delete_pod") {
+  if (r.action === "rollout_restart" || r.action === "scale" || r.action === "delete_pod" || r.action === "rollout_undo") {
     return describeAction({ action: r.action as ProposalAction, target: r.target ?? "?", replicas: r.replicas });
   }
   return `${r.action} ${r.target ?? ""}`.trim();

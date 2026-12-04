@@ -22,7 +22,7 @@ from src.models.rca import RunResult
 from tests.fixtures.fake_datasource import EXPECTED_PATH, ROOT_CAUSE, FakeDataSource
 
 LLM = DiagnoseConfig(model="gpt-6-luna")
-_EVIDENCE_LINE = re.compile(r"^\[(?P<id>[mltg]-\d+)\] \((?P<src>\w+), (?P<svc>[^)]+)\) (?P<text>.*)$", re.M)
+_EVIDENCE_LINE = re.compile(r"^\[(?P<id>[mltgc]-\d+)\] \((?P<src>\w+), (?P<svc>[^)]+)\) (?P<text>.*)$", re.M)
 
 
 def ids_in_prompt(messages, service: str, sources: tuple[str, ...]) -> list[str]:

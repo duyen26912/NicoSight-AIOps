@@ -210,7 +210,7 @@ jobs:
           test "$(curl -fsS "$base/api/v1/incidents" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" = 1
           # MVP-24: manifest chaos phải có trong image (nút chaos đọc lúc chạy)
           docker exec "ci-backend-${GITHUB_RUN_ID}" python -c \
-            'from src.models.chaos import CHAOS_SCENARIOS; from src.services.chaos import load_manifest; [load_manifest(s.id) for s in CHAOS_SCENARIOS]; print("chaos manifests ok")'
+            'from src.models.chaos import ORIGINAL_SCENARIOS; from src.services.chaos import DEPLOY_FAULTS, load_manifest; [load_manifest(s.id) for s in ORIGINAL_SCENARIOS]; assert set(DEPLOY_FAULTS); print("chaos manifests ok")'
 
       - name: Container logs
         if: failure()

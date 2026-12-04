@@ -49,7 +49,7 @@ from src.agents.investigator import (
     render_context,
 )
 from src.agents.llm_client import ChatFn, LLMReply, ToolCall
-from src.agents.prompts import load_prompt, render_app_context
+from src.agents.prompts import has_changes, load_prompt, render_app_context, render_changes_rule, render_memory_rule
 from src.agents.tools.observability import ToolResult, refusal, render_tool_catalog, run_tool
 from src.agents.tools.rag import retrieve_for_prompt
 from src.evidence.grounding import check_grounding
@@ -71,11 +71,16 @@ class _Plan:
     final_text: str | None
 
 
-def render_system_prompt(protocol: Protocol, max_iterations: int, max_calls_per_round: int) -> str:
+def render_system_prompt(protocol: Protocol, max_iterations: int, max_calls_per_round: int, ds: Any = None,
+                         memory: bool = False) -> str:
+    """`ds`: datasource của lần chẩn đoán; tool / luật cần khả năng tùy chọn (`changes`, G5-26.2) chỉ hiện khi `ds` có.
+    `memory`: có post-mortem trong memory live (G5-29.1) → thêm luật dùng post-mortem. Replay không có `changes` và
+    không tra memory live nên prompt giữ nguyên như trước G5-26.2."""
     proto = load_prompt(f"rca_react_protocol_{protocol}.md")
-    values = {"tools": render_tool_catalog(), "protocol": proto, "max_iterations": str(max_iterations),
+    values = {"tools": render_tool_catalog(ds), "protocol": proto, "max_iterations": str(max_iterations),
               "max_calls_per_round": str(max_calls_per_round)}
-    out = render_app_context(load_prompt("rca_react.md"))
+    out = render_memory_rule(render_changes_rule(render_app_context(load_prompt("rca_react.md")), has_changes(ds)),
+                             memory)
     for _ in range(2):  # protocol chứa placeholder của chính nó
         for k, v in values.items():
             out = out.replace("{{" + k + "}}", v)
@@ -174,7 +179,8 @@ def make_react_investigator(
             sp.update(output={"documents": sorted(ctx.retrievals.ids), "errors": ctx.retrievals.errors,
                               "cost_usd": ctx.retrievals.cost_usd})
         messages: list[dict[str, Any]] = [
-            {"role": "system", "content": render_system_prompt(protocol, cfg.max_iterations, max_calls_per_round)},
+            {"role": "system", "content": render_system_prompt(protocol, cfg.max_iterations, max_calls_per_round,
+                                                               ctx.ds, bool(knowledge.postmortems))},
             {"role": "user", "content": render_context(ctx, report, knowledge.text)},
         ]
         cost, tokens, calls, rounds, repairs, feedback, max_call_cost = 0.0, 0, 0, 0, 0, 0, 0.0

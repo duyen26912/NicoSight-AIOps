@@ -26,7 +26,7 @@ function isLivePending(p: Proposal, nowMs: number): boolean {
 
 /**
  * Với mỗi đề xuất pending còn hạn: danh sách đề xuất pending khác cùng khoá. Trùng (duplicate) khi cùng action và cùng
- * replicas (null == null) và cùng pod (delete_pod); còn lại là xung đột (vd. restart vs scale, scale→2 vs scale→3).
+ * replicas (null == null), cùng pod (delete_pod) và cùng revision đích (rollout_undo); còn lại là xung đột (vd. restart vs scale, scale→2 vs scale→3).
  */
 export function findConflicts(proposals: Proposal[], nowMs: number): Map<string, ProposalConflict[]> {
   const live = proposals.filter((p) => isLivePending(p, nowMs));
@@ -34,7 +34,8 @@ export function findConflicts(proposals: Proposal[], nowMs: number): Map<string,
   for (const a of live) {
     for (const b of live) {
       if (a.id === b.id || proposalKey(a) !== proposalKey(b)) continue;
-      const same = a.action === b.action && (a.replicas ?? null) === (b.replicas ?? null) && (a.pod ?? null) === (b.pod ?? null);
+      const same = a.action === b.action && (a.replicas ?? null) === (b.replicas ?? null) && (a.pod ?? null) === (b.pod ?? null) &&
+        (a.revision ?? null) === (b.revision ?? null);
       const kind: ConflictKind = same ? "duplicate" : "conflict";
       out.set(a.id, [...(out.get(a.id) ?? []), { kind, other: b }]);
     }

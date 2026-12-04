@@ -1,0 +1,2 @@
+{"at": "2026-12-03T08:19:33+00:00", "event": "quiet_start", "hours": 8.0, "backend": {"name": "aiops-backend-585b46b4fb-9v8pj", "uid": "dd5ca945-8a9e-4f47-b30b-cc5313f3a5a2", "restarts": 0, "image": "ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:sha-29cf2b61c02b711b5adf6f53bfccfe93013aa69b"}}
+{"at": "2026-12-03T16:20:14+00:00", "event": "quiet_done", "incidents": []}

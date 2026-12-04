@@ -54,3 +54,17 @@ def test_bad_rows_rejected_by_constraints(persistence_db):
     ledger = PostgresLedger(persistence_db)
     with pytest.raises(errors.CheckViolation):
         ledger.add(UsageEvent(kind="llm", model="gpt-6-luna", ok=True, cost_usd=-1))
+
+
+def test_chat_cost_sums_only_chat_of_user_in_window(persistence_db):
+    """G5-15: một SUM trên Postgres cho trần chat theo ngày, cùng kết quả với sổ trong bộ nhớ."""
+    ledger = PostgresLedger(persistence_db)
+    now = datetime.now(UTC)
+    for component, user, cost, at in [("chat", "sre1", 0.02, now), ("chat", "sre1", 0.01, now - timedelta(minutes=5)),
+                                      ("chat", "sre2", 0.5, now), ("rca", "sre1", 3.0, now),
+                                      ("chat", "sre1", 9.0, now - timedelta(days=2))]:
+        ledger.add(UsageEvent(kind="llm", model="gpt-6-luna", ok=True, component=component, username=user,
+                              cost_usd=cost, at=at))
+    got = ledger.chat_cost("sre1", now - timedelta(hours=1), now + timedelta(seconds=1))
+    assert got == pytest.approx(0.03)
+    assert ledger.chat_cost("nobody", now - timedelta(hours=1), now + timedelta(seconds=1)) == 0.0

@@ -30,6 +30,8 @@ from src.models.finops import (
 from src.models.incident import Alert, Incident, IncidentDetail
 from src.models.knowledge import (
     KnowledgeSummary,
+    PostMortemMemoryItem,
+    PostMortemMemoryPage,
     RejectionMemoryItem,
     RejectionPage,
     Retraction,
@@ -41,7 +43,7 @@ from src.models.knowledge import (
     SourceStats,
     TrainBucket,
 )
-from src.models.postmortem import PostMortem, PostMortemSections, PostMortemUpdate
+from src.models.postmortem import PostMortem, PostMortemMemory, PostMortemSections, PostMortemUpdate
 from src.models.proposal import Proposal, ProposalCreate
 from src.models.rca import Evidence, NoAction, RCAResult, Recommendation, Suspect
 from src.models.schemas import ChatIncidentRef, ChatRequest
@@ -127,7 +129,7 @@ async def test_not_found_and_validation_use_error_shape(api):
         {"action": "scale", "target": "paymentservice", "replicas": 4},  # quá 3
         {"action": "scale", "target": "paymentservice", "replicas": 0},
         {"action": "rollout_restart", "target": "paymentservice", "replicas": 2},
-        {"action": "rollout_undo", "target": "paymentservice"},  # ngoài allowlist
+        {"action": "rollout_undo", "target": "paymentservice", "replicas": 2},  # undo không nhận replicas
         {"action": "rollout_restart", "target": "paymentservice", "pod": "paymentservice-abc-12345"},  # pod chỉ với delete_pod
     ],
 )
@@ -144,9 +146,12 @@ async def test_chaos_scenarios_match_manifests(api):
     r = await api.get("/api/v1/chaos/scenarios")
     assert r.status_code == 200
     ids = [s["id"] for s in r.json()]
-    assert len(ids) == len(set(ids)) == 7
+    assert len(ids) == len(set(ids)) == 8
     manifests = {p.stem for p in (ROOT / "infra" / "manifests" / "chaos-examples").glob("*.yaml")}
-    assert set(ids) == manifests
+    assert {s["id"] for s in r.json() if s["kind"] == "chaos_mesh"} == manifests  # 7 kịch bản Chaos Mesh
+    from src.services.chaos import DEPLOY_FAULTS  # G5-26.3: kịch bản deploy lỗi có đặc tả trong code
+
+    assert {s["id"] for s in r.json() if s["kind"] == "deploy"} == set(DEPLOY_FAULTS)
 
 
 async def test_incident_list_filters_by_workflow_status(api):
@@ -217,6 +222,9 @@ TS_TO_MODEL = {
     "TrainBucket": TrainBucket,
     "RejectionMemoryItem": RejectionMemoryItem,
     "RejectionPage": RejectionPage,
+    "PostMortemMemoryItem": PostMortemMemoryItem,
+    "PostMortemMemoryPage": PostMortemMemoryPage,
+    "PostMortemMemory": PostMortemMemory,
     "Retraction": Retraction,
     "RetractRequest": RetractRequest,
     "RunbookSummary": RunbookSummary,

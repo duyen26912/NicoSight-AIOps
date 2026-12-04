@@ -13,7 +13,6 @@ Chưa cấu hình token thì từ chối mọi request (fail closed). Mock Pager
 from __future__ import annotations
 
 import hashlib
-import hmac
 import json
 import logging
 from datetime import UTC, datetime
@@ -24,10 +23,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
-from src.api.errors import ApiError
+from src.api.webhook_auth import check_bearer
 from src.app_profile import get_profile
 from src.config import get_settings
-from src.hitl.audit import get_audit_log
 from src.models.incident import Alert
 from src.services import pagerduty
 from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
@@ -96,29 +94,9 @@ def alert_from_alertmanager(a: AMAlert) -> Alert:
 
 
 def require_alertmanager_token(request: Request) -> None:
-    """Dependency của webhook Alertmanager: so token bằng `hmac.compare_digest` (không lộ qua thời gian so)."""
-    expected = get_settings().alertmanager_webhook_token
-    scheme, _, token = (request.headers.get("authorization") or "").partition(" ")
-    if not expected:
-        reason = "not_configured"
-    elif scheme.lower() != "bearer" or not token:
-        reason = "missing"
-    elif not hmac.compare_digest(token.strip().encode(), expected.encode()):
-        reason = "invalid"
-    else:
-        return
-    if reason == "not_configured":
-        logger.error("Từ chối webhook Alertmanager: chưa đặt ALERTMANAGER_WEBHOOK_TOKEN")
-    get_audit_log().append(
-        "anonymous",
-        "alert.webhook",
-        "alertmanager",
-        "blocked",
-        {"code": "UNAUTHENTICATED", "reason": reason, "client": request.client.host if request.client else None},
-    )
-    err = ApiError(401, "UNAUTHENTICATED", "Webhook cần header Authorization: Bearer <token> hợp lệ")
-    err.headers = {"WWW-Authenticate": "Bearer"}
-    raise err
+    """Dependency của webhook Alertmanager (bearer token, `src/api/webhook_auth.py`)."""
+    check_bearer(request, get_settings().alertmanager_webhook_token, action="alert.webhook", target="alertmanager",
+                 setting="ALERTMANAGER_WEBHOOK_TOKEN")
 
 
 @router.post("/alertmanager", dependencies=[Depends(require_alertmanager_token)])

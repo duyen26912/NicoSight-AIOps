@@ -60,6 +60,7 @@ export const EVIDENCE_SOURCE_VI: Record<EvidenceSource, string> = {
   logs: "Log",
   traces: "Trace",
   topology: "Topology",
+  changes: "Thay đổi",
 };
 
 /** Hành động trong allowlist — thuật ngữ Kubernetes giữ tiếng Anh. */
@@ -67,6 +68,7 @@ export const ACTION_VI: Record<ProposalAction, string> = {
   rollout_restart: "rollout restart",
   scale: "scale",
   delete_pod: "xoá pod",
+  rollout_undo: "rollout undo",
 };
 
 /** Tên sự kiện timeline theo `kind` của backend (src/hitl/proposals.py, src/services/incident_service.py). */

@@ -1,7 +1,8 @@
 """Agent chat chỉ đọc (G5-06, PRD E.8; trang "Trợ lý AI" của dashboard): `POST /chat`, `POST /chat/stream`,
 `GET /status`.
 
-Graph ở `src/agents/chat_graph.py` (checkpointer MemorySaver, `thread_id` = `session_id`: gửi lại để giữ ngữ cảnh).
+Graph ở `src/agents/chat_graph.py` (checkpointer BoundedMemorySaver: giới hạn số session + TTL, `thread_id` =
+`session_id`: gửi lại để giữ ngữ cảnh).
 Cần đăng nhập (SRE hoặc Team Lead). Chat chỉ đọc nên không có endpoint duyệt / resume (đã bỏ `POST /chat/resume`
 của template ở G5-06): thay đổi hệ thống chỉ qua đề xuất + HITL (`src/hitl/`). Mỗi câu hỏi tối đa `CHAT_TIMEOUT_S`
 giây; quá giờ trả lời một phần (kèm các tool đã chạy xong), không treo request. Pipeline chẩn đoán không đi qua đây.
@@ -10,12 +11,17 @@ Streaming (G5-17): `POST /chat/stream` trả `text/event-stream` (SSE) theo ti�
 một chặng), `tool_call` (mỗi tool ngay khi chạy xong), `final` (= body của `POST /chat`) hoặc `error`; dòng `: ping`
 mỗi `HEARTBEAT_S` giây khi model chậm. Hai route dùng chung `chat_events()`: graph chạy trong task riêng, đẩy chunk
 vào hàng đợi; bên đọc giữ hạn chót. Client ngắt kết nối → huỷ task graph (không gọi model tiếp). Lỗi trước khi stream
-mở (401, 422, sau này 429 của G5-11 / G5-15 nếu làm bằng dependency) vẫn trả HTTP status thường.
+mở (401, 422, 404 incident, 429 rate limit) vẫn trả HTTP status thường.
 
 Chat cạnh trang incident (G5-22): `context.incident_id` → route kiểm incident có thật (404 trước khi stream), đọc tóm
 tắt incident bằng chính tool `get_incident` (code, không LLM) và đặt vào state `incident_context` mỗi lượt; prompt
 đưa nó vào khối `{{incident_context}}` (dữ liệu, không phải chỉ thị). Không có `context` → khối rỗng (kể cả khi cùng
 `session_id` trước đó có context).
+
+Rate limit (G5-11): mỗi người tối đa `CHAT_RATE_PER_MIN` câu hỏi / 60 giây, chung cho hai route; vượt → 429
+`RATE_LIMITED` + `Retry-After` (`src/api/rate_limit.py`), kiểm trước mọi việc khác của route (kể cả tra incident).
+Trần chi phí theo ngày (G5-15): mỗi người tối đa `CHAT_DAILY_BUDGET_USD` chi phí chat mỗi ngày (đọc sổ `llm_usage`);
+hết trần → 429 `RATE_LIMITED` tới 0 giờ hôm sau (`src/api/chat_budget.py`), kiểm ngay sau rate limit.
 """
 
 from __future__ import annotations
@@ -36,8 +42,10 @@ from starlette.concurrency import run_in_threadpool
 
 from src.agents.chat_graph import agent
 from src.agents.nodes.runtime import MAX_CALLS_PER_ROUND
+from src.api.chat_budget import enforce_chat_daily_budget
 from src.api.deps import current_user
 from src.api.errors import ApiError, error_responses
+from src.api.rate_limit import enforce_chat_rate
 from src.config import get_settings
 from src.models.auth import User
 from src.models.schemas import (
@@ -216,9 +224,21 @@ async def _incident_context(request: ChatRequest) -> str:
     return await run_in_threadpool(incident_summary, request.context.incident_id) if request.context else ""
 
 
-@router.post("/chat", response_model=ChatResponse, responses=error_responses(401, 404))
+async def _check_quota(user: User) -> None:
+    """Rate limit theo phút (G5-11, bộ nhớ) rồi trần chi phí theo ngày (G5-15, đọc sổ `llm_usage` trong thread)."""
+    try:
+        enforce_chat_rate(user.username, get_settings().chat_rate_per_min)
+    except ApiError:
+        logger.warning("chat rate limit: %s vượt %d câu / phút", user.username, get_settings().chat_rate_per_min)
+        raise
+    await run_in_threadpool(enforce_chat_daily_budget, user.username)
+
+
+@router.post("/chat", response_model=ChatResponse, responses=error_responses(401, 404, 429))
 async def chat(request: ChatRequest, user: User = Depends(current_user)) -> ChatResponse:
-    """Hỏi trợ lý AI (chỉ đọc), trả một lần. Gửi lại `session_id` của câu trả lời trước để giữ ngữ cảnh hội thoại."""
+    """Hỏi trợ lý AI (chỉ đọc), trả một lần. Gửi lại `session_id` của câu trả lời trước để giữ ngữ cảnh hội thoại.
+    Quá `CHAT_RATE_PER_MIN` câu / phút (G5-11) hoặc hết `CHAT_DAILY_BUDGET_USD` hôm nay (G5-15) → 429 RATE_LIMITED."""
+    await _check_quota(user)
     summary = await _incident_context(request)
     async with contextlib.aclosing(chat_events(request, user, incident_context=summary)) as events:
         async for event in events:
@@ -234,11 +254,14 @@ async def chat(request: ChatRequest, user: User = Depends(current_user)) -> Chat
     response_class=StreamingResponse,
     responses={200: {"content": {"text/event-stream": {}},
                      "description": "SSE: start → (status | tool_call | `: ping`)* → final | error"},
-               **error_responses(401, 404)},
+               **error_responses(401, 404, 429)},
 )
 async def chat_stream(request: ChatRequest, user: User = Depends(current_user)) -> StreamingResponse:
     """Hỏi trợ lý AI (chỉ đọc), stream tiến trình qua SSE (G5-17). `final` có cùng nội dung với body của POST /chat.
-    `context.incident_id` (G5-22): chat cạnh trang incident; incident không tồn tại → 404 trước khi mở stream."""
+    `context.incident_id` (G5-22): chat cạnh trang incident; incident không tồn tại → 404 trước khi mở stream.
+    Quá `CHAT_RATE_PER_MIN` câu / phút (G5-11) hoặc hết `CHAT_DAILY_BUDGET_USD` hôm nay (G5-15) → 429 RATE_LIMITED
+    trước khi mở stream."""
+    await _check_quota(user)
     summary = await _incident_context(request)
 
     async def body() -> AsyncIterator[str]:

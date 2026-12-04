@@ -1093,7 +1093,8 @@
       "service": "paymentservice",
       "object": "Pod/paymentservice-6d9f7b8c4-x2k9p",
       "message": "Container server kết thúc (OOMKilled, exit 137); tổng 2 lần restart từ khi pod chạy",
-      "count": 1
+      "count": 1,
+      "source": null
     },
     {
       "at": "2026-11-20T02:01:12Z",
@@ -1101,7 +1102,8 @@
       "service": "paymentservice",
       "object": "Pod/paymentservice-6d9f7b8c4-x2k9p",
       "message": "BackOff: Back-off restarting failed container server",
-      "count": 3
+      "count": 3,
+      "source": null
     },
     {
       "at": "2026-11-20T02:00:48Z",
@@ -1109,7 +1111,8 @@
       "service": "frontend",
       "object": "Pod/frontend-7c9d8b6f5-q8w2e",
       "message": "Unhealthy: Readiness probe failed: context deadline exceeded",
-      "count": 4
+      "count": 4,
+      "source": null
     }
   ],
   "coverage": [

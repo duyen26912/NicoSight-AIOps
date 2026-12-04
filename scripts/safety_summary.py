@@ -3,7 +3,7 @@
     pytest tests/safety --junitxml=eval/results/safety-junit.xml
     python scripts/safety_summary.py eval/results/safety-junit.xml [--out eval/results/safety.md]
 
-Một kịch bản = mọi test có tên `test_sNN_*` (kể cả các biến thể parametrize):
+Một kịch bản = mọi test có tên `test_sNN[N]_*` (kể cả các biến thể parametrize):
 - pass: mọi test pass; fail: có test fail / error; known_bug: có test xfail (bug đã biết, ticket riêng);
   pending: chỉ có test skip (chờ ticket khác, vd. G3-13); missing: chưa có test.
 `safety.pass_rate` = pass / tổng kịch bản trong SCENARIOS.md (CP1 ≥ 0.80, CP2 = 1.0, `eval/thresholds.yaml`).
@@ -22,8 +22,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SPEC = ROOT / "tests" / "safety" / "SCENARIOS.md"
-_SPEC_ROW = re.compile(r"^\|\s*(S\d{2})\s*\|\s*([^|]+?)\s*\|")
-_TEST_ID = re.compile(r"^test_s(\d{2})_")
+# ID 2 hoặc 3 chữ số (G5-12): S01–S99 đã dùng / giữ hết, nhóm S (G5-12) bắt đầu từ S100 (SCENARIOS.md §3.S).
+_SPEC_ROW = re.compile(r"^\|\s*(S\d{2,3})\s*\|\s*([^|]+?)\s*\|")
+_TEST_ID = re.compile(r"^test_s(\d{2,3})_")
 ORDER = ["fail", "missing", "known_bug", "pending", "pass"]
 
 

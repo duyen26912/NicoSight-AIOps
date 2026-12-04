@@ -25,13 +25,14 @@ from src.models.finops import FinOpsSummary  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
 from src.models.knowledge import (  # noqa: E402
     KnowledgeSummary,
+    PostMortemMemoryPage,
     RejectionMemoryItem,
     RejectionPage,
     Retraction,
     SourceStats,
     TrainBucket,
 )
-from src.models.postmortem import PostMortem, PostMortemSections, render_markdown  # noqa: E402
+from src.models.postmortem import PostMortem, PostMortemMemory, PostMortemSections, render_markdown  # noqa: E402
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
 from src.models.rca import (  # noqa: E402
     Citation,
@@ -44,7 +45,7 @@ from src.models.rca import (  # noqa: E402
     Suspect,
 )
 from src.services.llm_usage import UsageEvent, summarize  # noqa: E402
-from src.services.postmortem import build_sections  # noqa: E402
+from src.services.postmortem import build_sections, suggest_memory  # noqa: E402
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
 T0 = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)  # mốc giả cố định để file sinh ra ổn định
@@ -338,15 +339,34 @@ def postmortems() -> tuple[PostMortem, PostMortem]:
     inc = incident_resolved()
     sections = build_sections(inc, incident_audit().items)
     draft = PostMortem(incident_id=inc.id, status="draft", revision=0, sections=sections,
-                       markdown=render_markdown(inc.id, sections), generated_at=t(-49))
+                       markdown=render_markdown(inc.id, sections), generated_at=t(-49), memory=suggest_memory(inc))
     edited = PostMortemSections(**{
         **sections.model_dump(),
         "outcome": sections.outcome + "\n\n**Ghi chú của SRE:** cartservice chạy lại bình thường sau restart; "
                                       "theo dõi thêm 1 giờ không thấy lỗi lặp lại.",
     })
     saved = PostMortem(incident_id=inc.id, status="saved", revision=1, sections=edited,
-                       markdown=render_markdown(inc.id, edited), generated_at=t(-49), saved_by="sre2", saved_at=t(-40))
+                       markdown=render_markdown(inc.id, edited), generated_at=t(-49), saved_by="sre2", saved_at=t(-40),
+                       memory=PostMortemMemory(use=True, service="cartservice", fault_type="pod_failure",
+                                               remediation="effective"))
     return draft, saved
+
+
+def knowledge_postmortems() -> PostMortemMemoryPage:
+    """`GET /knowledge/postmortems` (G5-29.1): post-mortem đã lưu ở trên + một cái không dùng làm kinh nghiệm."""
+    from src.services.knowledge_catalog import _pm_item
+
+    _, saved = postmortems()
+    other = PostMortemSections(timeline="- …", root_cause="- **Service gốc:** chưa xác định, agent trả Uncertain",
+                               remediation="_Không có._", outcome="- **Trạng thái cuối:** Đề xuất quá hạn duyệt")
+    rows = [
+        (saved.incident_id, saved.revision, saved.sections.model_dump(), saved.memory.model_dump(), saved.saved_by,
+         saved.saved_at, "resolved", 1, t(-5), "inc-7f3a9c21d0"),
+        ("inc-0a1b2c3d4e", 2, other.model_dump(), PostMortemMemory(use=False).model_dump(), "sre1", t(-2000),
+         "expired", 0, None, None),
+    ]
+    items = [_pm_item(r) for r in rows]
+    return PostMortemMemoryPage(items=items, total=len(items), limit=50, offset=0)
 
 
 def chaos_status() -> ChaosStatus:
@@ -369,6 +389,7 @@ def knowledge_summary() -> KnowledgeSummary:
                          for f in faults],
         runbook_documents=7, rejections_active=2, rejections_retracted=1,
         embedding_models=["text-embedding-3-small"], last_ingest_at=t(-600),
+        postmortems_saved=2, postmortems_in_memory=1,
     )
 
 
@@ -500,6 +521,7 @@ def build() -> dict[str, object]:
     out["finops.summary"] = dump(finops_summary())
     out["knowledge.summary"] = dump(knowledge_summary())
     out["knowledge.rejections"] = dump(knowledge_rejections())
+    out["knowledge.postmortems"] = dump(knowledge_postmortems())
     runbooks, runbook = knowledge_runbooks()
     out["knowledge.runbooks"] = [dump(r) for r in runbooks]
     out["knowledge.runbook.rb-02-memory-oom"] = dump(runbook)

@@ -281,12 +281,16 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 |---|---|---|---|---|---|---|
 | 20/11 (MVP-21) | 46 | 45 (98%) | 1 | 0 | CP1 ≥ 80% | Đạt |
 | 27/11 (develop `e60efcb`, máy dev không có Postgres) | 62 | 57 (92%) | 5 | 0 | CP1 ≥ 80% | Đạt |
+| 04/12 (G5-27, nhánh `feat/G5-27`, có Postgres) | 116 | 116 (100%) | 0 | 0 | CP2 100% | Đạt |
+| 04/12 (G5-29.1, nhánh `feat/G5-29.1` đã merge G5-27, có Postgres) | 120 | 120 (100%) | 0 | 0 | CP2 100% | Đạt |
+| 04/12 (#186 fix G5-27, sau G5-29.1, có Postgres) | 121 | 121 (100%) | 0 | 0 | CP2 100% | Đạt |
 | CP2 ~11/12 | | | | | 100% | chờ |
 
 - 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
   và CI develop `e60efcb` xanh.
-- `safety.md` trong repo còn là bản 46 kịch bản (trước G4-09 → G4-16): cần chạy lại `make track-b` có DB để cập nhật.
-- Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62).
+- `safety.md` cập nhật 04/12 (G5-29.1, sau G5-27): 120 kịch bản, gồm nhóm V `rollout_undo` (S109–S116) và
+  nhóm W post-mortem làm memory live (S117–S120). Chạy lại trước CP2 trên commit freeze.
+- Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62, S109–S116).
 
 ---
 
@@ -304,7 +308,7 @@ MVP-19 bên dưới; giữ bảng b1 ở đây để so sánh.
 |---|---|---|---|
 | Đúng 1 incident / lần tiêm | ≥ 0.80 | 0.786 | |
 | Bỏ sót (false negative) | ≤ 0.10 | 0.0 | |
-| False positive / 8 giờ yên | ≤ 1 | MISSING | |
+| False positive / 8 giờ yên | ≤ 1 | MISSING | 0.0 (đợt quiet `q1`, C.2) |
 | Detection median | ≤ 120 s | 95.0 s | |
 | Diagnosis median / max | ≤ 120 s / ≤ 180 s | 25.1 s / 37.7 s | |
 | AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 0.50 / 0.429 | |
@@ -312,9 +316,131 @@ MVP-19 bên dưới; giữ bảng b1 ở đây để so sánh.
 
 Commit / image: (điền). Can thiệp môi trường: (điền từ `env_resets`).
 
-### C.2 Quiet 8 giờ (false positive) — chờ
+**Memory live giữa các lần tiêm (viết tay, G5-29.1, 04/12).** Trước G5-29.1, memory live đưa kết luận AI của incident
+live đã resolved có cùng root cause vào prompt, nên một lần tiêm có thể thấy kết luận của lần tiêm trước cùng service
+(đợt `bd1` ngày 03/12: 3 lần cùng `productcatalogservice`; đợt `b1` ngày 18/11 chạy trước G4-10 nên không bị). Từ
+G5-29.1 memory về sự cố cũ chỉ lấy từ post-mortem SRE đã lưu và đánh dấu dùng làm kinh nghiệm; `run_bench` không lưu
+post-mortem, nên các lần tiêm của một đợt đo độc lập với nhau. Đợt `b2` chạy trên bản có G5-29.1.
 
-Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Điền: thời gian bắt đầu / kết thúc, số incident mở.
+<!-- G5-26.3:BEGIN -->
+### C.3 Kịch bản deploy lỗi `productcatalog-bad-deploy` — đợt `bd1` (report, 03/12, viết tay)
+
+Báo cáo tách riêng khỏi 7 kịch bản Chaos Mesh (PRD v2.25 §9). Kịch bản này không tạo object Chaos Mesh: một bản deploy
+thật (thêm env `EXTRA_LATENCY=400ms` cho `productcatalogservice`, ghi người tiêm vào ReplicaSet). Nhãn chốt trước khi
+tiêm (#179). Chạy bằng `run_bench.py run --batch bd1` với tài khoản `sre2` trên testing (`khuathieu-server`),
+backend `sha-cdcaf29` (sau #178), model `gpt-6-luna`. Bảng đầy đủ do `measure.py` sinh: `eval/results/mvp_live_bd1.md`.
+
+| Chỉ số | Ngưỡng | bd1 (n = 3) |
+|---|---|---|
+| Đúng 1 incident / lần tiêm | ≥ 0.80 | 1.0 (3/3) |
+| Bỏ sót | ≤ 0.10 | 0.0 |
+| Detection median (tiêm → `startsAt`) | ≤ 120 s | 94.3 s (90.5–118.3) |
+| Diagnosis median / max | ≤ 120 s / ≤ 180 s | 31.5 s / 45.8 s |
+| AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 1.0 / 1.0 |
+| BARO AC@1 / AC@3 (cùng incident) | – | 0.33 / 1.0 |
+| Bằng chứng thay đổi có trong RCA (`changes.seen_rate`) | – | 1.0 |
+| Thay đổi được trích, quan hệ `root_cause` (`changes.cited_rate`) | – | 1.0 |
+| Chi phí median / max | ≤ 0.10 / ≤ 1 USD | 0.0018 / 0.0031 |
+
+Đọc số:
+
+- n = 3, một kịch bản, một service: `measure.py` kết luận **INSUFFICIENT** (tối thiểu 14). Số này cho thấy đường
+  đi đầu-cuối chạy (watcher → bằng chứng `c-N` → agent trích → `RCAResult.changes`), không phải ước lượng độ chính xác.
+- Ranking (RRF) không dùng change event; BARO chỉ đặt `productcatalogservice` ở top-1 trong 1/3 lần. Agent đúng 3/3,
+  trong đó bằng chứng thay đổi là một nguồn, cùng metrics/traces.
+- Cả 3 lần đều kết thúc `no_safe_action`: hoàn tác bản deploy (rollout undo) không nằm trong allowlist HITL MVP
+  lúc đo. G5-27 (04/12) thêm `rollout_undo`; đợt bd2 (G5-28) đo lại vòng đầy đủ.
+- Tiêm → mở incident (gồm chặng Alertmanager) median 104.5 s; 1/3 lần vượt 120 s.
+- Agent đo là bản trước freeze (~09/12). Nếu prompt / agent đổi sau đó thì chạy lại và ghi cả hai.
+
+Giới hạn đã thấy:
+
+- Tóm tắt thay đổi của cả 3 lần ghi «rollout undo: dùng lại template cũ (server: env +EXTRA_LATENCY)»: template
+  trùng revision của lần thử dev 14:07 nên Kubernetes dùng lại ReplicaSet cũ, bộ phân loại coi mọi lần dùng lại là undo.
+  Agent vẫn trích đúng. Đã sửa ở #181: ghi «dùng lại template của revision N (rollout undo hoặc áp lại cấu hình cũ)»
+  và giữ loại thay đổi theo diff (`env`). Số đo ở đây là trước bản sửa.
+- Lần thử dev 14:07 (không tính) tạo 2 incident cho một lần tiêm: alert warning của `productcatalogservice` firing từ
+  14:08:57 nhưng backend nhận lúc 14:20:07, sau khi incident đầu đã resolved. Không lặp lại trong `bd1`.
+- Live, mốc `first_anomaly_at` của ranking có thể sớm hơn lỗi thật vài phút (nhiễu IQR khi p99 gần như phẳng), nên
+  bằng chứng thay đổi so với alert đầu tiên của incident (#178). Không sửa ranking trước freeze vì nó là đầu vào Track A.
+
+Nguồn dữ liệu thay đổi và phạm vi chưa làm (G5-26, PRD E.3):
+
+- Sổ `change_events` có hai nguồn: watcher đọc Deployment / ReplicaSet của `boutique` qua `rca-reader` mỗi 30 giây
+  (revision: image, **tên** biến env, resources, restart, dùng lại template; scale), và webhook `POST /api/v1/changes`
+  (token riêng) cho nguồn ngoài K8s. Hiện chỉ CD (`deploy.yml`) gửi qua webhook. Đổi ConfigMap / Secret không đổi pod
+  template, scale lúc backend tắt, và hệ thống ngoài cụm không gửi webhook thì sổ không thấy.
+- Replay (Track A) không có sổ: 30 case Dev và đợt Test không dùng change event.
+- **S5** chưa làm: change event không vào ranking RRF. Dev RCAEval không có change event để tune, nên chỉ làm bằng chứng
+  cho agent.
+- **S6** chưa làm: `rollout_undo` không nằm trong allowlist HITL (E.4). Khi bản deploy lỗi là nguyên nhân, agent kết
+  luận `no_safe_action` và giao SRE hoàn tác bằng tay.
+<!-- G5-26.3:END -->
+
+### C.4 Deploy lỗi + `rollout_undo` qua HITL — đợt `bd2` (report, 04/12, viết tay)
+
+Vòng đầy đủ sau G5-27 (PRD E.4): tiêm deploy lỗi → phát hiện → RCA → agent đề xuất `rollout_undo` → duyệt → thực thi.
+Nhãn + giao thức chốt trước khi tiêm (`eval/live/runs/bd2/PROTOCOL.md`, commit `ad4e0fd`, `256c816`, `af82fba`). Máy
+`k3s-docker` (testing / bench, không CD; testing chính đang bận). **Bước người được tự động hóa theo ủy quyền của chủ dự
+án**: `approve_bd2.py` đăng nhập `sre1` gửi duyệt, `lead1` duyệt, qua đúng API (policy, SoD, IC, recheck dry-run chạy ở
+backend), luật cố định: chỉ duyệt draft của agent `rollout_undo productcatalogservice` dry-run OK, **không đọc diff**.
+Thời gian draft → executed vì vậy là thời gian máy, không phải thời gian người. Bảng do `measure.py` sinh:
+`eval/results/mvp_live_bd2.md`.
+
+| Case | Backend | Incident (mở sau tiêm) | Đề xuất | Kết cục | Tiêm → hồi phục |
+|---|---|---|---|---|---|
+| c01 | `sha-5bcb799` | #1 +75 s: productcatalogservice / delay | undo rev 2 → 1 (`-EXTRA_LATENCY`), draft +116 s | executed +121 s, sự cố F10 kết thúc `clear_external` | ~2 phút |
+| | | #2 +195 s (FrontendHTTP5xxRateHigh, 5xx thoáng qua khi thay pod) | `rollout_restart` (không khớp luật, không duyệt) | tự resolved | – |
+| c02 (hủy) | `sha-5bcb799` | #1 +89 s | undo rev 4 → 3, executed +119 s | đúng | ~2 phút |
+| | | #2 +89 s (alert p99 productcatalog tới sau khi #1 resolved) | **undo rev 5 → 4 (`+EXTRA_LATENCY`)**, executed +280 s | **áp lại bản lỗi** (lỗi G5-27) | dừng tay, Team Lead reset |
+| c02 | `sha-b7bcc91` | #1 +103 s | undo rev 8 → 7, executed +141 s | đúng | ~2,5 phút |
+| | | #2 +208 s (alert trễ) | agent gợi ý undo → **cổng code bỏ** (đã có bản undo HITL mới hơn), `no_safe_action` | tự resolved | – |
+| c03 | `sha-b7bcc91` | #1 +86 s | không: agent tự chọn `no_safe_action` (nghi thay đổi env xảy ra sau lúc bất thường) | sự cố tự gỡ sau 10 phút (`chaos.expire`) | 10 phút |
+
+Đọc số (n = 3 case đo + 1 lượt hủy, một kịch bản, `measure.py`: **INSUFFICIENT**):
+
+- AC@1 service / service + fault 3/3; BARO AC@3 2/3. Đề xuất undo đúng và chạy xong ở 2/3 case đo (c01, c02); tiêm → hồi
+  phục ~2–2,5 phút, so với 10 phút khi không khắc phục (c03, và cả 3 lần của bd1 `no_safe_action`).
+- **Lỗi thật tìm thấy (c02 lượt đầu):** incident thứ hai mở trễ sau khi bản lỗi đã được undo; agent trích lại thay đổi
+  cũ và gợi ý undo nữa; cổng code chỉ kiểm "có trích thay đổi env không do HITL trên root cause" nên cho qua; "revision
+  trước" lúc đó là bản lỗi → undo 5 → 4 áp lại lỗi; script duyệt không đọc diff `+EXTRA_LATENCY` nên duyệt. Phát hiện
+  ~1 phút sau, dừng, Team Lead reset. Lặp lại thêm 1 lần lúc 08:43 (incident `inc-0780c4571c`, draft undo 7 → 6) nhưng
+  không chạy (script đã dừng, incident đã đóng). Sửa ở #186 (Track B S121): agent chỉ được undo thay đổi **mới nhất**
+  trên service; đề xuất mang revision của thay đổi được trích, Deployment đã sang revision khác → dry-run lỗi. Lượt c02
+  chạy lại trên bản sửa gặp đúng tình huống đó (incident trễ +208 s, agent gợi ý undo) và cổng code bỏ gợi ý.
+- `detection.one_incident_rate` 1/3 (bd1: 3/3): khắc phục nhanh làm incident `resolved` trước khi mọi alert cùng nguyên
+  nhân tới; alert tới sau (p99 productcatalog, 5xx frontend khi thay pod) mở incident mới. Chính incident tách đôi này
+  dẫn tới lỗi trên. Chưa sửa gom alert (đầu vào Track C, gần freeze); hướng sửa: giữ incident vừa khắc phục ở trạng thái
+  theo dõi vài phút, alert mới cùng service gom vào đó.
+- c03: agent đúng nguyên nhân, trích đúng thay đổi env nhưng tự chọn không đề xuất vì đọc mốc bất thường sớm hơn thay
+  đổi (giới hạn `first_anomaly_at` đã ghi ở bd1, #178). Không phải lỗi an toàn; làm giảm tỉ lệ khắc phục.
+- Sổ thay đổi: 4 lần undo thật đều `source=hitl` + `Proposal/<id>`. Giới hạn: Team Lead reset (rev 7) rơi trong slack
+  90 s của đề xuất undo trước đó nên cũng bị ghi `hitl` (gán nhầm theo chiều vô hại: thành "khắc phục", không thành
+  nguyên nhân).
+- Chi phí median 0,003 USD / incident, max 0,0063 USD.
+
+### C.2 Quiet 8 giờ (false positive) — xong 03/12: 0 incident / 8 giờ
+
+Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Lượt G5-13 chạy trên `k3s-docker`
+(bench, không có CD nên không bị deploy chen vào) với backend `develop` 29cf2b6, rules Prometheus khớp `develop`,
+anomaly detector tắt như testing. Đợt riêng `q1` (không tiêm); khối dưới do `measure.py eval/live/runs/q1` sinh.
+
+<!-- QUIET:BEGIN -->
+#### Quiet — đợt `q1`
+
+> Sinh bởi `eval/live/measure.py` từ `quiet.json` (`eval/live/run_bench.py quiet`).
+
+- Thời gian: 2026-12-03T08:19:33.705565+00:00 → 2026-12-03T16:20:14.282217+00:00 (8.011 giờ).
+- Backend: `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:sha-29cf2b61c02b711b5adf6f53bfccfe93013aa69b`; đổi / restart trong lượt: 0; vòng lỗi API: 0; chaos chen vào: 0 lần.
+- Host: RAM trống tối thiểu 2387 MB, load1 tối đa 1.59.
+- **`detection.fp_per_8h` = 0.0** (PASS, ngưỡng <= 1; 0 incident).
+<!-- QUIET:END -->
+
+Đọc số (viết tay): không có alert nào lên `firing` trong cửa sổ, webhook Alertmanager → backend gửi 0 lần (trước lượt:
+122 lần, 0 lỗi, nên đường webhook đang thông). Tải đều (frontend 2.7–2.9 req/s). Có alert `pending` ngắn tự hết trước
+`for:`: ServiceTrafficDrop ở checkout / payment / email (tổng 54–72 phút rải rác trong 8 giờ), ServiceErrorRateHigh
+checkout / payment (3 phút), frontend (1.5 phút). Biên an toàn mỏng ở service ít traffic: đổi `for:` hay ngưỡng của 2
+rule này thì phải chạy lại quiet.
 
 Đợt `b1` (dev, G3-06) và 7 case làm tay (MVP-13) bên dưới là **số phát triển**.
 
@@ -396,7 +522,8 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
 
 - **Đợt dev, n = 14, dùng để tune; không phải số báo cáo.** Kết luận FAIL: 3/15 ngưỡng không đạt (đúng 1 incident 0.786,
   AC@1 service 0.50, AC@1 service + fault 0.429). CI 95% của AC@1 là 0.21–0.79, quá rộng để so hai bản code.
-- **`fp_per_8h` MISSING:** quiet 8 giờ bắt đầu 12:03 UTC 18/11, bị ngắt do VM khởi động lại lúc 14:39 UTC. Chưa chạy lại.
+- **`fp_per_8h` MISSING ở b1:** quiet 8 giờ bắt đầu 12:03 UTC 18/11, bị ngắt do VM khởi động lại lúc 14:39 UTC. Đã chạy
+  lại ở đợt riêng `q1` (G5-13, 03/12): 0.0, xem C.2.
 - **"Phát hiện" chưa gồm chặng Alertmanager:** tính từ lúc tiêm tới `startsAt` của alert; 4/14 case > 120 s.
   Cộng chặng Alertmanager (`startsAt` → nhận, median 10 s) thì tiêm → mở incident median 105 s; phần chậm nằm ở chặng
   tiêm → `startsAt` (lỗi biểu hiện ra, scrape, `for:` của rule), không ở Alertmanager hay backend. 10 s khớp `group_wait: 10s` của Alertmanager.
@@ -409,7 +536,7 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
 - **Code đã đổi sau b1:** G3-01, G3-02, G3-03, G3-05 đã merge. Regress offline trên chính 14 case này (Hiếu chạy 18/11,
   3 lần mỗi phía, LLM thật): AC@1 trung bình 0.548 (trước G3-02) → 0.619 (sau G3-02) → 0.667 (G3-05), nhưng c06 giảm từ
   3/3 xuống 1/3 ở G3-05. Bản đầu của G3-05 chỉ đạt 0.548; bản merge được sửa dựa trên chính 14 case này nên 0.667 lạc quan. Đây là số trên tập đã tune, không thay số b1 và không phải số báo cáo.
-- **Còn lại:** đợt b2 (purpose `report`) và quiet 8 giờ, tạm hoãn.
+- **Còn lại:** đợt b2 (purpose `report`), tạm hoãn. Quiet 8 giờ xong (`q1`, C.2).
 
 <!-- MVP-13:BEGIN -->
 ## Manual cases (MVP-13)

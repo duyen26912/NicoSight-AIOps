@@ -122,6 +122,7 @@
     "citations": [],
     "recommendation": null,
     "no_action": null,
+    "changes": [],
     "runs": [],
     "cost_usd": 0.03,
     "elapsed_s": 40.0,
@@ -144,6 +145,9 @@
       "created_by": "agent",
       "rationale": "Đảm bảo pod mới khởi động sạch",
       "previous_replicas": null,
+      "from_revision": null,
+      "revision": null,
+      "undo_diff": "",
       "dry_run": {
         "ok": true,
         "output": "deployment.apps/cartservice restarted (server dry run)"

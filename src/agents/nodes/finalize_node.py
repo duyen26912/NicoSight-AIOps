@@ -3,8 +3,9 @@
 - `finalize`: câu trả lời LLM đưa ra ở `reason` (hoặc lời từ chối của guardrail input).
 - `finalize_with_partial`: hết vòng gọi tool → một lời gọi cuối, cấm gọi tool, trả lời bằng dữ kiện đã có (chỉ khi còn
   ngân sách); chạm trần chi phí / model trả sai dạng → không gọi thêm, báo rõ đã đọc được gì.
-- Mọi câu trả lời qua `guardrails.check_output_text` (lộ system prompt / key → chặn). Lượt hỏi / đáp được thêm vào
-  `history` cho câu hỏi sau; context tool của lượt bị bỏ.
+- Mọi câu trả lời qua `guardrails.check_output_text`: lộ system prompt / key → chặn cả câu; số thẻ, CVV, email, token
+  → che (G5-11, lớp thứ hai sau lớp che ở tool). `history` lưu bản đã che. Lượt hỏi / đáp được thêm vào `history` cho
+  câu hỏi sau; context tool của lượt bị bỏ.
 """
 
 from __future__ import annotations
@@ -76,7 +77,7 @@ def make_finalize_node(rt: ChatRuntime, *, partial: bool):
                 answer += f"\n\n_[Trả lời một phần: {note}.]_"
         answer = clean_answer(answer)
         try:
-            guardrails.check_output_text(answer)
+            answer = guardrails.check_output_text(answer)  # che thẻ / CVV / email / token còn sót (G5-11)
         except GuardrailViolation as exc:
             logger.error("chat finalize — câu trả lời bị chặn: %s", exc.detail)
             answer = "Câu trả lời bị chặn vì có thể lộ thông tin nội bộ. Hãy hỏi lại theo cách khác."

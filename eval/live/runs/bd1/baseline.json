@@ -1,0 +1,72 @@
+{
+ "at": "2026-12-03T14:56:11+00:00",
+ "minutes": 30,
+ "signals": {
+  "request_rate": {
+   "frontend": 1.7111111111111108,
+   "productcatalogservice": 14.144444444444444,
+   "recommendationservice": 1.8444444444444443,
+   "checkoutservice": 0.08888888888888888,
+   "emailservice": 0.08888888888888888,
+   "adservice": 1.5111111111111108,
+   "cartservice": 2.5111111111111106,
+   "currencyservice": 9.266666666666666,
+   "shippingservice": 0.7555555555555554,
+   "paymentservice": 0.14444444444444443
+  },
+  "error_ratio": {
+   "frontend": 0.0,
+   "productcatalogservice": 0.0,
+   "recommendationservice": 0.0,
+   "checkoutservice": 0.0,
+   "emailservice": 0.0,
+   "adservice": 0.0,
+   "cartservice": 0.0,
+   "currencyservice": 0.0,
+   "shippingservice": 0.0,
+   "paymentservice": 0.0
+  },
+  "latency_p99_s": {
+   "frontend": 0.06954999999999975,
+   "recommendationservice": 0.017837500000000013,
+   "productcatalogservice": 0.004963057743923546,
+   "checkoutservice": 0.024850000000000004,
+   "adservice": 0.00495,
+   "cartservice": 0.004968821292775665,
+   "currencyservice": 0.004978100428941753,
+   "shippingservice": 0.00495,
+   "emailservice": 0.00495,
+   "paymentservice": 0.00495
+  },
+  "cpu_cores": {
+   "loadgenerator": 0.0055550104819767215,
+   "redis-cart": 0.003013038941805767,
+   "checkoutservice": 0.0011586677769577281,
+   "frontend": 0.016563280332283117,
+   "shippingservice": 0.0010042473352891278,
+   "currencyservice": 0.01064229706481543,
+   "cartservice": 0.006269223506255462,
+   "emailservice": 0.00364622114479031,
+   "adservice": 0.0016614642959800713,
+   "recommendationservice": 0.01299057445739887,
+   "paymentservice": 0.0015836463978453222,
+   "productcatalogservice": 0.0085812997623857
+  },
+  "memory_bytes": {
+   "loadgenerator": 287520768.0,
+   "redis-cart": 11341824.0,
+   "checkoutservice": 20314112.0,
+   "frontend": 31991808.0,
+   "shippingservice": 15052800.0,
+   "currencyservice": 110931968.0,
+   "cartservice": 74272768.0,
+   "emailservice": 37781504.0,
+   "adservice": 109350912.0,
+   "recommendationservice": 37380096.0,
+   "paymentservice": 113981440.0,
+   "productcatalogservice": 30715904.0
+  }
+ },
+ "suspect": false,
+ "incidents_in_window": []
+}

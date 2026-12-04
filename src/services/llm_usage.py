@@ -11,6 +11,9 @@ Ngoài mọi scope → `other`. `asyncio.to_thread` và task con copy contextvar
 
 Ghi sổ KHÔNG BAO GIỜ làm hỏng lời gọi LLM: lỗi DB chỉ log warning và tăng `unrecorded_events()`.
 Không có Postgres (máy dev, CI) → sổ trong bộ nhớ của process (giới hạn `MEMORY_MAX_EVENTS` dòng).
+
+Đọc: `summary(days)` cho `GET /finops/summary`; `chat_cost_today(username)` cho trần chi phí chat theo ngày (G5-15,
+`src/api/chat_budget.py`).
 """
 
 from __future__ import annotations
@@ -108,6 +111,8 @@ class UsageLedger(Protocol):
 
     def events(self, start: datetime, end: datetime) -> list[UsageEvent]: ...
 
+    def chat_cost(self, username: str, start: datetime, end: datetime) -> float: ...
+
 
 class MemoryLedger:
     """Sổ trong bộ nhớ: máy dev / CI không có Postgres. Mất khi restart."""
@@ -125,6 +130,11 @@ class MemoryLedger:
     def events(self, start: datetime, end: datetime) -> list[UsageEvent]:
         with self._lock:
             return [e for e in self._events if start <= e.at < end]
+
+    def chat_cost(self, username: str, start: datetime, end: datetime) -> float:
+        with self._lock:
+            return sum(e.cost_usd for e in self._events
+                       if e.component == "chat" and e.username == username and start <= e.at < end)
 
 
 _COLUMNS = ("at", "kind", "component", "model", "input_tokens", "cached_input_tokens", "output_tokens", "cost_usd",
@@ -152,6 +162,15 @@ class PostgresLedger:
                 f"SELECT {', '.join(_COLUMNS)} FROM llm_usage WHERE at >= %s AND at < %s ORDER BY at, id", (start, end)
             ).fetchall()
         return [UsageEvent(**dict(zip(_COLUMNS, r, strict=True))) for r in rows]
+
+    def chat_cost(self, username: str, start: datetime, end: datetime) -> float:
+        """Một SUM trên index `llm_usage_chat_user_at` (migration 007), không kéo từng dòng về."""
+        with self.database.transaction() as conn:
+            row = conn.execute(
+                "SELECT COALESCE(SUM(cost_usd), 0) FROM llm_usage "
+                "WHERE component = 'chat' AND username = %s AND at >= %s AND at < %s", (username, start, end)
+            ).fetchone()
+        return float(row[0]) if row else 0.0
 
 
 _memory = MemoryLedger()
@@ -270,6 +289,18 @@ def window(now: datetime, days: int, offset_hours: int) -> tuple[datetime, datet
     first = local_today - timedelta(days=days - 1)
     start = datetime(first.year, first.month, first.day, tzinfo=tz)
     return start, now, tz
+
+
+def chat_cost_today(username: str, *, now: datetime | None = None, settings: Settings | None = None,
+                    ledger: UsageLedger | None = None) -> tuple[float, datetime]:
+    """Chi phí chat của `username` từ 0 giờ địa phương hôm nay tới `now` (G5-15) và mốc 0 giờ hôm sau (lúc trần mở lại).
+
+    Chỉ component `chat`: RCA / embedding nạp tri thức / `other` không tính (RCA có trần riêng mỗi incident)."""
+    s = settings or get_settings()
+    now = now or datetime.now(UTC)
+    start, _, _ = window(now, 1, s.finops_utc_offset_hours)
+    cost = (ledger or get_usage_ledger(s)).chat_cost(username, start, now + timedelta(microseconds=1))
+    return round(cost, 6), start + timedelta(days=1)
 
 
 def summarize(events: list[UsageEvent], *, now: datetime, days: int, settings: Settings, storage: str) -> FinOpsSummary:

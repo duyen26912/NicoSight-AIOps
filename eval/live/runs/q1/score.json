@@ -1,0 +1,17 @@
+{
+ "batch": "q1",
+ "quiet": {
+  "start": "2026-12-03T08:19:33.705565+00:00",
+  "end": "2026-12-03T16:20:14.282217+00:00",
+  "hours": 8.011,
+  "complete": true,
+  "chaos_violations": 0,
+  "gaps": 0,
+  "backend_changes": 0,
+  "image": "ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:sha-29cf2b61c02b711b5adf6f53bfccfe93013aa69b",
+  "incidents": [],
+  "fp_per_8h": 0.0,
+  "mem_min_mb": 2387,
+  "load_max": 1.59
+ }
+}

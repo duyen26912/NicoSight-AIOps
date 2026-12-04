@@ -25,7 +25,7 @@ OLD_KNOWN_EDGES = (
     ("checkoutservice", "productcatalogservice"), ("checkoutservice", "shippingservice"),
     ("recommendationservice", "productcatalogservice"), ("cartservice", "redis-cart"),
 )
-ALL_ACTIONS = frozenset({"rollout_restart", "scale", "delete_pod"})
+ALL_ACTIONS = frozenset({"rollout_restart", "scale", "delete_pod", "rollout_undo"})  # G5-27: + rollout_undo
 OLD_PROTECTED = {"loadgenerator": ALL_ACTIONS, "redis-cart": frozenset({"scale", "delete_pod"})}
 OB_SERVICES = {n for e in OLD_KNOWN_EDGES for n in e} - {"user"} | {"loadgenerator", "Online Boutique", "boutique"}
 
@@ -108,8 +108,10 @@ def test_generic_prompt_has_no_online_boutique_names(use_profile, name):
     out = render_app_context(load_prompt(name))
     assert "ứng dụng microservice (namespace `shop`). " in out
     assert "{{" not in out.replace("{{tools}}", "").replace("{{protocol}}", "").replace(
-        "{{max_iterations}}", "").replace("{{max_calls_per_round}}", "")
-    leaked = sorted(s for s in OB_SERVICES if s in out)
+        "{{max_iterations}}", "").replace("{{max_calls_per_round}}", "").replace("{{changes_rule}}", "").replace(
+        "{{memory_rule}}", "")
+    rules = load_prompt("rca_changes_rule.md") + load_prompt("rca_memory_rule.md")  # G5-26.2, G5-29.1
+    leaked = sorted(s for s in OB_SERVICES if s in out + rules)
     assert leaked == [], leaked
     assert "## Hiểu biết về telemetry của hệ thống này\n\n- Alert latency" in out  # bỏ cả dòng placeholder
 

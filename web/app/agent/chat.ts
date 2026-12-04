@@ -31,6 +31,13 @@ export const RATE_LIMITED_MESSAGE = "Bạn đang hỏi quá nhanh hoặc đã h�
 
 export const isRateLimited = (e: { status: number; code: string }): boolean => e.status === 429 || e.code === "RATE_LIMITED";
 
+/** Câu hiện khi bị 429: thông điệp của backend (quá số câu / phút, G5-11; hết trần chi phí hôm nay kèm giờ mở lại,
+ * G5-15), backend không gửi thông điệp thì câu chung. */
+export const rateLimitedText = (e: { message?: string }): string => {
+  const m = e.message?.trim();
+  return m && !/^HTTP \d+$/.test(m) ? m : RATE_LIMITED_MESSAGE;
+};
+
 const call = (name: string, args: ChatToolCall["args"], error: ChatToolError | null = null): ChatToolCall => ({
   name,
   args,

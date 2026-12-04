@@ -79,7 +79,8 @@ Fault scenarios (`manifests/chaos-examples/`):
 | `make chaos-partition` | (2026-11-13) checkout ↛ payment 4m: PlaceOrder hangs to the 30s deadline, checkout/payment error ratio 100%, orders/min 6.9→2.9, frontend 5xx ~0.7%. Nothing fires for ~2 min, then latency + errors on checkout (critical). Both pods healthy |
 | `make chaos-podfail` | (2026-11-13) recommendationservice pod-failure 3m: PodNotReady + PodRestarting right away, error ratio 100% (critical), TrafficDrop on productcatalog (side effect). Frontend degrades gracefully (almost no 5xx). Pod takes ~3 min after clear to become Ready again |
 | `make chaos-list` | list every scenario |
-| `make chaos-clear` | stop all faults |
+| (nút F10) `productcatalog-bad-deploy` | (G5-26.3) không phải Chaos Mesh: thêm env `EXTRA_LATENCY=400ms` cho productcatalogservice → rollout mới, hiện trong sổ thay đổi; chỉ tiêm từ dashboard (dùng `chaos-injector`, quyền `get, patch` đúng Deployment này), tự hoàn tác sau 10 phút |
+| `make chaos-clear` | stop all faults (G5-26.3: cũng bỏ `EXTRA_LATENCY` và label `aiops.itops03/fault-*` của deploy lỗi nếu có) |
 | `make alerts` | what the webhook received |
 
 ## CD: backend + dashboard lên k3s (GitHub Actions + self-hosted runner)

@@ -42,7 +42,7 @@ aiops-db-migrate:  ## migration as aiops_app; operator kubeconfig, not CD
 	bash ./scripts/aiops-db-migrate.sh "$(IMAGE)"
 
 .PHONY: render drift-check alerts dashboards up tools namespaces secrets charts boutique rbac monitoring wait status verify urls \
-        aiops aiops-public aiops-secrets aiops-llm-secret aiops-auth-secret aiops-demo-login aiops-turnstile-secret aiops-webhook-secret aiops-webhook aiops-langfuse-secret aiops-notify-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
+        aiops aiops-public aiops-secrets aiops-llm-secret aiops-auth-secret aiops-demo-login aiops-turnstile-secret aiops-webhook-secret aiops-webhook aiops-changes-secret aiops-langfuse-secret aiops-notify-secret aiops-db-secret aiops-db aiops-db-backup aiops-db-backups aiops-db-restore aiops-db-psql kubeconfigs deployer-kubeconfig ghcr-pull-secret chaos-list chaos-clear down push remote-up $(addprefix chaos-,$(foreach c,$(CHAOS),$(word 1,$(subst :, ,$(c)))))
 
 up: tools namespaces secrets charts boutique rbac monitoring dashboards aiops-db aiops wait status
 	@echo; echo "Environment ready. 'make urls' for endpoints, 'make verify' for checks."
@@ -218,6 +218,10 @@ aiops-webhook-secret:
 aiops-webhook: aiops-webhook-secret
 	cd helm && helmfile -l name=kps sync
 
+# Sổ thay đổi (G5-26.1): token webhook POST /api/v1/changes, Secret aiops-changes (tuỳ chọn, không nằm trong `make up`).
+aiops-changes-secret:
+	@./scripts/aiops-secrets.sh changes
+
 # Langfuse Cloud (G3-10): Secret aiops-langfuse từ dotenv trên stdin, chỉ khuathieu-server + production (không nằm trong `make up`).
 #   ssh khuathieu-server 'make -C ~/doan/infra aiops-langfuse-secret' < langfuse-staging.env
 aiops-langfuse-secret:
@@ -278,6 +282,11 @@ chaos-list:
 	@for c in $(CHAOS); do printf '  make chaos-%-10s %s\n' "$${c%%:*}" "$(CHAOS_DIR)/$${c#*:}.yaml"; done
 chaos-clear:
 	$(KUBECTL) -n $(APP_NAMESPACE) delete schedules.chaos-mesh.org,stresschaos,networkchaos,podchaos,iochaos,httpchaos,timechaos --all
+	@# G5-26.3: hoàn tác kịch bản deploy lỗi của nút F10 (bỏ biến env + label của dashboard; không có thì không đổi gì)
+	@if [ "$(WITH_BOUTIQUE)" = 1 ] && $(KUBECTL) -n $(APP_NAMESPACE) get deploy/productcatalogservice -o jsonpath='{.spec.template.spec.containers[0].env[*].name}' 2>/dev/null | grep -qw EXTRA_LATENCY; then \
+	  $(KUBECTL) -n $(APP_NAMESPACE) set env deploy/productcatalogservice EXTRA_LATENCY- && \
+	  $(KUBECTL) -n $(APP_NAMESPACE) label deploy/productcatalogservice aiops.itops03/fault-id- aiops.itops03/fault-scenario- aiops.itops03/fault-by- aiops.itops03/fault-at- >/dev/null; \
+	fi
 
 alerts:   ## recent alerts received by the webhook sink/backend
 	@$(KUBECTL) get --raw /api/v1/namespaces/aiops/services/aiops-backend:8000/proxy/api/v1/alerts | python3 -c 'import json,sys; [print(a["received_at"], a["status"].ljust(8), str(a["severity"]).ljust(8), str(a["service"]).ljust(22), a["alertname"]) for a in json.load(sys.stdin)]'

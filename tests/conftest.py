@@ -29,6 +29,16 @@ from src.agents.llm_client import LLMReply
 pytest_plugins = ["tests.fixtures.postgres"]
 
 
+@pytest.fixture(autouse=True)
+def _reset_chat_rate_limit():
+    """G5-11: bộ đếm rate limit chat là global trong tiến trình; mỗi test bắt đầu với 0 lượt."""
+    from src.api.rate_limit import chat_limiter
+
+    chat_limiter.reset()
+    yield
+    chat_limiter.reset()
+
+
 class ScriptedChat:
     """LLM giả cho agent chat (G5-06): phát lần lượt các reply cho sẵn, ghi lại messages mỗi lần gọi.
 

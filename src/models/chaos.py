@@ -1,8 +1,10 @@
 """Nút tạo sự cố cho giám khảo (F10) — contract MVP-02, hiện thực ở MVP-09.
 
-Danh mục cố định 7 kịch bản; `id` trùng tên file `infra/manifests/chaos-examples/<id>.yaml`
-(test kiểm tra). Chỉ namespace `boutique`, 1 lần / 5 phút / tài khoản, tự xoá sau 10 phút,
-reset chỉ Team Lead.
+Danh mục cố định: 7 kịch bản Chaos Mesh (`kind="chaos_mesh"`, `id` trùng tên file
+`infra/manifests/chaos-examples/<id>.yaml`, test kiểm tra) + 1 kịch bản deploy lỗi (`kind="deploy"`, G5-26.3:
+đổi Deployment thật, không tạo object Chaos Mesh; đặc tả ở `src/services/chaos.py: DEPLOY_FAULTS`). Track C gốc
+chỉ dùng 7 kịch bản Chaos Mesh (`ORIGINAL_SCENARIOS`); kịch bản deploy báo cáo riêng.
+Chỉ namespace `boutique`, 1 lần / 5 phút / tài khoản, tự xoá / hoàn tác sau 10 phút, reset chỉ Team Lead.
 """
 
 from __future__ import annotations
@@ -22,7 +24,9 @@ ScenarioId = Literal[
     "redis-network-loss",
     "checkout-payment-partition",
     "recommendation-pod-failure",
+    "productcatalog-bad-deploy",
 ]
+ScenarioKind = Literal["chaos_mesh", "deploy"]
 
 CHAOS_TTL_MINUTES = 10
 CHAOS_COOLDOWN_MINUTES = 5
@@ -34,6 +38,7 @@ class ChaosScenario(BaseModel):
     target: str = Field(..., description="Deployment bị tiêm lỗi (nhãn đúng để chấm live)")
     fault_type: FaultType
     description: str
+    kind: ScenarioKind = Field("chaos_mesh", description="chaos_mesh: object Chaos Mesh; deploy: đổi Deployment thật (G5-26.3)")
 
 
 CHAOS_SCENARIOS: tuple[ChaosScenario, ...] = (
@@ -51,7 +56,13 @@ CHAOS_SCENARIOS: tuple[ChaosScenario, ...] = (
                   fault_type="loss", description="Cắt mạng checkout → payment, đặt hàng thất bại"),
     ChaosScenario(id="recommendation-pod-failure", title="Recommendation ngừng chạy", target="recommendationservice",
                   fault_type="pod_failure", description="Mọi pod recommendation không phục vụ trong 3 phút"),
+    ChaosScenario(id="productcatalog-bad-deploy", title="Deploy lỗi Product catalog", target="productcatalogservice",
+                  fault_type="delay", kind="deploy",
+                  description="Bản deploy mới thêm cấu hình làm mỗi lệnh gọi chậm thêm 400ms (đổi Deployment thật, "
+                              "hiện trong sổ thay đổi); tự hoàn tác sau 10 phút"),
 )
+# 7 kịch bản Track C gốc (PRD §9 Live); kịch bản deploy (G5-26.3) đo và báo cáo riêng.
+ORIGINAL_SCENARIOS: tuple[ChaosScenario, ...] = tuple(s for s in CHAOS_SCENARIOS if s.kind == "chaos_mesh")
 
 
 class ChaosRequest(BaseModel):
@@ -79,4 +90,5 @@ class ChaosStatus(BaseModel):
     cooldown_until: datetime | None = None
     external: list[str] = Field(
         default_factory=list,
-        description="Sự cố Chaos Mesh trong boutique tạo ngoài dashboard (make chaos-*) còn hiệu lực, vd. NetworkChaos/x; khoá nút tạo")
+        description="Sự cố trong boutique tạo ngoài dashboard còn hiệu lực: object Chaos Mesh (make chaos-*), vd. "
+                    "NetworkChaos/x, hoặc Deployment đang mang cấu hình của kịch bản deploy lỗi; khoá nút tạo")

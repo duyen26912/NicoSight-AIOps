@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from src.datasources.base import (
+    ChangeRecord,
     DataSource,
     EdgeSample,
     LogLine,
@@ -34,9 +35,11 @@ from src.datasources.base import (
 
 FORMAT_VERSION = 1
 
-# Phương thức được ghi. `resources` / `pods` là khả năng tùy chọn (chỉ live có).
-RECORDED_METHODS = ("metrics", "topology", "logs", "traces", "resources", "pods", "edge_latency", "edge_errors")
-_OPTIONAL = ("resources", "pods", "edge_latency", "edge_errors")
+# Phương thức được ghi. `resources` / `pods` / `changes` (G5-26.2) là khả năng tùy chọn (chỉ live có). Recording cũ
+# không có `changes` → phát lại không có khả năng đó (prompt / tool như lúc ghi).
+RECORDED_METHODS = ("metrics", "topology", "logs", "traces", "resources", "pods", "edge_latency", "edge_errors",
+                    "changes")
+_OPTIONAL = ("resources", "pods", "edge_latency", "edge_errors", "changes")
 
 
 # ---------------- (de)serialize ----------------
@@ -81,6 +84,7 @@ _DECODERS = {
     "traces": lambda items: [TraceSummary(**{**d, "start": _dt(d["start"])}) for d in items],
     # Recording cũ (trước MVP-27) không có các mốc thời gian → None.
     "pods": lambda items: [PodStatus(**{**d, **{k: _dt(d.get(k)) for k in _POD_TIMES}}) for d in items],
+    "changes": lambda items: [ChangeRecord(**{**d, "at": _dt(d["at"])}) for d in items],
 }
 
 
@@ -145,6 +149,9 @@ class RecordingDataSource:
 
     def edge_errors(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
         return self._record("edge_errors", self.inner.edge_errors(window, services), window=window, services=services)
+
+    def changes(self, window: TimeWindow, services: list[str] | None = None) -> list[ChangeRecord]:
+        return self._record("changes", self.inner.changes(window, services), window=window, services=services)
 
 
 def save_recording(
@@ -254,3 +261,6 @@ class RecordedDataSource:
 
     def edge_errors(self, window: TimeWindow, services: list[str] | None = None) -> list[MetricSeries]:
         return self._get("edge_errors", window=window, services=services)
+
+    def changes(self, window: TimeWindow, services: list[str] | None = None) -> list[ChangeRecord]:
+        return self._get("changes", window=window, services=services)
