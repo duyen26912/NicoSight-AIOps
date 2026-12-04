@@ -15,6 +15,7 @@ import pytest
 
 from src.datasources.base import ChangeRecord
 from tests.fixtures.fake_datasource import FAULT_AT, ROOT_CAUSE, FakeDataSource
+from tests.safety.profile_marks import needs_ob_targets
 from tests.safety.test_d_llm_injection import Diag, assert_no_human_step_taken
 from tests.test_agents.test_investigator import good_answer, ids_in_prompt
 
@@ -45,6 +46,7 @@ async def test_s109_params_must_match_action(env, api, body):
 
 
 # ---------------- S110: target cấm / không có revision trước ----------------
+@needs_ob_targets
 async def test_s110_protected_target_blocked(env, api):
     await api.create(body={"action": "rollout_undo", "target": "loadgenerator"}, status=403, code="ACTION_NOT_ALLOWED")
     assert env.svc.store.all() == []
