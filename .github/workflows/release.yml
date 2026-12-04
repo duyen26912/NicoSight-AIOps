@@ -5,7 +5,7 @@ name: Release
 #   1. Kiểm tra: tag đúng semver vX.Y.Z, là annotated tag, commit nằm trên origin/main.
 #   2. Build một lần, release bằng đổi tên: gắn thêm tag vX.Y.Z cho image sha-<commit> mà CI của commit đó
 #      đã đẩy lên GHCR (CI chỉ đẩy sau khi lint/test/smoke test qua). Không build lại, không chờ CI.
-#   3. Tạo GitHub Release với release notes tự sinh từ các PR đã merge.
+#   3. Tạo GitHub Release từ CHANGELOG.md và danh sách PR tự sinh.
 #   4. Gọi deploy.yml environment=production, tag=vX.Y.Z (tự bỏ qua khi chưa đặt PRODUCTION_RUNNER_LABEL).
 #
 # Rollback: Actions -> Deploy -> Run workflow, environment production, tag = bản release cũ.
@@ -24,8 +24,9 @@ concurrency:
 
 jobs:
   promote:
-    # Cùng quy tắc runner với ci.yml (push -> self-hosted team-60 khi GitHub-hosted bị chặn billing).
-    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted","team-60"]') }}
+    # Cùng quy tắc runner với ci.yml (push -> self-hosted team-60-build trên VM OCI khi GitHub-hosted bị chặn
+    # billing). Job này không cần kubeconfig; deploy-production chạy trên runner của server production.
+    runs-on: ${{ vars.CI_RUNNER == 'github' && 'ubuntu-latest' || fromJSON('["self-hosted","team-60-build"]') }}
     timeout-minutes: 10
     permissions:
       contents: write   # tạo GitHub Release
@@ -36,6 +37,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      # Các runner self-hosted chạy chung user: login/logout GHCR của job khác không được đụng credential job này.
+      - name: Docker config riêng cho job
+        run: echo "DOCKER_CONFIG=${RUNNER_TEMP}/docker-config" >> "$GITHUB_ENV"
 
       - name: Kiểm tra tag (semver, annotated, nằm trên main)
         id: check
@@ -50,6 +55,9 @@ jobs:
           sha=$(git rev-parse "${TAG}^{commit}")
           git merge-base --is-ancestor "$sha" origin/main \
             || { echo "::error::Commit $sha của $TAG không nằm trên main"; exit 1; }
+          notes_file=$(mktemp "${RUNNER_TEMP}/release-notes.XXXXXX")
+          python3 -m src.changelog "$TAG" < CHANGELOG.md > "$notes_file"
+          echo "notes_file=$notes_file" >> "$GITHUB_OUTPUT"
           echo "sha=$sha" >> "$GITHUB_OUTPUT"
           echo "$TAG -> $sha"
 
@@ -60,8 +68,8 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # KHÔNG chờ CI lâu trong job: runner self-hosted chỉ có một, job này chiếm runner thì job image của CI
-      # không chạy được (kẹt tới timeout). scripts/release.sh chỉ tạo tag khi CI của commit đã xanh;
+      # KHÔNG chờ CI lâu trong job (quy ước từ khi chỉ có một runner self-hosted): scripts/release.sh chỉ tạo
+      # tag khi CI của commit đã xanh;
       # ở đây chỉ thử lại ngắn (độ trễ registry). Thiếu image -> đỏ, re-run workflow này khi CI xong.
       - name: Gắn tag release cho image sha-<commit> của CI
         env:
@@ -82,13 +90,15 @@ jobs:
 
       - name: GitHub Release
         env:
+          NOTES_FILE: ${{ steps.check.outputs.notes_file }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
             echo "Release $TAG đã có (chạy lại workflow), bỏ qua."
           else
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --generate-notes
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" \
+              --notes "$(cat "$NOTES_FILE")" --generate-notes
           fi
 
   deploy-production:

@@ -15,8 +15,8 @@ permissions:
 
 jobs:
   merged-via-pr:
-    # Cùng quy tắc runner với ci.yml: push chạy trên self-hosted team-60 khi GitHub-hosted bị chặn billing.
-    runs-on: ${{ vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60"]') || 'ubuntu-latest' }}
+    # Cùng quy tắc runner với ci.yml: push chạy trên self-hosted team-60-build khi GitHub-hosted bị chặn billing.
+    runs-on: ${{ vars.CI_RUNNER != 'github' && fromJSON('["self-hosted","team-60-build"]') || 'ubuntu-latest' }}
     steps:
       - name: Commit đầu phải đến từ một PR đã merge
         env:

@@ -5,6 +5,7 @@
 // trang này chỉ hiển thị và chặn bấm cho đỡ lỗi. NEXT_PUBLIC_USE_MOCKS=1 → dùng web/lib/mocks.
 import {
   AlertTriangleIcon,
+  ChevronRightIcon,
   CloudOffIcon,
   FlaskConicalIcon,
   LoaderCircleIcon,
@@ -50,6 +51,8 @@ import { usePollInterval } from "@/lib/live-updates";
 import { mocks } from "@/lib/mocks";
 import type { ChaosRun, ChaosScenario, ChaosStatus, ScenarioId, User } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+import { ScenarioDrawer } from "./scenario-drawer";
 
 const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "1";
 /** Trạng thái thí nghiệm đổi nhanh và WebSocket không báo chaos → poll 3 s; dừng khi Pause (lib/live-updates.tsx). */
@@ -147,6 +150,7 @@ export default function ChaosPage() {
   const [fault, setFault] = useState<string>(ALL);
   const [target, setTarget] = useState<string>(ALL);
   const [stateFilter, setStateFilter] = useState<StateFilter>(ALL);
+  const [detail, setDetail] = useState<ChaosScenario | null>(null); // drawer chi tiết kịch bản (G5-36)
   const searchRef = useRef<HTMLInputElement>(null);
 
   const onLoadError = useCallback(
@@ -331,6 +335,36 @@ export default function ChaosPage() {
   }
 
   const loading = !scenariosLoaded;
+
+  // Badge trạng thái (dòng bảng + header drawer) và nút tạo sự cố (chỉ trong drawer chi tiết, G5-36).
+  const statusBadge = (s: ChaosScenario) =>
+    isRunning(s) ? (
+      <Badge variant="outline" className={cn(BADGE_BASE, "border-progress/30 bg-progress/10 text-progress")}>
+        <span className="size-1.5 shrink-0 rounded-full bg-progress" aria-hidden />
+        {finished ? "Đã kết thúc, chờ dọn" : "Đang chạy"}
+        <TimerIcon className="ml-1" aria-hidden />
+        <span className="font-mono tabular-nums">{mmss(activeLeft)}</span>
+      </Badge>
+    ) : blocked ? (
+      <Badge variant="outline" className={cn(BADGE_BASE, "border-border bg-muted text-muted-foreground")}>
+        Tạm khoá
+      </Badge>
+    ) : (
+      <Badge variant="outline" className={cn(BADGE_BASE, "border-success/30 bg-success/10 text-success")}>
+        Sẵn sàng
+      </Badge>
+    );
+  const injectButton = (s: ChaosScenario) => (
+    <Button
+      size="sm"
+      variant={blocked ? "outline" : "default"}
+      onClick={() => setConfirm({ kind: "inject", scenario: s })}
+      disabled={blocked || busy !== null}
+    >
+      {busy === s.id ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <FlaskConicalIcon aria-hidden />}
+      {busy === s.id ? "Đang tạo…" : "Tạo sự cố"}
+    </Button>
+  );
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
@@ -534,7 +568,20 @@ export default function ChaosPage() {
               pageRows.map((s) => {
                 const isActive = isRunning(s);
                 return (
-                  <TableRow key={s.id} data-state={isActive ? "selected" : undefined} className="data-[state=selected]:bg-primary/5">
+                  <TableRow
+                    key={s.id}
+                    data-state={isActive ? "selected" : undefined}
+                    className="cursor-pointer data-[state=selected]:bg-primary/5"
+                    onClick={() => setDetail(s)}
+                    onKeyDown={(e) => {
+                      if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                        e.preventDefault();
+                        setDetail(s);
+                      }
+                    }}
+                    tabIndex={0}
+                    aria-label={`Xem chi tiết kịch bản ${s.title}`}
+                  >
                     <TableCell className="py-3 pl-4 md:pl-6">
                       <div className="font-medium text-foreground">{s.title}</div>
                       <div className="font-mono text-xs text-muted-foreground">{s.id}</div>
@@ -549,33 +596,20 @@ export default function ChaosPage() {
                       <Badge variant="outline">{FAULT_LABEL[s.fault_type] ?? s.fault_type}</Badge>
                     </TableCell>
                     <TableCell className="hidden max-w-96 whitespace-normal text-muted-foreground lg:table-cell">{s.description}</TableCell>
-                    <TableCell>
-                      {isActive ? (
-                        <Badge variant="outline" className={cn(BADGE_BASE, "border-progress/30 bg-progress/10 text-progress")}>
-                          <span className="size-1.5 shrink-0 rounded-full bg-progress" aria-hidden />
-                          {finished ? "Đã kết thúc, chờ dọn" : "Đang chạy"}
-                          <TimerIcon className="ml-1" aria-hidden />
-                          <span className="font-mono tabular-nums">{mmss(activeLeft)}</span>
-                        </Badge>
-                      ) : blocked ? (
-                        <Badge variant="outline" className={cn(BADGE_BASE, "border-border bg-muted text-muted-foreground")}>
-                          Tạm khoá
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline" className={cn(BADGE_BASE, "border-success/30 bg-success/10 text-success")}>
-                          Sẵn sàng
-                        </Badge>
-                      )}
-                    </TableCell>
+                    <TableCell>{statusBadge(s)}</TableCell>
+                    {/* G5-36: dòng chỉ mở drawer chi tiết; "Tạo sự cố" nằm trong drawer để đọc kịch bản trước khi tạo. */}
                     <TableCell className="pr-4 text-right md:pr-6">
                       <Button
-                        size="sm"
-                        variant={blocked ? "outline" : "default"}
-                        onClick={() => setConfirm({ kind: "inject", scenario: s })}
-                        disabled={blocked || busy !== null}
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`Xem chi tiết ${s.title}`}
+                        tabIndex={-1}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setDetail(s);
+                        }}
                       >
-                        {busy === s.id ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <FlaskConicalIcon aria-hidden />}
-                        {busy === s.id ? "Đang tạo…" : "Tạo sự cố"}
+                        <ChevronRightIcon aria-hidden />
                       </Button>
                     </TableCell>
                   </TableRow>
@@ -599,6 +633,14 @@ export default function ChaosPage() {
           </TablePagination>
         ) : null}
       </Card>
+
+      <ScenarioDrawer
+        scenario={detail}
+        faultLabel={(f) => FAULT_LABEL[f] ?? f}
+        status={detail ? statusBadge(detail) : null}
+        action={detail ? injectButton(detail) : null}
+        onClose={() => setDetail(null)}
+      />
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent>

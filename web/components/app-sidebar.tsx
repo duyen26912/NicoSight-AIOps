@@ -1,14 +1,17 @@
 "use client";
 
-// Sidebar chính (kiểu Langfuse): logo NicoSight; menu theo nhóm (Tổng quan / Vận hành), mục đang chọn nền xám nhạt chữ đậm,
-// badge số incident đang mở; cuối sidebar: Help & Support và menu Tài khoản (Cài đặt, Đăng xuất).
+// Sidebar chính (kiểu Langfuse): logo NicoSight; menu theo nhóm (Tổng quan / Vận hành / Quản trị / Thử nghiệm, G5-36),
+// Mục đang chọn nền xám nhạt chữ đậm, badge số incident đang mở và số chờ duyệt.
+// Cuối sidebar: Có gì mới, Trợ giúp và menu Tài khoản (Cài đặt, Đăng xuất).
 // Thu gọn về icon trên desktop (nút trên đầu sidebar hoặc Ctrl/⌘+B), thành Sheet trên mobile.
-import { AlignJustifyIcon, ChevronsUpDownIcon, CircleHelpIcon, LogOutIcon, SidebarCloseIcon } from "lucide-react";
+import { AlignJustifyIcon, ChevronsUpDownIcon, CircleHelpIcon, HistoryIcon, LogOutIcon, SidebarCloseIcon } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
+import { Suspense } from "react";
 
-import { HELP_URL, isNavActive, LAB_NAV, NAV_GROUPS, SETTINGS_NAV, type NavItem } from "@/components/app-nav";
+import { HELP_URL, isNavActive, NAV_GROUPS, SETTINGS_NAV, type NavItem } from "@/components/app-nav";
 import { BrandMark } from "@/components/brand-logo";
+import { ChangelogDrawer } from "@/components/changelog-drawer";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -112,37 +115,68 @@ function CollapseButton() {
   );
 }
 
-export function AppSidebar({ openIncidents }: { openIncidents: number | null }) {
-  const pathname = usePathname();
-  const { isMobile, setOpenMobile } = useSidebar();
-  const { user } = useAuth();
-  const closeMobile = () => isMobile && setOpenMobile(false);
+type Counts = { openIncidents: number | null; awaitingApproval: number | null };
 
+const BADGE_CLASS: Record<NonNullable<NavItem["badge"]>, string> = {
+  openIncidents: "bg-critical text-critical-foreground peer-hover/menu-button:text-critical-foreground peer-data-active/menu-button:text-critical-foreground",
+  awaitingApproval: "bg-warning text-warning-foreground peer-hover/menu-button:text-warning-foreground peer-data-active/menu-button:text-warning-foreground",
+};
+const BADGE_LABEL: Record<NonNullable<NavItem["badge"]>, string> = {
+  openIncidents: "incident đang mở",
+  awaitingApproval: "incident chờ duyệt đề xuất",
+};
+
+/** Các nhóm menu. `search` null: chưa đọc được query (lúc prerender) → mục sáng theo đường dẫn. */
+function NavGroups({ counts, search, onNavigate }: { counts: Counts; search: URLSearchParams | null; onNavigate: () => void }) {
+  const pathname = usePathname();
   const navItem = (item: NavItem) => {
-    const active = isNavActive(item.href, pathname);
-    const count = item.badge === "openIncidents" ? openIncidents : null;
+    const active = isNavActive(item.href, pathname, search);
+    const count = item.badge ? counts[item.badge] : null;
     return (
       <SidebarMenuItem key={item.href} className={RAIL_ITEM}>
         <SidebarMenuButton
           isActive={active}
           tooltip={item.label}
           className={`${ITEM} ${ACTIVE}`}
-          render={<Link href={item.href} aria-current={active ? "page" : undefined} onClick={closeMobile} />}
+          render={<Link href={item.href} aria-current={active ? "page" : undefined} onClick={onNavigate} />}
         >
           <item.icon />
           <span>{item.label}</span>
         </SidebarMenuButton>
-        {count ? (
-          <SidebarMenuBadge
-            className="top-2! right-2.5 rounded-full bg-critical px-1.5 text-critical-foreground peer-hover/menu-button:text-critical-foreground peer-data-active/menu-button:text-critical-foreground"
-            aria-label={`${count} incident đang mở`}
-          >
+        {count && item.badge ? (
+          <SidebarMenuBadge className={cn("top-2! right-2.5 rounded-full px-1.5", BADGE_CLASS[item.badge])} aria-label={`${count} ${BADGE_LABEL[item.badge]}`}>
             {count}
           </SidebarMenuBadge>
         ) : null}
       </SidebarMenuItem>
     );
   };
+  return NAV_GROUPS.map((group) => (
+    <div key={group.label ?? "home"}>
+      <SidebarGroup className={cn("px-3 py-1 group-data-[collapsible=icon]:py-0", RAIL_PX)}>
+        {group.label ? (
+          <SidebarGroupLabel className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase group-data-[collapsible=icon]:hidden">
+            {group.label}
+          </SidebarGroupLabel>
+        ) : null}
+        <SidebarGroupContent>
+          <SidebarMenu className="gap-1">{group.items.map(navItem)}</SidebarMenu>
+        </SidebarGroupContent>
+      </SidebarGroup>
+    </div>
+  ));
+}
+
+/** Đọc query để mục "Duyệt đề xuất" sáng đúng; useSearchParams cần Suspense (fallback: theo đường dẫn). */
+function NavGroupsWithSearch(props: { counts: Counts; onNavigate: () => void }) {
+  return <NavGroups {...props} search={useSearchParams()} />;
+}
+
+export function AppSidebar({ counts }: { counts: Counts }) {
+  const { isMobile, setOpenMobile } = useSidebar();
+  const pathname = usePathname();
+  const { user } = useAuth();
+  const closeMobile = () => isMobile && setOpenMobile(false);
 
   return (
     <Sidebar collapsible="icon">
@@ -168,26 +202,20 @@ export function AppSidebar({ openIncidents }: { openIncidents: number | null }) 
       {/* Mở rộng: giữa các nhóm không có đường kẻ, chỉ có nhãn nhóm.
           Thu gọn: nhãn nhóm ẩn, mọi icon cách đều nhau 4px, không có khoảng trống riêng giữa các nhóm. */}
       <SidebarContent className="gap-2 pt-2 group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:overflow-auto group-data-[collapsible=icon]:pt-4">
-        {NAV_GROUPS.map((group) => (
-          <div key={group.label}>
-            <SidebarGroup className={cn("px-3 py-1 group-data-[collapsible=icon]:py-0", RAIL_PX)}>
-              <SidebarGroupLabel className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase group-data-[collapsible=icon]:hidden">
-                {group.label}
-              </SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu className="gap-1">
-                  {group.items.map(navItem)}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          </div>
-        ))}
+        <Suspense fallback={<NavGroups counts={counts} search={null} onNavigate={closeMobile} />}>
+          <NavGroupsWithSearch counts={counts} onNavigate={closeMobile} />
+        </Suspense>
       </SidebarContent>
 
-      {/* Cuối sidebar: công cụ thử nghiệm (LAB_NAV), Trợ giúp và menu Tài khoản (Cài đặt, Đăng xuất). */}
+      {/* Cuối sidebar: Có gì mới, Trợ giúp và menu Tài khoản (Cài đặt, Đăng xuất). Chaos chuyển lên nhóm Thử nghiệm (G5-36). */}
       <SidebarFooter className={cn("px-3 pt-3 pb-5", RAIL_PX)}>
         <SidebarMenu className="gap-1">
-          {LAB_NAV.map(navItem)}
+          <SidebarMenuItem className={RAIL_ITEM}>
+            <ChangelogDrawer trigger={<SidebarMenuButton tooltip="Có gì mới" className={ITEM} />}>
+              <HistoryIcon aria-hidden />
+              <span>Có gì mới</span>
+            </ChangelogDrawer>
+          </SidebarMenuItem>
           <SidebarMenuItem className={RAIL_ITEM}>
             <SidebarMenuButton
               tooltip="Trợ giúp"

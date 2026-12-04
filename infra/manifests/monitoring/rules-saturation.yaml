@@ -1,6 +1,7 @@
 # Saturation / lifecycle alerts for the monitored workload.
 # Every alert carries `service` so the backend can map it onto the topology.
 # OB containers are all named "server", so `service` is derived from the pod name.
+# Severity theo G5-37 (xem rules-golden-signals.yaml): error = SEV1 một service lỗi / chết, warning = SEV2 suy giảm.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -41,7 +42,7 @@ spec:
               and on (namespace, pod)
               (max by (namespace, pod) (kube_pod_container_status_last_terminated_reason{namespace="boutique", reason="OOMKilled"}) == 1)
             , "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}")
-          labels: { severity: critical, signal: saturation }
+          labels: { severity: error, signal: saturation }
           annotations:
             summary: "{{ $labels.service }} OOMKilled ({{ $value }} restarts in 5m)"
 
@@ -60,6 +61,6 @@ spec:
               max by (namespace, pod) (kube_pod_status_ready{namespace="boutique", condition="false"}) == 1
             , "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}")
           for: 30s
-          labels: { severity: warning, signal: availability }
+          labels: { severity: error, signal: availability }
           annotations:
             summary: "{{ $labels.service }} pod {{ $labels.pod }} not ready"

@@ -817,7 +817,7 @@
     "id": "m-1",
     "source": "metrics",
     "service": "checkoutservice",
-    "text": "Alert HighLatency (critical, firing) trên checkoutservice lúc 01:54:00: p99 > 1s",
+    "text": "Alert HighLatency (SEV0, firing) trên checkoutservice lúc 01:54:00: p99 > 1s",
     "observed_at": "2026-12-01T01:54:00Z",
     "ref": {
      "tool": "alert",
@@ -1260,7 +1260,7 @@
     "id": "m-1",
     "source": "metrics",
     "service": "checkoutservice",
-    "text": "Alert HighLatency (critical, firing) trên checkoutservice lúc 01:54:00: p99 > 1s",
+    "text": "Alert HighLatency (SEV0, firing) trên checkoutservice lúc 01:54:00: p99 > 1s",
     "observed_at": "2026-12-01T01:54:00Z",
     "ref": {
      "tool": "alert",

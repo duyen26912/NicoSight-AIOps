@@ -243,7 +243,8 @@
     "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
     "references": [
       "rb-02-memory-oom#phan-biet",
-      "re1-ob-0002"
+      "re1-ob-0002",
+      "pm-inc-9a0b1c2d3e"
     ],
     "citations": [
       {
@@ -261,6 +262,14 @@
         "excerpt": "## Dấu hiệu ở service gốc\n- memory: tăng rất mạnh (z=+99, ×45.36 so với nền)\n- CPU: tăng rất mạnh (z=+99, ×7.38 so với nền)",
         "location": "rcaeval:re1-ob/re1-ob-0002",
         "score": 0.9133
+      },
+      {
+        "source": "postmortem",
+        "ref": "pm-inc-9a0b1c2d3e",
+        "title": "Post-mortem inc-9a0b1c2d3e · cartservice",
+        "excerpt": "Ở incident trước, cartservice bị kill từ bên ngoài. Cách xử lý đã xác nhận: khởi động lại Deployment.",
+        "location": "incident:inc-9a0b1c2d3e",
+        "score": null
       }
     ],
     "recommendation": {
@@ -303,7 +312,8 @@
         "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
         "references": [
           "rb-02-memory-oom#phan-biet",
-          "re1-ob-0002"
+          "re1-ob-0002",
+          "pm-inc-9a0b1c2d3e"
         ],
         "recommendation": null,
         "no_action": null,
@@ -346,7 +356,14 @@
           "checkoutservice",
           "frontend"
         ],
-        "pods": 1
+        "services_basis": "topology live (trace) + 1 cạnh tĩnh của app profile",
+        "pods": 1,
+        "pods_after": null,
+        "disruption": "none",
+        "disruption_basis": "rollingUpdate maxSurge=1, maxUnavailable=0: pod mới Ready rồi pod cũ mới tắt (giả định readinessProbe phản ánh đúng; request đang chạy trên pod cũ có thể bị cắt nếu app không tắt êm)",
+        "estimate_seconds": 38,
+        "estimate_basis": "median 3 lần restart paymentservice trước qua HITL",
+        "estimate_samples": 3
       },
       "requester": "sre1",
       "approver": null,

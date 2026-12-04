@@ -7,7 +7,7 @@ Template này có eval framework hoàn chỉnh (inspire team 008 Buddy + 009 Vib
 
 | File | Vai trò |
 |---|---|
-| `run_eval.py` + `chat/` + `datasets/chat_eval.jsonl` | Eval agent chat chỉ đọc (G4-22, `make eval` / `make eval-live`): 24 case + 2 case self-test của bộ chấm, thế giới giả trong bộ nhớ (`chat/world.py`), bộ chấm tất định (`chat/grader.py`), LLM giả theo kịch bản (`chat/scenario.py`) |
+| `run_eval.py` + `chat/` + `datasets/chat_eval.jsonl` | Eval agent chat chỉ đọc (G4-22, `make eval` / `make eval-live`): 27 case (G5-34 thêm 3 case scope: IC, quá trình chẩn đoán, incident tương tự) + 2 case self-test của bộ chấm, thế giới giả trong bộ nhớ (`chat/world.py`), bộ chấm tất định (`chat/grader.py`), LLM giả theo kịch bản (`chat/scenario.py`) |
 | `thresholds.yaml` | Ngưỡng MVP (MVP-18): live k3s + an toàn; định nghĩa ở `mvp_metrics.md`. `run_eval.py` đọc hai mục `chat_offline` / `chat_live` |
 | `mvp_metrics.md` | Định nghĩa metric MVP, nhãn, cửa sổ chấm, quy tắc PASS / FAIL / INSUFFICIENT |
 | `results/<ts>/` | Output mỗi đợt: report.md + cases.json + judge_input.jsonl |

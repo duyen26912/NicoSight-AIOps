@@ -19,10 +19,8 @@ import {
   ClipboardListIcon,
   FileSearchIcon,
   ListOrderedIcon,
-  MessagesSquareIcon,
   LoaderCircleIcon,
   MinusIcon,
-  SendIcon,
   SparklesIcon,
   TriangleAlertIcon,
   WrenchIcon,
@@ -30,6 +28,7 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { AskBar } from "@/components/ask-bar";
 import { SeverityBadge } from "@/components/incident-badges";
 import { CommandBox } from "@/components/command-box";
 import { actionSentence, countdown, describeAction, formatDateTime, kubectlCommand, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
@@ -38,6 +37,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import type { IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { BlastRadiusView } from "./blast-radius";
 import type { DetailTab } from "./detail-view";
 import { useNow } from "./hooks";
 import { chatChips } from "./overview";
@@ -704,6 +704,9 @@ function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
             <span className="text-muted-foreground">Chưa chạy</span>
           )}
         </Fact>
+        <Fact label="Phạm vi ảnh hưởng">
+          <BlastRadiusView p={p} />
+        </Fact>
         <Fact label="Hoàn tác">{p.rollback || "—"}</Fact>
       </dl>
       {p.status === "draft" || p.status === "pending" ? (
@@ -724,6 +727,9 @@ function ApproveDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
         <Fact label="Gửi duyệt">{p.requester ? `${p.requester} · ${formatDateTime(p.submitted_at)}` : "Chưa gửi"}</Fact>
         <Fact label="Người duyệt">
           {p.approver ? `${p.approver} · ${formatDateTime(p.decided_at)}` : p.status === "pending" ? "Đang chờ Team Lead" : "—"}
+        </Fact>
+        <Fact label="Nếu duyệt">
+          <BlastRadiusView p={p} />
         </Fact>
         {p.comment ? <Fact label="Ghi chú">{p.comment}</Fact> : null}
         {p.reject_reason ? <Fact label="Lý do từ chối">{p.reject_reason}</Fact> : null}
@@ -779,15 +785,16 @@ function StageCard({
   const isHome = viewing === home;
   const homeLabel = props.progress.focus ? "Bước hiện tại" : "Kết quả";
   return (
-    <section aria-label={`${step.label}${isHome ? ` (${homeLabel.toLowerCase()})` : ""}`} aria-live="polite" className={cn(CARD, "space-y-4")}>
+    // G5-36: không bọc card, nội dung nằm thẳng trên nền trang; mép trên tiêu đề thẳng mép trên card Tiến trình.
+    <section aria-label={`${step.label}${isHome ? ` (${homeLabel.toLowerCase()})` : ""}`} aria-live="polite" className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="flex flex-wrap items-center gap-2 text-base font-semibold">
+        <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl leading-8 font-semibold tracking-tight">
           {step.label}
           {isHome ? (
             <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{homeLabel}</span>
           ) : null}
-          {step.at ? <span className="text-sm font-normal text-muted-foreground tabular-nums">{formatDateTime(step.at)}</span> : null}
-        </p>
+          {step.at ? <span className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums">{formatDateTime(step.at)}</span> : null}
+        </h2>
         {!isHome ? (
           <Button variant="ghost" size="sm" onClick={onBack}>
             <ArrowLeftIcon aria-hidden />
@@ -804,7 +811,8 @@ function StageCard({
 
 /**
  * Câu hỏi gửi vào khung Trợ lý AI (cùng phiên chat của incident); chip gợi ý theo trạng thái (`chatChips`). Trang đặt
- * khối này dính đáy màn hình ở chế độ NicoSight; nút "Mở khung chat" thay cho nút nổi "Hỏi trợ lý AI" ở chế độ đó.
+ * khối này dính đáy màn hình ở chế độ NicoSight; nút "Khung chat" thay cho nút nổi "Hỏi trợ lý AI" ở chế độ đó.
+ * Giao diện là `AskBar`, dùng chung với ô nhập của khung chat (G5-36).
  */
 export function QuickAsk({
   incident,
@@ -818,59 +826,19 @@ export function QuickAsk({
   chatOpen: boolean;
 }) {
   const [q, setQ] = useState("");
-  const chips = chatChips(incident).slice(0, 3);
-  const submit = (text: string) => {
-    if (!text.trim()) return;
-    onAsk(text.trim());
-    setQ("");
-  };
   return (
-    <section aria-label="Hỏi NicoSight về incident này" className={cn(CARD, "p-3 shadow-lg sm:p-3")}>
-      <form
-        className="flex items-center gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit(q);
-        }}
-      >
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden>
-          <SparklesIcon className="size-4.5" />
-        </span>
-        <label htmlFor="quick-ask" className="sr-only">
-          Hỏi NicoSight về incident này
-        </label>
-        <input
-          id="quick-ask"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Hỏi NicoSight về những gì đang diễn ra…"
-          autoComplete="off"
-          className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-        />
-        <Button type="submit" size="sm" disabled={!q.trim()}>
-          <SendIcon aria-hidden />
-          Hỏi
-        </Button>
-        <Button type="button" variant="outline" size="sm" onClick={onOpenChat} aria-expanded={chatOpen} title="Mở khung chat (lịch sử hỏi đáp)">
-          <MessagesSquareIcon aria-hidden />
-          <span className="hidden sm:inline">Khung chat</span>
-        </Button>
-      </form>
-      {chips.length ? (
-        <div className="mt-2 flex flex-wrap gap-1.5 pl-11">
-          {chips.map((c) => (
-            <button
-              key={c}
-              type="button"
-              onClick={() => submit(c)}
-              className="cursor-pointer rounded-full border bg-card px-3 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-            >
-              {c}
-            </button>
-          ))}
-        </div>
-      ) : null}
-    </section>
+    <AskBar
+      id="quick-ask"
+      value={q}
+      onChange={setQ}
+      onSubmit={(text) => {
+        onAsk(text);
+        setQ("");
+      }}
+      chips={chatChips(incident).slice(0, 3)}
+      chatOpen={chatOpen}
+      onToggleChat={onOpenChat}
+    />
   );
 }
 

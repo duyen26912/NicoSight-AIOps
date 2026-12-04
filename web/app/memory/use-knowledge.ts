@@ -5,9 +5,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ApiError } from "@/lib/api";
-import { getAllRejections, getKnowledgeSummary, getRunbooks } from "@/lib/knowledge-api";
+import { getAllPostMortems, getAllRejections, getKnowledgeSummary, getRunbooks } from "@/lib/knowledge-api";
 import { usePolling } from "@/lib/live-updates";
-import type { KnowledgeSummary, RejectionMemoryItem, RunbookSummary } from "@/lib/types";
+import type { KnowledgeSummary, PostMortemMemoryItem, RejectionMemoryItem, RunbookSummary } from "@/lib/types";
 
 import { toApiError } from "../incidents/[id]/detail-api";
 import { useLoginRedirect } from "../incidents/[id]/hooks";
@@ -20,6 +20,8 @@ export interface KnowledgeData {
 
 export interface KnowledgeState {
   data: KnowledgeData | null;
+  postmortems: PostMortemMemoryItem[] | null;
+  postmortemsError: ApiError | null;
   /** Lỗi lần tải gần nhất; dữ liệu cũ vẫn giữ. */
   error: ApiError | null;
   loading: boolean;
@@ -33,6 +35,8 @@ export interface KnowledgeState {
 export function useKnowledge(): KnowledgeState {
   const toLogin = useLoginRedirect();
   const [data, setData] = useState<KnowledgeData | null>(null);
+  const [postmortems, setPostmortems] = useState<PostMortemMemoryItem[] | null>(null);
+  const [postmortemsError, setPostmortemsError] = useState<ApiError | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
   const [fetching, setFetching] = useState(false);
@@ -52,8 +56,17 @@ export function useKnowledge(): KnowledgeState {
     inFlight.current = true;
     setFetching(true);
     try {
-      const [summary, rejections, runbooks] = await Promise.all([getKnowledgeSummary(), getAllRejections(), getRunbooks()]);
+      const [base, pm] = await Promise.allSettled([
+        Promise.all([getKnowledgeSummary(), getAllRejections(), getRunbooks()]),
+        getAllPostMortems(),
+      ]);
       if (!mounted.current) return;
+      const pmError = pm.status === "rejected" ? toApiError(pm.reason) : null;
+      if (pm.status === "fulfilled") setPostmortems(pm.value);
+      setPostmortemsError(pmError);
+      if (base.status === "rejected") throw base.reason;
+      if (pmError?.status === 401) toLogin();
+      const [summary, rejections, runbooks] = base.value;
       setData({ summary, rejections, runbooks });
       setError(null);
       setUpdatedAt(new Date());
@@ -93,5 +106,5 @@ export function useKnowledge(): KnowledgeState {
     });
   }, []);
 
-  return { data, error, loading, fetching, updatedAt, refresh: useCallback(() => void load(), [load]), replaceRejection };
+  return { data, postmortems, postmortemsError, error, loading, fetching, updatedAt, refresh: useCallback(() => void load(), [load]), replaceRejection };
 }

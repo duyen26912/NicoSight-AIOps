@@ -2,7 +2,7 @@
 
 // G5-25: widget Cloudflare Turnstile trên trang login (chỉ hiện khi GET /auth/turnstile báo bật, tức production).
 // Nạp api.js một lần ở chế độ render=explicit rồi turnstile.render() vào div. Token dùng được một lần và hết hạn sau
-// 300 s: form gọi `reset()` sau mỗi lần gửi; widget tự làm mới khi hết hạn (refresh-expired: auto).
+// 300 s: form gọi `reset()` khi đăng nhập thất bại (G5-36); widget tự làm mới khi hết hạn (refresh-expired: auto).
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 
 import { TURNSTILE_ACTION } from "./turnstile";

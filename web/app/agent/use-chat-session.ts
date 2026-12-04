@@ -26,11 +26,17 @@ export interface ChatMessage {
   costUsd?: number;
 }
 
+/** Output tool lưu trên trình duyệt (G5-36): cắt ngắn để lịch sử chat không làm đầy localStorage (~5 MB). */
+export const STORED_OUTPUT_CHARS = 1500;
+
+const trimOutput = (c: ChatToolCall): ChatToolCall =>
+  c.output && c.output.length > STORED_OUTPUT_CHARS ? { ...c, output: `${c.output.slice(0, STORED_OUTPUT_CHARS)}…` } : c;
+
 export const toStored = ({ role, text, at, toolCalls, partial, costUsd }: ChatMessage): StoredMessage => ({
   role,
   text,
   at: at.toISOString(),
-  toolCalls,
+  toolCalls: toolCalls?.map(trimOutput),
   partial,
   costUsd,
 });

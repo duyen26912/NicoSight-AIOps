@@ -236,6 +236,22 @@ export interface ProposalCreate {
   pod?: string | null; // chỉ delete_pod: pod sẽ bị xoá; để trống thì backend chọn lúc tạo (G4-16)
 }
 
+// Phạm vi ảnh hưởng + ước lượng thời gian (G5-35, src/hitl/blast_radius.py). Chỉ là thông tin cho người duyệt. Mỗi số
+// kèm cơ sở tính (`*_basis`); số null = thiếu dữ liệu (không đoán).
+export type Disruption = "none" | "brief" | "unknown";
+
+export interface BlastRadius {
+  services: string[]; // service gọi tới target (bắc cầu)
+  services_basis: string;
+  pods: number | null; // scale: số pod hiện tại
+  pods_after: number | null; // chỉ scale
+  disruption: Disruption;
+  disruption_basis: string;
+  estimate_seconds: number | null;
+  estimate_basis: string;
+  estimate_samples: number; // 0 = ước lượng thô
+}
+
 export interface Proposal extends ProposalCreate {
   id: string;
   incident_id: string;
@@ -250,7 +266,7 @@ export interface Proposal extends ProposalCreate {
   undo_diff?: string;
   dry_run: { ok: boolean; output: string } | null;
   rollback: string;
-  blast_radius: { services: string[]; pods: number } | null;
+  blast_radius: BlastRadius | null;
   requester: string | null;
   approver: string | null;
   comment: string | null;
@@ -436,6 +452,8 @@ export interface ChatToolCall {
   args: Record<string, unknown>;
   ok: boolean;
   error: ChatToolError | null;
+  /** Kết quả tool (đã che, cắt ≤ 4.000 ký tự; G5-36). Không có ở backend cũ / lịch sử lưu trước G5-36. */
+  output?: string;
 }
 
 export interface ChatResponse {
@@ -765,4 +783,11 @@ export interface AgentTrace {
   trace_url: string | null; // Langfuse, chỉ cho lần mới nhất
   storage: "postgres" | "memory";
   steps: AgentStep[];
+}
+
+/** GET /changelog, theo thứ tự trong CHANGELOG.md. */
+export interface ChangelogEntry {
+  version: string;
+  date: string | null;
+  markdown: string;
 }

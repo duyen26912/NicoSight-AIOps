@@ -59,6 +59,7 @@ import type { ApiError, IncidentDetail, Proposal, ProposalAction, User } from "@
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
+import { BlastRadiusView } from "./blast-radius";
 import { submitCommanderHint } from "./commander";
 import { approveProposal, createProposal, rejectProposal, submitProposal, toApiError } from "./detail-api";
 import { SectionTitle } from "./evidence-cards";
@@ -669,15 +670,8 @@ function ApproveDialog({
             <ConfirmRow label="Dry-run" warn={dryOk === false}>
               {p.dry_run ? (dryOk ? "server dry-run: OK" : "server dry-run: lỗi") : "Chưa chạy"}
             </ConfirmRow>
-            <ConfirmRow label="Phạm vi ảnh hưởng">
-              {p.blast_radius ? (
-                <>
-                  {p.blast_radius.services.length ? p.blast_radius.services.join(", ") : "Không service nào khác"} ·{" "}
-                  {p.blast_radius.pods} pod
-                </>
-              ) : (
-                <span className="text-muted-foreground">Chưa ước lượng</span>
-              )}
+            <ConfirmRow label="Phạm vi ảnh hưởng" warn={p.blast_radius?.disruption === "brief"}>
+              <BlastRadiusView p={p} />
             </ConfirmRow>
             <ConfirmRow label="Hoàn tác" warn={!p.rollback}>
               {p.rollback || "Không có hướng dẫn rollback"}
@@ -874,13 +868,7 @@ function InfoZone({ p }: { p: Proposal }) {
           )}
         </CheckRow>
         <CheckRow title="Phạm vi ảnh hưởng">
-          {p.blast_radius ? (
-            <>
-              {p.blast_radius.services.length ? p.blast_radius.services.join(", ") : "Không service nào khác"} · {p.blast_radius.pods} pod
-            </>
-          ) : (
-            <span className="text-muted-foreground">Chưa ước lượng (P1)</span>
-          )}
+          <BlastRadiusView p={p} detailed />
         </CheckRow>
         <CheckRow title="Hoàn tác">{p.rollback || <span className="text-muted-foreground">—</span>}</CheckRow>
       </dl>

@@ -5,7 +5,7 @@ import { ListPageSkeleton } from "@/components/states/page-skeleton";
 
 import { FinOpsView } from "./finops-view";
 
-export const metadata: Metadata = { title: "FinOps · ITOPS-03" };
+export const metadata: Metadata = { title: "Chi phí LLM · ITOPS-03" };
 
 export default function FinOpsPage() {
   // useSearchParams (khoảng thời gian trên URL) cần Suspense để `next build` không lỗi khi prerender.

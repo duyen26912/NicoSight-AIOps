@@ -15,7 +15,7 @@ Mô phỏng dashboard một đội SRE thật dùng hằng ngày, KHÔNG phải 
   aiops-service-detail     "Online Boutique · Service"
       RED theo operation, dependencies (inbound/outbound), tài nguyên pod
       (usage vs request vs limit), network, pod lifecycle.
-Rollout và alert critical hiện thành annotation trên mọi đồ thị.
+Rollout và alert SEV0/SEV1 (`critical`, `error`; G5-37) hiện thành annotation trên mọi đồ thị.
 UID giữ nguyên để link cũ (backend, deck) không gãy.
 """
 import json
@@ -307,8 +307,10 @@ def overview():
             {"matcher": {"id": "byName", "options": "severity"}, "properties": [
                 {"id": "custom.cellOptions", "value": {"type": "color-background"}},
                 {"id": "mappings", "value": [{"type": "value", "options": {
-                    "critical": {"color": "red", "index": 0},
-                    "warning": {"color": "orange", "index": 1}}}]}]}]},
+                    "critical": {"color": "dark-red", "index": 0},
+                    "error": {"color": "red", "index": 1},
+                    "warning": {"color": "orange", "index": 2},
+                    "info": {"color": "blue", "index": 3}}}]}]}]},
         "options": {"showHeader": True}})
     return dash("aiops-incident-overview", "Online Boutique · Overview", p,
                 links=[{"title": "Service detail", "type": "link", "url": "/d/aiops-service-detail"}])
@@ -417,8 +419,8 @@ def detail():
 
 
 ANNOTATIONS = [
-    {"name": "Critical alerts", "datasource": DS, "enable": True, "iconColor": "red",
-     "expr": 'ALERTS{alertstate="firing", severity="critical"}', "step": "30s",
+    {"name": "SEV0/SEV1 alerts", "datasource": DS, "enable": True, "iconColor": "red",
+     "expr": 'ALERTS{alertstate="firing", severity=~"critical|error"}', "step": "30s",
      "titleFormat": "{{alertname}}", "textFormat": "{{service}}", "tagKeys": "service,signal",
      "useValueForTime": False},
     {"name": "Rollouts", "datasource": DS, "enable": True, "iconColor": "blue",

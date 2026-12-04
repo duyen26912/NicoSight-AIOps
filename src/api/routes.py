@@ -82,7 +82,8 @@ def _config(session_id: str) -> dict:
 
 
 def _tool_call(t: dict) -> ChatToolCall:
-    return ChatToolCall(name=t["tool"] or "?", args=t.get("args") or {}, ok=t.get("ok", False), error=t.get("error"))
+    return ChatToolCall(name=t["tool"] or "?", args=t.get("args") or {}, ok=t.get("ok", False), error=t.get("error"),
+                        output=t.get("output") or "")
 
 
 def to_chat_response(result: dict, session_id: str) -> ChatResponse:
@@ -276,5 +277,29 @@ async def chat_stream(request: ChatRequest, user: User = Depends(current_user)) 
 
 @router.get("/status")
 async def agent_status():
-    """Kiểm tra trạng thái agent."""
-    return {"status": "ready", "agent": "chat chỉ đọc (G5-06), stream SSE (G5-17)"}
+    """Trạng thái agent + stack AI đang chạy (G5-36: trang Cài đặt hiện LangGraph, model LLM, model embedding).
+
+    `llm_configured` = có OPENAI_API_KEY: không có thì agent chạy stub (mock) và RAG tìm theo từ khoá, không gọi model.
+    Không trả key, base URL hay cấu hình nhạy cảm.
+    """
+    from importlib.metadata import PackageNotFoundError, version
+
+    from src.agents.llm_client import llm_configured
+    from src.config import get_settings
+
+    s = get_settings()
+    try:
+        langgraph = version("langgraph")
+    except PackageNotFoundError:  # pragma: no cover - langgraph là dependency bắt buộc
+        langgraph = None
+    provider = "openai-compatible" if s.llm_base_url else "openai"
+    return {
+        "status": "ready",
+        "agent": "chat chỉ đọc (G5-06), stream SSE (G5-17)",
+        "langgraph_version": langgraph,
+        "llm_provider": provider,
+        "llm_model": s.model_rca,
+        "embedding_provider": provider,
+        "embedding_model": s.model_embedding,
+        "llm_configured": llm_configured(s),
+    }

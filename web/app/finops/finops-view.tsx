@@ -59,7 +59,7 @@ export function FinOpsView() {
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
-        title="FinOps"
+        title="Chi phí LLM"
         description={
           <MetaLine>
             <MetaItem icon={CalendarIcon}>{rangeLabel}</MetaItem>

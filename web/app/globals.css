@@ -416,6 +416,24 @@
   [data-slot="alert-dialog-title"] {
     @apply tracking-tight;
   }
+  /* Con trỏ bàn tay cho mọi thứ bấm được (G5-36): Tailwind v4 / preflight để nút ở cursor: default. Nằm trong base nên
+     class `cursor-*` ở từng chỗ vẫn thắng; nút bị khoá giữ con trỏ thường. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="menuitem"]:not([aria-disabled="true"]),
+  [role="menuitemcheckbox"]:not([aria-disabled="true"]),
+  [role="menuitemradio"]:not([aria-disabled="true"]),
+  [role="option"]:not([aria-disabled="true"]),
+  [role="checkbox"]:not([aria-disabled="true"]),
+  [role="radio"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
 }
 
 /* Rung ngang ngắn (tiêu đề trang đăng nhập khi đăng nhập không được). Dùng kèm motion-reduce:animate-none. */

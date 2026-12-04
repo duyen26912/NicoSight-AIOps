@@ -62,6 +62,9 @@ def _get_incident(ctx: ChatContext, incident_id: str) -> str:
     proposals = ctx.proposals().list_for_incident(incident_id)
     out = [f"Incident {inc.id} (trang /incidents/{inc.id}): {inc.status}, severity {inc.severity}, "
            f"mở {_ts(inc.opened_at)}, kết thúc {_ts(inc.resolved_at)}, service có alert: {', '.join(inc.services) or '-'}"]
+    # G5-34: ai đang xử lý (IC, G5-21)
+    out.append(f"Incident Commander: {inc.commander} (nhận từ {_ts(inc.commander_since)})" if inc.commander
+               else "Incident Commander: chưa có người nhận")
     out.append(f"Alert ({len(inc.alerts)}):")
     out += [f"- {a.name} · {a.service or '-'} · {a.severity} · {a.status} · từ {_ts(a.starts_at)} · "
             f"{_one_line(a.summary, 160)}" for a in inc.alerts[:10]]
@@ -71,7 +74,8 @@ def _get_incident(ctx: ChatContext, incident_id: str) -> str:
     else:
         out.append(f"Chẩn đoán ({rca.model}, {_ts(rca.finished_at)}): root cause {rca.root_cause or '-'}, loại lỗi "
                    f"{rca.fault_type or '-'}, confidence {rca.confidence}"
-                   + (f" ({rca.uncertain_reason})" if rca.uncertain_reason else ""))
+                   + (f" ({rca.uncertain_reason})" if rca.uncertain_reason else "")
+                   + f"; mất {rca.elapsed_s:.0f} s, chi phí LLM ${rca.cost_usd:.4f}")  # G5-34
         if rca.summary:
             out.append(f"Tóm tắt: {_one_line(rca.summary, 600)}")
         if rca.propagation_path:
@@ -115,8 +119,7 @@ def _proposal_facts(p) -> list[str]:
     if p.dry_run is not None:
         facts.append("dry-run đạt" if p.dry_run.ok else f"dry-run lỗi: {_one_line(p.dry_run.output, 160)}")
     if p.blast_radius is not None:
-        facts.append(f"phạm vi ảnh hưởng: {', '.join(p.blast_radius.services) or 'không service nào khác'}, "
-                     f"{p.blast_radius.pods} pod")
+        facts += _blast_facts(p.blast_radius)
     if p.rollback:
         facts.append(f"hoàn tác: {_one_line(p.rollback, 160)}")
     if p.status == "pending" and p.expires_at:
@@ -124,6 +127,24 @@ def _proposal_facts(p) -> list[str]:
     if p.error:
         facts.append(f"lỗi khi chạy: {_one_line(p.error, 160)}")
     return facts
+
+
+DISRUPTION_VI = {"none": "không rớt request", "brief": "có thể rớt request trong chốc lát", "unknown": "chưa rõ có rớt request không"}
+
+
+def _blast_facts(b) -> list[str]:
+    """Blast radius (G5-35) kèm cơ sở tính, để chat trả lời "ảnh hưởng gì, bao lâu xong" bằng số đã tính, không tự đoán."""
+    services = ", ".join(b.services) or "không service nào khác"
+    out = [f"service bị ảnh hưởng: {services}" + (f" ({_one_line(b.services_basis, 120)})" if b.services_basis else "")]
+    if b.pods is None:
+        out.append("số pod: không đọc được Deployment")
+    else:
+        out.append(f"số pod: {b.pods} → {b.pods_after}" if b.pods_after is not None else f"số pod bị ảnh hưởng: {b.pods}")
+    out.append(f"gián đoạn: {DISRUPTION_VI.get(b.disruption, b.disruption)}"
+               + (f" ({_one_line(b.disruption_basis, 200)})" if b.disruption_basis else ""))
+    when = f"~{b.estimate_seconds} s" if b.estimate_seconds is not None else "chưa ước lượng được"
+    out.append(f"thời gian ước lượng: {when}" + (f" ({_one_line(b.estimate_basis, 160)})" if b.estimate_basis else ""))
+    return out
 
 
 def _list_active_alerts(ctx: ChatContext, service: str | None = None, limit: int = 20) -> str:
@@ -148,6 +169,196 @@ def _get_postmortem(ctx: ChatContext, incident_id: str) -> str:
     return head + "\n\n" + pm.markdown
 
 
+# ---------------- quá trình chẩn đoán (G5-34) ----------------
+STAGE_VI = {
+    "evidence": "Evidence layer (topology, xếp hạng nghi phạm, thu bằng chứng)",
+    "rag": "Tra tri thức (RAG, memory live)",
+    "investigate": "Điều tra (vòng ReAct: LLM + tool + checklist)",
+    "verify": "Verifier (grounding)",
+    "propose": "Tạo đề xuất",
+}
+
+
+def _secs(ms: int | None) -> str:
+    return f"{ms / 1000:.1f} s" if ms is not None else "-"
+
+
+def _span_ms(steps) -> int | None:
+    """Thời gian thực của một chặng: từ bước bắt đầu sớm nhất tới bước xong muộn nhất (bước lồng nhau không cộng dồn)."""
+    ends = [s.ended_at for s in steps if s.ended_at]
+    if not ends:
+        return None
+    return max(0, round((max(ends) - min(s.started_at for s in steps)).total_seconds() * 1000))
+
+
+def _get_diagnosis_trace(ctx: ChatContext, incident_id: str, generation: int | None = None) -> str:
+    """Tóm tắt sổ bước G5-30 (cùng nguồn `GET /incidents/{id}/trace`). Chỉ số đếm, tên bước / tool, thời gian, chi phí
+    và trạng thái checklist do code tính; KHÔNG đưa input / output thô của LLM hay tool (có thể chứa nội dung alert)."""
+    from src.services import agent_trace
+
+    inc = ctx.incidents().get_incident(_check_incident_id(incident_id))
+    if inc is None:
+        raise ToolArgError(f"không có incident {incident_id}")
+    trace_url = inc.rca.trace_url if inc.rca is not None else None
+    tr = agent_trace.get_trace(incident_id, generation, trace_url=trace_url, ledger=ctx.step_ledger())
+    if generation is not None and tr.generations and generation not in tr.generations:
+        raise ToolArgError(f"incident {incident_id} không có lần chẩn đoán {generation}; có: "
+                           + ", ".join(map(str, tr.generations)))
+    if tr.status == "empty":
+        return (f"Incident {incident_id}: không có sổ bước chẩn đoán (chưa chẩn đoán, hoặc chẩn đoán trước khi có sổ "
+                f"bước G5-30)." + (f" Trace Langfuse: {trace_url}" if trace_url else ""))
+    steps = tr.steps
+    head = f"Quá trình chẩn đoán incident {incident_id}, lần {tr.generation}"
+    if len(tr.generations) > 1:
+        head += f" (có {len(tr.generations)} lần: {', '.join(map(str, tr.generations))}; xem lần khác bằng generation)"
+    out = [head + (": ĐANG CHẠY (số liệu chưa đủ)" if tr.status == "running" else ": đã xong")]
+    models = sorted({s.model for s in steps if s.kind == "generation" and s.model})
+    out.append(f"Bắt đầu {_ts(tr.started_at)}, kết thúc {_ts(tr.finished_at)}, tổng {_secs(tr.duration_ms)}; "
+               f"{tr.llm_calls} lời gọi LLM" + (f" ({', '.join(models)})" if models else "")
+               + f", {tr.tool_calls} lời gọi tool, {tr.tokens} token, chi phí ${tr.cost_usd:.4f}")
+    if tr.trace_url:
+        out.append(f"Trace Langfuse: {tr.trace_url}")
+
+    out.append("Theo chặng:")
+    for stage, label in STAGE_VI.items():
+        group = [s for s in steps if s.stage == stage]
+        if not group:
+            continue
+        line = f"- {label}: {len(group)} bước, {_secs(_span_ms(group))}"
+        if stage == "investigate":
+            rounds = sum(1 for s in group if s.name.startswith("iteration-"))
+            attempts = sorted({s.name for s in steps if s.name.startswith("attempt-")})
+            line += f"; {rounds} vòng ReAct" + (f" qua {len(attempts)} lần chạy (self-consistency)" if attempts else "")
+        elif stage == "propose":
+            line += "; " + ", ".join(f"{s.status}" + (f" ({_one_line(s.status_message, 120)})" if s.status_message
+                                                        else "") for s in group)
+        out.append(line)
+
+    tools: dict[str, list[int]] = {}  # tên → [số lần, số lần lỗi]
+    for s in steps:
+        if s.name.startswith("tool:"):
+            n = tools.setdefault(s.name[5:], [0, 0])
+            n[0] += 1
+            n[1] += s.status in ("warning", "error")
+    if tools:
+        out.append("Tool đã gọi: " + ", ".join(
+            f"{name} ×{n}" + (f" ({bad} lỗi)" if bad else "")
+            for name, (n, bad) in sorted(tools.items(), key=lambda kv: (-kv[1][0], kv[0]))))
+
+    checks = [s for s in steps if s.name == "checklist" and isinstance(s.output, dict)]
+    if checks:
+        c, items = checks[-1].output, checks[-1].output.get("items") or {}
+        verdict = "đạt" if not c.get("missing") else ("chưa đạt, vẫn nhận kết luận" + (
+            f" ({_one_line(c['forced'], 80)})" if c.get("forced") else " (hết lượt / dừng sớm)") if c.get("accepted") else "chưa đạt")
+        out.append(f"Checklist (xét {len(checks)} lần, kết quả lần cuối): {verdict}; nguồn bằng chứng: "
+                   f"{', '.join(map(str, items.get('sources') or [])) or 'không có'}; path khớp topology: "
+                   f"{'có' if items.get('path_valid') else 'không'}; nghi phạm top-5: "
+                   f"{', '.join(map(str, items.get('suspects') or [])) or '-'}; chưa xét: "
+                   f"{', '.join(map(str, items.get('unconsidered') or [])) or 'không'}")
+
+    bad = [s for s in steps if s.status in ("warning", "error") and not s.name.startswith("tool:")]
+    if bad:
+        out.append("Bước có cảnh báo / lỗi:")
+        out += [f"- {s.name} ({s.status})" + (f": {_one_line(s.status_message, 160)}" if s.status_message else "")
+                for s in bad[:5]]
+    rca = inc.rca
+    if rca is not None and tr.generation == tr.generations[-1]:
+        out.append(f"Kết luận lần này: root cause {rca.root_cause or '-'} ({rca.confidence}); đã loại trừ: "
+                   + (", ".join(r.service for r in rca.ruled_out) or "không có") + " (lý do: xem get_incident)")
+    return "\n".join(out)
+
+
+# ---------------- incident tương tự (G5-34) ----------------
+SIMILAR_MAX_CANDIDATES = 50  # incident đã kết thúc gần nhất được xét (mỗi ứng viên khớp đọc chi tiết + post-mortem)
+
+
+def _confirmed(ctx: ChatContext, incident_id: str):
+    """Post-mortem ĐÃ LƯU (bản nháp không tính: chưa có ai xác nhận) hoặc None."""
+    return ctx.postmortems().saved(incident_id)
+
+
+def _find_similar_incidents(ctx: ChatContext, incident_id: str, limit: int = 5) -> str:
+    """Incident live ĐÃ KẾT THÚC giống incident này: cùng root cause (agent kết luận hoặc SRE xác nhận ở post-mortem),
+    cùng loại lỗi, chung service có alert. Lọc theo trường, không tìm ngữ nghĩa. Nguồn là `IncidentService` (chỉ incident
+    live của hệ thống, không có case RCAEval Dev / Test)."""
+    from src.models.postmortem import ENDED_STATUSES, REMEDIATION_VI
+
+    svc = ctx.incidents()
+    me = svc.get_incident(_check_incident_id(incident_id))
+    if me is None:
+        raise ToolArgError(f"không có incident {incident_id}")
+    my_rc = me.rca.root_cause if me.rca is not None else me.root_cause
+    my_ft = me.rca.fault_type if me.rca is not None else None
+    mine = set(me.services)
+    if not my_rc and not mine:
+        return f"Incident {incident_id} chưa có root cause hay service có alert để so."
+    ended = [i for i in svc.list_incidents() if i.id != incident_id and i.status in ENDED_STATUSES]
+    ended = ended[:SIMILAR_MAX_CANDIDATES]
+
+    scored = []
+    for cand in ended:
+        theirs = set(cand.services)
+        if not (mine & theirs or (my_rc and (cand.root_cause == my_rc or my_rc in theirs))
+                or (cand.root_cause and cand.root_cause in mine)):
+            continue  # không chung service nào: bỏ, khỏi đọc chi tiết
+        detail = svc.get_incident(cand.id)
+        if detail is None:
+            continue
+        pm = _confirmed(ctx, cand.id)
+        mem = pm.memory if pm is not None and pm.memory is not None and pm.memory.use else None
+        rc = detail.rca.root_cause if detail.rca is not None else detail.root_cause
+        ft = detail.rca.fault_type if detail.rca is not None else None
+        why, score = [], 0.0
+        if my_rc and my_rc in (rc, mem.service if mem else None):
+            why.append(f"cùng root cause {my_rc}" + (" (SRE xác nhận)" if mem and mem.service == my_rc else ""))
+            score += 3
+        elif my_rc and my_rc in theirs:
+            why.append(f"{my_rc} (root cause incident này) cũng có alert ở đó")
+            score += 1
+        elif rc and rc in mine:
+            why.append(f"root cause của incident đó ({rc}) có alert ở incident này")
+            score += 1
+        if my_ft and my_ft in (ft, mem.fault_type if mem else None):
+            why.append(f"cùng loại lỗi {my_ft}")
+            score += 2
+        common = mine & theirs
+        if common:
+            why.append("chung service có alert: " + ", ".join(sorted(common)))
+            score += len(common) / len(mine | theirs)
+        scored.append((score, cand.opened_at, detail, rc, ft, pm, mem, why))
+    if not scored:
+        return (f"Không có incident đã kết thúc nào tương tự {incident_id} (đã xét {len(ended)} incident gần nhất; so "
+                f"root cause, loại lỗi, service có alert).")
+    scored.sort(key=lambda x: (x[0], x[1]), reverse=True)
+
+    out = [f"{len(scored)} incident đã kết thúc tương tự {incident_id} (root cause {my_rc or '-'}, loại lỗi "
+           f"{my_ft or '-'}, service có alert {', '.join(me.services) or '-'}), hiện {min(limit, len(scored))}, giống "
+           f"nhất trước. Chỉ incident live của hệ thống này, so theo trường (không phải tìm ngữ nghĩa):"]
+    for _score, _at, d, rc, ft, pm, mem, why in scored[:limit]:
+        conf = d.rca.confidence if d.rca is not None else d.confidence
+        out.append(f"- {d.id} ({d.status}, mở {_ts(d.opened_at)}, trang /incidents/{d.id}): {'; '.join(why)}. "
+                   f"Agent kết luận: {rc or 'không có root cause'}" + (f" / {ft}" if ft else "")
+                   + (f" ({conf})" if conf else ""))
+        props = ctx.proposals().list_for_incident(d.id)
+        if props:
+            out.append("  Đề xuất: " + "; ".join(
+                f"{p.action} {p.target}" + (f" → {p.replicas}" if p.replicas else "") + f": {p.status}"
+                + (f" (duyệt / từ chối: {p.approver})" if p.approver else "")
+                + (f", lý do từ chối: {_one_line(p.reject_reason, 140)}" if p.reject_reason else "")
+                + (f", lỗi: {_one_line(p.error, 100)}" if p.error else "") for p in props[:3]))
+        else:
+            out.append("  Đề xuất: không có.")
+        if pm is None:
+            out.append("  Post-mortem: chưa có bản SRE lưu.")
+        elif mem is None:
+            out.append(f"  Post-mortem: {pm.saved_by} lưu (revision {pm.revision}), không đánh dấu dùng làm kinh nghiệm.")
+        else:
+            out.append(f"  Post-mortem: {pm.saved_by} lưu (revision {pm.revision}), xác nhận root cause {mem.service}"
+                       + (f" / {mem.fault_type}" if mem.fault_type else "")
+                       + f", cách xử lý {REMEDIATION_VI.get(mem.remediation, mem.remediation)}. Đọc đủ: get_postmortem.")
+    return "\n".join(out)
+
+
 register(ChatTool(
     "list_incidents", "Danh sách incident (mới nhất trước): trạng thái, severity, service có alert, root cause.",
     {"status": Param("string", "Lọc theo trạng thái; `open` = mọi incident chưa resolved (đang mở)",
@@ -168,3 +379,15 @@ register(ChatTool(
 register(ChatTool(
     "get_postmortem", "Post-mortem của incident đã kết thúc (bản đã lưu, hoặc bản nháp tự sinh).",
     {"incident_id": _INC}, _get_postmortem))
+register(ChatTool(
+    "get_diagnosis_trace", "NicoSight đã chẩn đoán incident thế nào: các chặng (evidence layer → RAG → vòng ReAct → "
+                           "checklist → Verifier → đề xuất), tool đã gọi bao nhiêu lần, checklist, thời gian, token, "
+                           "chi phí, link Langfuse.",
+    {"incident_id": _INC,
+     "generation": Param("integer", "Lần chẩn đoán (bỏ trống = lần mới nhất)", minimum=1, maximum=100)},
+    _get_diagnosis_trace))
+register(ChatTool(
+    "find_similar_incidents", "Incident live đã kết thúc giống incident này (cùng root cause / loại lỗi / service có "
+                              "alert) kèm kết cục: đề xuất đã chạy hay bị từ chối (lý do), hiệu quả theo post-mortem.",
+    {"incident_id": _INC, "limit": Param("integer", "Số incident tối đa", minimum=1, maximum=10)},
+    _find_similar_incidents))

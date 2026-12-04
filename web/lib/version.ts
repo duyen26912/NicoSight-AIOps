@@ -1,6 +1,8 @@
 // Phiên bản đang chạy (G4-18): cùng dạng cho GET /api/v1/version (backend) và GET /version (web),
 // hiện ở trang Cài đặt để kiểm nhanh CD đã lên chưa.
 
+export const MOCK_RELEASE_VERSION = "v2.4.0";
+
 export const REPO_URL = "https://github.com/AI20K-Build-Phase-Cohort-5/P-060";
 
 export interface VersionInfo {

@@ -93,11 +93,25 @@ class Recheck(BaseModel):
     dry_run: CheckOutcome
 
 
-class BlastRadius(BaseModel):
-    """Phạm vi ảnh hưởng (P1, có thể để trống ở MVP)."""
+Disruption = Literal["none", "brief", "unknown"]
 
-    services: list[str] = Field(default_factory=list, description="Service phía caller bị ảnh hưởng theo topology")
-    pods: int = Field(default=0, ge=0)
+
+class BlastRadius(BaseModel):
+    """Phạm vi ảnh hưởng + ước lượng thời gian (P1, G5-35; `src/hitl/blast_radius.py`). Chỉ là thông tin cho người
+    duyệt, không ảnh hưởng policy. Mỗi con số kèm cơ sở tính; thiếu dữ liệu thì trường số để null và cơ sở nói thiếu."""
+
+    services: list[str] = Field(default_factory=list, description="Service gọi tới target (bắc cầu) theo topology")
+    services_basis: str = Field(default="", description="Nguồn topology: live (trace) + cạnh tĩnh, hay chỉ call graph tĩnh")
+    pods: int | None = Field(default=None, ge=0, description="Số pod bị ảnh hưởng (scale: số pod hiện tại); null = "
+                             "không đọc được Deployment")
+    pods_after: int | None = Field(default=None, ge=0, description="Chỉ scale: số pod sau khi chạy")
+    disruption: Disruption = Field(default="unknown", description="Có rớt request không: none | brief | unknown")
+    disruption_basis: str = Field(default="", description="Vì sao (strategy, readinessProbe, giả định)")
+    estimate_seconds: int | None = Field(default=None, ge=0, description="Ước lượng thời gian chạy xong (giây); null = "
+                                         "thiếu dữ liệu")
+    estimate_basis: str = Field(default="", description="Cơ sở: median các lần trước qua HITL / lần rollout gần nhất "
+                                "(K8s) / ước lượng thô từ readinessProbe / thiếu dữ liệu")
+    estimate_samples: int = Field(default=0, ge=0, description="Số lần chạy thật làm căn cứ (0 = ước lượng thô)")
 
 
 class ProposalCreate(BaseModel):

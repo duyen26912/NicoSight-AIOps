@@ -59,9 +59,12 @@ async def test_stream_emits_progress_then_final_equal_to_chat(client, monkeypatc
     assert [d["stage"] for e, d in events if e == "status"] == ["guardrail", "reason", "act", "reason", "finalize"]
     assert [d["iteration"] for e, d in events if e == "status"] == [1, 1, 1, 2, 2]
     assert events[3][1]["tools"] == ["list_services", "scale"]  # status act báo trước tool sắp chạy
-    assert [d for e, d in events if e == "tool_call"] == [
+    calls = [d for e, d in events if e == "tool_call"]
+    assert [{k: v for k, v in d.items() if k != "output"} for d in calls] == [
         {"name": "list_services", "args": {}, "ok": True, "error": None},
         {"name": "scale", "args": {}, "ok": False, "error": "write_forbidden"}]
+    # G5-36: kèm output của tool (dashboard mở xem được), cắt ≤ 4.000 ký tự.
+    assert calls[0]["output"] and all(len(d["output"]) <= 4000 for d in calls)
     final = events[-1][1]
     assert final["response"] == "Xong." and final["partial"] is False and final["session_id"] == "s-1"
     assert final["cost_usd"] == pytest.approx(0.002) and len(final["tool_calls"]) == 2

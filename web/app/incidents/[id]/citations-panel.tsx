@@ -22,19 +22,20 @@ import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import type { Citation, IncidentDetail, KnowledgeSource } from "@/lib/types";
 
-import { citationHeading, groupCitations } from "./citations";
+import { citationHeading, groupCitations, postMortemCitationHref } from "./citations";
 import { SectionTitle } from "./evidence-cards";
 
 const SOURCE_ICON: Record<KnowledgeSource, LucideIcon> = {
   runbook: BookOpenIcon,
   train_incident: DatabaseIcon,
   rejection: CircleXIcon,
-  postmortem: FileTextIcon, // G5-29.1
+  postmortem: FileTextIcon,
 };
 
 function CitationCard({ citation, onOpenRunbook }: { citation: Citation; onOpenRunbook: (ref: string) => void }) {
   const { title, section } = citationHeading(citation);
   const Icon = SOURCE_ICON[citation.source];
+  const postMortem = citation.source === "postmortem" ? postMortemCitationHref(citation.ref) : null;
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3">
       <div className="flex items-start gap-2">
@@ -45,7 +46,7 @@ function CitationCard({ citation, onOpenRunbook }: { citation: Citation; onOpenR
         </div>
       </div>
       {citation.excerpt ? (
-        <MarkdownLite source={citation.excerpt} className="space-y-2 rounded-md bg-muted/50 p-2.5 text-xs leading-5" />
+        <MarkdownLite untrusted={citation.source === "postmortem"} source={citation.excerpt} className="space-y-2 rounded-md bg-muted/50 p-2.5 text-xs leading-5" />
       ) : null}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
         <Badge variant="outline" className="max-w-full font-mono" title={citation.location || undefined}>
@@ -57,8 +58,13 @@ function CitationCard({ citation, onOpenRunbook }: { citation: Citation; onOpenR
             Mở runbook
           </Button>
         ) : citation.source === "rejection" ? (
-          <Link href="/memory" className={buttonVariants({ variant: "outline", size: "sm" })}>
+          <Link href="/memory?tab=rejections" className={buttonVariants({ variant: "outline", size: "sm" })}>
             Xem trong Kho tri thức
+            <ArrowUpRightIcon aria-hidden />
+          </Link>
+        ) : postMortem ? (
+          <Link href={postMortem} className={buttonVariants({ variant: "outline", size: "sm" })}>
+            Mở post-mortem
             <ArrowUpRightIcon aria-hidden />
           </Link>
         ) : null}

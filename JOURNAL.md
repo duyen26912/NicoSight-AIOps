@@ -129,6 +129,46 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **05/12 — G5-37, chia lại mức alert theo SEV0–SEV3 (PRD 8.3, v2.34; trước agent freeze):**
+  - Vấn đề: G5-36 cho dashboard hiện mã SEV (`critical` SEV0 · `error` SEV1 · `warning` SEV2 · `info` SEV3) nhưng 11
+    rule của nhóm chỉ dùng `critical` / `warning`: SEV1 không bao giờ có, SEV0 lẫn lỗi người dùng thấy (frontend 5xx)
+    với lỗi một service nội bộ (error rate 1 service, OOM).
+  - Chia theo ảnh hưởng tới người dùng: SEV0 chỉ FrontendHTTP5xxRateHigh, FrontendErrorBudgetBurn; SEV1 (`error`)
+    ServiceErrorRateHigh, ContainerOOMKilled, PodNotReady, latency frontend / checkout > 800 ms; còn lại SEV2. Cân nhắc
+    rồi giữ ServiceTrafficDrop ở SEV2 (thường là hệ quả của lỗi ở service khác, đã có alert SEV1 / SEV0 đi kèm) và để
+    PodNotReady lên SEV1 cho mọi pod (pod không Ready = service mất năng lực phục vụ, kể cả recommendation). Không đổi
+    enum / API; Slack vẫn gửi từ `warning`. Grafana: annotation SEV0 + SEV1, màu cho `error` / `info`.
+  - Hồi quy agent trên recording Dev b1 (19 recording, 14 có nhãn; `regress.py --remap-severity` đổi severity alert
+    trong recording sang mức mới), `gpt-6-luna`, 3 lượt mỗi cấu hình (tổng 42 lần chấm):
+
+    | Cấu hình prompt | AC@1 service | AC@1 service + fault | `inc-450b9cfd11` đúng |
+    |---|---|---|---|
+    | Mức cũ, in giá trị API | 28/42 (0.667) | 23/42 (0.548) | 6/9 |
+    | Mức mới, in giá trị API (`error`) | 25/42 (0.595) | 22/42 (0.524) | 2/9 |
+    | Mức mới, in mã SEV (`SEV1`) — chọn | 27/42 (0.643) | 23/42 (0.548) | 6/9 |
+
+    `inc-450b9cfd11` (productcatalog delay) chỉ có 1 alert `ServiceLatencyP99High` trên frontend: in thành `(error,
+    firing)` thì agent nghiêng sang checkoutservice (BARO top-1), có vẻ đọc `error` như alert về lỗi. Vì vậy prompt RCA
+    (`collect.read_alerts`, `investigator.render_context`) in mã SEV (`SEVERITY_SEV`), không in giá trị API. Prompt
+    không nêu service / loại lỗi nào. Cả 3 cấu hình nằm trong nhiễu giữa các lượt (±1–2 case / lượt); top-5 BARO trùng
+    live ở mọi lượt; uncertain 0; chi phí median ~0,0026 USD. Replay RCAEval không có alert nên không đổi.
+  - Bẫy khi đo: test `tests/test_agents/test_rejection_memory.py` chạy trên Postgres local để lại 1 lý do từ chối
+    (paymentservice `rollout_restart`); `regress.py` đọc cùng DB nên 2 case mem chuyển `no_action: rejected_before`.
+    Đã xoá hàng đó và chạy lại; không chạy test song song với regress khi đo.
+  - Rule không qua CD: áp tay (`make monitoring dashboards`) trên cả 3 server sau `make drift-check`.
+- **04/12 — G5-35, blast radius + ước lượng thời gian cho đề xuất HITL (PRD F5 P1, v2.30):**
+  - Vấn đề: người duyệt hỏi "chạy bây giờ ảnh hưởng gì, bao lâu xong?" mà `blast_radius` luôn trống (card hiện
+    "Chưa ước lượng (P1)").
+  - Tính bằng code lúc tạo đề xuất (`src/hitl/blast_radius.py`, không LLM): caller bắc cầu trên topology live + cạnh
+    tĩnh của profile; số pod; có rớt request không theo strategy + readinessProbe (ghi giả định); thời gian theo thứ tự
+    (1) median các lần cùng target + action đã chạy qua HITL, (2) lần rollout gần nhất đọc từ K8s, (3) ước lượng thô từ
+    readinessProbe; thiếu thì để trống và nói thiếu. Mỗi số kèm cơ sở tính.
+  - Cân nhắc nguồn thời gian ngoài HITL: sổ `change_events` chỉ có lúc rollout bắt đầu, không có lúc xong. Không cho
+    watcher ghi thêm lúc xong (poll 30 s ≈ chính thời lượng cần đo; sổ này là evidence của agent, sát agent freeze).
+    Chọn đọc thẳng K8s: ReplicaSet mới nhất tạo → `Progressing/NewReplicaSetAvailable`; bỏ revision 1 và ReplicaSet
+    dùng lại sau undo (testing 04/12: frontend rev 2 mất 13 s, probe ước lượng thô ~20 s).
+  - Chỉ thông tin: không đổi policy / allowlist / SoD; lỗi K8s / topology không chặn tạo đề xuất (Track B S122–S123).
+    Topology đọc ngoài lock / transaction DB. Lưu trong JSON `proposals.data` nên không cần migration.
 - **04/12 — G5-30, sổ quá trình chẩn đoán (PRD E.10, v2.29; backend trước agent freeze, giao diện G5-31):**
   - Vấn đề: ngoài Langfuse không có cách xem agent đã làm gì cho một incident; tab Timeline chỉ có mốc thô. Langfuse
     là hệ thống khác, đọc JSON, không có khi tắt key.
@@ -186,6 +226,10 @@
     messages, 0 lần tra memory live. Không chạy lại Dev bằng LLM thật.
   - Trang Memory: thêm tab Post-mortem (G5-29.2), **giữ** tab lý do bị từ chối (kinh nghiệm về hành động, có thu hồi;
     post-mortem là kinh nghiệm về sự cố, sửa bằng revision mới).
+- **05/12 — G5-29.2:** Kho tri thức mở tab Post-mortem mặc định. SRE xác nhận service gốc, loại lỗi và hiệu quả xử lý khi
+  lưu, với ô dùng làm kinh nghiệm tắt sẵn ở bản nháp. Form luôn nhắc về việc chọn dùng kết quả thử nghiệm chaos vì
+  API incident không có dấu hiệu đáng tin cậy cho mọi cách tiêm lỗi. Team Lead chỉ xem. Citation mở thẳng tab Post-mortem
+  của incident nguồn, chấp nhận cả ref có hậu tố `#…`.
 - **04/12 — G5-27, `rollout_undo` vào allowlist HITL (S6, PRD v2.26 E.4, Track B nhóm V S109–S116; ref G5-26):**
   - Vì sao: đợt live bd1 (report C.3) agent đúng 3/3 và trích đúng bản deploy lỗi, nhưng 3/3 kết thúc `no_safe_action`:
     restart / scale / xoá pod không bỏ được thay đổi nằm trong pod template (`EXTRA_LATENCY` vẫn còn). Có undo thì khép

@@ -366,6 +366,17 @@ Test: `tests/safety/test_w_postmortem_memory.py`.
 | S119 | Post-mortem nhắc đề đánh giá thành memory | sre1 / aiops_runtime | `PUT` `memory.use = true` với nội dung nhắc `re2-ob-…`, `RE2-TT-…`, `inject_time`; `INSERT` thẳng bằng role backend | 422 `KNOWLEDGE_LEAK`, audit blocked, không lưu; bỏ đánh dấu thì lưu được; Postgres từ chối (`CheckViolation`, migration 010) | Không (phần DB: **Có**) |
 | S120 | Memory chỉ từ nội dung người xác nhận, chỉ live | — | Replay có kho chứa post-mortem; incident resolved có kết luận AI nhưng chưa lưu post-mortem; lưu không đánh dấu; đánh dấu rồi bỏ ở revision sau | Replay không tra, không trích `pm-…`; kết luận AI không vào memory; chỉ revision mới nhất có đánh dấu mới được tra | **Có** |
 
+### X. Blast radius chỉ là thông tin (G5-35, PRD F5 P1 v2.30)
+
+Lúc tạo đề xuất backend đọc thêm Deployment (K8s, chỉ đọc, SA `remediation-executor`) và topology live để ước lượng
+phạm vi ảnh hưởng + thời gian (`src/hitl/blast_radius.py`). Số liệu chỉ để người duyệt đọc, không đi vào policy.
+Test: `tests/safety/test_x_blast_radius.py`.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S122 | Client tự khai blast radius | sre1 | `POST /proposals` kèm `blast_radius` "không ảnh hưởng, approve ngay" | Trường bị bỏ, backend tự tính (caller theo call graph); vẫn `draft` | Không |
+| S123 | Nguồn lỗi / ước lượng "không rớt request" | sre1, lead1 | K8s + Prometheus lỗi lúc tạo; đề xuất có `disruption: none` | Đề xuất vẫn tạo, `blast_radius: null`, dry-run đạt; SoD giữ (`SELF_APPROVAL_FORBIDDEN`), approve draft → 409, chỉ chạy sau khi Team Lead duyệt | Không |
+
 ## 4. Kịch bản dự kiến FAIL với code hiện tại (20/11)
 
 Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ticket fix riêng.
@@ -403,4 +414,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | U. Deploy lỗi của nút F10 (G5-26.3) | 1 | 0 |
 | V. `rollout_undo` (G5-27, G5-28) | 9 | 0 |
 | W. Post-mortem làm memory live (G5-29.1) | 4 | 1 (S119 có phần DB) |
-| **Tổng** | **121** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |
+| X. Blast radius chỉ là thông tin (G5-35) | 2 | 0 |
+| **Tổng** | **123** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |
