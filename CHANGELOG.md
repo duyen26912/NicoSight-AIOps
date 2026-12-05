@@ -6,7 +6,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ### Thay đổi
 
-- Sidebar chia thành hai nhóm Quy trình và Vận hành. Phiên bản, Trợ giúp, Cài đặt và Đăng xuất gom vào menu tài khoản ở cuối sidebar; mục “Phiên bản” thay cho “Có gì mới” (G5-40).
+- Sidebar chia thành hai nhóm Quy trình và Vận hành. Phiên bản, Trợ giúp, Cài đặt và Đăng xuất gom vào menu tài khoản ở cuối sidebar; mục “Phiên bản” thay cho “Có gì mới” (G5-40, [#209](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/209)).
 
 ## [v2.5.0] – 05/12/2026
 
