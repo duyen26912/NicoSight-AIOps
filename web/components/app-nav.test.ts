@@ -9,7 +9,7 @@ describe("NAV_GROUPS", () => {
   it("hai nhóm Quy trình và Vận hành, đúng thứ tự mục", () => {
     expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Quy trình", "Vận hành"]);
     expect(NAV_GROUPS[0].items.map((i) => i.href)).toEqual(["/dashboard", "/incidents", APPROVALS_HREF, "/memory"]);
-    expect(NAV_GROUPS[1].items.map((i) => i.href)).toEqual(["/agent", "/chaos", "/finops", "/audit"]);
+    expect(NAV_GROUPS[1].items.map((i) => i.href)).toEqual(["/agent", "/chaos", "/finops", "/eval", "/audit"]);
     expect(new Set(NAV.map((n) => n.href)).size).toBe(NAV.length);
   });
 });

@@ -1,7 +1,7 @@
 // JSON mẫu theo contract MVP-02, sinh bằng `python scripts/gen_api_mocks.py` (đừng sửa tay file .json).
 // Dùng để dựng UI khi backend chưa có endpoint (đang trả 501), vd. bật bằng NEXT_PUBLIC_USE_MOCKS=1.
 import type {
-  AgentTrace, AuditLog, ChaosScenario, DemoLoginInfo, TurnstileInfo, ChaosStatus, FinOpsSummary, Incident, IncidentContext, IncidentDetail, User, ApiErrorBody,
+  AgentTrace, AuditLog, ChaosScenario, DemoLoginInfo, EvalSummary, TurnstileInfo, ChaosStatus, FinOpsSummary, Incident, IncidentContext, IncidentDetail, User, ApiErrorBody,
   ErrorCode,
   KnowledgeSummary, PostMortem, PostMortemMemoryPage, RejectionPage, RunbookDetail, RunbookSummary,
 } from "../types";
@@ -16,6 +16,7 @@ import chaosScenarios from "./chaos.scenarios.json";
 import chaosStatus from "./chaos.status.json";
 import contextAwaitingApproval from "./context.awaiting_approval.json";
 import errors from "./errors.json";
+import evalSummary from "./eval.summary.json";
 import finopsSummary from "./finops.summary.json";
 import awaitingApproval from "./incident.awaiting_approval.json";
 import draftProposal from "./incident.draft_proposal.json";
@@ -67,6 +68,8 @@ export const mocks = {
   errors: errors as unknown as Record<ErrorCode, ApiErrorBody>,
   /** GET /finops/summary?days=7 (G5-02): 3 incident (1 chạy lại chẩn đoán, 1 lượt timeout), 4 câu chat của 3 người. */
   finops: finopsSummary as unknown as FinOpsSummary,
+  /** GET /eval/summary (G5-45): chính eval/results/dashboard.json đã commit. */
+  evaluation: evalSummary as unknown as EvalSummary,
   /** Trang Memory (G4-14 / G4-15): 3 lý do reject (2 còn hiệu lực, 1 đã thu hồi), 7 runbook, chi tiết rb-02. */
   knowledge: {
     summary: knowledgeSummary as unknown as KnowledgeSummary,

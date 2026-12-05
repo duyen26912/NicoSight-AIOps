@@ -431,6 +431,100 @@ export interface FinOpsSummary {
   unrecorded_events: number;
 }
 
+// ---------- đánh giá (G5-45, src/models/evaluation.py) ----------
+// GET /eval/summary: eval/results/dashboard.json (eval/bench/export_dashboard.py). Tỉ lệ 0–1.
+export type SplitKind = "development" | "report";
+
+export interface LevelScore {
+  ac1: number;
+  ac1_ci95: number[] | null; // [thấp, cao], CI 95% bootstrap
+  ac3: number;
+  ac3_ci95: number[] | null;
+  avg5: number | null;
+}
+
+export interface DatasetScore {
+  n: number;
+  errors: number;
+  service: LevelScore | null;
+  service_fault: LevelScore | null;
+}
+
+export interface AgentQuality {
+  n: number;
+  valid_outputs: number;
+  grounding_mean: number | null;
+  path_valid_rate: number | null;
+  uncertain_rate: number | null;
+  uncertain_reasons: Record<string, number>; // "none" = không Uncertain
+  cost_usd_p50: number | null;
+  cost_usd_p90: number | null;
+  elapsed_s_p50: number | null;
+  elapsed_s_p90: number | null;
+}
+
+/** McNemar exact, AC@1 mức service, cùng tập case với baseline. */
+export interface BaselineComparison {
+  p: number;
+  p_holm: number | null;
+  agent_only: number;
+  baseline_only: number;
+  baseline_git: string | null;
+}
+
+export interface BenchRun {
+  split: string; // train | dev | test | generalization
+  split_kind: SplitKind;
+  method: string;
+  role: "agent" | "baseline";
+  n: number;
+  errors: number;
+  git: string | null;
+  created: string; // YYYYMMDDTHHMMSS (UTC)
+  predictions: string | null;
+  model: string | null;
+  cost_usd_total: number | null;
+  service: LevelScore | null;
+  service_fault: LevelScore | null; // mức indicator của RCAEval
+  avg5_by_fault: Record<string, number>; // Avg@5 mức service theo fault type
+  by_dataset: Record<string, DatasetScore>;
+  agent: AgentQuality | null;
+  vs: Record<string, BaselineComparison>;
+  vs_missing: string[];
+}
+
+export interface TrackMetric {
+  key: string;
+  label: string;
+  value: number | null;
+  display: string;
+  target: string;
+  ok: boolean | null;
+}
+
+/** Track B / C: chép tay từ eval/results/report.md (`source`). */
+export interface TrackSection {
+  source: string;
+  split_kind: SplitKind;
+  batch: string;
+  date: string;
+  note: string;
+  metrics: TrackMetric[];
+}
+
+export interface EvalSummary {
+  schema_version: number;
+  generated_by: string;
+  generated_at: string | null;
+  target_service_fault_ac1: number;
+  splits: string[];
+  baselines: string[]; // thứ tự cột; có thể có tên chưa chạy (vd. reference-agent)
+  agent_methods: string[];
+  runs: BenchRun[];
+  live: TrackSection;
+  safety: TrackSection;
+}
+
 // ---------- chat agent chỉ đọc (G5-06, src/models/schemas.py) ----------
 // POST /chat (SRE + Team Lead). Trả lời một phần vẫn là 200 với partial = true.
 /** G5-22: chat cạnh trang incident — backend nạp sẵn tóm tắt incident vào prompt; incident không có → 404. */

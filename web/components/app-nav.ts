@@ -1,8 +1,9 @@
 // Menu chính của dashboard — dùng chung cho sidebar (theo nhóm) và tìm kiếm ở top bar.
-// G5-40: hai nhóm Quy trình (luồng xử lý incident) và Vận hành (trợ lý, chaos, chi phí, audit).
+// G5-40: hai nhóm Quy trình (luồng xử lý incident) và Vận hành (trợ lý, chaos, chi phí, đánh giá, audit).
 import {
   BotIcon,
   BrainIcon,
+  ChartColumnIcon,
   CircleDollarSignIcon,
   ClipboardCheckIcon,
   FlaskConicalIcon,
@@ -47,6 +48,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { href: "/agent", label: NAV_VI.agent, icon: BotIcon },
       { href: "/chaos", label: NAV_VI.chaos, icon: FlaskConicalIcon },
       { href: "/finops", label: NAV_VI.finops, icon: CircleDollarSignIcon },
+      { href: "/eval", label: NAV_VI.evaluation, icon: ChartColumnIcon }, // G5-45: benchmark RCAEval, live, safety
       { href: "/audit", label: NAV_VI.audit, icon: ScrollTextIcon },
     ],
   },

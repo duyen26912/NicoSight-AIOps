@@ -18,6 +18,16 @@ from src.models.audit import AuditLog, verify_chain
 from src.models.auth import User
 from src.models.chaos import CHAOS_SCENARIOS, ChaosStatus
 from src.models.context import Change, ImpactSeries, IncidentContext, SourceCoverage
+from src.models.evaluation import (
+    AgentQuality,
+    BaselineComparison,
+    BenchRun,
+    DatasetScore,
+    EvalSummary,
+    LevelScore,
+    TrackMetric,
+    TrackSection,
+)
 from src.models.finops import (
     BudgetStatus,
     DayUsage,
@@ -79,6 +89,7 @@ MVP_ENDPOINTS = {
     ("post", "/api/v1/chaos"),
     ("post", "/api/v1/chaos/reset"),
     ("get", "/api/v1/finops/summary"),
+    ("get", "/api/v1/eval/summary"),
 }
 
 
@@ -248,6 +259,14 @@ TS_TO_MODEL = {
     "PostMortemSections": PostMortemSections,
     "PostMortemUpdate": PostMortemUpdate,
     "FinOpsSummary": FinOpsSummary,
+    "EvalSummary": EvalSummary,
+    "BenchRun": BenchRun,
+    "LevelScore": LevelScore,
+    "DatasetScore": DatasetScore,
+    "AgentQuality": AgentQuality,
+    "BaselineComparison": BaselineComparison,
+    "TrackMetric": TrackMetric,
+    "TrackSection": TrackSection,
     "UsageTotals": UsageTotals,
     "UsageGroup": UsageGroup,
     "DayUsage": DayUsage,
