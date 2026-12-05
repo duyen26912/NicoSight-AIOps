@@ -162,7 +162,7 @@ export function ProposalApprovalsCard({
         </div>
         {/* "Xem tất cả" ở góc trên phải, ngang tiêu đề, giống Service bị ảnh hưởng / Hoạt động gần đây. */}
         <CardAction>
-          <ViewAll href="/incidents?status=awaiting_approval" />
+          <ViewAll href="/approvals" />
         </CardAction>
       </CardHeader>
       {/* flex-1: phần thân chiếm hết chiều cao còn lại của card để trạng thái rỗng nằm giữa. */}

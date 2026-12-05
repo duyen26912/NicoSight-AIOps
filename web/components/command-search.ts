@@ -31,13 +31,13 @@ const PAGE_KEYWORDS: Record<string, string> = {
   "/settings": "settings cai dat giao dien",
 };
 
-/** Mọi trang có thật trong menu (kể cả "Duyệt đề xuất", G5-36), theo thứ tự sidebar. */
+/** Mọi trang có thật trong menu (kể cả "Phê duyệt"), theo thứ tự sidebar. */
 export function pageEntries(): PageEntry[] {
   return NAV.map((n) => ({
     id: n.href === APPROVALS_HREF ? "page:approvals" : `page:${n.href}`,
     label: n.label,
     href: n.href,
-    hint: n.href === APPROVALS_HREF ? "Incident" : "Trang",
+    hint: "Trang",
     keywords: PAGE_KEYWORDS[n.href] ?? "",
   }));
 }

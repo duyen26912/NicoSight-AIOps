@@ -22,6 +22,7 @@ from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  #
 from src.models.auth import DemoLoginInfo, TurnstileInfo, User  # noqa: E402
 from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E402
 from src.models.context import Change, IncidentContext, SourceCoverage  # noqa: E402
+from src.models.evaluation import EvalSummary  # noqa: E402
 from src.models.finops import FinOpsSummary  # noqa: E402
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
 from src.models.knowledge import (  # noqa: E402
@@ -548,6 +549,9 @@ def build() -> dict[str, object]:
     out["postmortem.saved"] = dump(saved)
     out["postmortem.unused"] = dump(unused)
     out["finops.summary"] = dump(finops_summary())
+    # G5-45: GET /eval/summary = chính eval/results/dashboard.json (export_dashboard.py), qua validate của model.
+    out["eval.summary"] = dump(EvalSummary.model_validate_json(
+        (ROOT / "eval/results/dashboard.json").read_text(encoding="utf-8")))
     out["knowledge.summary"] = dump(knowledge_summary())
     out["knowledge.rejections"] = dump(knowledge_rejections())
     out["knowledge.postmortems"] = dump(knowledge_postmortems(saved, unused))

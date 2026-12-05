@@ -1,6 +1,6 @@
 "use client";
 
-// Sidebar chính (kiểu Langfuse): logo NicoSight; menu hai nhóm Quy trình / Vận hành (G5-40),
+// Sidebar chính (kiểu Langfuse): logo NicoSight; Tổng quan đứng riêng, ba nhóm Vận hành / Quản trị / Thử nghiệm,
 // mục đang chọn nền xám nhạt chữ đậm, badge số incident đang mở và số chờ duyệt.
 // Cuối sidebar: menu Tài khoản (Phiên bản, Trợ giúp, Cài đặt, Đăng xuất).
 // Thu gọn về icon trên desktop (nút trên đầu sidebar hoặc Ctrl/⌘+B), thành Sheet trên mobile.
@@ -155,11 +155,13 @@ function NavGroups({ counts, search, onNavigate }: { counts: Counts; search: URL
     );
   };
   return NAV_GROUPS.map((group) => (
-    <div key={group.label}>
-      <SidebarGroup className={cn("px-3 py-1 group-data-[collapsible=icon]:py-0", RAIL_PX)}>
-        <SidebarGroupLabel className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase group-data-[collapsible=icon]:hidden">
-          {group.label}
-        </SidebarGroupLabel>
+    <div key={group.label ?? "home"}>
+      <SidebarGroup className={cn("px-3 py-1 group-data-[collapsible=icon]:py-0", !group.label && "-mb-3 group-data-[collapsible=icon]:mb-0", RAIL_PX)}>
+        {group.label ? (
+          <SidebarGroupLabel className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase group-data-[collapsible=icon]:hidden">
+            {group.label}
+          </SidebarGroupLabel>
+        ) : null}
         <SidebarGroupContent>
           <SidebarMenu className="gap-1">{group.items.map(navItem)}</SidebarMenu>
         </SidebarGroupContent>
@@ -168,7 +170,7 @@ function NavGroups({ counts, search, onNavigate }: { counts: Counts; search: URL
   ));
 }
 
-/** Đọc query để mục "Duyệt đề xuất" sáng đúng; useSearchParams cần Suspense (fallback: theo đường dẫn). */
+/** Đọc query để mục đang mở sáng đúng; useSearchParams cần Suspense (fallback: theo đường dẫn). */
 function NavGroupsWithSearch(props: { counts: Counts; onNavigate: () => void }) {
   return <NavGroups {...props} search={useSearchParams()} />;
 }

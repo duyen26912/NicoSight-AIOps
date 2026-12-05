@@ -1,4 +1,4 @@
-// Menu sidebar (G5-40): nhóm, mục Duyệt đề xuất và cách sáng mục đang mở.
+// Menu sidebar (G5-40): nhóm, mục Phê duyệt và cách sáng mục đang mở.
 import { describe, expect, it } from "vitest";
 
 import { APPROVALS_HREF, isNavActive, NAV, NAV_GROUPS } from "./app-nav";
@@ -6,24 +6,24 @@ import { APPROVALS_HREF, isNavActive, NAV, NAV_GROUPS } from "./app-nav";
 const q = (s: string) => new URLSearchParams(s);
 
 describe("NAV_GROUPS", () => {
-  it("hai nhóm Quy trình và Vận hành, đúng thứ tự mục", () => {
-    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Quy trình", "Vận hành"]);
-    expect(NAV_GROUPS[0].items.map((i) => i.href)).toEqual(["/dashboard", "/incidents", APPROVALS_HREF, "/memory"]);
-    expect(NAV_GROUPS[1].items.map((i) => i.href)).toEqual(["/agent", "/chaos", "/finops", "/audit"]);
+  it("Tổng quan đứng riêng, ba nhóm Vận hành / Quản trị / Thử nghiệm, đúng thứ tự mục", () => {
+    expect(NAV_GROUPS.map((g) => g.label)).toEqual([null, "Vận hành", "Quản trị", "Thử nghiệm"]);
+    expect(NAV_GROUPS.map((g) => g.items.map((i) => i.href))).toEqual([
+      ["/dashboard"],
+      ["/incidents", APPROVALS_HREF, "/agent", "/memory"],
+      ["/audit", "/finops", "/eval"],
+      ["/chaos"],
+    ]);
     expect(new Set(NAV.map((n) => n.href)).size).toBe(NAV.length);
   });
 });
 
 describe("isNavActive", () => {
-  it("danh sách incident thường: Incident sáng, Duyệt đề xuất không", () => {
-    expect(isNavActive("/incidents", "/incidents", q(""))).toBe(true);
-    expect(isNavActive(APPROVALS_HREF, "/incidents", q(""))).toBe(false);
-    expect(isNavActive("/incidents", "/incidents", q("status=resolved"))).toBe(true);
-  });
-
-  it("lọc Chờ duyệt: Duyệt đề xuất sáng thay Incident", () => {
-    expect(isNavActive(APPROVALS_HREF, "/incidents", q("status=awaiting_approval&page=2"))).toBe(true);
-    expect(isNavActive("/incidents", "/incidents", q("status=awaiting_approval"))).toBe(false);
+  it("trang Phê duyệt có đường dẫn riêng: chỉ mục Phê duyệt sáng", () => {
+    expect(isNavActive(APPROVALS_HREF, "/approvals", q("tab=rejected"))).toBe(true);
+    expect(isNavActive("/incidents", "/approvals", q(""))).toBe(false);
+    expect(isNavActive(APPROVALS_HREF, "/incidents", q("status=awaiting_approval"))).toBe(false);
+    expect(isNavActive("/incidents", "/incidents", q("status=awaiting_approval"))).toBe(true);
   });
 
   it("trang chi tiết incident thuộc Incident; chưa đọc được query thì theo đường dẫn", () => {

@@ -4,6 +4,23 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.8.0] – 06/12/2026
+
+### Thêm
+
+- Trang Đánh giá (nhóm Quản trị) so agent với baseline mạnh nhất trên benchmark RCAEval: AC@1 service và service + fault type kèm khoảng tin cậy 95%, McNemar p, chất lượng bằng chứng, chi phí, ablation RAG, theo loại lỗi, cùng số live, an toàn và Generalization; mỗi khối ghi rõ là số phát triển hay số báo cáo (G5-45, [#223](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/223)).
+- Trang Phê duyệt hiển thị đề xuất khắc phục dạng bảng với ba tab Chờ phê duyệt, Đã phê duyệt, Đã từ chối, tìm kiếm, bộ lọc kết hợp được và phân trang 10 đề xuất mỗi trang. Duyệt hoặc từ chối vẫn thực hiện ở trang chi tiết incident (G5-41, [#220](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/220)).
+
+### Thay đổi
+
+- Sidebar: Tổng quan đứng riêng, các mục còn lại chia ba nhóm Vận hành, Quản trị và Thử nghiệm ([#222](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/222)).
+- Phê duyệt: bấm vào đâu trên hàng cũng mở incident của đề xuất ([#222](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/222)).
+- Kho tri thức: đổi tiêu đề trang; bảng post-mortem dùng tiêu đề cột nền xám in hoa như trang Incident, bấm vào đâu trên hàng cũng mở post-mortem của incident, mã incident màu chữ chính (G5-45, [#221](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/221)).
+- Danh sách incident: thẻ “Chờ duyệt” có thêm ghi chú dưới số (G5-45, [#221](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/221)).
+- Tổng quan, Chi phí LLM: bỏ dòng khoảng thời gian dưới tiêu đề, ô chọn khoảng thời gian giữ nguyên (G5-45, [#221](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/221)).
+- Mục “Duyệt đề xuất” ở sidebar đổi tên thành “Phê duyệt” và mở trang Phê duyệt thay vì danh sách incident lọc sẵn (G5-41, [#220](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/220)).
+- Trợ lý AI đọc log bằng `fetch_logs` (đủ mọi mức, đã che dữ liệu nhạy cảm); `get_error_logs` chỉ dùng khi cần lọc dòng lỗi (G5-16, [#216](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/216)).
+
 ## [v2.7.0] – 05/12/2026
 
 ### Thêm

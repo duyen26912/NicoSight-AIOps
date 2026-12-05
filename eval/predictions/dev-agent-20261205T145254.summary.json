@@ -1,0 +1,180 @@
+{
+  "n": 30,
+  "covered": 30,
+  "service": {
+    "ac@1": 0.9333333333333333,
+    "ac@3": 1.0,
+    "ac@5": 1.0,
+    "avg@5": 0.9800000000000001,
+    "ac@1_ci95": [
+      0.8333333333333334,
+      1.0
+    ],
+    "ac@3_ci95": [
+      1.0,
+      1.0
+    ]
+  },
+  "indicator": {
+    "ac@1": 0.6,
+    "ac@3": 0.6,
+    "ac@5": 0.6,
+    "avg@5": 0.6,
+    "ac@1_ci95": [
+      0.43333333333333335,
+      0.7666666666666667
+    ],
+    "ac@3_ci95": [
+      0.43333333333333335,
+      0.7666666666666667
+    ]
+  },
+  "avg@5_by_fault": {
+    "cpu": 1.0,
+    "delay": 0.8800000000000001,
+    "disk": 1.0,
+    "loss": 1.0,
+    "mem": 1.0,
+    "socket": 1.0
+  },
+  "errors": 0,
+  "by_dataset": {
+    "re2-ob": {
+      "n": 30,
+      "covered": 30,
+      "service": {
+        "ac@1": 0.9333333333333333,
+        "ac@3": 1.0,
+        "ac@5": 1.0,
+        "avg@5": 0.9800000000000001,
+        "ac@1_ci95": [
+          0.8333333333333334,
+          1.0
+        ],
+        "ac@3_ci95": [
+          1.0,
+          1.0
+        ]
+      },
+      "indicator": {
+        "ac@1": 0.6,
+        "ac@3": 0.6,
+        "ac@5": 0.6,
+        "avg@5": 0.6,
+        "ac@1_ci95": [
+          0.43333333333333335,
+          0.7666666666666667
+        ],
+        "ac@3_ci95": [
+          0.43333333333333335,
+          0.7666666666666667
+        ]
+      },
+      "avg@5_by_fault": {
+        "cpu": 1.0,
+        "delay": 0.8800000000000001,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "errors": 0
+    }
+  },
+  "split": "dev",
+  "method": "agent",
+  "git": "3db42b9",
+  "created": "20261205T145254",
+  "predictions": "dev-agent-20261205T145254.jsonl",
+  "limit": null,
+  "cost_usd_total": 0.115794,
+  "stopped": null,
+  "agent": {
+    "n": 30,
+    "valid_outputs": 30,
+    "grounding_mean": 1.0,
+    "path_valid_rate": 1.0,
+    "cost_usd": {
+      "total": 0.115794,
+      "p50": 0.003618,
+      "p90": 0.005148
+    },
+    "elapsed_s": {
+      "total": 1354.307,
+      "p50": 42.164,
+      "p90": 63.039
+    },
+    "uncertain_reasons": {
+      "none": 30
+    },
+    "rag": {
+      "with_citation": 29,
+      "n": 30,
+      "by_source": {
+        "runbook": 116,
+        "train_incident": 115
+      },
+      "references": 231,
+      "dropped_references": 0
+    }
+  },
+  "vs": {
+    "baro": {
+      "p": 0.625,
+      "agent_only": 3,
+      "baseline_only": 1,
+      "baseline_predictions": "dev-baro-20261123T062900.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 1.0
+    },
+    "baro-rcaeval": {
+      "p": 1.1920928955078125e-07,
+      "agent_only": 24,
+      "baseline_only": 0,
+      "baseline_predictions": "dev-baro-rcaeval-20261123T062956.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 4.76837158203125e-07
+    },
+    "mmbaro": {
+      "p": 1.1920928955078125e-07,
+      "agent_only": 24,
+      "baseline_only": 0,
+      "baseline_predictions": "dev-mmbaro-20261123T062959.jsonl",
+      "baseline_git": "278a9d1",
+      "p_holm": 4.76837158203125e-07
+    },
+    "reference-agent": {
+      "p": 0.5,
+      "agent_only": 0,
+      "baseline_only": 2,
+      "baseline_predictions": "dev-reference-agent-20261205T142004.jsonl",
+      "baseline_git": "0cef383",
+      "p_holm": 1.0
+    }
+  },
+  "vs_missing": [],
+  "vs_rejected": {},
+  "config": {
+    "runs": 1,
+    "budget_usd": 1.0,
+    "timeout_s": 150.0,
+    "max_iterations": 12,
+    "top_k": 5,
+    "use_rag": true,
+    "rag_k_train": 3,
+    "rag_k_runbook": 2,
+    "model": "gpt-6-luna",
+    "investigator": "react",
+    "tool_protocol": "json"
+  },
+  "prompts_sha256": {
+    "rca_changes_rule.md": "c20a414a2463ed7e15119d93ce365e0ce6b5ac25afbc7e09287e74ca25f774fa",
+    "rca_memory_rule.md": "ec2114a41f342c1432245414d389a08a1057181fed7543af874c2cb8587bfe22",
+    "rca_mvp.md": "e87487b630d39e8a8ec0c03bcd865bf58125efbd47be2ec3e8c665468a0b4b44",
+    "rca_mvp_context.md": "f95075c5023f7a3fcc62b71a9f07c9c090bf756ba4a717a402673da6bdecbdaa",
+    "rca_output.md": "48e7076b4a609f98a6b66786b0a961aebc7b02f7c708aa9f620ad76259dd71c4",
+    "rca_react.md": "2d961c2c854f41e34dbe1074a75bd6bcf796d62d1fdca4d0a719766632f561b4",
+    "rca_react_protocol_json.md": "c246ded3faae14e3093a02bc099d9b8ff26ce917a8f425eb4e96f2463f6bf2fb",
+    "rca_react_protocol_native.md": "a1b5175857c094b94b86539350e5e71c710449345ba622e1e67a33797544f3a7"
+  }
+}

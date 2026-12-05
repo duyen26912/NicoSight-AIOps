@@ -4,12 +4,12 @@
 // Chỉ hiển thị dữ liệu backend có — không có trường nào thì hiện "—" (không đoán):
 //   - Namespace: label `namespace` của các alert đã gom (IncidentDetail không có trường namespace riêng).
 //   - Người phụ trách: Incident Commander (G5-21, `commander`); chưa có → "Chưa có người nhận".
-import { CheckIcon, CopyIcon, InfoIcon, XIcon } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { InfoIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
+import { CopyIdButton } from "@/components/copy-id-button";
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, formatDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
-import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -38,44 +38,6 @@ const Empty = ({ title }: { title?: string }) => (
     —
   </span>
 );
-
-/** Copy ID; trình duyệt không cho dùng clipboard (HTTP qua IP, không phải secure context) → báo rõ, không im lặng. */
-function CopyIdButton({ value }: { value: string }) {
-  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
-  const done = (s: "copied" | "failed") => {
-    setState(s);
-    setTimeout(() => setState("idle"), 2000);
-  };
-  const copy = () => {
-    if (!navigator.clipboard) return done("failed");
-    navigator.clipboard.writeText(value).then(
-      () => done("copied"),
-      () => done("failed"),
-    );
-  };
-  const label = state === "copied" ? "Đã sao chép" : state === "failed" ? "Không sao chép được" : "Sao chép";
-  return (
-    <span className="flex items-center gap-1" aria-live="polite">
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        onClick={copy}
-        aria-label={`${label} mã incident`}
-        title={label}
-        className="shrink-0 text-muted-foreground"
-      >
-        {state === "copied" ? (
-          <CheckIcon className="text-success" aria-hidden />
-        ) : state === "failed" ? (
-          <XIcon className="text-critical" aria-hidden />
-        ) : (
-          <CopyIcon aria-hidden />
-        )}
-      </Button>
-      {state === "failed" ? <span className="text-xs text-critical">Không sao chép được</span> : null}
-    </span>
-  );
-}
 
 export function IncidentInfoCard({ incident, className }: { incident: IncidentDetail; className?: string }) {
   const name = incidentSummary(incident);

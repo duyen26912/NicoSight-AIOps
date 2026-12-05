@@ -12,6 +12,7 @@ from src.api import (
     changelog,
     changes,
     chaos,
+    evaluation,
     finops,
     incidents,
     knowledge,
@@ -101,7 +102,8 @@ install_error_handlers(app)  # lỗi dạng {"error": {"code", "message"}} (PRD 
 app.include_router(router, prefix="/api/v1")
 # Contract MVP (MVP-02): endpoint chưa làm trả 501 NOT_IMPLEMENTED kèm tên ticket.
 for module in (
-    auth, alerts, changes, incidents, postmortem, proposals, audit, chaos, knowledge, settings_api, finops, ws, changelog,
+    auth, alerts, changes, incidents, postmortem, proposals, audit, chaos, knowledge, settings_api, finops, evaluation, ws,
+    changelog,
 ):
     app.include_router(module.router, prefix="/api/v1")
 

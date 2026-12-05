@@ -130,12 +130,14 @@ export const ACTOR_VI = {
 
 /** Menu chính (components/app-nav.ts) và chân sidebar. */
 export const NAV_VI = {
-  groupWorkflow: "Quy trình",
   groupOperations: "Vận hành",
-  approvals: "Duyệt đề xuất",
+  groupAdmin: "Quản trị",
+  groupLab: "Thử nghiệm",
+  approvals: "Phê duyệt",
   dashboard: "Tổng quan",
   audit: "Nhật ký audit",
   finops: "Chi phí LLM", // G5-36: trang chỉ có chi phí gọi LLM (sổ llm_usage), không phải FinOps hạ tầng
+  evaluation: "Đánh giá", // G5-45: số benchmark RCAEval / live / safety
   incidents: "Incident",
   chaos: "Thử nghiệm Chaos",
   agent: "Trợ lý AI",
