@@ -382,13 +382,19 @@ export function spanMs(steps: AgentStep[]): number | null {
   return Number.isFinite(end - start) ? Math.max(0, end - start) : null;
 }
 
-/** Trạng thái chặng điều tra: checklist cuối đã đạt thì lần bị trả lại trước đó không còn là cảnh báo. */
+/**
+ * Trạng thái chặng điều tra: checklist cuối của một run đã đạt thì cảnh báo của các lần bị trả lại trong run đó coi như
+ * đã xử lý. Chỉ bỏ `warning` của bước checklist; bước checklist lỗi và cảnh báo / lỗi của bước khác (tool…) giữ nguyên.
+ */
 function investigateStatus(steps: AgentStep[]): StepStatus {
-  const accepted = buildRuns(steps).flatMap((run) => {
-    const last = checklistsOf(run).at(-1);
-    return last?.accepted && !last.missing.length ? checklistsOf(run).map((c) => c.step.seq) : [];
-  });
-  return worstStatus(steps.map((s) => (accepted.includes(s.seq) ? "ok" : s.status)));
+  const resolved = new Set(
+    buildRuns(steps).flatMap((run) => {
+      const checklists = checklistsOf(run);
+      const last = checklists.at(-1);
+      return last?.accepted && !last.missing.length ? checklists.map((c) => c.step.seq) : [];
+    }),
+  );
+  return worstStatus(steps.map((s) => (s.status === "warning" && resolved.has(s.seq) ? "ok" : s.status)));
 }
 
 /**

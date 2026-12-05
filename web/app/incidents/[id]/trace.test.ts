@@ -166,6 +166,31 @@ describe("bước lỗi", () => {
   });
 });
 
+describe("trạng thái chặng điều tra khi checklist cuối đã đạt", () => {
+  const passed = { output: { accepted: true, missing: [] } };
+  const base = [step(1, "investigate"), step(2, "iteration-1", { parent_seq: 1 })];
+  const rejected = (status: AgentStep["status"]) =>
+    step(3, "checklist", { parent_seq: 1, status, output: { accepted: false, missing: ["thiếu nguồn"] } });
+  const final = [step(5, "iteration-2", { parent_seq: 1 }), step(6, "checklist", { parent_seq: 1, ...passed })];
+  const status = (steps: AgentStep[]) => buildStages({ steps }).find((s) => s.key === "investigate")?.status;
+
+  it("lần bị trả lại không còn là cảnh báo", () => {
+    expect(status([...base, rejected("warning"), ...final])).toBe("ok");
+  });
+
+  it("không che tool cảnh báo / lỗi hay checklist lỗi", () => {
+    const tool = (s: AgentStep["status"]) => step(4, "tool:get_error_logs", { parent_seq: 1, status: s });
+    expect(status([...base, rejected("warning"), tool("warning"), ...final])).toBe("warning");
+    expect(status([...base, rejected("warning"), tool("error"), ...final])).toBe("error");
+    expect(status([...base, rejected("error"), ...final])).toBe("error");
+  });
+
+  it("run khác chưa đạt vẫn cảnh báo", () => {
+    const other = [step(7, "investigate"), step(8, "iteration-1", { parent_seq: 7 }), { ...rejected("warning"), seq: 9, parent_seq: 7 }];
+    expect(status([...base, rejected("warning"), ...final, ...other])).toBe("warning");
+  });
+});
+
 describe("chặng (mock)", () => {
   it("×1: đủ chặng, không có self-consistency", () => {
     const stages = buildStages(done);
