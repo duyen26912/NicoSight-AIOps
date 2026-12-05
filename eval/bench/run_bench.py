@@ -2,6 +2,7 @@
 
     python eval/bench/run_bench.py --split train|dev --method baro|mmbaro|baro-rcaeval [--limit N]
     python eval/bench/run_bench.py --split dev --method agent [--budget-usd-total 15] [--allow-mock]
+    python eval/bench/run_bench.py --split dev --method reference-agent [--budget-usd-total 15]   # G5-44, cần OPENAI_API_KEY
     python eval/bench/run_bench.py --split test ... --confirm-test        # Test chính: chỉ chạy 1 lần (~10/12)
 
 Tập giữ kín (test, generalization): cần --confirm-test, không nhận --limit, và từ chối chạy lại khi đã có kết quả
@@ -35,6 +36,7 @@ sys.path.insert(0, str(HERE))
 import agent  # noqa: E402
 import baselines  # noqa: E402
 import metrics  # noqa: E402
+import reference_agent  # noqa: E402
 import splits  # noqa: E402
 import stats  # noqa: E402
 
@@ -110,6 +112,8 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
     if method in agent.METHODS and fn is None:  # chỗ duy nhất dựng method agent (cần split + config)
         config = config or agent.default_config(method)
         fn, raw, meta = agent.make_method(split=split, config=config), True, {**agent.run_meta(config), **(meta or {})}
+    if method == reference_agent.NAME and fn is None:
+        fn = reference_agent.make_method()
     fn = fn or baselines.METHODS[method]
     if limit is not None and limit < 1:
         raise ValueError("--limit phải ≥ 1")
@@ -121,6 +125,7 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
     side_path = path.with_suffix(".rca.jsonl")
     commit = git_hash()
     preds: dict[str, list[str]] = {}
+    extras: dict[str, dict] = {}
     rcas: dict[str, dict | None] = {}
     failed: set[str] = set()
     cost_total, stopped = 0.0, None
@@ -142,6 +147,7 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
                         ranks = [str(r) for r in res.ranks]
                         row.update({k: v for k, v in res.extra.items() if k not in RESERVED_EXTRA})
                         cost_total += float(res.extra.get("cost_usd") or 0.0)
+                        extras[cid] = res.extra
                         rca = res.raw
                     else:
                         ranks = [str(r) for r in res]
@@ -181,6 +187,8 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
                     "stopped": stopped})
     if raw:
         summary["agent"] = metrics.agent_quality([rcas.get(cid) for cid in ids])
+    if method == reference_agent.NAME:
+        summary["reference"] = reference_agent.quality([extras.get(cid) for cid in ids if cid in preds])
     summary.update(meta or {})
     path.with_suffix(".summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
                                                  encoding="utf-8", newline="\n")
@@ -212,7 +220,7 @@ def latest_summaries(out: Path) -> dict[tuple[str, str], dict]:
 
 
 def compare_with(out: Path, split: str, preds: dict[str, list[str]], answers: dict[str, dict],
-                 against: tuple[str, ...] = ("baro", "baro-rcaeval", "mmbaro")) -> dict:
+                 against: tuple[str, ...] = ("baro", "baro-rcaeval", "mmbaro", reference_agent.NAME)) -> dict:
     """McNemar exact (AC@1 mức service) của `preds` so với lần chạy đủ split mới nhất của từng baseline, p Holm
     trên các baseline so được. Baseline thiếu, có tập case khác `answers` hoặc có case lỗi kỹ thuật (errors > 0:
     ranks rỗng làm baseline yếu giả) vào `vs_missing`; lý do ghi ở `vs_rejected`. Mỗi baseline so được ghi git của nó."""
@@ -270,11 +278,12 @@ def render_agent_table(latest: dict[tuple[str, str], dict], order: dict[str, int
         "", "### Agent: chất lượng output", "",
         "Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 "
         "service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có "
-        "case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 3).", "",
+        "case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 4).", "",
         "| Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | "
         "cost p50 / p90 / tổng (USD) | "
-        "thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |",
-        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
+        "thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | "
+        "p vs reference-agent (Holm) | git |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for (split, method), s in sorted(rows, key=lambda kv: (order.get(kv[0][0], 9), kv[0][1])):
         a, vs = s["agent"], s.get("vs", {})
@@ -286,7 +295,30 @@ def render_agent_table(latest: dict[tuple[str, str], dict], order: dict[str, int
             f"| {split} | {method} | {a['n']} | {a['valid_outputs']}/{a['n']} | {unc}/{a['n']} | "
             f"{_pct(a['grounding_mean'])} | "
             f"{_pct(a['path_valid_rate'])} | {cite} | {_pct(c['p50'])} / {_pct(c['p90'])} / {c['total']:.3f} | "
-            f"{_pct(t['p50'])} / {_pct(t['p90'])} | {_p_cell(vs, 'baro')} | {_p_cell(vs, 'baro-rcaeval')} | {_p_cell(vs, 'mmbaro')} | {s['git']} |")
+            f"{_pct(t['p50'])} / {_pct(t['p90'])} | {_p_cell(vs, 'baro')} | {_p_cell(vs, 'baro-rcaeval')} | {_p_cell(vs, 'mmbaro')} | "
+            f"{_p_cell(vs, reference_agent.NAME)} | {s['git']} |")
+    return lines
+
+
+def render_reference_table(latest: dict[tuple[str, str], dict], order: dict[str, int]) -> list[str]:
+    rows = [(k, s) for k, s in latest.items() if s.get("reference")]
+    if not rows:
+        return []
+    lines = [
+        "", "### Reference agent RCAEval: chi phí và cách dừng (G5-44)", "",
+        f"`rcaeval-agent` 1.12.0 (ReAct, tối đa {reference_agent.MAX_STEPS} bước, trần {reference_agent.MAX_COST_USD} "
+        "USD / case), cùng model và bảng giá `LLM_PRICE_*` với agent của nhóm. `submit` = agent tự nộp; khác = hết bước / "
+        "trần chi phí.", "",
+        "| Split | n | submit | bước p50 / p90 | tool call p50 | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | git |",
+        "|---|---|---|---|---|---|---|---|",
+    ]
+    for (split, _), s in sorted(rows, key=lambda kv: order.get(kv[0][0], 9)):
+        r = s["reference"]
+        c, t, st = r["cost_usd"], r["elapsed_s"], r["steps"]
+        lines.append(
+            f"| {split} | {r['n']} | {r['submitted']}/{r['n']} | {_pct(st['p50'])} / {_pct(st['p90'])} | "
+            f"{_pct(r['tool_calls']['p50'])} | {_pct(c['p50'])} / {_pct(c['p90'])} / {c['total']:.3f} | "
+            f"{_pct(t['p50'])} / {_pct(t['p90'])} | {s['git']} |")
     return lines
 
 
@@ -320,7 +352,7 @@ def render_table(out: Path) -> str:
                 f"| {split} | {method} | {name} | {part['n']} | {part['errors']} | {_ci(svc, 1)} | {_ci(svc, 3)} | "
                 f"{_pct(svc and svc['avg@5'])} | {_ci(ind, 1)} | {_pct(ind and ind['avg@5'])} | {s['git']} |"
             )
-    return "\n".join(lines + render_agent_table(latest, order))
+    return "\n".join(lines + render_agent_table(latest, order) + render_reference_table(latest, order))
 
 
 def update_report(report: Path, table: str) -> None:
@@ -340,7 +372,7 @@ def update_report(report: Path, table: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--split", required=True, choices=splits.SPLIT_NAMES)
-    ap.add_argument("--method", required=True, choices=sorted([*baselines.METHODS, *agent.METHODS]))
+    ap.add_argument("--method", required=True, choices=sorted([*baselines.METHODS, *agent.METHODS, reference_agent.NAME]))
     ap.add_argument("--limit", type=int)
     ap.add_argument("--splits", type=Path, default=splits.SPLITS)
     ap.add_argument("--answers", type=Path, default=splits.ANSWERS)
