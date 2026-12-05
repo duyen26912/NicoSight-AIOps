@@ -4,6 +4,14 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Trang Phê duyệt hiển thị đề xuất khắc phục dạng bảng với ba tab Chờ phê duyệt, Đã phê duyệt, Đã từ chối, tìm kiếm, bộ lọc kết hợp được và phân trang 10 đề xuất mỗi trang. Duyệt hoặc từ chối vẫn thực hiện ở trang chi tiết incident (G5-41).
+
+### Thay đổi
+
+- Mục “Duyệt đề xuất” ở sidebar đổi tên thành “Phê duyệt” và mở trang Phê duyệt thay vì danh sách incident lọc sẵn (G5-41).
+
 ## [v2.7.0] – 05/12/2026
 
 ### Thêm
