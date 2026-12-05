@@ -1,5 +1,5 @@
 // Menu chính của dashboard — dùng chung cho sidebar (theo nhóm) và tìm kiếm ở top bar.
-// G5-36: Tổng quan đứng riêng · Vận hành (luồng trực, theo tần suất dùng) · Quản trị (audit, chi phí) · Thử nghiệm (chaos).
+// G5-40: hai nhóm Quy trình (luồng xử lý incident) và Vận hành (trợ lý, chaos, chi phí, audit).
 import {
   BotIcon,
   BrainIcon,
@@ -27,30 +27,29 @@ export interface NavItem {
 }
 
 export interface NavGroup {
-  /** null: không có tiêu đề nhóm (Tổng quan đứng riêng). */
-  label: string | null;
+  label: string;
   items: NavItem[];
 }
 
 export const NAV_GROUPS: NavGroup[] = [
-  { label: null, items: [{ href: "/dashboard", label: NAV_VI.dashboard, icon: LayoutDashboardIcon }] },
   {
-    label: NAV_VI.groupOperations,
+    label: NAV_VI.groupWorkflow,
     items: [
+      { href: "/dashboard", label: NAV_VI.dashboard, icon: LayoutDashboardIcon },
       { href: "/incidents", label: NAV_VI.incidents, icon: TriangleAlertIcon, badge: "openIncidents" },
       { href: APPROVALS_HREF, label: NAV_VI.approvals, icon: ClipboardCheckIcon, badge: "awaitingApproval" },
-      { href: "/agent", label: NAV_VI.agent, icon: BotIcon },
       { href: "/memory", label: NAV_VI.memory, icon: BrainIcon },
     ],
   },
   {
-    label: NAV_VI.groupAdmin,
+    label: NAV_VI.groupOperations,
     items: [
-      { href: "/audit", label: NAV_VI.audit, icon: ScrollTextIcon },
+      { href: "/agent", label: NAV_VI.agent, icon: BotIcon },
+      { href: "/chaos", label: NAV_VI.chaos, icon: FlaskConicalIcon },
       { href: "/finops", label: NAV_VI.finops, icon: CircleDollarSignIcon },
+      { href: "/audit", label: NAV_VI.audit, icon: ScrollTextIcon },
     ],
   },
-  { label: NAV_VI.groupLab, items: [{ href: "/chaos", label: NAV_VI.chaos, icon: FlaskConicalIcon }] },
 ];
 
 /** Cài đặt: mở từ menu Tài khoản ở cuối sidebar (không nằm trong nhóm menu). */

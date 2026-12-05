@@ -4,6 +4,10 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thay đổi
+
+- Sidebar chia thành hai nhóm Quy trình và Vận hành. Phiên bản, Trợ giúp, Cài đặt và Đăng xuất gom vào menu tài khoản ở cuối sidebar; mục “Phiên bản” thay cho “Có gì mới” (G5-40).
+
 ## [v2.5.0] – 05/12/2026
 
 ### Thêm
