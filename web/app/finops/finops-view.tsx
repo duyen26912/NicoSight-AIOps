@@ -23,7 +23,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { MetaItem, MetaLine, UpdateStatus } from "@/components/update-status";
+import { MetaLine, UpdateStatus } from "@/components/update-status";
 import type { FinOpsSummary } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -62,7 +62,6 @@ export function FinOpsView() {
         title="Chi phí LLM"
         description={
           <MetaLine>
-            <MetaItem icon={CalendarIcon}>{rangeLabel}</MetaItem>
             <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
           </MetaLine>
         }

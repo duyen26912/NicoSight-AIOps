@@ -46,6 +46,7 @@ export function KpiCards({ incidents, loading = incidents === null }: { incident
         tone="warning"
         loading={loading && !k}
         value={k?.awaiting ?? "—"}
+        footnote={k ? (k.awaiting ? "Đang chờ Team Lead duyệt" : "Không có đề xuất nào") : undefined}
       />
       <StatCard
         label="Service bị ảnh hưởng"
