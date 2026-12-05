@@ -1,58 +1,53 @@
 import { ChevronDownIcon } from "lucide-react";
-import { useState, type ReactElement, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 
 import { MarkdownLite } from "@/components/markdown-lite";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
 import { USE_MOCKS } from "@/lib/auth";
+import { NAV_VI } from "@/lib/i18n";
 import mockChangelog from "@/lib/mocks/changelog.json";
 import type { ChangelogEntry } from "@/lib/types";
 import { MOCK_RELEASE_VERSION, type VersionInfo } from "@/lib/version";
 
-export function ChangelogDrawer({
-  runningVersion,
-  trigger = <Button variant="link" size="sm" className="h-auto shrink-0 p-0" />,
-  children = "Có gì mới",
-}: {
-  runningVersion?: string;
-  trigger?: ReactElement;
-  children?: ReactNode;
-}) {
+/** Bảng "Phiên bản": bản đang chạy + lịch sử thay đổi. Mở từ menu Tài khoản ở cuối sidebar (G5-40). */
+export function ChangelogDrawer({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const [entries, setEntries] = useState<ChangelogEntry[] | null>(USE_MOCKS ? mockChangelog : null);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
-  const [fetchedVersion, setFetchedVersion] = useState<string>();
-  const activeVersion = runningVersion ?? (USE_MOCKS ? MOCK_RELEASE_VERSION : fetchedVersion);
+  const [version, setVersion] = useState<string | undefined>(USE_MOCKS ? MOCK_RELEASE_VERSION : undefined);
+  const loading = entries === null && !error;
 
-  async function load() {
-    setLoading(true);
-    setError(false);
-    if (!activeVersion) {
-      void api<VersionInfo>("/version").then((info) => setFetchedVersion(info.version), () => undefined);
-    }
-    try {
-      setEntries(await api<ChangelogEntry[]>("/changelog"));
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }
+  // Chỉ gọi API khi mở bảng lần đầu (hoặc sau khi lỗi: đóng rồi mở lại, bấm Thử lại). Hai effect riêng để
+  // kết quả của API này về trước không làm gọi lại API kia.
+  useEffect(() => {
+    if (!open || version) return;
+    void api<VersionInfo>("/version").then((info) => setVersion(info.version), () => undefined);
+  }, [open, version]);
+  useEffect(() => {
+    if (!open || error || entries) return;
+    void api<ChangelogEntry[]>("/changelog").then(setEntries, () => setError(true));
+  }, [open, error, entries]);
 
   const latest = entries?.find((entry) => entry.date !== null) ?? entries?.[0];
 
   return (
-    <Sheet onOpenChange={(open) => {
-      if (open && entries === null && !loading) void load();
-    }}>
-      <SheetTrigger render={trigger}>{children}</SheetTrigger>
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setError(false);
+        onOpenChange(next);
+      }}
+    >
       <SheetContent className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
         <SheetHeader className="shrink-0 border-b px-5 py-5 pr-12 sm:px-6">
-          <SheetTitle className="text-lg font-semibold">Có gì mới</SheetTitle>
-          <SheetDescription>Lịch sử phát hành NicoSight</SheetDescription>
+          <SheetTitle className="text-lg font-semibold">{NAV_VI.version}</SheetTitle>
+          <SheetDescription>
+            Lịch sử thay đổi qua các phiên bản NicoSight
+            {version ? <span className="block">Đang chạy: <span className="font-mono text-foreground">{version}</span></span> : null}
+          </SheetDescription>
         </SheetHeader>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 py-5 sm:px-6">
           {loading ? (
@@ -63,7 +58,7 @@ export function ChangelogDrawer({
           ) : error ? (
             <div className="space-y-3">
               <p role="alert" className="text-muted-foreground">Không tải được lịch sử phát hành.</p>
-              <Button variant="outline" size="sm" onClick={() => void load()}>Thử lại</Button>
+              <Button variant="outline" size="sm" onClick={() => setError(false)}>Thử lại</Button>
             </div>
           ) : entries?.length ? entries.map((entry) => (
             <details
@@ -78,7 +73,7 @@ export function ChangelogDrawer({
                     {entry.date.split("-").reverse().join("/")}
                   </time>
                 )}
-                {entry.date && entry.version === activeVersion && (
+                {entry.date && entry.version === version && (
                   <Badge variant="secondary" className="bg-success/15 text-success">Đang chạy</Badge>
                 )}
                 <ChevronDownIcon className="ml-auto size-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />

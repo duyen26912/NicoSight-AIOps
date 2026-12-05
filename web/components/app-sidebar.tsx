@@ -1,13 +1,13 @@
 "use client";
 
-// Sidebar chính (kiểu Langfuse): logo NicoSight; menu theo nhóm (Tổng quan / Vận hành / Quản trị / Thử nghiệm, G5-36),
-// Mục đang chọn nền xám nhạt chữ đậm, badge số incident đang mở và số chờ duyệt.
-// Cuối sidebar: Có gì mới, Trợ giúp và menu Tài khoản (Cài đặt, Đăng xuất).
+// Sidebar chính (kiểu Langfuse): logo NicoSight; menu hai nhóm Quy trình / Vận hành (G5-40),
+// mục đang chọn nền xám nhạt chữ đậm, badge số incident đang mở và số chờ duyệt.
+// Cuối sidebar: menu Tài khoản (Phiên bản, Trợ giúp, Cài đặt, Đăng xuất).
 // Thu gọn về icon trên desktop (nút trên đầu sidebar hoặc Ctrl/⌘+B), thành Sheet trên mobile.
 import { AlignJustifyIcon, ChevronsUpDownIcon, CircleHelpIcon, HistoryIcon, LogOutIcon, SidebarCloseIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useState } from "react";
 
 import { HELP_URL, isNavActive, NAV_GROUPS, SETTINGS_NAV, type NavItem } from "@/components/app-nav";
 import { BrandMark } from "@/components/brand-logo";
@@ -40,6 +40,7 @@ import {
 } from "@/components/ui/sidebar";
 import { ACCOUNT_ROLE_LABEL, accountName } from "@/lib/account-name";
 import { ROLE_LABEL, useAuth } from "@/lib/auth";
+import { NAV_VI } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 // Hàng menu gọn 36px, icon 16px, chữ 14px; thu gọn: nền là ô vuông bo góc 40px, chữ chỉ còn cho trình đọc màn hình.
@@ -50,8 +51,8 @@ const RAIL_ITEM = "group-data-[collapsible=icon]:flex group-data-[collapsible=ic
 // Mục đang chọn: nền xám nhạt (token --sidebar-primary), chữ đậm, icon cùng màu chữ; hover trên mục đang chọn giữ nguyên.
 const ACTIVE = "data-active:bg-sidebar-primary data-active:font-semibold data-active:text-sidebar-primary-foreground hover:data-active:bg-sidebar-primary hover:data-active:text-sidebar-primary-foreground";
 
-/** Nút Tài khoản ở đáy sidebar: avatar + tên (dòng trên) + vai trò (dòng dưới); mở menu Cài đặt / Đăng xuất. Thu gọn: chỉ còn avatar. */
-function AccountMenu({ active, onNavigate }: { active: boolean; onNavigate: () => void }) {
+/** Nút Tài khoản ở đáy sidebar: avatar + tên (dòng trên) + vai trò (dòng dưới); mở menu Phiên bản / Trợ giúp / Cài đặt / Đăng xuất. Thu gọn: chỉ còn avatar. */
+function AccountMenu({ active, onNavigate, onOpenVersion }: { active: boolean; onNavigate: () => void; onOpenVersion: () => void }) {
   const { user, logout } = useAuth();
   if (!user) return null;
   const initials = user.username.replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase() || "?";
@@ -60,7 +61,7 @@ function AccountMenu({ active, onNavigate }: { active: boolean; onNavigate: () =
       <DropdownMenuTrigger
         aria-label={`Tài khoản ${user.username}`}
         className={cn(
-          "mt-2 flex h-12 w-full items-center gap-2.5 rounded-xl bg-background p-1.5 pr-3 text-left ring-1 ring-sidebar-border transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent",
+          "flex h-12 w-full items-center gap-2.5 rounded-xl bg-background p-1.5 pr-3 text-left ring-1 ring-sidebar-border transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent",
           active && "bg-sidebar-primary hover:bg-sidebar-primary",
           "group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-10 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0 group-data-[collapsible=icon]:ring-0",
         )}
@@ -85,6 +86,19 @@ function AccountMenu({ active, onNavigate }: { active: boolean; onNavigate: () =
           </DropdownMenuLabel>
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onClick={() => {
+            onNavigate();
+            onOpenVersion();
+          }}
+        >
+          <HistoryIcon />
+          {NAV_VI.version}
+        </DropdownMenuItem>
+        <DropdownMenuItem render={<a href={HELP_URL} target="_blank" rel="noopener noreferrer" onClick={onNavigate} />}>
+          <CircleHelpIcon />
+          {NAV_VI.help}
+        </DropdownMenuItem>
         <DropdownMenuItem render={<Link href={SETTINGS_NAV.href} onClick={onNavigate} />}>
           <SETTINGS_NAV.icon />
           {SETTINGS_NAV.label}
@@ -152,13 +166,11 @@ function NavGroups({ counts, search, onNavigate }: { counts: Counts; search: URL
     );
   };
   return NAV_GROUPS.map((group) => (
-    <div key={group.label ?? "home"}>
+    <div key={group.label}>
       <SidebarGroup className={cn("px-3 py-1 group-data-[collapsible=icon]:py-0", RAIL_PX)}>
-        {group.label ? (
-          <SidebarGroupLabel className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase group-data-[collapsible=icon]:hidden">
-            {group.label}
-          </SidebarGroupLabel>
-        ) : null}
+        <SidebarGroupLabel className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase group-data-[collapsible=icon]:hidden">
+          {group.label}
+        </SidebarGroupLabel>
         <SidebarGroupContent>
           <SidebarMenu className="gap-1">{group.items.map(navItem)}</SidebarMenu>
         </SidebarGroupContent>
@@ -176,60 +188,47 @@ export function AppSidebar({ counts }: { counts: Counts }) {
   const { isMobile, setOpenMobile } = useSidebar();
   const pathname = usePathname();
   const { user } = useAuth();
+  const [versionOpen, setVersionOpen] = useState(false);
   const closeMobile = () => isMobile && setOpenMobile(false);
 
   return (
-    <Sidebar collapsible="icon">
-      {/* Logo: biểu tượng (ảnh nền trong suốt) + chữ Nico (foreground) + Sight (xanh nhận diện), căn giữa theo chiều dọc với biểu tượng.
-          Thu gọn: chỉ còn biểu tượng, nút mở rộng nằm ngay dưới. */}
-      <SidebarHeader className="h-(--app-header-height) flex-row items-center justify-between px-4 group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-3 group-data-[collapsible=icon]:pr-0 group-data-[collapsible=icon]:pl-px group-data-[collapsible=icon]:py-3">
-        <Link
-          href="/dashboard"
-          aria-label="NicoSight — Tổng quan"
-          onClick={closeMobile}
-          className="flex items-center gap-2.5 rounded-xl outline-none group-data-[collapsible=icon]:justify-center focus-visible:ring-2 focus-visible:ring-sidebar-ring"
-        >
-          <BrandMark priority className="size-[38px] shrink-0" />
-          <span className="font-brand text-xl leading-none font-extrabold tracking-tight text-brand group-data-[collapsible=icon]:hidden">
-            {/* "Nico" màu chữ chính, "Sight" xanh nhận diện. */}
-            <span className="text-foreground">Nico</span>Sight
-          </span>
-        </Link>
-        <CollapseButton />
-      </SidebarHeader>
+    <>
+      <Sidebar collapsible="icon">
+        {/* Logo: biểu tượng (ảnh nền trong suốt) + chữ Nico (foreground) + Sight (xanh nhận diện), căn giữa theo chiều dọc với biểu tượng.
+            Thu gọn: chỉ còn biểu tượng, nút mở rộng nằm ngay dưới. */}
+        <SidebarHeader className="h-(--app-header-height) flex-row items-center justify-between px-4 group-data-[collapsible=icon]:h-auto group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-3 group-data-[collapsible=icon]:pr-0 group-data-[collapsible=icon]:pl-px group-data-[collapsible=icon]:py-3">
+          <Link
+            href="/dashboard"
+            aria-label="NicoSight — Tổng quan"
+            onClick={closeMobile}
+            className="flex items-center gap-2.5 rounded-xl outline-none group-data-[collapsible=icon]:justify-center focus-visible:ring-2 focus-visible:ring-sidebar-ring"
+          >
+            <BrandMark priority className="size-[38px] shrink-0" />
+            <span className="font-brand text-xl leading-none font-extrabold tracking-tight text-brand group-data-[collapsible=icon]:hidden">
+              {/* "Nico" màu chữ chính, "Sight" xanh nhận diện. */}
+              <span className="text-foreground">Nico</span>Sight
+            </span>
+          </Link>
+          <CollapseButton />
+        </SidebarHeader>
 
-      {/* Menu chính — flex-1 nên đẩy nhóm cuối xuống sát đáy, để khoảng trống ở giữa */}
-      {/* Mở rộng: giữa các nhóm không có đường kẻ, chỉ có nhãn nhóm.
-          Thu gọn: nhãn nhóm ẩn, mọi icon cách đều nhau 4px, không có khoảng trống riêng giữa các nhóm. */}
-      <SidebarContent className="gap-2 pt-2 group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:overflow-auto group-data-[collapsible=icon]:pt-4">
-        <Suspense fallback={<NavGroups counts={counts} search={null} onNavigate={closeMobile} />}>
-          <NavGroupsWithSearch counts={counts} onNavigate={closeMobile} />
-        </Suspense>
-      </SidebarContent>
+        {/* Menu chính — flex-1 nên đẩy nhóm cuối xuống sát đáy, để khoảng trống ở giữa */}
+        {/* Mở rộng: giữa các nhóm không có đường kẻ, chỉ có nhãn nhóm.
+            Thu gọn: nhãn nhóm ẩn, mọi icon cách đều nhau 4px, không có khoảng trống riêng giữa các nhóm. */}
+        <SidebarContent className="gap-2 pt-2 group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:overflow-auto group-data-[collapsible=icon]:pt-4">
+          <Suspense fallback={<NavGroups counts={counts} search={null} onNavigate={closeMobile} />}>
+            <NavGroupsWithSearch counts={counts} onNavigate={closeMobile} />
+          </Suspense>
+        </SidebarContent>
 
-      {/* Cuối sidebar: Có gì mới, Trợ giúp và menu Tài khoản (Cài đặt, Đăng xuất). Chaos chuyển lên nhóm Thử nghiệm (G5-36). */}
-      <SidebarFooter className={cn("px-3 pt-3 pb-5", RAIL_PX)}>
-        <SidebarMenu className="gap-1">
-          <SidebarMenuItem className={RAIL_ITEM}>
-            <ChangelogDrawer trigger={<SidebarMenuButton tooltip="Có gì mới" className={ITEM} />}>
-              <HistoryIcon aria-hidden />
-              <span>Có gì mới</span>
-            </ChangelogDrawer>
-          </SidebarMenuItem>
-          <SidebarMenuItem className={RAIL_ITEM}>
-            <SidebarMenuButton
-              tooltip="Trợ giúp"
-              className={ITEM}
-              render={<a href={HELP_URL} target="_blank" rel="noopener noreferrer" onClick={closeMobile} />}
-            >
-              <CircleHelpIcon />
-              <span>Trợ giúp</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        </SidebarMenu>
-        {user ? <AccountMenu active={isNavActive(SETTINGS_NAV.href, pathname)} onNavigate={closeMobile} /> : null}
-      </SidebarFooter>
-      <SidebarRail />
-    </Sidebar>
+        {/* Cuối sidebar: chỉ còn menu Tài khoản, sát đáy. */}
+        <SidebarFooter className={cn("px-3 pt-3 pb-5", RAIL_PX)}>
+          {user ? <AccountMenu active={isNavActive(SETTINGS_NAV.href, pathname)} onNavigate={closeMobile} onOpenVersion={() => setVersionOpen(true)} /> : null}
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      {/* Nằm ngoài Sidebar: trên mobile menu trượt đóng (gỡ nội dung) mà bảng Phiên bản vẫn mở. */}
+      <ChangelogDrawer open={versionOpen} onOpenChange={setVersionOpen} />
+    </>
   );
 }
