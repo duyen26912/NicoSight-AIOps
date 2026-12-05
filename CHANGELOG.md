@@ -7,6 +7,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 ### Thay đổi
 
 - Tổng quan: huy hiệu so với kỳ trước coi tăng là xấu (đỏ), giảm là tốt (xanh lá) cho Tổng Incidents, Incident nghiêm trọng, Incident đang mở, MTTR và MTTD-AI (G5-44).
+- Tổng quan: tạm ẩn khối đề xuất chờ duyệt của Team Lead và khối “Công việc cần xử lý” của SRE; phê duyệt vẫn thực hiện ở trang Duyệt đề xuất (G5-44).
 
 ## [v2.6.0] – 05/12/2026
 
