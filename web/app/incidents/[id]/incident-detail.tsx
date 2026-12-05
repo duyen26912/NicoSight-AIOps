@@ -9,7 +9,7 @@
 //   [Công tắc: NicoSight | Chi tiết kỹ thuật]
 //   NicoSight (mặc định, progress-panel.tsx): tiến trình 5 bước | card theo bước (kết luận + đề xuất + Duyệt / đang
 //     chạy / đã xử lý); ô hỏi nhanh dính đáy màn hình.
-//   Chi tiết kỹ thuật (?view=tech&tab=…): Tabs Tổng quan · Đề xuất · Top-5 & đã loại · Phân tích AI · Alert · Bằng chứng ·
+//   Chi tiết kỹ thuật (?view=tech&tab=…): Tabs Tổng quan · Đề xuất · Top-5 & đã loại · Phân tích AI · Quá trình chẩn đoán · Alert · Bằng chứng ·
 //     Nguồn tham khảo · Dòng thời gian · Post-mortem.
 // Trợ lý AI: nút nổi góc dưới phải, bấm thì mở khung nổi position: fixed từ cạnh phải (đè lên trang, không đổi bố cục);
 // dùng chung cho cả hai chế độ.
@@ -23,6 +23,7 @@ import {
   LibraryIcon,
   ListOrderedIcon,
   RefreshCwIcon,
+  RouteIcon,
   SearchXIcon,
   SparklesIcon,
   WrenchIcon,
@@ -61,6 +62,7 @@ import { ProgressOverview, QuickAsk } from "./progress-panel";
 import { ProposalSection } from "./proposal-panel";
 import { RcaAnalysis } from "./rca-panel";
 import { SuspectsPanel } from "./suspects-panel";
+import { TracePanel } from "./trace-panel";
 
 /** Khung trang chi tiết. */
 const PAGE =
@@ -196,11 +198,11 @@ function TabCount({ n }: { n: number }) {
 
 /**
  * Tab dạng viên giống Kho tri thức, rộng bằng card bên dưới; chỗ thừa chia đều vào các tab. Theo bề rộng khung
- * (container): đủ rộng (≥ 80rem) 9 tab một hàng · vừa (≥ 42rem) lưới 5 cột × 2 hàng · hẹp hơn tự xuống hàng, mỗi
+ * (container): đủ rộng (≥ 90rem) 10 tab một hàng · vừa (≥ 56rem) lưới 5 cột × 2 hàng · hẹp hơn tự xuống hàng, mỗi
  * hàng vẫn lấp đầy. Không cuộn ngang.
  */
 const TAB_LIST =
-  "flex w-full flex-wrap justify-normal gap-1 group-data-horizontal/tabs:h-auto @2xl:grid @2xl:grid-cols-[repeat(5,auto)] @[80rem]:flex @[80rem]:flex-nowrap";
+  "flex w-full flex-wrap justify-normal gap-1 group-data-horizontal/tabs:h-auto @4xl:grid @4xl:grid-cols-[repeat(5,auto)] @[90rem]:flex @[90rem]:flex-nowrap";
 const TAB_TRIGGER = "h-6.5 flex-auto px-3";
 
 /**
@@ -253,6 +255,10 @@ function DetailTabs({
             <SparklesIcon aria-hidden />
             Phân tích AI
           </TabsTrigger>
+          <TabsTrigger value="trace" className={TAB_TRIGGER}>
+            <RouteIcon aria-hidden />
+            Quá trình chẩn đoán
+          </TabsTrigger>
           <TabsTrigger value="alerts" className={TAB_TRIGGER}>
             <BellIcon aria-hidden />
             Alert <TabCount n={incident.alerts.length} />
@@ -295,6 +301,9 @@ function DetailTabs({
         </TabsContent>
         <TabsContent value="analysis" className={panel}>
           <RcaAnalysis incident={incident} />
+        </TabsContent>
+        <TabsContent value="trace" className={panel}>
+          <TracePanel incident={incident} onTab={onTab} />
         </TabsContent>
         <TabsContent value="alerts" className={panel}>
           <AlertsTable alerts={incident.alerts} />

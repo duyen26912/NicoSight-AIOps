@@ -118,3 +118,14 @@ test("native browser timer functions are invoked without a custom receiver", () 
     globalThis.clearTimeout = originalCancel;
   }
 });
+
+test("diagnosis.step reaches listeners and requires an incident id", () => {
+  const { stream, sockets } = harness();
+  const events = [];
+  const off = stream.subscribe((event) => events.push(event));
+  sockets[0].message({ type: "diagnosis.step" });
+  sockets[0].message({ type: "diagnosis.step", incident_id: "inc-1", generation: 1, seq: 2, name: "ranking", status: "ok" });
+  assert.equal(events.length, 1);
+  assert.equal(events[0].incident_id, "inc-1");
+  off();
+});

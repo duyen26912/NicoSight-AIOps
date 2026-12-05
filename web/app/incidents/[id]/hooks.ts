@@ -7,10 +7,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { ApiError } from "@/lib/api";
 import { LOGIN_PATH } from "@/lib/auth";
 import { usePolling, usePollInterval } from "@/lib/live-updates";
-import type { IncidentContext, IncidentDetail } from "@/lib/types";
-import { useIncidentEvents } from "@/lib/use-incident-events";
+import type { AgentTrace, IncidentContext, IncidentDetail } from "@/lib/types";
+import { useDiagnosisSteps, useIncidentEvents } from "@/lib/use-incident-events";
 
-import { getIncident, getIncidentContext, toApiError } from "./detail-api";
+import { getIncident, getIncidentContext, getIncidentTrace, toApiError } from "./detail-api";
 
 /** Chu kỳ poll khi KHÔNG có realtime (spec §8): 3 s khi incident đang chẩn đoán / chờ duyệt / thực thi (thấy executing →
  *  executed sớm), 15 s khi yên. G3-20: WebSocket báo thay đổi của incident này thì tải lại ngay và poll giãn ra 30 s. */
@@ -161,3 +161,60 @@ export function useIncidentContext(id: string, version: string) {
 /** Trạng thái incident đáng tải lại bối cảnh: đổi status, có kết quả chẩn đoán, đề xuất đổi trạng thái. */
 export const contextVersion = (d: IncidentDetail | null): string =>
   d ? [d.status, d.rca?.finished_at ?? "", ...d.proposals.map((p) => `${p.id}:${p.status}`)].join("|") : "";
+
+export const TRACE_POLL_MS = 3000;
+
+/** GET /incidents/{id}/trace (G5-31). Tải lại khi: nhận `diagnosis.step` của incident này (gộp, useDiagnosisSteps),
+ *  incident đổi trạng thái (`version`), và poll dự phòng khi đang chẩn đoán. `generation` null = lần mới nhất. */
+export function useIncidentTrace(incident: IncidentDetail, generation: number | null, version: string) {
+  const id = incident.id;
+  const key = `${id}:${generation ?? "latest"}`;
+  const [state, setState] = useState<{ key: string; data: AgentTrace | null; error: ApiError | null }>({
+    key,
+    data: null,
+    error: null,
+  });
+  const [loading, setLoading] = useState(true);
+  const issued = useRef(0);
+  const applied = useRef(0);
+  const current = useRef(key);
+  useEffect(() => {
+    current.current = key;
+  }, [key]);
+
+  const load = useCallback(async () => {
+    const request = ++issued.current;
+    setLoading(true);
+    // Câu trả lời về trễ hơn câu trả lời mới hơn, hoặc của lần chẩn đoán không còn xem: bỏ.
+    const stale = () => current.current !== key || request < applied.current;
+    try {
+      const data = await getIncidentTrace(id, generation ?? undefined);
+      if (stale()) return;
+      applied.current = request;
+      setState({ key, data, error: null });
+    } catch (e) {
+      if (stale()) return;
+      applied.current = request;
+      setState((prev) => ({ key, data: prev.key === key ? prev.data : null, error: toApiError(e) }));
+    } finally {
+      if (request === issued.current) setLoading(false);
+    }
+  }, [id, generation, key]);
+
+  const mine = state.key === key;
+  const data = mine ? state.data : null;
+  const running = data?.status === "running" || incident.status === "new" || incident.status === "diagnosing";
+  const interval = usePollInterval(TRACE_POLL_MS);
+  const reload = useCallback(() => void load(), [load]);
+  usePolling(reload, running ? interval : null);
+  useDiagnosisSteps(reload, id);
+  const seen = useRef(version);
+  useEffect(() => {
+    if (seen.current === version) return; // lần đầu: usePolling đã tải
+    seen.current = version;
+    const t = setTimeout(reload, 0);
+    return () => clearTimeout(t);
+  }, [reload, version]);
+
+  return { data, error: mine ? state.error : null, loading: loading || !mine, reload };
+}

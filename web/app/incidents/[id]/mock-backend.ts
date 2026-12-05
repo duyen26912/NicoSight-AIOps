@@ -4,6 +4,7 @@
 import { ApiError } from "@/lib/api";
 import { mocks } from "@/lib/mocks";
 import type {
+  AgentTrace,
   AuditLog,
   CommanderRequest,
   Incident,
@@ -94,6 +95,14 @@ export function mockGetIncident(id: string): IncidentDetail {
   const inc = store.get(id);
   if (!inc) throw new ApiError(404, "NOT_FOUND", "incident không tồn tại");
   return clone(inc);
+}
+
+/** GET /incidents/{id}/trace (G5-31): mock chỉ có trace của incident chờ duyệt; incident khác trả trace rỗng. */
+export function mockGetIncidentTrace(id: string, generation?: number): AgentTrace {
+  if (!store.get(id)) throw new ApiError(404, "NOT_FOUND", "incident không tồn tại");
+  const { done, empty } = mocks.trace;
+  const known = done.incident_id === id && (generation === undefined || done.generations.includes(generation));
+  return clone(known ? done : { ...empty, incident_id: id });
 }
 
 export function mockGetIncidentContext(id: string): IncidentContext {
