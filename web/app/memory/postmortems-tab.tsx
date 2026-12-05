@@ -2,6 +2,7 @@
 
 import { FileTextIcon, SearchXIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { FAULT_TYPE_LABEL, formatDateTime } from "@/components/incident-display";
@@ -23,6 +24,7 @@ const ALL = { value: "", label: "Tất cả" };
 const HEADINGS = ["Incident", MEMORY_VI.service, MEMORY_VI.faultType, MEMORY_VI.remediation, "Kinh nghiệm", "Phiên bản", "Người lưu", "Ngày lưu", "RCA đã trích"];
 
 export function PostMortemsTab({ items, loading }: { items: PostMortemMemoryItem[] | null; loading: boolean }) {
+  const router = useRouter();
   const [service, setService] = useState("");
   const [fault, setFault] = useState("");
   const [showUnused, setShowUnused] = useState(true);
@@ -61,8 +63,8 @@ export function PostMortemsTab({ items, loading }: { items: PostMortemMemoryItem
         </div>
       </CardContent>
       <Table>
-        <TableHeader>
-          <TableRow className="bg-muted/60 hover:bg-muted/60 [&_th:first-child]:pl-4 md:[&_th:first-child]:pl-6 [&_th:last-child]:pr-4 md:[&_th:last-child]:pr-6">
+        <TableHeader className="bg-muted/60 [&_th]:h-11 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
+          <TableRow className="hover:bg-transparent [&_th:first-child]:pl-4 md:[&_th:first-child]:pl-6 [&_th:last-child]:pr-4 md:[&_th:last-child]:pr-6">
             {HEADINGS.map((title) => <TableHead key={title}>{title}</TableHead>)}
           </TableRow>
         </TableHeader>
@@ -73,9 +75,15 @@ export function PostMortemsTab({ items, loading }: { items: PostMortemMemoryItem
             </TableRow>
           ) : pageRows.length ? (
             pageRows.map((pm) => (
-              <TableRow key={pm.id}>
+              <TableRow key={pm.id} className="cursor-pointer" onClick={() => router.push(postMortemHref(pm.incident_id))}>
                 <TableCell className="pl-4 md:pl-6">
-                  <Link href={postMortemHref(pm.incident_id)} className="font-mono text-link">{pm.incident_id}</Link>
+                  <Link
+                    href={postMortemHref(pm.incident_id)}
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-mono font-medium text-foreground no-underline hover:underline"
+                  >
+                    {pm.incident_id}
+                  </Link>
                 </TableCell>
                 <TableCell className="font-mono">{pm.service ?? "—"}</TableCell>
                 <TableCell>{pm.fault_type ? FAULT_TYPE_LABEL[pm.fault_type as FaultType] ?? pm.fault_type : "—"}</TableCell>

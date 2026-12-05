@@ -75,7 +75,7 @@ export function MemoryView() {
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
-        title="Kho tri thức (Memory)"
+        title="Kho tri thức"
         description={
           <>
             <span className="block">Kho tri thức agent tra cứu khi chẩn đoán: post-mortem, đề xuất bị từ chối, runbook và sự cố Train</span>
