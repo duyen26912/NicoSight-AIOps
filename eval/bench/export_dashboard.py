@@ -11,6 +11,11 @@ thời điểm chạy, khối chất lượng agent và p McNemar so với từn
 - `split_kind`: train / dev = "development" (số phát triển, dùng để chỉnh), test / generalization = "report".
 - `role`: "agent" cho method của nhóm (`agent.METHODS`), còn lại là baseline (baro, mmbaro, reference-agent...).
 - `baselines`: thứ tự cột baseline trên trang; `reference-agent` luôn có tên ở đây để trang hiện "chưa chạy".
+- `paired`: McNemar exact ghép cặp agent vs từng baseline cùng split ở CẢ HAI mức (service, service + fault type),
+  tính ở đây từ hai file predictions + đáp án (`data/rcaeval/answers`, cùng máy chấm `metrics.hits`), Holm trên các
+  baseline so được. `vs` của run_bench chỉ có mức service và chỉ với baseline có sẵn lúc chạy agent. Chỉ so khi hai bên
+  đủ split, không case lỗi kỹ thuật và cùng tập case. Không có đáp án (CI, máy không tải RCAEval) thì giữ nguyên
+  khối `paired` đã ghi trong file cũ cho đúng cặp file predictions đó, nên `--check` vẫn chạy được.
 - `live`, `safety`: chưa có nguồn máy đọc được nên chép tay từ `eval/results/report.md` (đánh dấu `source`). Cập
   nhật hai khối `LIVE` / `SAFETY` dưới đây khi report.md đổi (vd. sau đợt live `b2`, CP2).
 
@@ -29,7 +34,10 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 import agent  # noqa: E402
+import metrics  # noqa: E402
 import run_bench  # noqa: E402
+import splits  # noqa: E402
+import stats  # noqa: E402
 
 OUT = ROOT / "eval/results/dashboard.json"
 SCHEMA_VERSION = 1
@@ -114,6 +122,60 @@ def _vs(vs: dict | None) -> dict:
             for name, d in sorted((vs or {}).items())}
 
 
+LEVELS = {"service": "service", "service_fault": "indicator"}  # tên trong dashboard → mức của metrics.py
+
+
+def _ranks(predictions: Path, s: dict) -> dict[str, list[str]] | None:
+    try:
+        rows = [json.loads(line) for line in (predictions / s["predictions"]).read_text(encoding="utf-8").splitlines()
+                if line.strip()]
+        return {r["case_id"]: r["ranks"] for r in rows}
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
+def _mcnemar(mine: dict, theirs: dict, answers: dict, level: str) -> dict | None:
+    try:
+        a = metrics.hits(mine, answers, 1, level=level)
+        b = metrics.hits(theirs, answers, 1, level=level)
+    except ValueError:  # không case nào chấm được ở mức này (vd. RE3 không có fault)
+        return None
+    return {"p": stats.mcnemar_exact(a, b), "p_holm": None, "n": len(a),
+            "agent_correct": sum(a), "baseline_correct": sum(b),
+            "agent_only": sum(1 for x, y in zip(a, b) if x and not y),
+            "baseline_only": sum(1 for x, y in zip(a, b) if y and not x)}
+
+
+def paired_tests(agent_s: dict, baselines: list[dict], predictions: Path, answers: dict[str, dict]) -> dict | None:
+    """McNemar agent vs từng baseline ở hai mức; None khi thiếu đáp án / file (để giữ khối cũ)."""
+    mine = _ranks(predictions, agent_s)
+    if mine is None or agent_s.get("errors"):
+        return None
+    if not set(mine) <= set(answers):
+        return None
+    case_answers = {cid: answers[cid] for cid in mine}
+    out: dict[str, dict] = {}
+    for b in baselines:
+        theirs = _ranks(predictions, b)
+        if theirs is None or b.get("errors") or set(theirs) != set(mine):
+            continue
+        out[b["method"]] = {"baseline_predictions": b["predictions"], "baseline_git": b.get("git"),
+                            **{name: _mcnemar(mine, theirs, case_answers, lvl) for name, lvl in LEVELS.items()}}
+    for name in LEVELS:
+        pv = {m: d[name]["p"] for m, d in out.items() if d.get(name)}
+        for m, p_holm in stats.holm(pv).items():
+            out[m][name]["p_holm"] = p_holm
+    return dict(sorted(out.items()))
+
+
+def _carry_over(old: dict | None, agent_s: dict, baselines: list[dict]) -> dict:
+    """Khối `paired` cũ của đúng lần chạy agent này, chỉ giữ cặp có file predictions baseline còn là bản mới nhất."""
+    if not old or old.get("predictions") != agent_s.get("predictions"):
+        return {}
+    current = {b["method"]: b.get("predictions") for b in baselines}
+    return {m: d for m, d in (old.get("paired") or {}).items() if current.get(m) == d.get("baseline_predictions")}
+
+
 def run_entry(s: dict) -> dict:
     """Một bản tóm tắt run_bench → một dòng của dashboard.json."""
     method = s["method"]
@@ -138,13 +200,31 @@ def run_entry(s: dict) -> dict:
         "agent": _agent_quality(s.get("agent")),
         "vs": _vs(s.get("vs")),
         "vs_missing": sorted(s.get("vs_missing") or []),
+        "paired": {},
     }
 
 
-def build(predictions: Path = run_bench.PREDICTIONS) -> dict:
+def _answers(directory: Path | None) -> dict[str, dict]:
+    if directory is None or not directory.exists():
+        return {}
+    return splits.load_answers(directory)
+
+
+def build(predictions: Path = run_bench.PREDICTIONS, answers_dir: Path | None = splits.ANSWERS,
+          previous: dict | None = None) -> dict:
     latest = run_bench.latest_summaries(predictions) if predictions.exists() else {}
     order = {name: i for i, name in enumerate(SPLIT_ORDER)}
-    runs = [run_entry(s) for _, s in sorted(latest.items(), key=lambda kv: (order.get(kv[0][0], 9), kv[0][1]))]
+    items = sorted(latest.items(), key=lambda kv: (order.get(kv[0][0], 9), kv[0][1]))
+    answers = _answers(answers_dir)
+    old_runs = {(r["split"], r["method"]): r for r in (previous or {}).get("runs", [])}
+    runs = []
+    for (split, method), s in items:
+        entry = run_entry(s)
+        if entry["role"] == "agent":
+            bases = [b for (sp, m), b in items if sp == split and m not in agent.METHODS]
+            fresh = paired_tests(s, bases, predictions, answers) if answers else None
+            entry["paired"] = fresh if fresh is not None else _carry_over(old_runs.get((split, method)), s, bases)
+        runs.append(entry)
     found = {r["method"] for r in runs if r["role"] == "baseline"}
     baselines = [*BASELINE_ORDER, *sorted(found - set(BASELINE_ORDER))]
     return {
@@ -169,9 +249,12 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--predictions", type=Path, default=run_bench.PREDICTIONS)
     ap.add_argument("--out", type=Path, default=OUT)
+    ap.add_argument("--answers", type=Path, default=splits.ANSWERS,
+                    help="đáp án RCAEval để tính McNemar ghép cặp; thiếu thì giữ khối paired cũ trong --out")
     ap.add_argument("--check", action="store_true", help="chỉ kiểm file đã ghi có khớp predictions hiện có")
     args = ap.parse_args(argv)
-    text = render(build(args.predictions))
+    previous = json.loads(args.out.read_text(encoding="utf-8")) if args.out.exists() else None
+    text = render(build(args.predictions, args.answers, previous))
     if args.check:
         if not args.out.exists() or args.out.read_text(encoding="utf-8") != text:
             print(f"{args.out} lệch predictions, chạy: python eval/bench/export_dashboard.py")

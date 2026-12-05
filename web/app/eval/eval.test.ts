@@ -13,6 +13,7 @@ import {
   generalization,
   headline,
   heroBars,
+  pairedTest,
   primarySplit,
   strongestBaseline,
   tableRuns,
@@ -61,6 +62,7 @@ function run(split: string, method: string, svc: number, fault: number, extra: P
       : null,
     vs: {},
     vs_missing: [],
+    paired: {},
     ...extra,
   };
 }
@@ -115,8 +117,18 @@ describe("chọn split và baseline", () => {
   });
 });
 
+const lvl = (p: number, agentOnly: number, baselineOnly: number) => ({
+  p,
+  p_holm: p,
+  n: 30,
+  agent_correct: 0,
+  baseline_correct: 0,
+  agent_only: agentOnly,
+  baseline_only: baselineOnly,
+});
+
 describe("kết luận", () => {
-  it("không có ý nghĩa thống kê thì nói rõ, kèm p và số case khác nhau", () => {
+  it("chỉ có vs mức service: kết luận theo service, nói rõ chưa có ý nghĩa thống kê", () => {
     const runs = [
       run("dev", "agent", 1, 0.733, { vs: { baro: cmp(0.125), mmbaro: cmp(2.98e-8, 26) } }),
       run("dev", "baro", 0.867, 0.533),
@@ -124,11 +136,41 @@ describe("kết luận", () => {
     ];
     const h = headline(summary(runs), "dev")!;
     expect(h.baseline?.method).toBe("baro");
+    expect(h.primary.level).toBe("service");
     expect(h.significant).toBe(false);
-    expect(h.sentence).toContain("p = 0.125");
+    expect(h.sentence).toContain("so với baseline mạnh nhất BARO (nhóm)");
+    expect(h.sentence).toContain("AC@1 service 1.000 so với 0.867 (McNemar p = 0.125");
     expect(h.sentence).toContain("chưa có ý nghĩa thống kê (p ≥ 0.05)");
-    expect(h.sentence).toContain("baseline mạnh nhất BARO (nhóm) (0.867)");
     expect(h.weak.map((w) => w.method)).toEqual(["mmbaro"]);
+  });
+
+  it("có paired hai mức: reference-agent mạnh nhất, kết luận ở mức service + fault", () => {
+    const runs = [
+      run("dev", "agent", 1, 0.733, {
+        vs: { baro: cmp(0.125) },
+        paired: {
+          baro: { baseline_predictions: "b.jsonl", baseline_git: null, service: lvl(0.125, 4, 0), service_fault: lvl(0.11, 8, 2) },
+          "reference-agent": {
+            baseline_predictions: "r.jsonl",
+            baseline_git: null,
+            service: lvl(1, 0, 0),
+            service_fault: lvl(0.18, 7, 2),
+          },
+        },
+      }),
+      run("dev", "baro", 0.867, 0.533),
+      run("dev", "reference-agent", 1, 0.567),
+    ];
+    const h = headline(summary(runs), "dev")!;
+    expect(h.baseline?.method).toBe("reference-agent");
+    expect(h.primary.level).toBe("service_fault");
+    expect(h.primary.test?.p).toBe(0.18);
+    expect(h.tests.service.test?.p).toBe(1);
+    expect(h.significant).toBe(false);
+    expect(h.sentence).toContain("AC@1 service + fault type 0.733 so với 0.567 (McNemar p = 0.180; agent đúng riêng 7");
+    expect(h.sentence).toContain("AC@1 service 1.000 so với 1.000 (McNemar p = 1.000)");
+    expect(pairedTest(runs[0], "baro", "service_fault")?.p).toBe(0.11);
+    expect(pairedTest(runs[0], "mmbaro", "service")).toBeNull();
   });
 
   it("có ý nghĩa khi p < 0.05; thiếu McNemar thì nói chưa có kiểm định", () => {

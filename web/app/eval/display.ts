@@ -1,7 +1,7 @@
 // Phần tính và định dạng số của trang Đánh giá (G5-45): hàm thuần, test ở eval.test.ts.
 // Nguyên tắc: mọi số lấy từ GET /eval/summary (eval/results/dashboard.json), không chấm lại; so sánh chính luôn với
 // baseline MẠNH NHẤT cùng split (AC@1 service cao nhất), không bao giờ với baseline yếu.
-import type { AgentQuality, BaselineComparison, BenchRun, EvalSummary, LevelScore, SplitKind } from "@/lib/types";
+import type { AgentQuality, BenchRun, EvalSummary, LevelScore, SplitKind } from "@/lib/types";
 
 /** Method agent chính của nhóm; `agent-norag` chỉ dùng cho ablation. */
 export const AGENT = "agent";
@@ -174,40 +174,87 @@ export function heroBars(data: EvalSummary, split: string): { bars: HeroBar[]; m
 /** Baseline chạy đúng cách chuẩn bị dữ liệu của main.py RCAEval: trên RE2-OB cho AC@1 rất thấp (0.133 trên Dev). */
 export const RCAEVAL_PREP = new Set(["baro-rcaeval", "mmbaro"]);
 
+/** Kết quả McNemar tối thiểu để hiển thị (từ `paired`, hoặc `vs` của run_bench cho mức service). */
+export interface McNemar {
+  p: number;
+  p_holm: number | null;
+  agent_only: number;
+  baseline_only: number;
+}
+
+export type Level = "service" | "service_fault";
+
+export const LEVEL_LABEL: Record<Level, string> = {
+  service: "AC@1 service",
+  service_fault: "AC@1 service + fault type",
+};
+
+export interface LevelTest {
+  level: Level;
+  agent: number | null;
+  baseline: number | null;
+  test: McNemar | null;
+}
+
+/** McNemar agent vs baseline ở một mức: ưu tiên `paired` (hai mức, tính lúc export), mức service lùi về `vs`. */
+export function pairedTest(agent: BenchRun, baseline: string, level: Level): McNemar | null {
+  const paired = agent.paired?.[baseline]?.[level];
+  if (paired) return paired;
+  if (level === "service") return agent.vs[baseline] ?? null;
+  return null;
+}
+
 export interface Headline {
   split: string;
   kind: SplitKind;
   agent: BenchRun;
   baseline: BenchRun | null;
-  comparison: BaselineComparison | null;
+  tests: Record<Level, LevelTest>;
+  /** Mức dùng để kết luận: service + fault type khi hai bên đều chấm được (mức khó hơn, PRD kỳ vọng ≥ 0.70). */
+  primary: LevelTest;
   significant: boolean;
   sentence: string;
   /** Baseline kiểu RCAEval thấp hơn baseline mạnh nhất > 0.2: chú thích vì sao không dùng làm mốc. */
   weak: BenchRun[];
 }
 
+function levelTest(agent: BenchRun, baseline: BenchRun | null, level: Level): LevelTest {
+  return {
+    level,
+    agent: agent[level]?.ac1 ?? null,
+    baseline: baseline?.[level]?.ac1 ?? null,
+    test: baseline ? pairedTest(agent, baseline.method, level) : null,
+  };
+}
+
+function describeLevel(t: LevelTest, withCounts: boolean): string {
+  const head = `${LEVEL_LABEL[t.level]} ${formatScore(t.agent)} so với ${formatScore(t.baseline)}`;
+  if (!t.test) return `${head} (chưa có kiểm định McNemar)`;
+  const counts = withCounts ? `; agent đúng riêng ${t.test.agent_only}, baseline đúng riêng ${t.test.baseline_only} case` : "";
+  return `${head} (McNemar p = ${formatP(t.test.p)}${counts})`;
+}
+
 export function headline(data: EvalSummary, split: string): Headline | null {
   const agent = findRun(data, split, AGENT);
   if (!agent || !agent.service) return null;
   const baseline = strongestBaseline(data, split);
-  const comparison = baseline ? (agent.vs[baseline.method] ?? null) : null;
-  const significant = isSignificant(comparison?.p);
+  const tests = { service: levelTest(agent, baseline, "service"), service_fault: levelTest(agent, baseline, "service_fault") };
+  const fault = tests.service_fault;
+  const primary = fault.agent !== null && fault.baseline !== null && fault.test ? fault : tests.service;
+  const significant = isSignificant(primary.test?.p);
   const where = `Trên ${splitLabel(split)} (${agent.n} case)`;
   let sentence: string;
   if (!baseline || !baseline.service) {
     sentence = `${where}, agent đạt AC@1 service ${formatScore(agent.service.ac1)}; chưa có baseline nào chạy đủ split để so.`;
   } else {
-    const diff = agent.service.ac1 - baseline.service.ac1;
-    const verb = diff > 0 ? "cao hơn" : diff < 0 ? "thấp hơn" : "bằng";
-    const base = `${where}, agent đạt AC@1 service ${formatScore(agent.service.ac1)}, ${verb} baseline mạnh nhất ${methodLabel(baseline.method)} (${formatScore(baseline.service.ac1)})`;
-    if (!comparison) {
-      sentence = `${base}; chưa có kiểm định McNemar với baseline này.`;
-    } else {
-      const counts = `agent đúng riêng ${comparison.agent_only} case, baseline đúng riêng ${comparison.baseline_only} case`;
-      sentence = significant
-        ? `${base}; McNemar p = ${formatP(comparison.p)} (${counts}): khác biệt có ý nghĩa thống kê.`
-        : `${base}; McNemar p = ${formatP(comparison.p)} (${counts}): chưa có ý nghĩa thống kê (p ≥ ${ALPHA}).`;
-    }
+    const other = primary.level === "service" ? null : tests.service;
+    const parts = [describeLevel(primary, true), ...(other ? [describeLevel(other, false)] : [])].join(", ");
+    const verdict = !primary.test
+      ? "."
+      : significant
+        ? `: khác biệt ở mức ${LEVEL_LABEL[primary.level].replace("AC@1 ", "")} có ý nghĩa thống kê.`
+        : `: chưa có ý nghĩa thống kê (p ≥ ${ALPHA}).`;
+    sentence = `${where}, so với baseline mạnh nhất ${methodLabel(baseline.method)}: ${parts}${verdict}`;
   }
   const weak = baseline?.service
     ? data.runs.filter(
@@ -218,7 +265,7 @@ export function headline(data: EvalSummary, split: string): Headline | null {
           r.service.ac1 < baseline.service!.ac1 - 0.2,
       )
     : [];
-  return { split, kind: agent.split_kind, agent, baseline, comparison, significant, sentence, weak };
+  return { split, kind: agent.split_kind, agent, baseline, tests, primary, significant, sentence, weak };
 }
 
 // ---------------- chất lượng agent, ablation, theo fault ----------------

@@ -8,6 +8,8 @@ của mỗi (split, method) trong `eval/predictions/*.summary.json` (Track A), c
 - `service_fault` = mức indicator của RCAEval (service + fault type); None khi không chấm được (vd. RE3 không có fault).
 - `role`: "agent" (method của nhóm) hoặc "baseline". `vs` (chỉ có ở agent): McNemar exact AC@1 mức service so với lần
   chạy baseline cùng split, cùng tập case; `p_holm` hiệu chỉnh Holm trên các baseline so được.
+- `paired` (chỉ có ở agent): McNemar exact AC@1 ghép cặp ở cả mức service và service + fault type với từng baseline
+  cùng split, tính lúc export từ hai file predictions; Holm trên các baseline của từng mức.
 - `created`: mốc UTC dạng `YYYYMMDDTHHMMSS` của lần chạy bench.
 """
 
@@ -56,6 +58,25 @@ class BaselineComparison(BaseModel):
     baseline_git: str | None = None
 
 
+class PairedLevel(BaseModel):
+    """McNemar exact AC@1 ở một mức, ghép cặp theo case."""
+
+    p: float
+    p_holm: float | None = None
+    n: int
+    agent_correct: int
+    baseline_correct: int
+    agent_only: int = Field(..., description="Số case agent đúng, baseline sai")
+    baseline_only: int = Field(..., description="Số case baseline đúng, agent sai")
+
+
+class PairedComparison(BaseModel):
+    baseline_predictions: str
+    baseline_git: str | None = None
+    service: PairedLevel | None = None
+    service_fault: PairedLevel | None = None
+
+
 class BenchRun(BaseModel):
     split: str
     split_kind: SplitKind
@@ -75,6 +96,8 @@ class BenchRun(BaseModel):
     agent: AgentQuality | None = None
     vs: dict[str, BaselineComparison] = Field(default_factory=dict)
     vs_missing: list[str] = Field(default_factory=list)
+    paired: dict[str, PairedComparison] = Field(
+        default_factory=dict, description="Chỉ ở agent: McNemar hai mức với từng baseline cùng split (export_dashboard.py)")
 
 
 class TrackMetric(BaseModel):

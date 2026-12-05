@@ -50,7 +50,7 @@ def test_latest_full_run_per_split_method_and_labels(tmp_path):
     _write(p, _summary("test", "reference-agent", "20261210T000000", ac1=0.7))
     _write(p, _summary("train", "baro", "20261123T000000"))
 
-    data = export_dashboard.build(p)
+    data = export_dashboard.build(p, None)
     EvalSummary.model_validate(data)
     runs = {(r["split"], r["method"]): r for r in data["runs"]}
     assert list(runs) == [("train", "baro"), ("dev", "agent"), ("dev", "baro"), ("test", "reference-agent")]
@@ -72,11 +72,62 @@ def test_latest_full_run_per_split_method_and_labels(tmp_path):
 def test_unknown_baseline_appended_and_empty_dir(tmp_path):
     p = tmp_path / "pred"
     _write(p, _summary("dev", "zzz", "20261123T000000"))
-    data = export_dashboard.build(p)
+    data = export_dashboard.build(p, None)
     assert data["baselines"][-1] == "zzz"
-    empty = export_dashboard.build(tmp_path / "khong-co")
+    empty = export_dashboard.build(tmp_path / "khong-co", None)
     assert empty["runs"] == [] and empty["generated_at"] is None
     EvalSummary.model_validate(empty)
+
+
+def _preds(d: Path, s: dict, ranks: dict[str, list[str]]):
+    (d / s["predictions"]).write_text("".join(json.dumps({"case_id": c, "ranks": r}) + "\n" for c, r in ranks.items()))
+
+
+def test_paired_mcnemar_both_levels_and_carry_over(tmp_path):
+    p, ans = tmp_path / "pred", tmp_path / "answers"
+    ans.mkdir()
+    cases = [f"re2-ob-{i:04d}" for i in range(1, 11)]
+    (ans / "re2-ob.jsonl").write_text("".join(
+        json.dumps({"case_id": c, "dataset": "re2-ob", "service": "cartservice", "fault": "cpu"}) + "\n" for c in cases))
+    ag = _summary("dev", "agent", "20261130T000000", model="gpt-6-luna", agent=True)
+    ref = _summary("dev", "reference-agent", "20261205T000000")
+    _write(p, ag)
+    _write(p, ref)
+    # agent: đúng service ở cả 10 case, đúng fault ở 8; reference: đúng service cả 10, đúng fault ở 2 case đầu.
+    _preds(p, ag, {c: ["cartservice_cpu" if i < 8 else "cartservice_mem"] for i, c in enumerate(cases)})
+    _preds(p, ref, {c: ["cartservice_cpu" if i < 2 else "cartservice_latency"] for i, c in enumerate(cases)})
+
+    data = export_dashboard.build(p, ans)
+    EvalSummary.model_validate(data)
+    agent_run = next(r for r in data["runs"] if r["method"] == "agent")
+    pr = agent_run["paired"]["reference-agent"]
+    assert pr["baseline_predictions"] == ref["predictions"]
+    assert pr["service"]["p"] == 1.0 and pr["service"]["agent_only"] == 0
+    f = pr["service_fault"]
+    assert (f["agent_correct"], f["baseline_correct"], f["agent_only"], f["baseline_only"]) == (8, 2, 6, 0)
+    assert f["p"] == 2 * 0.5 ** 6 and f["p_holm"] == f["p"]
+    assert next(r for r in data["runs"] if r["method"] == "reference-agent")["paired"] == {}
+
+    # Không có đáp án (CI): giữ khối paired cũ cho đúng cặp file; baseline chạy lại thì bỏ cặp cũ.
+    kept = export_dashboard.build(p, None, previous=data)
+    assert kept["runs"] == data["runs"]
+    ref2 = _summary("dev", "reference-agent", "20261206T000000")
+    _write(p, ref2)
+    dropped = export_dashboard.build(p, None, previous=data)
+    assert next(r for r in dropped["runs"] if r["method"] == "agent")["paired"] == {}
+
+
+def test_paired_skips_baseline_with_errors_or_other_cases(tmp_path):
+    p, ans = tmp_path / "pred", tmp_path / "answers"
+    ans.mkdir()
+    (ans / "re2-ob.jsonl").write_text(json.dumps({"case_id": "c1", "dataset": "re2-ob", "service": "a", "fault": "cpu"}))
+    ag = _summary("dev", "agent", "20261130T000000", model="gpt-6-luna", agent=True)
+    bad = {**_summary("dev", "baro", "20261123T000000"), "errors": 1}
+    other = _summary("dev", "mmbaro", "20261123T000000")
+    for s, ranks in ((ag, {"c1": ["a_cpu"]}), (bad, {"c1": ["a"]}), (other, {"c2": ["a"]})):
+        _write(p, s)
+        _preds(p, s, ranks)
+    assert next(r for r in export_dashboard.build(p, ans)["runs"] if r["method"] == "agent")["paired"] == {}
 
 
 def test_hand_written_sections_marked_with_source():

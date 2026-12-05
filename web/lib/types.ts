@@ -472,6 +472,24 @@ export interface BaselineComparison {
   baseline_git: string | null;
 }
 
+/** McNemar exact AC@1 ở một mức, ghép cặp theo case (export_dashboard.py). */
+export interface PairedLevel {
+  p: number;
+  p_holm: number | null;
+  n: number;
+  agent_correct: number;
+  baseline_correct: number;
+  agent_only: number;
+  baseline_only: number;
+}
+
+export interface PairedComparison {
+  baseline_predictions: string;
+  baseline_git: string | null;
+  service: PairedLevel | null;
+  service_fault: PairedLevel | null; // null khi không chấm được mức fault
+}
+
 export interface BenchRun {
   split: string; // train | dev | test | generalization
   split_kind: SplitKind;
@@ -491,6 +509,7 @@ export interface BenchRun {
   agent: AgentQuality | null;
   vs: Record<string, BaselineComparison>;
   vs_missing: string[];
+  paired: Record<string, PairedComparison>; // chỉ ở agent: McNemar hai mức với từng baseline cùng split
 }
 
 export interface TrackMetric {

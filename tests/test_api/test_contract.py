@@ -25,6 +25,8 @@ from src.models.evaluation import (
     DatasetScore,
     EvalSummary,
     LevelScore,
+    PairedComparison,
+    PairedLevel,
     TrackMetric,
     TrackSection,
 )
@@ -267,6 +269,8 @@ TS_TO_MODEL = {
     "BaselineComparison": BaselineComparison,
     "TrackMetric": TrackMetric,
     "TrackSection": TrackSection,
+    "PairedLevel": PairedLevel,
+    "PairedComparison": PairedComparison,
     "UsageTotals": UsageTotals,
     "UsageGroup": UsageGroup,
     "DayUsage": DayUsage,

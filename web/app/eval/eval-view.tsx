@@ -46,7 +46,9 @@ import {
   headline,
   heroBars,
   KIND_LABEL,
+  LEVEL_LABEL,
   methodLabel,
+  pairedTest,
   primarySplit,
   splitLabel,
   strongestBaseline,
@@ -190,8 +192,9 @@ function Hero({ data, head }: { data: EvalSummary; head: Headline }) {
         <CardHeader>
           <CardTitle className="text-base leading-relaxed font-medium">{head.sentence}</CardTitle>
           <CardDescription>
-            Cùng {head.agent.n} case, cùng máy chấm RCAEval; cột lỗi là CI 95% bootstrap. McNemar exact so AC@1 mức
-            service theo từng case với lần chạy baseline cùng split.
+            Cùng {head.agent.n} case, cùng máy chấm RCAEval; cột lỗi là CI 95% bootstrap. McNemar exact ghép cặp
+            theo từng case (AC@1, cả hai mức) với lần chạy baseline cùng split; baseline mạnh nhất = AC@1 service cao
+            nhất trong các baseline.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -222,11 +225,12 @@ function Hero({ data, head }: { data: EvalSummary; head: Headline }) {
               {a.ac1_ci95 && a.ac1 >= target && a.ac1_ci95[0] < target ? " (cận dưới CI còn dưới mục tiêu)" : ""}.
             </p>
           ) : null}
-          {head.comparison && !head.significant ? (
+          {head.primary.test && !head.significant ? (
             <Note>
-              p = {formatP(head.comparison.p)} so với {methodLabel(head.baseline!.method)}: chưa có ý nghĩa thống kê (p ≥{" "}
-              {ALPHA}). Với {head.agent.n} case, chỉ {head.comparison.agent_only + head.comparison.baseline_only} case hai
-              bên khác nhau; cần số Test để kết luận.
+              {LEVEL_LABEL[head.primary.level]}: p = {formatP(head.primary.test.p)} so với{" "}
+              {methodLabel(head.baseline!.method)}, chưa có ý nghĩa thống kê (p ≥ {ALPHA}). Với {head.agent.n} case, chỉ{" "}
+              {head.primary.test.agent_only + head.primary.test.baseline_only} case hai bên khác nhau; cần số Test để kết
+              luận.
             </Note>
           ) : null}
           {head.weak.length ? (
@@ -492,14 +496,15 @@ function FullTable({ data }: { data: EvalSummary }) {
               <TableHead className="text-right">AC@3 service</TableHead>
               <TableHead className="text-right">AC@1 service + fault</TableHead>
               <TableHead className="text-right">Avg@5</TableHead>
-              <TableHead className="text-right">p vs baseline mạnh nhất</TableHead>
+              <TableHead className="text-right">McNemar p vs baseline mạnh nhất (service · + fault)</TableHead>
               <TableHead>Commit · chạy lúc</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody className="[&_td:first-child]:pl-4 [&_td:last-child]:pr-4">
             {runs.map((r) => {
               const strongest = r.role === "agent" ? strongestBaseline(data, r.split) : null;
-              const cmp = strongest ? r.vs[strongest.method] : undefined;
+              const pSvc = strongest ? pairedTest(r, strongest.method, "service") : null;
+              const pFault = strongest ? pairedTest(r, strongest.method, "service_fault") : null;
               return (
                 <TableRow key={`${r.split}-${r.method}`}>
                   <TableCell>
@@ -520,7 +525,9 @@ function FullTable({ data }: { data: EvalSummary }) {
                   </TableCell>
                   <TableCell className={NUM}>{formatScore(r.service?.avg5)}</TableCell>
                   <TableCell className={NUM}>
-                    {cmp ? `${formatP(cmp.p)} (${methodLabel(strongest!.method)})` : "—"}
+                    {strongest && (pSvc || pFault)
+                      ? `${formatP(pSvc?.p)} · ${formatP(pFault?.p)} (${methodLabel(strongest.method)})`
+                      : "—"}
                   </TableCell>
                   <TableCell className="text-xs whitespace-nowrap text-muted-foreground">
                     <code className="font-mono">{r.git ?? "?"}</code> · {formatCreated(r.created)}
