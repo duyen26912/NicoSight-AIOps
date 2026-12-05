@@ -56,7 +56,8 @@ export function CardHeading({ title, hint }: { title: string; hint: ReactNode })
 }
 
 /**
- * Huy hiệu so sánh với kỳ trước (mũi tên chỉ nằm trong huy hiệu). Màu theo chiều: tăng xanh lá, giảm đỏ, 0% xám.
+ * Huy hiệu so sánh với kỳ trước (mũi tên chỉ nằm trong huy hiệu). Cả năm chỉ số (số incident, MTTR, MTTD-AI) tăng đều
+ * là xấu: tăng đỏ, giảm xanh lá, 0% xám.
  * Kỳ trước bằng 0 mà kỳ này có → "Mới"; không so được → "—" xám, không bao giờ tự điền tỉ lệ.
  */
 function ChangeBadge({ data }: { data: Compared }) {
@@ -72,7 +73,7 @@ function ChangeBadge({ data }: { data: Compared }) {
   const dir = data.isNew ? 1 : Math.sign(data.pct!);
   const Icon = dir > 0 ? ArrowUpIcon : dir < 0 ? ArrowDownIcon : null; // 0%: chỉ có số, không icon
   return (
-    <span className={cn(base, dir === 0 ? "bg-muted text-muted-foreground" : dir > 0 ? "bg-kpi-good-bg text-kpi-good" : "bg-kpi-bad-bg text-kpi-bad")}>
+    <span className={cn(base, dir === 0 ? "bg-muted text-muted-foreground" : dir > 0 ? "bg-kpi-bad-bg text-kpi-bad" : "bg-kpi-good-bg text-kpi-good")}>
       {Icon ? <Icon className="size-3.5" aria-hidden /> : null}
       <span className="sr-only">{dir > 0 ? "tăng" : dir < 0 ? "giảm" : "không đổi"} </span>
       {data.isNew ? "Mới" : `${Math.abs(data.pct!)}%`}

@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react";
 import { HowItWorks } from "./how-it-works";
 import { IncidentSim } from "./incident-sim";
 import { LandingNav } from "./landing-nav";
-import { Architecture, Features, GettingStarted, Hero, LandingFooter, Overview, StartHere, Trust } from "./sections";
+import { Architecture, Features, GettingStarted, Hero, LandingFooter, Overview, Trust } from "./sections";
 import { WatchDemo } from "./watch-demo";
 
 export function Landing() {
@@ -44,11 +44,10 @@ export function Landing() {
         <Overview />
         <Features />
         <HowItWorks />
-        <IncidentSim />
         <Architecture />
+        <IncidentSim />
         <GettingStarted />
         <Trust />
-        <StartHere />
       </main>
       <LandingFooter />
     </div>

@@ -17,10 +17,7 @@ import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -39,7 +36,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { ACCOUNT_ROLE_LABEL, accountName } from "@/lib/account-name";
-import { ROLE_LABEL, useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
 import { NAV_VI } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -78,14 +75,6 @@ function AccountMenu({ active, onNavigate, onOpenVersion }: { active: boolean; o
         <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>
-            Đăng nhập: <span className="font-mono text-foreground">{user.username}</span>
-            <br />
-            Vai trò: <span className="text-foreground">{ROLE_LABEL[user.role]}</span>
-          </DropdownMenuLabel>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
         <DropdownMenuItem
           onClick={() => {
             onNavigate();
