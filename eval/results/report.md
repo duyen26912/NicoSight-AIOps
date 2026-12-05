@@ -14,8 +14,8 @@
 
 | Nhóm | Chỉ số | Mục tiêu | Số báo cáo | Số phát triển hiện có | Nguồn |
 |---|---|---|---|---|---|
-| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | chờ ~10/12 | Dev: G4-11 `single` không RAG (`adf4ece`) 1.000 (p = 0.125 vs `baro` 0.867); G4-02/G4-20 `react+RAG` (`52b987a`/`211353f`, trước G4-11) 0.933 (chờ G5-16 đo gộp); b1: 0.50; bd1 / bd2 (n=3, INSUFFICIENT): 1.00 / 1.00 | Track A, C |
-| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | chờ ~10/12 | Dev: G4-11 `single` không RAG (`adf4ece`) 0.733; G4-02/G4-20 `react+RAG` (trước G4-11) 0.433 / 0.400; `baro` 0.533; b1: 0.429; bd1 / bd2 (n=3): 1.00 / 1.00 | Track A, C |
+| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | chờ ~10/12 | Dev: G4-11 `single` không RAG (`adf4ece`) 1.000 (p = 0.125 vs `baro` 0.867; = reference agent 1.000, G5-44); G4-02/G4-20 `react+RAG` (`52b987a`/`211353f`, trước G4-11) 0.933 (chờ G5-16 đo gộp); b1: 0.50; bd1 / bd2 (n=3, INSUFFICIENT): 1.00 / 1.00 | Track A, C |
+| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | chờ ~10/12 | Dev: G4-11 `single` không RAG (`adf4ece`) 0.733 (reference agent 0.567, 22 vs 17 case, McNemar p = 0.18, G5-44); G4-02/G4-20 `react+RAG` (trước G4-11) 0.433 / 0.400; `baro` 0.533; b1: 0.429; bd1 / bd2 (n=3): 1.00 / 1.00 | Track A, C |
 | Evidence Quality | Grounding rate, path validity | ≥ 95%, ≥ 90% | chờ ~10/12 | Dev: grounding 1.000, path 1.000 (G4-11 `single` không RAG) / 0.933 (G4-02 `react+RAG`); b1 grounding 1.0 | Track A |
 | Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | chờ `b2` | b1: 0.786 (11/14), FN 0/14; FP 0.0 / 8 giờ yên (đợt `q1`, 03/12, C.2); bd1: 3/3, bd2: 1/3 (n=3, INSUFFICIENT) | Track C |
 | Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | chờ `b2` | b1: 95 s; 25.1 s, p90 37.5 s (`measure.py`; nearest-rank: b1 37.3 s, bd1 n=3: 31.5 s / p90 45.8 s, bd2 n=3: 40.4 s / p90 92.8 s) | Track C, [Cost & Performance](#cost--performance-g5-14) |
@@ -96,17 +96,44 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 | dev | baro | re2-ob | 30 | 0 | 0.867 [0.73, 0.97] | 0.967 [0.90, 1.00] | 0.960 | 0.533 [0.37, 0.70] | 0.600 | 278a9d1 |
 | dev | baro-rcaeval | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.760 | 0.100 [0.00, 0.23] | 0.393 | 278a9d1 |
 | dev | mmbaro | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.740 | 0.100 [0.00, 0.23] | 0.353 | 278a9d1 |
+| dev | reference-agent | re2-ob | 30 | 0 | 1.000 [1.00, 1.00] | 1.000 [1.00, 1.00] | 1.000 | 0.567 [0.40, 0.73] | 0.673 | 0cef383 |
 
 ### Agent: chất lượng output
 
-Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 3).
+Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` của bảng trên. p = McNemar exact AC@1 service so với baseline cùng split (trong ngoặc: Holm); `—` = chưa có lần chạy baseline đủ split hoặc baseline có case lỗi kỹ thuật (xem `vs_rejected` trong summary). Holm nhân theo số baseline so được (≤ 4).
 
-| Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | git |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| train | agent | 215 | 212/215 | 59/215 | 1.000 | 0.736 | — | 0.001 / 0.001 / 0.165 | 9.145 / 11.801 | 0.000 (0.000) | 0.000 (0.000) | 0.000 (0.000) | 1d1abb9a |
-| dev | agent | 30 | 30/30 | 0/30 | 1.000 | 1.000 | — | 0.001 / 0.001 / 0.030 | 13.395 / 16.465 | 0.125 (0.125) | 0.000 (0.000) | 0.000 (0.000) | 1d1abb9-dirty |
-| dev | agent-norag | 30 | 30/30 | 7/30 | 1.000 | 0.767 | 0/30 | 0.001 / 0.001 / 0.030 | 14.643 / 23.398 | 0.250 (0.250) | 0.000 (0.000) | 0.000 (0.000) | 90de963-dirty |
+| Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | p vs reference-agent (Holm) | git |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| train | agent | 215 | 212/215 | 59/215 | 1.000 | 0.736 | — | 0.001 / 0.001 / 0.165 | 9.145 / 11.801 | 0.000 (0.000) | 0.000 (0.000) | 0.000 (0.000) | — | 1d1abb9a |
+| dev | agent | 30 | 30/30 | 0/30 | 1.000 | 1.000 | — | 0.001 / 0.001 / 0.030 | 13.395 / 16.465 | 0.125 (0.125) | 0.000 (0.000) | 0.000 (0.000) | — | 1d1abb9-dirty |
+| dev | agent-norag | 30 | 30/30 | 7/30 | 1.000 | 0.767 | 0/30 | 0.001 / 0.001 / 0.030 | 14.643 / 23.398 | 0.250 (0.250) | 0.000 (0.000) | 0.000 (0.000) | — | 90de963-dirty |
+
+### Reference agent RCAEval: chi phí và cách dừng (G5-44)
+
+`rcaeval-agent` 1.12.0 (ReAct, tối đa 30 bước, trần 1.0 USD / case), cùng model và bảng giá `LLM_PRICE_*` với agent của nhóm. `submit` = agent tự nộp; khác = hết bước / trần chi phí.
+
+| Split | n | submit | bước p50 / p90 | tool call p50 | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | git |
+|---|---|---|---|---|---|---|---|
+| dev | 30 | 30/30 | 5.000 / 6.000 | 30.000 | 0.003 / 0.003 / 0.076 | 17.990 / 20.880 | 0cef383 |
 <!-- bench:end -->
+
+### Reference agent RCAEval trên Dev (G5-44, viết tay, 05/12)
+
+Lượt 30 case Dev, `k3s-docker`, code `0cef383` (clone sạch), `gpt-6-luna`, RCAEval 1.12.0 prompt v2, 1 lần / case.
+0 lỗi kỹ thuật, 30/30 tự `submit`, tổng 0.076 USD (p50 0.0025 USD / case), p50 18 s / case.
+
+| Dev (30 case) | agent G4-11 (`single`, `adf4ece`) | reference agent | `baro` |
+|---|---|---|---|
+| AC@1 service | 30/30 | 30/30 | 26/30 |
+| AC@1 service + fault | **22/30 (0.733)** | 17/30 (0.567) | 16/30 (0.533) |
+| service + fault theo loại lỗi (cpu, delay, disk, loss, mem, socket; 5 case mỗi loại) | 5, 5, 2, 2, 3, 5 | 5, 5, 0, 4, 3, 0 | 4, 3, 2, 3, 3, 1 |
+
+- **Mức service hoà** (cả hai 30/30): RE2-OB đã bão hoà ở mức này, như PRD §9 dự đoán.
+- **Mức service + fault agent hơn 5 case** (agent đúng mà reference trượt: 7; ngược lại: 2), McNemar exact p = 0.18:
+  **30 case chưa đủ để kết luận có ý nghĩa thống kê**; lượt Test 60 case (~10/12) là số báo cáo.
+- Reference agent trượt hết `disk` và `socket` (0/5 mỗi loại); agent đúng `socket` 5/5. Agent thua ở `loss` (2 vs 4).
+- Số agent là lượt G4-11 (`single`, kho RAG trống), chưa phải cấu hình mặc định hiện tại; cột `p vs reference-agent`
+  của bảng tự sinh điền khi G5-16 chạy lại Dev.
 
 ### Đọc số agent trên Dev (G3-17, viết tay)
 

@@ -446,14 +446,14 @@ def test_compare_with_baselines_mcnemar_holm(tmp_path):
     r = run_bench.compare_with(out, "dev", agent_p, ANS6)
     assert r["vs"]["baro"]["agent_only"] == 6 and r["vs"]["baro"]["p"] == pytest.approx(0.03125)
     assert r["vs"]["mmbaro"]["p"] == 1.0
-    assert r["vs"]["baro"]["p_holm"] == pytest.approx(0.09375) and r["vs_missing"] == []  # 0.03125 × 3 (Holm, 3 baseline)
+    assert r["vs"]["baro"]["p_holm"] == pytest.approx(0.09375) and r["vs_missing"] == ["reference-agent"]  # 0.03125 × 3 (Holm, 3 baseline so được)
     assert r["vs"]["baro-rcaeval"]["p"] == pytest.approx(0.25) and r["vs"]["baro-rcaeval"]["baseline_git"] == "abc123"
 
 
 def test_compare_ignores_limit_runs_and_reports_missing(tmp_path):
     _write_run(tmp_path, "dev", "baro", {"c0": ["a"]}, "20261125T000000", limit=1)
     r = run_bench.compare_with(tmp_path, "dev", {c: ["a"] for c in ANS6}, ANS6)
-    assert r["vs"] == {} and r["vs_missing"] == ["baro", "baro-rcaeval", "mmbaro"]
+    assert r["vs"] == {} and r["vs_missing"] == ["baro", "baro-rcaeval", "mmbaro", "reference-agent"]
 
 
 def test_compare_rejects_baseline_with_other_case_set(tmp_path):

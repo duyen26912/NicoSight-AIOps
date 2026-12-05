@@ -3,6 +3,7 @@
 | Lệnh | Việc |
 |---|---|
 | `python eval/bench/run_bench.py --split dev --method agent` | Một phương thức trên một split (G3-16 / G3-17), cập nhật bảng trong `eval/results/report.md` |
+| `python eval/bench/run_bench.py --split dev --method reference-agent` | Reference agent của RCAEval 1.12.0 làm baseline AI (G5-44): cùng model `gpt-6-luna`, cùng bộ chấm; cần `OPENAI_API_KEY` + `litellm` (chỉ `requirements-bench.txt`). Trajectory vào `data/ref-agent-trajectories/` |
 | `python eval/bench/compare.py --split dev --investigators single,react` | So sánh hai investigator trên cùng tập case (G4-02.4) |
 
 ## So sánh investigator (G4-02.4)

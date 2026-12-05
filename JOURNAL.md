@@ -129,6 +129,21 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **05/12 — G5-44, reference agent của RCAEval vào bench làm baseline AI (PRD §9, tiêu chí đồng chính):**
+  - Vì sao: bảng bench chỉ có baseline thống kê (`baro`, `baro-rcaeval`, `mmbaro`); "agent hơn baseline" chưa so với
+    một agent AI có sẵn. RCAEval không công bố điểm reference agent trên RE2-OB (số Sonnet 5.5 90/90, 63/90 trong PRD
+    khác model, chỉ tham khảo) → tự chạy, cùng model `gpt-6-luna`.
+  - Cách chạy: method `reference-agent` của `eval/bench/run_bench.py` gọi `RCAEval.agent.react.run_case` (1.12.0,
+    prompt v2, tối đa 30 bước, trần 1 USD / case, temperature 0) trên đúng thư mục case đề mù của agent → cùng bộ chấm,
+    CI, McNemar (agent so thêm với `reference-agent`, Holm ≤ 4), cùng khoá tập giữ kín. Chi phí tính bằng bảng giá
+    `LLM_PRICE_*` của backend (giống agent), không dùng bảng giá LiteLLM.
+  - **LiteLLM chỉ ở môi trường bench** (`requirements-bench.txt`, `litellm==1.112.2`): reference agent cần nó. G3-25
+    (không LiteLLM) áp dụng cho agent của nhóm, không đổi: agent vẫn gọi thẳng OpenAI, image backend / CI không cài.
+  - Mốc thời gian: export mù đổi `inject_time` → `alert_time` (19/11) mà `CaseToolkit` đọc `inject_time`; mỗi case chạy
+    trên thư mục tạm (symlink telemetry, `task.json` thêm `inject_time` = `alert_time`). Hai agent thấy cùng một mốc,
+    không thấy đáp án; export không đổi.
+  - Máy chạy chính thức: `k3s-docker` (đã có data + export, nơi chạy các lượt Train / Dev trước, chạy nohup được), clone
+    sạch, `--workers` không dùng (run_bench tuần tự). Không chạy cùng lúc đợt live `b2`. Laptop chỉ chạy thử 3 case.
 - **05/12 — G5-16 (Chặng 1), lượt live dev agent chat 27 case, chốt giữ nguyên ngưỡng `chat_live` (trước agent freeze 09/12):**
   - Điều kiện đo: `gpt-6-luna`, `AGENT_MAX_ITERATIONS=6` (ép trong shell: `.env` máy đo còn `8` sót từ template, deploy
     không đặt biến này nên prod chạy mặc định 6), `DATABASE_URL=""` (sổ chi phí trong bộ nhớ, không ghi `llm_usage` của
