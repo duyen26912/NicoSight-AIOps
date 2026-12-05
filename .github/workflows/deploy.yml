@@ -93,9 +93,6 @@ jobs:
           echo "db: $db"
           echo "$db" | python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("ok") and d.get("user") == "aiops_runtime" and d.get("vector") else 1)' \
             || { echo "::error::backend không kết nối được Postgres (make -C infra aiops-db trên server)"; exit 1; }
-          # schema do init container migrate (backend.yaml) tạo; thiếu bảng -> 500
-          curl -fsS "http://${be}:8000/api/v1/incidents" > /dev/null \
-            || { echo "::error::/api/v1/incidents lỗi: xem log init container migrate (bước Diagnose)"; exit 1; }
           # G4-18: đúng bản vừa deploy đang trả lời, ở cả backend lẫn web: tag, môi trường, commit nướng trong image.
           # Commit mong đợi: sha-<commit> -> commit đó; vX.Y.Z -> commit của tag; tag khác (develop, main) -> bỏ qua.
           expected_sha=""
@@ -130,8 +127,18 @@ jobs:
           test "$(echo "$scenarios" | grep -o '"kind":"chaos_mesh"' | wc -l)" = 7
           test "$(echo "$scenarios" | grep -o '"kind":"deploy"' | wc -l)" = 1
           curl -fsS --retry 5 --retry-delay 3 --retry-all-errors -o /dev/null "http://${web}:3000/login"
-          # rewrite /api/* của web phải tới được backend
-          curl -fsS "http://${web}:3000/api/v1/incidents" > /dev/null
+          # G5-42: kiểm tra cả backend và đường rewrite của web. Khi rollback sang image cũ, route có thể trả 200.
+          for base in "http://${be}:8000" "http://${web}:3000"; do
+            for resource in incidents alerts; do
+              url="$base/api/v1/$resource"
+              status=$(curl -sS -o /dev/null -w '%{http_code}' "$url")
+              echo "$url: $status"
+              if [[ "$status" != 401 && ( "$status" != 200 || "$expected_sha" = "$GITHUB_SHA" ) ]]; then
+                echo "::error::$url trả HTTP $status (kỳ vọng 401; image cũ có thể trả 200)"
+                exit 1
+              fi
+            done
+          done
           echo "OK"
 
       # G5-26.1 (PRD E.3): báo 1 change event source=cicd vào sổ thay đổi. Token là GitHub secret theo environment

@@ -212,15 +212,26 @@ jobs:
       # Tên container theo run + cổng ngẫu nhiên trên 127.0.0.1: an toàn khi chạy trên server.
       - name: Smoke test image
         run: |
+          password=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+          AUTH_SRE1_PASSWORD_HASH=$(printf '%s' "$password" | docker run --rm -i "aiops-backend:${CI_TAG}" python -c \
+            'import sys; from argon2 import PasswordHasher; print(PasswordHasher().hash(sys.stdin.read()))')
+          export AUTH_SRE1_PASSWORD_HASH
+          cookies=$(mktemp)
+          trap 'rm -f "$cookies"' EXIT
           docker run -d --name "ci-backend-${GITHUB_RUN_ID}" -p 127.0.0.1::8000 --read-only --tmpfs /tmp --tmpfs /app/data \
-            -e APP_ENV=production -e ALERTMANAGER_WEBHOOK_TOKEN=ci-webhook-token "aiops-backend:${CI_TAG}"
+            -e APP_ENV=production -e AUTH_SRE1_PASSWORD_HASH -e ALERTMANAGER_WEBHOOK_TOKEN=ci-webhook-token \
+            "aiops-backend:${CI_TAG}"
           base="http://$(docker port "ci-backend-${GITHUB_RUN_ID}" 8000/tcp | head -1)"
           for i in $(seq 1 30); do
             if curl -fsS "$base/healthz"; then echo; break; fi
             sleep 1
           done
           curl -fsS "$base/healthz"
-          curl -fsS "$base/api/v1/incidents"
+          for resource in incidents alerts; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' "$base/api/v1/$resource")" = 401
+          done
+          printf '{"username":"sre1","password":"%s"}' "$password" | curl -fsS -o /dev/null -c "$cookies" \
+            -H 'content-type: application/json' --data-binary @- "$base/api/v1/auth/login"
           # G4-18: /version trả commit nướng trong image
           curl -fsS "$base/api/v1/version" | tee /dev/stderr | grep -q "\"git_sha\":\"${GITHUB_SHA}\""
           # G3-22: thiếu token phải 401, có token mới nhận
@@ -230,7 +241,9 @@ jobs:
             -H 'content-type: application/json' -H 'Authorization: Bearer ci-webhook-token' \
             -d '{"alerts":[{"status":"firing","labels":{"alertname":"CISmoke","service":"frontend","severity":"warning"},"fingerprint":"ci"}]}'
           echo
-          test "$(curl -fsS "$base/api/v1/incidents" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" = 1
+          for resource in incidents alerts; do
+            test "$(curl -fsS -b "$cookies" "$base/api/v1/$resource" | python3 -c 'import json,sys; print(len(json.load(sys.stdin)))')" = 1
+          done
           # MVP-24: manifest chaos phải có trong image (nút chaos đọc lúc chạy)
           docker exec "ci-backend-${GITHUB_RUN_ID}" python -c \
             'from src.models.chaos import ORIGINAL_SCENARIOS; from src.services.chaos import DEPLOY_FAULTS, load_manifest; [load_manifest(s.id) for s in ORIGINAL_SCENARIOS]; assert set(DEPLOY_FAULTS); print("chaos manifests ok")'

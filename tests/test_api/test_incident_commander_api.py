@@ -1,4 +1,4 @@
-"""GET /incidents?commander=me|none (G5-21): lọc theo Incident Commander; `me` cần đăng nhập."""
+"""GET /incidents?commander=me|none (G5-21): lọc theo Incident Commander sau khi đăng nhập."""
 
 from __future__ import annotations
 
@@ -22,9 +22,10 @@ async def test_list_filter_by_commander(client, monkeypatch):
     app.dependency_overrides[get_incident_service] = lambda: svc
     try:
         assert (await client.get("/api/v1/incidents?commander=me")).status_code == 401
+        assert (await client.get("/api/v1/incidents?commander=none")).status_code == 401
+        client.cookies.set(auth.SESSION_COOKIE, auth.create_session(User(username="sre1", role="sre")))
         r = await client.get("/api/v1/incidents?commander=none")
         assert [i["id"] for i in r.json()] == [free]
-        client.cookies.set(auth.SESSION_COOKIE, auth.create_session(User(username="sre1", role="sre")))
         r = await client.get("/api/v1/incidents?commander=me")
         assert [(i["id"], i["commander"]) for i in r.json()] == [(mine, "sre1")]
         assert (await client.get("/api/v1/incidents?commander=bogus")).status_code == 422

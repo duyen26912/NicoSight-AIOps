@@ -23,6 +23,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from src.api.deps import current_user
+from src.api.errors import error_responses
 from src.api.webhook_auth import check_bearer
 from src.app_profile import get_profile
 from src.config import get_settings
@@ -159,7 +161,7 @@ def _pd_invalid(errors: list[str]) -> JSONResponse:
 
 
 # ---------------- đọc ----------------
-@router.get("")
+@router.get("", dependencies=[Depends(current_user)], responses=error_responses(401))
 def list_alerts(limit: int = 500, svc: IncidentService = Depends(get_incident_service)) -> list[dict]:
     """Alert gần nhất. Giữ trường `alertname` để `make -C infra alerts` vẫn chạy."""
     return [a.model_dump(mode="json") | {"alertname": a.name} for a in svc.list_alerts(limit)]
