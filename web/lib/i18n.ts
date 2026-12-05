@@ -132,7 +132,7 @@ export const ACTOR_VI = {
 export const NAV_VI = {
   groupWorkflow: "Quy trình",
   groupOperations: "Vận hành",
-  approvals: "Duyệt đề xuất",
+  approvals: "Phê duyệt",
   dashboard: "Tổng quan",
   audit: "Nhật ký audit",
   finops: "Chi phí LLM", // G5-36: trang chỉ có chi phí gọi LLM (sổ llm_usage), không phải FinOps hạ tầng

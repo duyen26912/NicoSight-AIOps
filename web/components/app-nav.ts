@@ -15,8 +15,8 @@ import {
 
 import { NAV_VI } from "@/lib/i18n";
 
-/** Danh sách incident lọc sẵn "Chờ duyệt" (mục Duyệt đề xuất). */
-export const APPROVALS_HREF = "/incidents?status=awaiting_approval";
+/** Trang Phê duyệt (mục Phê duyệt, G5-41). */
+export const APPROVALS_HREF = "/approvals";
 
 export interface NavItem {
   href: string;
@@ -62,7 +62,7 @@ export const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_N
 export const HELP_URL = "https://github.com/AI20K-Build-Phase-Cohort-5/P-060#readme";
 
 /**
- * Mục đang mở. Mục có query (Duyệt đề xuất) chỉ sáng khi đủ mọi tham số của nó; khi đó mục cùng đường dẫn không có
+ * Mục đang mở. Mục có query chỉ sáng khi đủ mọi tham số của nó; khi đó mục cùng đường dẫn không có
  * query (Incident) không sáng. `search` null (chưa đọc được query) = so theo đường dẫn.
  */
 export function isNavActive(href: string, pathname: string, search: URLSearchParams | null = null): boolean {

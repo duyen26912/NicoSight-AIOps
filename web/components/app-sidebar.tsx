@@ -168,7 +168,7 @@ function NavGroups({ counts, search, onNavigate }: { counts: Counts; search: URL
   ));
 }
 
-/** Đọc query để mục "Duyệt đề xuất" sáng đúng; useSearchParams cần Suspense (fallback: theo đường dẫn). */
+/** Đọc query để mục đang mở sáng đúng; useSearchParams cần Suspense (fallback: theo đường dẫn). */
 function NavGroupsWithSearch(props: { counts: Counts; onNavigate: () => void }) {
   return <NavGroups {...props} search={useSearchParams()} />;
 }
