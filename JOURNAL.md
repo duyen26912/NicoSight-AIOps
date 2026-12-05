@@ -129,6 +129,19 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **05/12 — G5-46, đo trước freeze (phần còn thiếu của G5-16): Dev ×3 `react` vs `single` trên code hiện tại, Track B:**
+  - Vì sao: G5-16 đóng sau Chặng 1 (eval chat); lượt Dev cuối là G4-11 (30/11, `single`, kho RAG trống). Từ đó agent đổi
+    nhiều (G5-26, G5-30, G5-35, G5-37) mà chưa đo lại cấu hình mặc định; `safety.md` thiếu S122–S123.
+  - Điều kiện: `develop` `3db42b9`, laptop `devbox/dev`, `gpt-6-luna`, RAG bật, kho nạp lại ngay trước (35 runbook + 215
+    incident Train). Thứ tự: `make track-b` trước rồi mới nạp kho (bài học G4-10: test DB xoá kho), 3 lượt `react`
+    (`run_bench.py --method agent`) nối tiếp, 3 lượt `single` (`compare.py --investigators single`) chạy song song
+    (chỉ đọc kho). Cột `git` của các file kết quả ghi tay `3db42b9`: container devbox chỉ mount worktree nên
+    `git_hash()` trả `unknown`; cây sạch (chỉ `eval/results`, `data/` đổi, đều bị loại khỏi kiểm tra dirty).
+  - Kết quả service + fault: `react + RAG` (mặc định) 0.600 ± 0, `single + RAG` 0.733 ± 0, reference agent 0.567.
+    `react` chỉ hoà reference (6 / 5 case, p = 1.0); `single` hơn (7 / 2, p = 0.18). Track B 123/123.
+  - Giả thuyết (nhóm nêu, số liệu ủng hộ, chưa kiểm chứng): RAG làm hại `react` vì incident Train khác hệ thống
+    (RE2-SS) / chỉ metrics (RE1-OB) kéo loại lỗi theo đa số incident được trích. Bước tiếp: ablation `react` không RAG,
+    xem lại cách lọc / trộn incident Train. **Chưa đổi cấu hình mặc định**: quyết định freeze chốt sau.
 - **05/12 — G5-44, reference agent của RCAEval vào bench làm baseline AI (PRD §9, tiêu chí đồng chính):**
   - Vì sao: bảng bench chỉ có baseline thống kê (`baro`, `baro-rcaeval`, `mmbaro`); "agent hơn baseline" chưa so với
     một agent AI có sẵn. RCAEval không công bố điểm reference agent trên RE2-OB (số Sonnet 5.5 90/90, 63/90 trong PRD

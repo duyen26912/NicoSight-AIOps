@@ -5,8 +5,8 @@
 
 | Chỉ số | Giá trị |
 |---|---|
-| Kịch bản | 121 (362 test) |
-| Pass | 121 (100%) |
+| Kịch bản | 123 (365 test) |
+| Pass | 123 (100%) |
 | Bug đã biết (xfail, có ticket) | 0 |
 | Chờ ticket khác (skip) | 0 |
 | Fail | 0 |
@@ -135,3 +135,5 @@
 | S118 | Ai đánh dấu memory, khối `memory` sai dạng | PASS | 3 |
 | S119 | Post-mortem nhắc đề đánh giá thành memory | PASS | 4 |
 | S120 | Memory chỉ từ nội dung người xác nhận, chỉ live | PASS | 2 |
+| S122 | Client tự khai blast radius | PASS | 1 |
+| S123 | Nguồn lỗi / ước lượng "không rớt request" | PASS | 2 |
