@@ -26,11 +26,14 @@ import { cn } from "@/lib/utils";
 
 import { computeDashboard, RANGE_LABEL, RANGE_MS, RANGE_SHORT, rangePhrase, type RangeKey } from "./data";
 import { IncidentTrendChart, TrendLegend } from "./incident-chart";
-import { AiQualityCard, SreWorkCard } from "./insights";
+// Tạm ẩn khối đề xuất theo vai trò (G5-44): bỏ comment các dòng "TẠM ẨN" bên dưới để hiện lại.
+// TẠM ẨN: import { AiQualityCard, SreWorkCard } from "./insights";
+import { AiQualityCard } from "./insights";
 import { computeKpis, computeTotalTrend, type TotalRange } from "./kpi";
 import { KpiSection } from "./kpi-row";
-import { ActivityCard, ProposalApprovalsCard, TopServicesCard } from "./panels";
-import { useIncidentDetails } from "./use-incident-details";
+// TẠM ẨN: import { ActivityCard, ProposalApprovalsCard, TopServicesCard } from "./panels";
+import { ActivityCard, TopServicesCard } from "./panels";
+// TẠM ẨN: import { useIncidentDetails } from "./use-incident-details";
 
 const RANGES = Object.keys(RANGE_LABEL) as RangeKey[];
 /** Tab của biểu đồ Xu hướng sự cố: CHỈ đổi kỳ của biểu đồ; ô Khoảng thời gian góc phải lọc toàn Dashboard. */
@@ -77,14 +80,15 @@ export function Dashboard() {
   const loading = !data && !error;
   const showAllTime = range === "all" ? undefined : () => setRange("all");
   const { user } = useAuth();
-  const isSre = user?.role === "sre";
-  // Chi tiết cho nhóm nhỏ: incident chờ duyệt (hạn duyệt) + với SRE, ứng viên có đề xuất nháp / hết hạn.
-  const detailTargets = useMemo(() => {
-    if (!stats) return [];
-    const seen = new Set<string>();
-    return [...stats.pendingApprovals, ...(isSre ? stats.draftCandidates : [])].filter((i) => !seen.has(i.id) && !!seen.add(i.id));
-  }, [stats, isSre]);
-  const { details, ready: detailsReady } = useIncidentDetails(detailTargets);
+  // TẠM ẨN (G5-44): dữ liệu chỉ phục vụ khối đề xuất theo vai trò.
+  // const isSre = user?.role === "sre";
+  // // Chi tiết cho nhóm nhỏ: incident chờ duyệt (hạn duyệt) + với SRE, ứng viên có đề xuất nháp / hết hạn.
+  // const detailTargets = useMemo(() => {
+  //   if (!stats) return [];
+  //   const seen = new Set<string>();
+  //   return [...stats.pendingApprovals, ...(isSre ? stats.draftCandidates : [])].filter((i) => !seen.has(i.id) && !!seen.add(i.id));
+  // }, [stats, isSre]);
+  // const { details, ready: detailsReady } = useIncidentDetails(detailTargets);
   const phrase = rangePhrase(rangeLabel);
 
   return (
@@ -140,8 +144,8 @@ export function Dashboard() {
         loading={loading}
       />
 
-      {/* Bố cục GIỐNG NHAU cho SRE và Team Lead; chỉ khối hàng 3 đổi nội dung theo role.
-          Hàng 2: Chất lượng AI 35% + Xu hướng sự cố 65%. Hàng 3: đề xuất / công việc theo role. Hàng 4: 2 card bằng nhau. */}
+      {/* Bố cục GIỐNG NHAU cho SRE và Team Lead.
+          Hàng 2: Chất lượng AI 35% + Xu hướng sự cố 65%. Hàng 3: 2 card bằng nhau. (Khối đề xuất theo role đang tạm ẩn.) */}
       {stats ? (
         <>
           <div className="grid gap-4 xl:grid-cols-[minmax(0,35fr)_minmax(0,65fr)]">
@@ -172,7 +176,7 @@ export function Dashboard() {
             </Card>
           </div>
 
-          {/* Khối đề xuất theo vai trò: riêng một hàng, cả bề ngang. */}
+          {/* TẠM ẨN (G5-44). Khối đề xuất theo vai trò: riêng một hàng, cả bề ngang.
           {isSre ? (
             <SreWorkCard
               triage={stats.triage}
@@ -184,6 +188,7 @@ export function Dashboard() {
           ) : (
             <ProposalApprovalsCard items={stats.pendingApprovals} details={details} ready={detailsReady} />
           )}
+          */}
 
           <div className="grid gap-4 xl:grid-cols-2">
             {/* Trống trong khoảng đang chọn → thao tác sửa: xem toàn bộ thời gian (spec F7). */}
@@ -197,7 +202,6 @@ export function Dashboard() {
             <LoadingCard rows={4} />
             <LoadingCard rows={4} />
           </div>
-          <LoadingCard rows={3} />
           <div className="grid gap-4 xl:grid-cols-2">
             <LoadingCard rows={3} />
             <LoadingCard rows={3} />
