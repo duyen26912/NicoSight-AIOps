@@ -8,7 +8,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
 import { STEPS } from "./content";
-import { FOCUS, Section } from "./ui";
+import { FOCUS, Section, SECTION_LEAD, SECTION_TITLE } from "./ui";
 
 /** Vị trí 6 nút trên vòng tròn (viewBox 440 × 360, tâm 220,180, bán kính 115), từ 12 giờ theo chiều kim đồng hồ. */
 const NODES = [
@@ -20,11 +20,8 @@ const NODES = [
   { x: 120.4, y: 122.5, label: "top-1/2 right-full mr-1 -translate-y-1/2" },
 ];
 
-const HINT = "Rê chuột hoặc bấm vào một bước trên vòng tròn để xem vai trò và cuộn tới chi tiết.";
-
 export function HowItWorks() {
   const [active, setActive] = useState(0);
-  const [hover, setHover] = useState<number | null>(null);
   const blocks = useRef<(HTMLLIElement | null)[]>([]);
 
   // Bước đang đọc = khối chữ đi ngang giữa màn hình.
@@ -48,18 +45,18 @@ export function HowItWorks() {
     <>
       <Section id="how">
         <div data-reveal className="text-center">
-          <h2 id="how-title" className="text-2xl leading-snug font-bold tracking-tight text-balance sm:text-4xl sm:leading-snug lg:text-[2.75rem]">
-            <span className="block lg:whitespace-nowrap">Xem Nico AI xử lý mọi sự cố:</span>
-            <span className="block lg:whitespace-nowrap">từ tín hiệu đầu tiên đến xác nhận khắc phục</span>
+          <h2 id="how-title" className={SECTION_TITLE}>
+            <span className="block xl:whitespace-nowrap">Xem NicoSight xử lý mọi sự cố:</span>
+            <span className="block xl:whitespace-nowrap">từ tín hiệu đầu tiên đến xác nhận khắc phục</span>
           </h2>
-          <p className="mx-auto mt-6 max-w-2xl text-base leading-7 text-[#475569] sm:text-lg sm:leading-8">
-            Nico AI kết nối với hệ sinh thái giám sát trên cụm k3s để lọc tín hiệu giữa nhiễu alert, điều phối đúng SRE và
+          <p className={cn(SECTION_LEAD, "mt-6 max-w-4xl text-balance")}>
+            NicoSight kết nối với hệ sinh thái giám sát trên cụm k3s để lọc tín hiệu giữa nhiễu alert, điều phối đúng SRE và
             Team Lead, chẩn đoán nguyên nhân gốc có bằng chứng, đề xuất khắc phục qua cổng phê duyệt HITL và học hỏi sau
             mỗi sự cố bằng RAG.
           </p>
         </div>
 
-        <div data-reveal className="mx-auto mt-14 w-full max-w-[460px]">
+        <div data-reveal className="mx-auto w-full max-w-[460px]">
           <div className="relative mx-auto aspect-[440/360] w-full">
             <svg viewBox="0 0 440 360" aria-hidden className="size-full">
               <circle cx="220" cy="180" r="115" fill="none" stroke="#2563EB" strokeWidth="3.5" />
@@ -73,10 +70,6 @@ export function HowItWorks() {
                 key={s.key}
                 type="button"
                 onClick={() => jump(i)}
-                onMouseEnter={() => setHover(i)}
-                onMouseLeave={() => setHover(null)}
-                onFocus={() => setHover(i)}
-                onBlur={() => setHover(null)}
                 style={{ left: `${(NODES[i].x / 440) * 100}%`, top: `${(NODES[i].y / 360) * 100}%` }}
                 className={cn("group absolute grid size-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full", FOCUS)}
               >
@@ -85,21 +78,12 @@ export function HowItWorks() {
               </button>
             ))}
           </div>
-          <p aria-live="polite" className={cn("mx-auto mt-4 min-h-16 rounded-2xl border border-[#E2E8F0] px-5 py-3 text-center text-sm leading-5", hover === null ? "bg-[#F8FAFC] text-[#475569]" : "bg-[#EFF6FF] text-[#1D4ED8]")}>
-            {hover === null ? (
-              HINT
-            ) : (
-              <>
-                <b>{STEPS[hover].key}:</b> {STEPS[hover].tip}
-              </>
-            )}
-          </p>
         </div>
       </Section>
 
-      <div className="border-y border-[#E2E8F0] bg-[#F8FAFC] px-5 pb-10 sm:px-8">
+      <div className="px-5 pb-10 sm:px-8">
         <div className="mx-auto max-w-6xl">
-          <div className="sticky top-16 z-30 border-b border-[#E2E8F0] bg-[#F8FAFC]/95 py-4 backdrop-blur">
+          <div className="sticky top-16 z-30 bg-white/95 py-4 backdrop-blur">
             <div className="relative max-w-2xl">
               <div aria-hidden className="absolute top-[8px] right-[8.33%] left-[8.33%] h-0.5 bg-[#E2E8F0]">
                 <div className="h-full origin-left bg-[#2563EB] transition-transform duration-300 motion-reduce:transition-none" style={{ transform: `scaleX(${active / (STEPS.length - 1)})` }} />
@@ -181,7 +165,7 @@ function Tile({ title, children, blue }: { title: ReactNode; children?: ReactNod
 const VISUALS: ReactNode[] = [
   <>
     <div className="mx-auto rounded-2xl border border-[#E2E8F0] px-6 py-4 text-center shadow-md">
-      <div className="text-xl font-black">Nico AI</div>
+      <div className="text-xl font-black">NicoSight</div>
       <div className="text-[11px] font-semibold text-[#64748B]">SRE Agent</div>
     </div>
     <Dash />
@@ -219,7 +203,7 @@ const VISUALS: ReactNode[] = [
     <div className="space-y-2.5 border-l-2 border-dashed border-[#2563EB] pl-5">
       <div className="flex items-center gap-2.5 rounded-xl border-2 border-[#2563EB] p-3 font-bold text-[#1D4ED8]">
         <BotIcon className="size-4 shrink-0" aria-hidden />
-        Nico AI Investigator (chỉ đọc)
+        NicoSight Investigator (chỉ đọc)
       </div>
       <div className="flex items-center gap-2.5 rounded-xl border-2 border-[#2563EB] p-3 font-bold">
         <UserCheckIcon className="size-4 shrink-0 text-[#2563EB]" aria-hidden />

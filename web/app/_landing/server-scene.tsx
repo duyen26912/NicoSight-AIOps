@@ -29,7 +29,7 @@ export function ServerScene({ className }: { className?: string }) {
       const scene = new THREE.Scene();
       const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
       camera.position.set(7.5, 5.4, 9.5);
-      camera.lookAt(0, 0.4, 0);
+      camera.lookAt(0, -0.1, 0);
       scene.add(new THREE.AmbientLight(0xffffff, 0.7));
       const sun = new THREE.DirectionalLight(0x93c5fd, 2.2);
       sun.position.set(4, 8, 6);
@@ -95,7 +95,7 @@ export function ServerScene({ className }: { className?: string }) {
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         // Khung hẹp thì lùi camera để không cắt rack.
-        camera.zoom = Math.min(1, camera.aspect / 1.15);
+        camera.zoom = 1.3 * Math.min(1, camera.aspect / 1.15);
         camera.updateProjectionMatrix();
         draw(performance.now());
       };
