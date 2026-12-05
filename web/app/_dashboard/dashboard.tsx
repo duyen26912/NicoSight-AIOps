@@ -19,7 +19,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MetaItem, MetaLine, UpdateStatus } from "@/components/update-status";
+import { MetaLine, UpdateStatus } from "@/components/update-status";
 import { accountName } from "@/lib/account-name";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -97,7 +97,6 @@ export function Dashboard() {
         title={user ? `Xin chào, ${accountName(user)}!` : "Tổng quan"}
         description={
           <MetaLine>
-            <MetaItem icon={CalendarIcon}>{rangeLabel}</MetaItem>
             <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !firstLoad} />
           </MetaLine>
         }
