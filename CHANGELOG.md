@@ -6,6 +6,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ### Thêm
 
+- Trang Đánh giá (nhóm Vận hành) so agent với baseline mạnh nhất trên benchmark RCAEval: AC@1 service và service + fault type kèm khoảng tin cậy 95%, McNemar p, chất lượng bằng chứng, chi phí, ablation RAG, theo loại lỗi, cùng số live, an toàn và Generalization; mỗi khối ghi rõ là số phát triển hay số báo cáo (G5-45, [#223](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/223)).
 - Trang Phê duyệt hiển thị đề xuất khắc phục dạng bảng với ba tab Chờ phê duyệt, Đã phê duyệt, Đã từ chối, tìm kiếm, bộ lọc kết hợp được và phân trang 10 đề xuất mỗi trang. Duyệt hoặc từ chối vẫn thực hiện ở trang chi tiết incident (G5-41, [#220](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/220)).
 
 ### Thay đổi

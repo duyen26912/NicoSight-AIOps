@@ -9,6 +9,8 @@ __pycache__
 docs/
 presentation/
 eval/
+# G5-45: backend đọc số đánh giá cho trang Đánh giá (GET /api/v1/eval/summary)
+!eval/results/dashboard.json
 *.md
 !CHANGELOG.md
 !prompts/*.md

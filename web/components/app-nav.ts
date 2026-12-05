@@ -1,8 +1,9 @@
 // Menu chính của dashboard — dùng chung cho sidebar (theo nhóm) và tìm kiếm ở top bar.
-// Tổng quan đứng riêng · Vận hành (luồng xử lý incident, trợ lý) · Quản trị (audit, chi phí) · Thử nghiệm (chaos).
+// Tổng quan đứng riêng · Vận hành (luồng xử lý incident, trợ lý) · Quản trị (audit, chi phí, đánh giá) · Thử nghiệm (chaos).
 import {
   BotIcon,
   BrainIcon,
+  ChartColumnIcon,
   CircleDollarSignIcon,
   ClipboardCheckIcon,
   FlaskConicalIcon,
@@ -48,6 +49,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { href: "/audit", label: NAV_VI.audit, icon: ScrollTextIcon },
       { href: "/finops", label: NAV_VI.finops, icon: CircleDollarSignIcon },
+      { href: "/eval", label: NAV_VI.evaluation, icon: ChartColumnIcon }, // G5-45: benchmark RCAEval, live, safety
     ],
   },
   { label: NAV_VI.groupLab, items: [{ href: "/chaos", label: NAV_VI.chaos, icon: FlaskConicalIcon }] },
