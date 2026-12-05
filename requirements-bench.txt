@@ -3,3 +3,4 @@
 # src/ và tests/ không import các gói này (CI chỉ cài requirements.txt).
 RCAEval[core]==1.12.0      # rcaeval-agent export / evaluate, BARO và MM-BARO tham chiếu
 pyarrow>=17                # RCAEval đọc parquet nhưng không khai báo engine
+litellm==1.112.2           # G5-44: chỉ để chạy reference agent của RCAEval làm baseline; agent của nhóm gọi thẳng OpenAI (G3-25)
