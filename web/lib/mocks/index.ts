@@ -1,7 +1,7 @@
 // JSON mẫu theo contract MVP-02, sinh bằng `python scripts/gen_api_mocks.py` (đừng sửa tay file .json).
 // Dùng để dựng UI khi backend chưa có endpoint (đang trả 501), vd. bật bằng NEXT_PUBLIC_USE_MOCKS=1.
 import type {
-  AuditLog, ChaosScenario, DemoLoginInfo, TurnstileInfo, ChaosStatus, FinOpsSummary, Incident, IncidentContext, IncidentDetail, User, ApiErrorBody,
+  AgentTrace, AuditLog, ChaosScenario, DemoLoginInfo, TurnstileInfo, ChaosStatus, FinOpsSummary, Incident, IncidentContext, IncidentDetail, User, ApiErrorBody,
   ErrorCode,
   KnowledgeSummary, PostMortem, PostMortemMemoryPage, RejectionPage, RunbookDetail, RunbookSummary,
 } from "../types";
@@ -35,6 +35,8 @@ import sre2 from "./me.sre2.json";
 import postmortemDraft from "./postmortem.draft.json";
 import postmortemSaved from "./postmortem.saved.json";
 import postmortemUnused from "./postmortem.unused.json";
+import traceAwaitingApproval from "./trace.awaiting_approval.json";
+import traceEmpty from "./trace.empty.json";
 
 const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved, expired] as unknown as IncidentDetail[];
 
@@ -49,6 +51,8 @@ export const mocks = {
   turnstile: { enabled: turnstileEnabled as TurnstileInfo, disabled: turnstileDisabled as TurnstileInfo },
   /** GET /incidents/{id}/context (G5-22): bối cảnh của incident chờ duyệt; incident khác dùng lại (đổi id). */
   incidentContext: contextAwaitingApproval as unknown as IncidentContext,
+  /** GET /incidents/{id}/trace (G5-30): trace đủ của incident chờ duyệt (inc-7f3a9c21d0) và trace rỗng. */
+  trace: { done: traceAwaitingApproval as unknown as AgentTrace, empty: traceEmpty as unknown as AgentTrace },
   chaosScenarios: chaosScenarios as unknown as ChaosScenario[],
   chaosStatus: chaosStatus as unknown as ChaosStatus,
   audit: audit as unknown as AuditLog,
