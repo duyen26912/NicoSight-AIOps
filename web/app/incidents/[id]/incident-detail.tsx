@@ -11,8 +11,7 @@
 //     chạy / đã xử lý); ô hỏi nhanh dính đáy màn hình.
 //   Chi tiết kỹ thuật (?view=tech&tab=…): Tabs Tổng quan · Đề xuất · Top-5 & đã loại · Phân tích AI · Quá trình chẩn đoán · Alert · Bằng chứng ·
 //     Nguồn tham khảo · Dòng thời gian · Post-mortem.
-// Trợ lý AI: nút nổi góc dưới phải, bấm thì mở khung nổi position: fixed từ cạnh phải (đè lên trang, không đổi bố cục);
-// dùng chung cho cả hai chế độ.
+// Trợ lý AI dùng chung cho cả hai chế độ xem, mặc định mở dạng nổi và có thể ghim vào cột bên phải.
 import {
   ArrowLeftIcon,
   BellIcon,
@@ -30,7 +29,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { askMotion } from "@/components/ask-bar";
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
@@ -40,6 +39,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorBanner, errorMessage, ErrorState } from "@/components/states/error-state";
 import { DetailPageSkeleton } from "@/components/states/page-skeleton";
 import { Card } from "@/components/ui/card";
+import { useSidebar } from "@/components/ui/sidebar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ApiError } from "@/lib/api";
 import { useAuth, USE_MOCKS } from "@/lib/auth";
@@ -362,8 +362,14 @@ function ViewSwitch({ view, onView }: { view: DetailView; onView: (v: DetailView
 
 const HIGHLIGHT = ["ring-2", "ring-primary", "ring-offset-2"];
 
-/** Dưới bề rộng này khung chat phủ gần hết màn hình, bấm ID bằng chứng thì đóng chat để thấy bằng chứng. */
 const CHAT_SIDE_BY_SIDE = "(min-width: 1024px)";
+const CHAT_LAYOUT_KEY = "itops.incident-chat.layout";
+
+function subscribeChatWidth(onChange: () => void) {
+  const media = window.matchMedia(CHAT_SIDE_BY_SIDE);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
 
 /** Cuộn tới bằng chứng `id` và tô sáng 2 s. Trả false nếu phần tử chưa có trên trang (tab khác đang mở). */
 function focusEvidence(id: string): boolean {
@@ -377,6 +383,7 @@ function focusEvidence(id: string): boolean {
 
 export function IncidentDetailView({ id }: { id: string }) {
   const { user } = useAuth();
+  const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
   const { data, error, loading, fetching, updatedAt, pollMs, refresh, mutate } = useIncidentDetail(id);
   const context = useIncidentContext(id, contextVersion(data));
   // Chế độ + tab đọc từ URL (gửi link được); hash chỉ dùng cho link cũ #proposal-{id}, đọc sau khi mount.
@@ -403,12 +410,48 @@ export function IncidentDetailView({ id }: { id: string }) {
   const [chatOpen, setChatOpen] = useState(false);
   const [chatUsed, setChatUsed] = useState(false);
   const [chatExpanded, setChatExpanded] = useState(false);
+  const [dockPreference, setDockPreference] = useState<boolean | null>(null);
+  const canDock = useSyncExternalStore(
+    subscribeChatWidth,
+    () => window.matchMedia(CHAT_SIDE_BY_SIDE).matches,
+    () => false,
+  );
+  const docked = canDock && dockPreference === true;
+  const dockOpen = chatOpen && docked;
   const [chatQuestion, setChatQuestion] = useState<{ id: number; text: string } | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
   const chatButtonRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const t = setTimeout(() => {
+      try {
+        const saved = window.localStorage.getItem(CHAT_LAYOUT_KEY) === "docked";
+        setDockPreference((current) => current ?? saved);
+      } catch {
+        // localStorage bị chặn: dùng lựa chọn trong trang hiện tại.
+      }
+    }, 0);
+    return () => clearTimeout(t);
+  }, []);
+  const collapseSidebar = useEffectEvent(() => {
+    if (sidebarOpen) setSidebarOpen(false);
+  });
+  useEffect(() => {
+    if (dockOpen) collapseSidebar();
+  }, [dockOpen]);
+
+  const toggleDock = () => {
+    const next = !docked;
+    setDockPreference(next);
+    setChatExpanded(false);
+    try {
+      window.localStorage.setItem(CHAT_LAYOUT_KEY, next ? "docked" : "drawer");
+    } catch {
+      // Chế độ vẫn đổi nếu trình duyệt chặn lưu.
+    }
+  };
   // Mở chat thì đưa con trỏ vào ô nhập (effect chạy sau khi khung đã dựng và đã hiện, không cần hẹn giờ).
   useEffect(() => {
-    if (chatOpen) chatRef.current?.querySelector<HTMLInputElement>("#incident-chat-ask")?.focus();
+    if (chatOpen) chatRef.current?.querySelector<HTMLTextAreaElement>("#incident-chat-ask")?.focus({ preventScroll: true });
   }, [chatOpen]);
   const openChat = () => {
     setChatUsed(true);
@@ -423,7 +466,7 @@ export function IncidentDetailView({ id }: { id: string }) {
   const closeChat = () => {
     setChatOpen(false);
     setChatExpanded(false);
-    chatButtonRef.current?.focus();
+    requestAnimationFrame(() => chatButtonRef.current?.focus({ preventScroll: true }));
   };
 
   // Bấm ID bằng chứng trong câu trả lời chat: cuộn tới (tab Tổng quan kỹ thuật có 3 cái mạnh nhất), không có thì sang
@@ -431,12 +474,12 @@ export function IncidentDetailView({ id }: { id: string }) {
   const onCite = useCallback(
     (evidenceId: string) => {
       setChatExpanded(false);
-      if (!window.matchMedia(CHAT_SIDE_BY_SIDE).matches) setChatOpen(false);
+      if (!canDock) setChatOpen(false);
       if (focusEvidence(evidenceId)) return;
       setTab("evidence");
       setTimeout(() => focusEvidence(evidenceId), 200);
     },
-    [setTab],
+    [canDock, setTab],
   );
 
   // Nút ở chế độ NicoSight (Xem bằng chứng, Phân tích AI, post-mortem…): sang chế độ kỹ thuật đúng tab, về đầu khu vực.
@@ -541,32 +584,40 @@ export function IncidentDetailView({ id }: { id: string }) {
             inert={chatOpen}
             className={cn("sticky bottom-4 z-20 mx-auto mt-auto w-full md:w-3/4", askMotion(!chatOpen, "translate-y-8"))}
           >
-            <QuickAsk incident={data} onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} />
+            <QuickAsk incident={data} onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} chatButtonRef={chatButtonRef} />
           </div>
         ) : null}
       </main>
 
-      <Button
-        ref={chatButtonRef}
-        size="lg"
-        className={cn("fixed right-6 bottom-6 z-30 rounded-full shadow-lg", view === "nico" && "hidden")}
-        aria-expanded={chatOpen}
-        onClick={openChat}
-      >
-        <SparklesIcon aria-hidden />
-        Hỏi trợ lý AI
-      </Button>
-      {/* Khung nổi (không backdrop): fixed nên trang phía sau giữ nguyên và vẫn cuộn / bấm được. Rộng 1/3 màn hình từ lg;
-          màn hẹp hơn 1/3 không đủ để đọc nên rộng hơn. Dưới Dialog / Sheet (z-50) để ngăn bằng chứng vẫn mở đè lên. */}
+      {view === "tech" ? (
+        <Button
+          ref={chatButtonRef}
+          size="lg"
+          className={cn("fixed right-6 bottom-6 z-30 rounded-full shadow-lg", dockOpen && "hidden")}
+          aria-expanded={chatOpen}
+          onClick={openChat}
+        >
+          <SparklesIcon aria-hidden />
+          Hỏi trợ lý AI
+        </Button>
+      ) : null}
       <div
         ref={chatRef}
+        inert={!chatOpen}
         // contains: bỏ qua Escape từ hộp thoại render qua portal (xác nhận xoá lịch sử).
         onKeyDown={(e) => e.key === "Escape" && e.currentTarget.contains(e.target as Node) && closeChat()}
         className={cn(
-          "fixed top-0 right-0 z-40 flex h-dvh w-full border-l bg-card shadow-2xl duration-200 sm:w-112",
-          chatExpanded ? "lg:w-[66.66vw]" : "lg:w-[33.33vw]",
-          // visibility chỉ chuyển dần lúc đóng; lúc mở phải hiện ngay thì mới đưa được con trỏ vào ô nhập.
-          chatOpen ? "visible translate-x-0 transition-[translate,width]" : "invisible translate-x-full transition-[translate,visibility,width]",
+          "border-l bg-card",
+          docked
+            ? cn(
+                "sticky top-(--app-header-height) h-[calc(100dvh-var(--app-header-height))] w-[clamp(22rem,33.33vw,30rem)] shrink-0 self-start overflow-hidden",
+                chatOpen ? "flex" : "hidden",
+              )
+            : cn(
+                "fixed top-0 right-0 z-40 flex h-dvh w-full shadow-2xl duration-200 sm:w-112",
+                chatExpanded ? "lg:w-[66.66vw]" : "lg:w-[33.33vw]",
+                chatOpen ? "visible translate-x-0 transition-[translate,width]" : "invisible translate-x-full transition-[translate,visibility,width]",
+              ),
         )}
       >
         {chatUsed ? (
@@ -574,8 +625,10 @@ export function IncidentDetailView({ id }: { id: string }) {
             incident={data}
             onCite={onCite}
             onClose={closeChat}
+            docked={docked}
+            onToggleDock={canDock ? toggleDock : undefined}
             expanded={chatExpanded}
-            onToggleExpand={() => setChatExpanded((v) => !v)}
+            onToggleExpand={docked ? undefined : () => setChatExpanded((v) => !v)}
             question={chatQuestion}
             open={chatOpen}
             className="w-full"

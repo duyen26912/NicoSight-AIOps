@@ -1,6 +1,6 @@
 "use client";
 
-// Khung chat nổi bên phải trang incident (G5-22): cùng agent chat chỉ đọc của trang Trợ lý AI, gửi kèm `context.incident_id`
+// Khung chat bên phải trang incident (G5-22): cùng agent chat chỉ đọc của trang Trợ lý AI, gửi kèm `context.incident_id`
 // để backend nạp sẵn tóm tắt incident vào prompt (hỏi "incident này" là đủ, không phải dán ID).
 // - Một phiên đang mở cho mỗi (tài khoản, incident), lưu trên trình duyệt (localStorage): mở lại trang là tiếp tục cuộc cũ.
 //   Các cuộc trước của incident xem lại ở nút Lịch sử (cùng chat-history.ts / HistoryPanel với trang Trợ lý AI).
@@ -17,8 +17,10 @@ import {
   MessageSquareIcon,
   MessageSquarePlusIcon,
   Minimize2Icon,
+  PanelRightIcon,
   ScrollTextIcon,
   SparklesIcon,
+  SquareArrowOutUpRightIcon,
   XIcon,
   type LucideIcon,
 } from "lucide-react";
@@ -88,6 +90,8 @@ export function IncidentChat({
   incident,
   onCite,
   onClose,
+  docked,
+  onToggleDock,
   expanded = false,
   onToggleExpand,
   question = null,
@@ -97,6 +101,8 @@ export function IncidentChat({
   incident: IncidentDetail;
   onCite: (evidenceId: string) => void;
   onClose?: () => void;
+  docked: boolean;
+  onToggleDock?: () => void;
   /** Khung đang phóng to; nút phóng to chỉ hiện từ lg (hẹp hơn khung đã gần kín màn hình). */
   expanded?: boolean;
   onToggleExpand?: () => void;
@@ -109,17 +115,17 @@ export function IncidentChat({
   const { user } = useAuth();
   const key = incidentChatKey(user?.username, incident.id);
   const [input, setInput] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   // Khung dựng lần đầu khi vừa mở: hiện ô hỏi ở khung hình sau để chuyển động bật lên vẫn chạy.
   const [shown, setShown] = useState(false);
   useEffect(() => {
     const f = requestAnimationFrame(() => setShown(true));
     return () => cancelAnimationFrame(f);
   }, []);
-  const endRef = useRef<HTMLDivElement>(null);
+  const messagesRef = useRef<HTMLDivElement>(null);
   const { messages, setMessages, live, sending, send, stop, sessionId, setSessionId } = useChatSession({
     context: { incident_id: incident.id },
-    onSettled: () => inputRef.current?.focus(),
+    onSettled: () => inputRef.current?.focus({ preventScroll: true }),
   });
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const historyKey = `${key}.history`;
@@ -153,8 +159,11 @@ export function IncidentChat({
   );
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages, sending, live]);
+    const list = messagesRef.current;
+    if (open && !showHistory && list && messages.length) {
+      list.scrollTo({ top: list.scrollHeight, behavior: "smooth" });
+    }
+  }, [messages, sending, live, open, docked, showHistory]);
 
   const ask = (text: string) => {
     if (!text.trim() || sending) return;
@@ -217,6 +226,7 @@ export function IncidentChat({
 
   const evidenceIds = incident.rca?.evidence.map((e) => e.id) ?? [];
   const chips = chatChips(incident);
+  const dockLabel = docked ? "Chuyển chat về dạng nổi" : "Ghim chat vào cột bên phải";
 
   return (
     <section aria-label="Trợ lý AI cho incident này" className={cn("flex min-h-0 flex-col bg-card", className)}>
@@ -251,6 +261,11 @@ export function IncidentChat({
           >
             <HistoryIcon aria-hidden />
           </Button>
+          {onToggleDock ? (
+            <Button variant="ghost" size="icon-sm" onClick={onToggleDock} aria-label={dockLabel} title={dockLabel}>
+              {docked ? <SquareArrowOutUpRightIcon aria-hidden /> : <PanelRightIcon aria-hidden />}
+            </Button>
+          ) : null}
           {onToggleExpand ? (
             <Button
               variant="ghost"
@@ -284,7 +299,7 @@ export function IncidentChat({
         />
       ) : null}
 
-      <div className={cn("min-h-0 flex-1 overflow-y-auto px-4 py-4", showHistory && "hidden")} aria-live="polite">
+      <div ref={messagesRef} className={cn("min-h-0 flex-1 overflow-y-auto px-4 py-4", showHistory && "hidden")} aria-live="polite">
         {messages.length === 0 && !sending ? (
           <div className="mx-auto flex max-w-xl flex-col gap-5">
             <div className="flex flex-col items-center gap-2 pt-4 text-center">
@@ -297,26 +312,28 @@ export function IncidentChat({
                 + Team Lead duyệt.
               </p>
             </div>
-            <ul className="flex flex-col gap-2">
-              {chips.map((c) => {
-                const Icon = chipIcon(c);
-                return (
-                  <li key={c}>
-                    <button
-                      type="button"
-                      onClick={() => ask(c)}
-                      className="group flex w-full items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left text-sm text-foreground transition-colors outline-none hover:border-primary/40 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden>
-                        <Icon className="size-4" />
-                      </span>
-                      <span className="min-w-0 flex-1 wrap-break-word">{c}</span>
-                      <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {input === "" ? (
+              <ul className="flex flex-col gap-2">
+                {chips.map((c) => {
+                  const Icon = chipIcon(c);
+                  return (
+                    <li key={c}>
+                      <button
+                        type="button"
+                        onClick={() => ask(c)}
+                        className="group flex w-full items-center gap-3 rounded-xl border bg-card px-3 py-2.5 text-left text-sm text-foreground transition-colors outline-none hover:border-primary/40 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
+                      >
+                        <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary" aria-hidden>
+                          <Icon className="size-4" />
+                        </span>
+                        <span className="min-w-0 flex-1 wrap-break-word">{c}</span>
+                        <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary" aria-hidden />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
           </div>
         ) : (
           <ul className="flex flex-col gap-4">
@@ -351,7 +368,6 @@ export function IncidentChat({
             {sending ? <LiveBubble live={live} compact plain /> : null}
           </ul>
         )}
-        <div ref={endRef} />
       </div>
 
       {/* Cùng ô hỏi với chế độ NicoSight (`AskBar`, G5-36); khung mở thì bật lên từ đáy, đóng thì hạ xuống. */}
