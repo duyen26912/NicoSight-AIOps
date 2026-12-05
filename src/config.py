@@ -40,6 +40,10 @@ class Settings(BaseSettings):
     model_rca: str = "gpt-6-luna"
     # Thí nghiệm 06/12: mức suy luận của agent RCA ("" = mặc định của model, như trước; none | low | medium | high).
     llm_reasoning_effort: str = ""
+    # Thí nghiệm 06/12: investigator react lấy fault_type theo gợi ý thống kê (G4-11) của service gốc khi có (mặc định tắt).
+    diagnose_fault_hint_guard: bool = False
+    # Thí nghiệm 06/12: chèn quy tắc gợi ý thống kê của prompt single (G4-11) vào prompt react (mặc định tắt).
+    diagnose_react_hint_rule: bool = False
     # Giá USD / 1M token của gpt-6-luna (G3-24, sửa giá G3-10). Backend tự tính cost từ usage.
     # Input = token input KHÔNG cache; token đọc từ cache tính theo giá cached. Cùng bảng giá được khai báo
     # vào Langfuse (`python -m src.services.tracing sync-price`) để cost trên Langfuse = cost backend.

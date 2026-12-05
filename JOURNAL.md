@@ -193,6 +193,36 @@
     - Theo tiêu chí chọn freeze (bản cao nhất, hoà thì rẻ / nhanh hơn): **`single + RAG`, `reasoning_effort` mặc định**
       (0.733 ổn định 5/5 lượt). Chưa đổi mặc định trong code: chờ nhóm quyết. Cờ `LLM_REASONING_EFFORT` thêm cho thí
       nghiệm (mặc định rỗng, hành vi cũ).
+- **06/12 — Sửa `react` theo gợi ý loại lỗi thống kê (G4-11), tiêu chí ghi TRƯỚC khi chạy:**
+  - Nguyên nhân (phân tích chỉ đọc trên Dev, `eval/results/rag-ablation` + `compare/`): gợi ý thống kê (G4-11) cho
+    service gốc thật đúng 22/30; `single` theo gợi ý 89/89 lần đúng service (điểm service + fault của `single` = điểm
+    của gợi ý); `react` lệch gợi ý 43/201 lần, chỉ 4 lần lệch mà đúng. Gốc: commit `208d4f1` (26/11, G4-11) chỉ thêm
+    quy tắc "giữ gợi ý" vào `prompts/rca_mvp.md` (single); `prompts/rca_react.md` không có, còn mô tả `socket` là "CPU /
+    memory ít đổi", ngược với dữ liệu stress (CPU tăng ở mọi lỗi stress, đã ghi trong `src/evidence/fault_hint.py`).
+  - **Lưu ý tính hợp lệ:** hướng sửa được tìm ra nhờ phân tích Dev, nên số Dev của hai biến thể dưới đây lạc quan;
+    nội dung sửa không rút từ Dev (A dùng nguyên văn quy tắc G4-11 đã commit 26/11, căn cứ Train; B là luật code,
+    không tham số). Số quyết định vẫn là lượt Test duy nhất.
+  - Biến thể (cờ, mặc định tắt; `react + RAG`, `reasoning_effort` mặc định, ×2 mỗi bản):
+    - A `DIAGNOSE_REACT_HINT_RULE`: chèn `prompts/rca_fault_hint_rule.md` (nguyên văn quy tắc G4-11 của prompt single)
+      vào đầu mục "Tách loại lỗi" của `rca_react.md`.
+    - B `DIAGNOSE_FAULT_HINT_GUARD`: code đặt `fault_type` = gợi ý thống kê của service gốc khi có, sau khi LLM kết luận.
+  - **Tiêu chí:** biến thể đáng giữ nếu trung bình service + fault ≥ 0.700 (`react` gốc 0.625 + 0.067) và AC@1
+    service không giảm. Thay `single` làm mặc định chỉ khi ≥ 0.733 **và** có lợi ích khác (live có tool / sổ thay đổi
+    mà replay không có). Nếu A ≈ B thì ưu tiên A (giữ khả năng LLM bỏ gợi ý khi có OOM / pod restart ở live).
+  - **Kết quả (06/12, `eval/results/react-hint-fix/`): cả hai đạt tiêu chí, A ≈ B → chọn A.**
+
+    | Dev, `react + RAG` | service | service + fault | cost p50 / case, thời gian p50 |
+    |---|---|---|---|
+    | gốc (4 lượt) | 0.967 TB | 0.625 TB (0.600 ×3, 0.700) | 0.0036 USD, 42 s |
+    | A: quy tắc G4-11 trong prompt | 0.967, 1.000 | **0.700, 0.733 (TB 0.717)** | 0.003 USD, 38 s |
+    | B: code ép theo gợi ý | 1.000, 0.967 | 0.733, 0.700 (TB 0.717) | 0.004 USD, 45–48 s |
+    | đối chứng `single + RAG` (5 lượt) | 1.000 | 0.733 | 0.001 USD, 16 s |
+
+    - Với A, `react` theo gợi ý 59/59 lần đúng service (trước sửa 79%): đúng một đoạn prompt thiếu là nguyên nhân.
+      A và B cùng chạm trần của gợi ý thống kê (22/30); phần còn lệch giữa các lượt là AC@1 service (29–30/30).
+    - Theo tiêu chí: giữ A; **không thay `single` làm mặc định trên cơ sở số Dev** (0.717 < 0.733, đắt ×3, chậm ×2).
+      `react` + A hợp với hybrid kiểm chéo / live (có sổ thay đổi, log, trace theo service). Cờ A / B mặc định tắt;
+      bật A thành mặc định cho `react` là quyết định của nhóm.
 - **05/12 — G5-46, đo trước freeze (phần còn thiếu của G5-16): Dev ×3 `react` vs `single` trên code hiện tại, Track B:**
   - Vì sao: G5-16 đóng sau Chặng 1 (eval chat); lượt Dev cuối là G4-11 (30/11, `single`, kho RAG trống). Từ đó agent đổi
     nhiều (G5-26, G5-30, G5-35, G5-37) mà chưa đo lại cấu hình mặc định; `safety.md` thiếu S122–S123.
