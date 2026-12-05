@@ -38,6 +38,8 @@ class Settings(BaseSettings):
     # Không có OPENAI_API_KEY → agent dùng stub.
     llm_base_url: str = ""
     model_rca: str = "gpt-6-luna"
+    # Thí nghiệm 06/12: mức suy luận của agent RCA ("" = mặc định của model, như trước; none | low | medium | high).
+    llm_reasoning_effort: str = ""
     # Giá USD / 1M token của gpt-6-luna (G3-24, sửa giá G3-10). Backend tự tính cost từ usage.
     # Input = token input KHÔNG cache; token đọc từ cache tính theo giá cached. Cùng bảng giá được khai báo
     # vào Langfuse (`python -m src.services.tracing sync-price`) để cost trên Langfuse = cost backend.
