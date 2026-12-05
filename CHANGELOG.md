@@ -4,10 +4,22 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.7.0] – 05/12/2026
+
+### Thêm
+
+- Có thể ghim Trợ lý AI thành cột bên phải trang chi tiết incident. Khi mở chat đã ghim, sidebar trái tự thu gọn. Trình duyệt nhớ chế độ đã chọn (G5-22, [#217](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/217)).
+
 ### Thay đổi
 
-- Tổng quan: huy hiệu so với kỳ trước coi tăng là xấu (đỏ), giảm là tốt (xanh lá) cho Tổng Incidents, Incident nghiêm trọng, Incident đang mở, MTTR và MTTD-AI (G5-44).
-- Tổng quan: tạm ẩn khối đề xuất chờ duyệt của Team Lead và khối “Công việc cần xử lý” của SRE; phê duyệt vẫn thực hiện ở trang Duyệt đề xuất (G5-44).
+- Ô hỏi Trợ lý AI tự xuống dòng và cao lên theo nội dung. Gợi ý ẩn khi có chữ. Dùng Enter để gửi và Shift+Enter để xuống dòng (G5-22, [#217](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/217)).
+- Thiết kế lại trang chào mừng NicoSight, gồm phần giới thiệu, bản xem thử và sơ đồ nền tảng ([#214](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/214)).
+- Rút gọn menu tài khoản ở sidebar. Tên đăng nhập và vai trò hiển thị ở nút tài khoản (G5-40, [#210](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/210)).
+- Tổng quan: tạm ẩn khối đề xuất chờ duyệt của Team Lead và khối “Công việc cần xử lý” của SRE. Phê duyệt vẫn thực hiện ở trang Duyệt đề xuất (G5-44, [#215](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/215)).
+
+### Sửa lỗi
+
+- Tổng quan: huy hiệu so với kỳ trước hiện màu đỏ khi tăng và màu xanh lá khi giảm cho Tổng Incidents, Incident nghiêm trọng, Incident đang mở, MTTR và MTTD-AI (G5-44, [#215](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/215)).
 
 ## [v2.6.0] – 05/12/2026
 
