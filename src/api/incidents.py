@@ -20,7 +20,7 @@ from __future__ import annotations
 import logging
 from typing import Literal
 
-from fastapi import APIRouter, Cookie, Depends, Query
+from fastapi import APIRouter, Depends, Query
 from starlette.concurrency import run_in_threadpool
 
 from src.api.audited import audited_route
@@ -40,7 +40,7 @@ from src.models.incident import (
     IncidentStatus,
     Severity,
 )
-from src.services import agent_trace, auth
+from src.services import agent_trace
 from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
 from src.services.incident_context import IncidentContextService, get_incident_context_service
 from src.services.incident_service import IncidentService, get_incident_service
@@ -58,17 +58,12 @@ def list_incidents(
     service: str | None = None,
     severity: Severity | None = None,
     commander: Literal["me", "none"] | None = None,
-    session: str | None = Cookie(default=None, alias=auth.SESSION_COOKIE),
+    user: User = Depends(current_user),
     svc: IncidentService = Depends(get_incident_service),
 ) -> list[Incident]:
-    """Mới nhất trước. `service` khớp service có alert hoặc root cause. `commander=me`: incident mình là IC (cần đăng
-    nhập); `commander=none`: chưa có IC (G5-21)."""
-    me = None
-    if commander == "me":
-        user = auth.verify_session(session)
-        if user is None:
-            raise ApiError(401, "UNAUTHENTICATED", "Chưa đăng nhập hoặc phiên đã hết hạn")
-        me = user.username
+    """Mới nhất trước. `service` khớp service có alert hoặc root cause. `commander=me`: incident mình là IC;
+    `commander=none`: chưa có IC (G5-21)."""
+    me = user.username if commander == "me" else None
     return svc.list_incidents(status, service, severity, commander=me, unassigned=commander == "none")
 
 

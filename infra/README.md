@@ -81,7 +81,7 @@ Fault scenarios (`manifests/chaos-examples/`):
 | `make chaos-list` | list every scenario |
 | (nút F10) `productcatalog-bad-deploy` | (G5-26.3) không phải Chaos Mesh: thêm env `EXTRA_LATENCY=400ms` cho productcatalogservice → rollout mới, hiện trong sổ thay đổi; chỉ tiêm từ dashboard (dùng `chaos-injector`, quyền `get, patch` đúng Deployment này), tự hoàn tác sau 10 phút |
 | `make chaos-clear` | stop all faults (G5-26.3: cũng bỏ `EXTRA_LATENCY` và label `aiops.itops03/fault-*` của deploy lỗi nếu có) |
-| `make alerts` | what the webhook received |
+| `make alerts` | alert mới nhất đã nhận. Đặt `AIOPS_SESSION` bằng giá trị cookie `itops_session` từ phiên dashboard, rồi chạy với kubeconfig có quyền `pods/exec` trong `aiops`. |
 
 ## CD: backend + dashboard lên k3s (GitHub Actions + self-hosted runner)
 

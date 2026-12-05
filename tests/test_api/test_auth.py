@@ -93,6 +93,24 @@ async def test_me_without_cookie_is_401(api):
     assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
 
 
+@pytest.mark.parametrize("path", ["incidents", "alerts"])
+async def test_operational_lists_require_valid_session(api, path):
+    expired = auth.create_session(auth._to_user(auth.ACCOUNTS["sre1"]), now=0)
+    for token in (None, "invalid", expired):
+        if token is not None:
+            api.cookies.set(auth.SESSION_COOKIE, token)
+        r = await api.get(f"/api/v1/{path}")
+        assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
+
+
+@pytest.mark.parametrize("username", ["sre1", "lead1"])
+async def test_operational_lists_available_after_login(api, username):
+    assert (await login(api, username)).status_code == 200
+    for path in ("incidents", "alerts"):
+        r = await api.get(f"/api/v1/{path}")
+        assert r.status_code == 200 and isinstance(r.json(), list)
+
+
 async def test_logout_clears_cookie(api):
     await login(api, "sre1")
     r = await api.post("/api/v1/auth/logout")
