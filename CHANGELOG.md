@@ -4,6 +4,10 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Tab “Quá trình chẩn đoán” ở trang incident cho thấy agent đã làm gì theo thứ tự: alert, xếp hạng nghi phạm, các vòng điều tra kèm checklist, tra tài liệu, Verifier và đề xuất; các bước tự hiện thêm khi đang chẩn đoán (G5-31, [#208](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/208)).
+
 ## [v2.5.0] – 05/12/2026
 
 ### Thêm

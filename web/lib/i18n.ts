@@ -14,6 +14,7 @@ import type {
   ProposalStatus,
   RemediationEffect,
   Severity,
+  StepStatus,
 } from "@/lib/types";
 
 /** Trạng thái incident (src/models/incident.py). */
@@ -166,6 +167,52 @@ export const FIELD_VI = {
   detail: "Chi tiết",
   copy: "Sao chép",
 } as const;
+
+/** Tab "Quá trình chẩn đoán" (G5-31): tên chặng. */
+export const TRACE_STAGE_VI = {
+  alert: "Alert → Incident",
+  evidence: "Evidence layer",
+  investigate: "Điều tra ReAct",
+  rag: "Tra tài liệu (RAG)",
+  verify: "Verifier",
+  consensus: "Self-consistency",
+  propose: "Đề xuất và Policy",
+  other: "Bước khác",
+} as const;
+
+/** Tên bước (tên span của backend, src/services/agent_trace.py); bước lạ giữ nguyên tên. */
+export const TRACE_STEP_VI: Record<string, string> = {
+  topology: "Dựng topology",
+  ranking: "Xếp hạng nghi phạm",
+  collect: "Thu thập bằng chứng",
+  rag: "Tổng hợp tài liệu",
+  search_knowledge: "Tìm runbook và incident cũ",
+  recall_live_memory: "Nhớ lại lý do từ chối và post-mortem",
+};
+
+export const STEP_STATUS_VI: Record<StepStatus, string> = {
+  running: "Đang chạy",
+  ok: "Hoàn tất",
+  warning: "Cảnh báo",
+  error: "Lỗi",
+};
+
+/** Lý do agent bị ép kết luận (src/agents/react_investigator.py). */
+export const TRACE_FORCED_VI: Record<string, string> = {
+  max_iterations: "hết số vòng",
+  budget: "hết ngân sách",
+  timeout: "sắp hết thời gian",
+};
+
+/** Phương pháp xếp hạng nghi phạm: khoá của `per_method`. */
+export const RANK_METHOD_LABEL: Record<string, string> = {
+  baro: "BARO",
+  mm_baro: "MM-BARO",
+  nsigma: "NSigma",
+  pdiagnose: "PDiagnose",
+  pagerank: "PageRank",
+  rrf: "RRF",
+};
 
 /** Tháng viết tắt cho định dạng ngày ngắn ("20 Th11, 09:30"). */
 export const MONTH_SHORT_VI = ["Th1", "Th2", "Th3", "Th4", "Th5", "Th6", "Th7", "Th8", "Th9", "Th10", "Th11", "Th12"];
