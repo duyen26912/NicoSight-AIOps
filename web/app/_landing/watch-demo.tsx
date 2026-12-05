@@ -136,7 +136,7 @@ export function WatchDemo() {
   const step = t >= RESOLVE_AT ? "resolve" : t >= DIAGNOSE_AT ? "diagnose" : "triage";
 
   return (
-    <section id="watch" aria-labelledby="watch-title" className={cn("flex min-h-[calc(100svh-65px)] scroll-mt-16 flex-col overflow-hidden bg-[#FCFDFF] bg-[radial-gradient(55%_65%_at_5%_55%,rgb(37_99_235/0.09),transparent)] py-4", GUTTER)}>
+    <section id="watch" aria-labelledby="watch-title" className={cn("flex min-h-[calc(100svh-65px)] scroll-mt-16 flex-col overflow-hidden bg-white bg-[radial-gradient(55%_48%_at_5%_50%,rgb(37_99_235/0.09),transparent)] py-4", GUTTER)}>
       <div ref={box} className="flex w-full flex-1 flex-col">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <button type="button" onClick={() => (running ? pause() : t < DURATION ? setPlaying(true) : replay())} className={CONTROL}>

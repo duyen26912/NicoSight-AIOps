@@ -81,9 +81,9 @@ export function HowItWorks() {
         </div>
       </Section>
 
-      <div className="bg-[#F8FAFC] px-5 pb-10 sm:px-8">
+      <div className="px-5 pb-10 sm:px-8">
         <div className="mx-auto max-w-6xl">
-          <div className="sticky top-16 z-30 bg-[#F8FAFC]/95 py-4 backdrop-blur">
+          <div className="sticky top-16 z-30 bg-white/95 py-4 backdrop-blur">
             <div className="relative max-w-2xl">
               <div aria-hidden className="absolute top-[8px] right-[8.33%] left-[8.33%] h-0.5 bg-[#E2E8F0]">
                 <div className="h-full origin-left bg-[#2563EB] transition-transform duration-300 motion-reduce:transition-none" style={{ transform: `scaleX(${active / (STEPS.length - 1)})` }} />

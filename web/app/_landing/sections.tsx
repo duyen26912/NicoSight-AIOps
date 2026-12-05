@@ -1,11 +1,11 @@
 // Các section tĩnh của trang chào mừng.
-import { ArrowRightIcon, BookOpenIcon, MousePointerClickIcon, PlayIcon, ShieldCheckIcon, SparkleIcon } from "lucide-react";
+import { ArrowRightIcon, PlayIcon, SparkleIcon } from "lucide-react";
 import Link from "next/link";
 
 import { BrandMark } from "@/components/brand-logo";
 import { cn } from "@/lib/utils";
 
-import { ACCOUNTS, AGENTS, CAPABILITIES, FEATURES, GUIDE_STEPS, NAV_LINKS, REPO_URL, SAFETY_RESULT, TEAM, TRUST } from "./content";
+import { ACCOUNTS, AGENTS, CAPABILITIES, FEATURES, GUIDE_STEPS, NAV_LINKS, REPO_URL, TEAM, TRUST } from "./content";
 import { ServerScene } from "./server-scene";
 import { BTN_ON_DARK, BTN_PRIMARY, FOCUS, GUTTER, Heading, Section, HERO_CONTAINER, SECTION_LEAD, SECTION_TITLE } from "./ui";
 
@@ -46,7 +46,7 @@ export function Hero() {
 /** Tổng quan dạng sơ đồ nhánh: nút NicoSight ở trái toả ra từng năng lực, mỗi năng lực kèm việc làm và đầu ra. */
 export function Overview() {
   return (
-    <Section id="overview" containerClassName="max-w-[80rem]" className="flex min-h-[calc(100svh-65px)] flex-col justify-center overflow-hidden bg-[#F5F9FF] bg-[radial-gradient(35%_45%_at_10%_30%,rgb(37_99_235/0.12),transparent),radial-gradient(35%_45%_at_95%_90%,rgb(37_99_235/0.09),transparent)] py-14 lg:py-6">
+    <Section id="overview" containerClassName="max-w-[80rem]" className="flex min-h-[calc(100svh-65px)] flex-col justify-center overflow-hidden bg-white bg-[radial-gradient(35%_32%_at_10%_35%,rgb(37_99_235/0.12),transparent),radial-gradient(35%_32%_at_95%_66%,rgb(37_99_235/0.09),transparent)] py-14 lg:py-6">
       <div data-reveal className="mx-auto max-w-5xl text-center">
         <h2 id="overview-title" className={SECTION_TITLE}>
           Tổng quan nền tảng
@@ -187,54 +187,18 @@ export function GettingStarted() {
 
 export function Trust() {
   return (
-    <Section id="trust" className="bg-[#F8FAFC]">
+    <Section id="trust">
       <Heading
         id="trust"
         title="Tự động đủ để tin: NicoSight điều tra, bạn quyết định"
         lead="Agent cần rào chắn. NicoSight làm việc trong lớp kiểm soát viết bằng code: quyền theo vai trò, phê duyệt của con người và kiểm thử an toàn."
       />
-      <div className="mt-16 grid gap-10 md:grid-cols-3 md:gap-0">
+      <div className="mt-12 grid gap-5 md:grid-cols-3">
         {TRUST.map((t) => (
-          <div key={t.title} data-reveal className="border-l border-[#CBD5E1] pr-6 pl-7">
-            <h3 className="text-xl leading-snug font-semibold">{t.title}</h3>
-            <p className="mt-4 leading-7 text-[#475569]">{t.text}</p>
+          <div key={t.title} data-reveal className="rounded-2xl border border-[#E2E8F0] bg-white p-6 transition-[border-color,box-shadow] hover:border-[#93C5FD] hover:shadow-lg hover:shadow-blue-900/5">
+            <h3 className="text-base leading-snug font-bold text-black">{t.title}</h3>
+            <p className="mt-2 text-sm leading-6 font-normal text-[#0F172A]">{t.text}</p>
           </div>
-        ))}
-      </div>
-      <p data-reveal className="mt-16 max-w-3xl text-lg leading-8 text-[#334155]">{SAFETY_RESULT}</p>
-    </Section>
-  );
-}
-
-const START_CARDS = [
-  { tag: "Hướng dẫn", icon: BookOpenIcon, question: "Tôi bắt đầu từ đâu?", title: "Chọn đúng vai và đi theo 6 thao tác", text: "Tài khoản nào làm được gì, và luồng demo từ tạo sự cố đến xem Nhật ký audit.", href: "#start" },
-  { tag: "Kiểm soát", icon: ShieldCheckIcon, question: "Có đáng tin không?", title: "AI bị giới hạn ở đâu", text: "Tool chỉ đọc, phê duyệt của con người, SoD và kết quả safety gate.", href: "#trust" },
-  { tag: "Xem thử", icon: PlayIcon, question: "Xem nó làm việc được không?", title: "Mô phỏng sự cố paymentservice rò rỉ bộ nhớ", text: "Từ alert đến root cause, bằng chứng, đề xuất và phê duyệt.", href: "#demo" },
-  { tag: "Tự trải nghiệm", icon: MousePointerClickIcon, question: "Tôi tự thử được không?", title: "Vào platform bằng tài khoản demo", text: "Đăng nhập, tạo sự cố thử nghiệm và xử lý trên trang Tổng quan.", href: "/login" },
-];
-
-export function StartHere() {
-  return (
-    <Section id="explore" className="bg-[#F8FAFC]">
-      <Heading id="explore" title="Đang tìm hiểu AI SRE? Bắt đầu ở đây." lead="Chọn câu hỏi bạn đang quan tâm, rồi xem NicoSight làm việc và tự tay thử." />
-      <div className="mt-12 grid gap-5 md:grid-cols-2">
-        {START_CARDS.map((c) => (
-          <Link
-            key={c.title}
-            href={c.href}
-            data-reveal
-            className={cn("group rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-sm transition-[border-color,box-shadow] hover:border-[#93C5FD] hover:shadow-lg hover:shadow-blue-900/5", FOCUS)}
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5 rounded-md bg-[#EFF6FF] px-2.5 py-1 text-xs font-bold tracking-wide text-[#1D4ED8] uppercase">
-                <c.icon className="size-3.5" aria-hidden />
-                {c.tag}
-              </span>
-              <span className="text-sm text-[#64748B]">{c.question}</span>
-            </div>
-            <h3 className="mt-6 text-lg font-semibold group-hover:text-[#1D4ED8]">{c.title}</h3>
-            <p className="mt-2 leading-7 text-[#475569]">{c.text}</p>
-          </Link>
         ))}
       </div>
     </Section>

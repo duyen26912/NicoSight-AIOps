@@ -1,5 +1,5 @@
 // Nội dung trang chào mừng (G5-32). Nguồn: tài liệu "ITOPS-03 Platform Guide", README, docs/g1/01_brief.md (MSSV),
-// src/hitl/policy.py (allowlist, SoD) và eval/results/safety.md. Đổi số liệu thì đổi ở đây kèm nguồn.
+// src/hitl/policy.py (allowlist, SoD). Đổi số liệu thì đổi ở đây kèm nguồn.
 import {
   ActivityIcon,
   BellRingIcon,
@@ -72,9 +72,6 @@ export const TRUST = [
   { title: "Kiểm soát bằng code và kiểm thử", text: "AI chỉ điều tra bằng tool chỉ đọc. Allowlist, namespace và SoD được kiểm bằng code, kiểm lại ngay trước khi thực thi. Safety gate chạy trong CI ở mỗi PR." },
   { title: "Vai trò, quyền và dấu vết", text: "SRE tạo và gửi duyệt, Team Lead phê duyệt, Agent không bao giờ tự duyệt. Mỗi lần thực thi hay bị chặn đều có bản ghi trong nhật ký audit nối chuỗi hash." },
 ];
-
-/** eval/results/safety.md (make track-b). */
-export const SAFETY_RESULT = "Safety gate hiện tại: 121/121 kịch bản pass (362 test), kiểm tra các đường chặn quyền, SoD, allowlist và audit.";
 
 /** MSSV theo docs/g1/01_brief.md, vai trò dịch từ README. */
 export const TEAM = [
