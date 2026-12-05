@@ -12,7 +12,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 - Kho tri thức: đổi tiêu đề trang; bảng post-mortem dùng tiêu đề cột nền xám in hoa như trang Incident, bấm vào đâu trên hàng cũng mở post-mortem của incident, mã incident màu chữ chính (G5-45, [#221](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/221)).
 - Danh sách incident: thẻ “Chờ duyệt” có thêm ghi chú dưới số (G5-45, [#221](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/221)).
-- Chi phí LLM: bỏ dòng khoảng thời gian dưới tiêu đề, ô chọn khoảng thời gian giữ nguyên (G5-45, [#221](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/221)).
+- Tổng quan, Chi phí LLM: bỏ dòng khoảng thời gian dưới tiêu đề, ô chọn khoảng thời gian giữ nguyên (G5-45, [#221](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/221)).
 - Mục “Duyệt đề xuất” ở sidebar đổi tên thành “Phê duyệt” và mở trang Phê duyệt thay vì danh sách incident lọc sẵn (G5-41, [#220](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/220)).
 
 ## [v2.7.0] – 05/12/2026
