@@ -2,8 +2,8 @@
 
 // Ô hỏi NicoSight (G5-33, G5-36): MỘT component cho mọi ô nhập prompt gửi agent: ô dính đáy trang incident (chế độ
 // NicoSight, `QuickAsk`), ô nhập của khung chat bên phải trang incident và trang Trợ lý AI (`/agent`), để các ô giống hệt
-// nhau. Trang incident: mở khung chat thì ô ngoài hạ xuống, ô trong khung bắn lên (`askMotion`). Ô nhập một dòng, Enter
-// gửi. Nút "Khung chat" chỉ có khi truyền `onToggleChat`; chip chỉ có khi truyền `chips`.
+// nhau. Trang incident: mở khung chat thì ô ngoài hạ xuống, ô trong khung bắn lên (`askMotion`). Enter để gửi,
+// Shift+Enter để xuống dòng. Nút "Khung chat" chỉ có khi truyền `onToggleChat`; chip hiện khi ô hỏi trống.
 import { MessagesSquareIcon, SendIcon, SparklesIcon, SquareIcon } from "lucide-react";
 import type { Ref } from "react";
 
@@ -12,6 +12,8 @@ import { cn } from "@/lib/utils";
 
 const LABEL = "Hỏi NicoSight về incident này";
 const PLACEHOLDER = "Hỏi NicoSight về những gì đang diễn ra…";
+const INPUT_LAYOUT =
+  "col-start-1 row-start-1 w-full min-w-0 min-h-9 max-h-[min(10rem,30dvh)] py-2 text-sm";
 
 /** Chuyển động hiện / ẩn: ẩn thì hạ xuống và mờ đi ngay, hiện thì chờ ô kia đi khuất rồi bật lên (hơi nảy). */
 const MOTION = "transition-[translate,opacity] motion-reduce:transition-none";
@@ -38,6 +40,7 @@ export function AskBar({
   chatOpen,
   onToggleChat,
   inputRef,
+  chatButtonRef,
   className,
 }: {
   id: string;
@@ -56,16 +59,18 @@ export function AskBar({
   /** Nút "Khung chat" (chỉ trang incident): ngoài trang thì mở, trong khung thì đóng. */
   chatOpen?: boolean;
   onToggleChat?: () => void;
-  inputRef?: Ref<HTMLInputElement>;
+  inputRef?: Ref<HTMLTextAreaElement>;
+  chatButtonRef?: Ref<HTMLButtonElement>;
   className?: string;
 }) {
+  const hasInput = value !== "";
   const submit = (text: string) => {
-    if (text.trim()) onSubmit(text.trim());
+    if (!busy && !running && text.trim()) onSubmit(text.trim());
   };
   return (
-    <section aria-label={label} className={cn("rounded-2xl border bg-card p-3 shadow-lg", className)}>
+    <section aria-label={label} className={cn("@container rounded-2xl border bg-card p-3 shadow-lg", className)}>
       <form
-        className="flex items-center gap-2"
+        className="flex items-end gap-2"
         onSubmit={(e) => {
           e.preventDefault();
           submit(value);
@@ -77,17 +82,34 @@ export function AskBar({
         <label htmlFor={id} className="sr-only">
           {label}
         </label>
-        <input
-          id={id}
-          ref={inputRef}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          placeholder={placeholder}
-          autoComplete="off"
-          autoFocus={autoFocus}
-          maxLength={5000}
-          className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-        />
+        <div className="grid min-w-0 flex-1">
+          {/* Giữ gợi ý trên một dòng, rồi dùng cùng ô lưới để đo nội dung đã xuống dòng. */}
+          <div
+            aria-hidden
+            className={cn(
+              INPUT_LAYOUT,
+              hasInput ? "invisible overflow-hidden whitespace-pre-wrap wrap-anywhere" : "pointer-events-none truncate text-muted-foreground",
+            )}
+          >
+            {hasInput ? `${value} ` : placeholder}
+          </div>
+          <textarea
+            id={id}
+            ref={inputRef}
+            rows={1}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+              e.preventDefault();
+              submit(value);
+            }}
+            autoComplete="off"
+            autoFocus={autoFocus}
+            maxLength={5000}
+            className={cn(INPUT_LAYOUT, "resize-none overflow-x-hidden bg-transparent whitespace-pre-wrap wrap-anywhere outline-none")}
+          />
+        </div>
         {running && onStop ? (
           <Button type="button" variant="outline" size="sm" onClick={onStop}>
             <SquareIcon aria-hidden />
@@ -101,6 +123,7 @@ export function AskBar({
         )}
         {onToggleChat ? (
           <Button
+            ref={chatButtonRef}
             type="button"
             variant="outline"
             size="sm"
@@ -109,11 +132,11 @@ export function AskBar({
             title={chatOpen ? "Đóng khung chat" : "Mở khung chat (lịch sử hỏi đáp)"}
           >
             <MessagesSquareIcon aria-hidden />
-            <span className="hidden sm:inline">Khung chat</span>
+            <span className="hidden @sm:inline">Khung chat</span>
           </Button>
         ) : null}
       </form>
-      {chips.length ? (
+      {!hasInput && chips.length ? (
         <div className="mt-2 flex flex-wrap gap-1.5 pl-11">
           {chips.map((c) => (
             <button

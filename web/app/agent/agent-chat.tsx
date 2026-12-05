@@ -39,7 +39,7 @@ import { fromStored, newSessionId, toStored, useChatSession } from "./use-chat-s
 export function AgentChat() {
   const { user } = useAuth();
   const [input, setInput] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const { messages, setMessages, live, sending, send: sendMessage, stop, sessionId, setSessionId } = useChatSession({
     onSettled: () => inputRef.current?.focus(),
   });

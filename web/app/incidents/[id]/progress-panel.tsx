@@ -26,7 +26,7 @@ import {
   WrenchIcon,
   XIcon,
 } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type Ref } from "react";
 
 import { AskBar } from "@/components/ask-bar";
 import { SeverityBadge } from "@/components/incident-badges";
@@ -819,11 +819,13 @@ export function QuickAsk({
   onAsk,
   onOpenChat,
   chatOpen,
+  chatButtonRef,
 }: {
   incident: IncidentDetail;
   onAsk: (q: string) => void;
   onOpenChat: () => void;
   chatOpen: boolean;
+  chatButtonRef: Ref<HTMLButtonElement>;
 }) {
   const [q, setQ] = useState("");
   return (
@@ -838,6 +840,7 @@ export function QuickAsk({
       chips={chatChips(incident).slice(0, 3)}
       chatOpen={chatOpen}
       onToggleChat={onOpenChat}
+      chatButtonRef={chatButtonRef}
     />
   );
 }
@@ -863,8 +866,8 @@ export function ProgressOverview({
   const viewing = picked && picked.at === state ? picked.key : home;
   const select = (k: ProgressStepKey) => setPicked(k === home ? null : { key: k, at: state });
   return (
-    <div className="space-y-4">
-      <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] lg:gap-6">
+    <div className="@container space-y-4">
+      <div className="grid items-start gap-4 @[44rem]:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] @[44rem]:gap-6">
         <ProgressCard incident={incident} progress={progress} selected={viewing} onSelect={select} />
         <StageCard
           incident={incident}
