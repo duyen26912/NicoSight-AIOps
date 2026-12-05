@@ -1,4 +1,4 @@
-.PHONY: run test lint format typecheck eval eval-live check clean bench-dev bench-test track-b db-up db-bootstrap db-psql test-db db-migrate kb-ingest kb-train-cards web-dev web-build release
+.PHONY: run test lint format typecheck eval eval-live check clean bench-dev bench-test track-b cost-report db-up db-bootstrap db-psql test-db db-migrate kb-ingest kb-train-cards web-dev web-build release
 
 run:
 	uvicorn src.main:app --reload --host 0.0.0.0 --port 8000
@@ -17,7 +17,7 @@ eval-live:
 	python3 eval/run_eval.py --live
 
 lint:
-	ruff check src/ tests/ eval/run_eval.py eval/chat
+	ruff check src/ tests/ eval/run_eval.py eval/chat eval/cost_report.py
 
 format:
 	ruff format src/ tests/
@@ -60,6 +60,10 @@ bench-test:
 track-b:
 	pytest tests/safety tests/test_hitl -q --junitxml=eval/results/safety-junit.xml; \
 	python3 scripts/safety_summary.py eval/results/safety-junit.xml --out eval/results/safety.md
+
+# G5-14: tổng hợp khối Cost & Performance (<!-- COST:BEGIN --> ... <!-- COST:END -->) vào eval/results/report.md (100% offline)
+cost-report:
+	python3 eval/cost_report.py
 
 # PostgreSQL 16 + pgvector local (G3-09), 127.0.0.1:5432
 db-up:
