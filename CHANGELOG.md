@@ -4,6 +4,10 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thay đổi
+
+- Tổng quan: huy hiệu so với kỳ trước coi tăng là xấu (đỏ), giảm là tốt (xanh lá) cho Tổng Incidents, Incident nghiêm trọng, Incident đang mở, MTTR và MTTD-AI (G5-44).
+
 ## [v2.6.0] – 05/12/2026
 
 ### Thêm
