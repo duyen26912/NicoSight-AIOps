@@ -157,10 +157,14 @@ async def test_chaos_scenarios_match_manifests(api):
 
 
 async def test_incident_list_filters_by_workflow_status(api):
-    r = await api.get("/api/v1/incidents?status=awaiting_approval&severity=critical&service=paymentservice")
-    assert r.status_code == 200 and r.json() == []
-    r = await api.get("/api/v1/incidents?status=open")  # trạng thái cũ, không còn trong contract
-    assert r.status_code == 422
+    app.dependency_overrides[current_user] = lambda: SRE
+    try:
+        r = await api.get("/api/v1/incidents?status=awaiting_approval&severity=critical&service=paymentservice")
+        assert r.status_code == 200 and r.json() == []
+        r = await api.get("/api/v1/incidents?status=open")  # trạng thái cũ, không còn trong contract
+        assert r.status_code == 422
+    finally:
+        app.dependency_overrides.pop(current_user, None)
 
 
 # ---------------- mock cho dashboard ----------------

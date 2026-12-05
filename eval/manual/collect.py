@@ -8,10 +8,9 @@ Luồng:
     python eval/manual/collect.py --api https://<backend>      # gọi API, lưu snapshot, sinh báo cáo
     python eval/manual/collect.py --snapshot eval/results/manual/_snapshot.json   # sinh lại từ snapshot
 
-`--api` là gốc backend; script tự thêm `/api/v1` nếu thiếu. `/audit` cần đăng nhập: đặt cookie phiên vào biến
+`--api` là gốc backend; script tự thêm `/api/v1` nếu thiếu. Để đọc incident và audit, đặt cookie phiên vào biến
 môi trường `AIOPS_SESSION` (giá trị cookie `itops_session` copy từ trình duyệt). Script không nhận mật khẩu và
-không ghi cookie ra đĩa. Thiếu cookie thì vẫn chấm được incident khi đã điền `incident_id`, nhưng không có mốc
-tiêm (thời gian phát hiện) và không chấm được case an toàn.
+không ghi cookie ra đĩa.
 
 Đầu ra (mặc định trong `eval/results/`):
 - `manual/_snapshot.json`: dữ liệu API thô (audit chỉ giữ bản ghi chaos / proposal / executor).
@@ -145,6 +144,8 @@ def fetch_snapshot(
     with httpx.Client(base_url=base, cookies=cookies, timeout=timeout, transport=transport) as client:
         listed = _get_json(client, "/incidents")
         if isinstance(listed, httpx.Response):
+            if listed.status_code == 401:
+                raise CollectError(f"GET {base}/incidents trả 401: cần cookie phiên hợp lệ trong AIOPS_SESSION")
             raise CollectError(f"GET {base}/incidents trả {listed.status_code}")
         listed = listed.get("items", listed) if isinstance(listed, dict) else listed  # list hoặc trang có items
         details = []

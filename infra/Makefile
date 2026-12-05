@@ -289,7 +289,9 @@ chaos-clear:
 	fi
 
 alerts:   ## recent alerts received by the webhook sink/backend
-	@$(KUBECTL) get --raw /api/v1/namespaces/aiops/services/aiops-backend:8000/proxy/api/v1/alerts | python3 -c 'import json,sys; [print(a["received_at"], a["status"].ljust(8), str(a["severity"]).ljust(8), str(a["service"]).ljust(22), a["alertname"]) for a in json.load(sys.stdin)]'
+	@test -n "$$AIOPS_SESSION" || { echo 'Đặt AIOPS_SESSION bằng cookie itops_session của dashboard' >&2; exit 1; }
+	@set -o pipefail; printf '%s' "$$AIOPS_SESSION" \
+	  | $(KUBECTL) -n aiops exec -i deploy/aiops-backend -c backend -- python -c "$$(cat scripts/list-alerts.py)"
 
 # WITH_BOUTIQUE=0: namespace app (của khách) không có trong $(R)/manifests/namespaces nên không bị xoá.
 down: render

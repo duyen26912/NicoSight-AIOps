@@ -21,7 +21,6 @@ import {
 import { useEffect, useState, type ReactNode } from "react";
 
 import { HELP_URL } from "@/components/app-nav";
-import { ChangelogDrawer } from "@/components/changelog-drawer";
 import { PageHeader } from "@/components/page-header";
 import { useAccent, useThemeMode } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -299,10 +298,7 @@ export function SettingsView() {
 
         <Section icon={ServerIcon} title="Hệ thống" description="Thông tin bản đang chạy">
           <Row label="Phiên bản" hint="Backend và giao diện (cùng commit, deploy cùng lúc)">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <Value v={version} render={(d) => <VersionLine d={d} />} />
-              <ChangelogDrawer runningVersion={version.state === "ok" ? version.data.version : undefined} />
-            </div>
+            <Value v={version} render={(d) => <VersionLine d={d} />} />
           </Row>
           {mismatch ? (
             <Row

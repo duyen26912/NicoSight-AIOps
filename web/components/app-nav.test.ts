@@ -1,4 +1,4 @@
-// Menu sidebar (G5-36): nhóm, mục Duyệt đề xuất và cách sáng mục đang mở.
+// Menu sidebar (G5-40): nhóm, mục Duyệt đề xuất và cách sáng mục đang mở.
 import { describe, expect, it } from "vitest";
 
 import { APPROVALS_HREF, isNavActive, NAV, NAV_GROUPS } from "./app-nav";
@@ -6,10 +6,10 @@ import { APPROVALS_HREF, isNavActive, NAV, NAV_GROUPS } from "./app-nav";
 const q = (s: string) => new URLSearchParams(s);
 
 describe("NAV_GROUPS", () => {
-  it("Tổng quan đứng riêng, rồi Vận hành / Quản trị / Thử nghiệm", () => {
-    expect(NAV_GROUPS.map((g) => g.label)).toEqual([null, "Vận hành", "Quản trị", "Thử nghiệm"]);
-    expect(NAV_GROUPS[1].items.map((i) => i.href)).toEqual(["/incidents", APPROVALS_HREF, "/agent", "/memory"]);
-    expect(NAV_GROUPS[2].items.map((i) => i.href)).toEqual(["/audit", "/finops"]);
+  it("hai nhóm Quy trình và Vận hành, đúng thứ tự mục", () => {
+    expect(NAV_GROUPS.map((g) => g.label)).toEqual(["Quy trình", "Vận hành"]);
+    expect(NAV_GROUPS[0].items.map((i) => i.href)).toEqual(["/dashboard", "/incidents", APPROVALS_HREF, "/memory"]);
+    expect(NAV_GROUPS[1].items.map((i) => i.href)).toEqual(["/agent", "/chaos", "/finops", "/audit"]);
     expect(new Set(NAV.map((n) => n.href)).size).toBe(NAV.length);
   });
 });

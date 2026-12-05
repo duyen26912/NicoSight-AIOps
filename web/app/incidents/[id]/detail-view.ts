@@ -13,6 +13,7 @@ export const TECH_TABS = [
   "proposals",
   "suspects",
   "analysis",
+  "trace",
   "alerts",
   "evidence",
   "sources",
