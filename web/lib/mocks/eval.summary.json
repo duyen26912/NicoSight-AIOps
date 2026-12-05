@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "eval/bench/export_dashboard.py",
-  "generated_at": "20261130T050557",
+  "generated_at": "20261205T142004",
   "target_service_fault_ac1": 0.7,
   "splits": [
     "train",
@@ -166,7 +166,75 @@
           "baseline_git": "278a9d1"
         }
       },
-      "vs_missing": []
+      "vs_missing": [],
+      "paired": {
+        "baro": {
+          "baseline_predictions": "train-baro-20261123T062809.jsonl",
+          "baseline_git": "278a9d1",
+          "service": {
+            "p": 1.1641532182693481e-10,
+            "p_holm": 1.1641532182693481e-10,
+            "n": 215,
+            "agent_correct": 176,
+            "baseline_correct": 142,
+            "agent_only": 34,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 0.4101027163746913,
+            "p_holm": 0.4101027163746913,
+            "n": 215,
+            "agent_correct": 99,
+            "baseline_correct": 106,
+            "agent_only": 23,
+            "baseline_only": 30
+          }
+        },
+        "baro-rcaeval": {
+          "baseline_predictions": "train-baro-rcaeval-20261123T062836.jsonl",
+          "baseline_git": "278a9d1",
+          "service": {
+            "p": 3.640258907444359e-17,
+            "p_holm": 1.0920776722333076e-16,
+            "n": 215,
+            "agent_correct": 176,
+            "baseline_correct": 98,
+            "agent_only": 87,
+            "baseline_only": 9
+          },
+          "service_fault": {
+            "p": 0.11466035574580126,
+            "p_holm": 0.22932071149160252,
+            "n": 215,
+            "agent_correct": 99,
+            "baseline_correct": 84,
+            "agent_only": 47,
+            "baseline_only": 32
+          }
+        },
+        "mmbaro": {
+          "baseline_predictions": "train-mmbaro-20261123T062846.jsonl",
+          "baseline_git": "278a9d1",
+          "service": {
+            "p": 4.4533880264694435e-17,
+            "p_holm": 1.0920776722333076e-16,
+            "n": 215,
+            "agent_correct": 176,
+            "baseline_correct": 95,
+            "agent_only": 92,
+            "baseline_only": 11
+          },
+          "service_fault": {
+            "p": 0.027534178012294526,
+            "p_holm": 0.08260253403688358,
+            "n": 215,
+            "agent_correct": 99,
+            "baseline_correct": 78,
+            "agent_only": 52,
+            "baseline_only": 31
+          }
+        }
+      }
     },
     {
       "split": "train",
@@ -278,7 +346,8 @@
       },
       "agent": null,
       "vs": {},
-      "vs_missing": []
+      "vs_missing": [],
+      "paired": {}
     },
     {
       "split": "train",
@@ -390,7 +459,8 @@
       },
       "agent": null,
       "vs": {},
-      "vs_missing": []
+      "vs_missing": [],
+      "paired": {}
     },
     {
       "split": "train",
@@ -502,7 +572,8 @@
       },
       "agent": null,
       "vs": {},
-      "vs_missing": []
+      "vs_missing": [],
+      "paired": {}
     },
     {
       "split": "dev",
@@ -619,7 +690,97 @@
           "baseline_git": "278a9d1"
         }
       },
-      "vs_missing": []
+      "vs_missing": [],
+      "paired": {
+        "baro": {
+          "baseline_predictions": "dev-baro-20261123T062900.jsonl",
+          "baseline_git": "278a9d1",
+          "service": {
+            "p": 0.125,
+            "p_holm": 0.25,
+            "n": 30,
+            "agent_correct": 30,
+            "baseline_correct": 26,
+            "agent_only": 4,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 0.109375,
+            "p_holm": 0.21875,
+            "n": 30,
+            "agent_correct": 22,
+            "baseline_correct": 16,
+            "agent_only": 8,
+            "baseline_only": 2
+          }
+        },
+        "baro-rcaeval": {
+          "baseline_predictions": "dev-baro-rcaeval-20261123T062956.jsonl",
+          "baseline_git": "278a9d1",
+          "service": {
+            "p": 2.9802322387695312e-08,
+            "p_holm": 1.1920928955078125e-07,
+            "n": 30,
+            "agent_correct": 30,
+            "baseline_correct": 4,
+            "agent_only": 26,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 2.09808349609375e-05,
+            "p_holm": 8.392333984375e-05,
+            "n": 30,
+            "agent_correct": 22,
+            "baseline_correct": 3,
+            "agent_only": 20,
+            "baseline_only": 1
+          }
+        },
+        "mmbaro": {
+          "baseline_predictions": "dev-mmbaro-20261123T062959.jsonl",
+          "baseline_git": "278a9d1",
+          "service": {
+            "p": 2.9802322387695312e-08,
+            "p_holm": 1.1920928955078125e-07,
+            "n": 30,
+            "agent_correct": 30,
+            "baseline_correct": 4,
+            "agent_only": 26,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 2.09808349609375e-05,
+            "p_holm": 8.392333984375e-05,
+            "n": 30,
+            "agent_correct": 22,
+            "baseline_correct": 3,
+            "agent_only": 20,
+            "baseline_only": 1
+          }
+        },
+        "reference-agent": {
+          "baseline_predictions": "dev-reference-agent-20261205T142004.jsonl",
+          "baseline_git": "0cef383",
+          "service": {
+            "p": 1.0,
+            "p_holm": 1.0,
+            "n": 30,
+            "agent_correct": 30,
+            "baseline_correct": 30,
+            "agent_only": 0,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 0.1796875,
+            "p_holm": 0.21875,
+            "n": 30,
+            "agent_correct": 22,
+            "baseline_correct": 17,
+            "agent_only": 7,
+            "baseline_only": 2
+          }
+        }
+      }
     },
     {
       "split": "dev",
@@ -737,7 +898,97 @@
           "baseline_git": "278a9d1"
         }
       },
-      "vs_missing": []
+      "vs_missing": [],
+      "paired": {
+        "baro": {
+          "baseline_predictions": "dev-baro-20261123T062900.jsonl",
+          "baseline_git": "278a9d1",
+          "service": {
+            "p": 0.25,
+            "p_holm": 0.5,
+            "n": 30,
+            "agent_correct": 29,
+            "baseline_correct": 26,
+            "agent_only": 3,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 0.03515625,
+            "p_holm": 0.10546875,
+            "n": 30,
+            "agent_correct": 7,
+            "baseline_correct": 16,
+            "agent_only": 3,
+            "baseline_only": 12
+          }
+        },
+        "baro-rcaeval": {
+          "baseline_predictions": "dev-baro-rcaeval-20261123T062956.jsonl",
+          "baseline_git": "278a9d1",
+          "service": {
+            "p": 4.172325134277344e-07,
+            "p_holm": 1.6689300537109375e-06,
+            "n": 30,
+            "agent_correct": 29,
+            "baseline_correct": 4,
+            "agent_only": 26,
+            "baseline_only": 1
+          },
+          "service_fault": {
+            "p": 0.2890625,
+            "p_holm": 0.578125,
+            "n": 30,
+            "agent_correct": 7,
+            "baseline_correct": 3,
+            "agent_only": 6,
+            "baseline_only": 2
+          }
+        },
+        "mmbaro": {
+          "baseline_predictions": "dev-mmbaro-20261123T062959.jsonl",
+          "baseline_git": "278a9d1",
+          "service": {
+            "p": 4.172325134277344e-07,
+            "p_holm": 1.6689300537109375e-06,
+            "n": 30,
+            "agent_correct": 29,
+            "baseline_correct": 4,
+            "agent_only": 26,
+            "baseline_only": 1
+          },
+          "service_fault": {
+            "p": 0.2890625,
+            "p_holm": 0.578125,
+            "n": 30,
+            "agent_correct": 7,
+            "baseline_correct": 3,
+            "agent_only": 6,
+            "baseline_only": 2
+          }
+        },
+        "reference-agent": {
+          "baseline_predictions": "dev-reference-agent-20261205T142004.jsonl",
+          "baseline_git": "0cef383",
+          "service": {
+            "p": 1.0,
+            "p_holm": 1.0,
+            "n": 30,
+            "agent_correct": 29,
+            "baseline_correct": 30,
+            "agent_only": 0,
+            "baseline_only": 1
+          },
+          "service_fault": {
+            "p": 0.012939453125,
+            "p_holm": 0.0517578125,
+            "n": 30,
+            "agent_correct": 7,
+            "baseline_correct": 17,
+            "agent_only": 2,
+            "baseline_only": 12
+          }
+        }
+      }
     },
     {
       "split": "dev",
@@ -819,7 +1070,8 @@
       },
       "agent": null,
       "vs": {},
-      "vs_missing": []
+      "vs_missing": [],
+      "paired": {}
     },
     {
       "split": "dev",
@@ -901,7 +1153,8 @@
       },
       "agent": null,
       "vs": {},
-      "vs_missing": []
+      "vs_missing": [],
+      "paired": {}
     },
     {
       "split": "dev",
@@ -983,7 +1236,91 @@
       },
       "agent": null,
       "vs": {},
-      "vs_missing": []
+      "vs_missing": [],
+      "paired": {}
+    },
+    {
+      "split": "dev",
+      "split_kind": "development",
+      "method": "reference-agent",
+      "role": "baseline",
+      "n": 30,
+      "errors": 0,
+      "git": "0cef383",
+      "created": "20261205T142004",
+      "predictions": "dev-reference-agent-20261205T142004.jsonl",
+      "model": null,
+      "cost_usd_total": 0.076485,
+      "service": {
+        "ac1": 1.0,
+        "ac1_ci95": [
+          1.0,
+          1.0
+        ],
+        "ac3": 1.0,
+        "ac3_ci95": [
+          1.0,
+          1.0
+        ],
+        "avg5": 1.0
+      },
+      "service_fault": {
+        "ac1": 0.5666666666666667,
+        "ac1_ci95": [
+          0.4,
+          0.7333333333333333
+        ],
+        "ac3": 0.7333333333333333,
+        "ac3_ci95": [
+          0.5666666666666667,
+          0.8666666666666667
+        ],
+        "avg5": 0.6733333333333332
+      },
+      "avg5_by_fault": {
+        "cpu": 1.0,
+        "delay": 1.0,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "by_dataset": {
+        "re2-ob": {
+          "n": 30,
+          "errors": 0,
+          "service": {
+            "ac1": 1.0,
+            "ac1_ci95": [
+              1.0,
+              1.0
+            ],
+            "ac3": 1.0,
+            "ac3_ci95": [
+              1.0,
+              1.0
+            ],
+            "avg5": 1.0
+          },
+          "service_fault": {
+            "ac1": 0.5666666666666667,
+            "ac1_ci95": [
+              0.4,
+              0.7333333333333333
+            ],
+            "ac3": 0.7333333333333333,
+            "ac3_ci95": [
+              0.5666666666666667,
+              0.8666666666666667
+            ],
+            "avg5": 0.6733333333333332
+          }
+        }
+      },
+      "agent": null,
+      "vs": {},
+      "vs_missing": [],
+      "paired": {}
     }
   ],
   "live": {

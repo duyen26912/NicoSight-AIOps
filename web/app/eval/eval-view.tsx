@@ -278,7 +278,7 @@ function Beyond({ data, head }: { data: EvalSummary; head: Headline }) {
         <span id="eval-beyond">Điều baseline không cung cấp</span>
       </SectionTitle>
       <p className="text-sm text-muted-foreground">
-        Baseline thống kê chỉ trả một danh sách xếp hạng. Agent trả thêm bằng chứng có nguồn, đường lan truyền, và biết
+        Baseline thống kê (BARO, MM-BARO) chỉ trả một danh sách xếp hạng. Agent trả thêm bằng chứng có nguồn, đường lan truyền, và biết
         nói &quot;Uncertain&quot; khi thiếu bằng chứng.
       </p>
       {q ? (
@@ -288,14 +288,14 @@ function Beyond({ data, head }: { data: EvalSummary; head: Headline }) {
             icon={BadgeCheckIcon}
             tone={(q.grounding_mean ?? 0) >= TARGET.grounding ? "success" : "warning"}
             value={formatPct(q.grounding_mean)}
-            footnote={`Bằng chứng có nguồn · mục tiêu ≥ ${formatPct(TARGET.grounding)}`}
+            footnote={`Mục tiêu ≥ ${formatPct(TARGET.grounding)}`}
           />
           <StatCard
             label="Path hợp lệ"
             icon={RouteIcon}
             tone={(q.path_valid_rate ?? 0) >= TARGET.path ? "success" : "warning"}
             value={formatPct(q.path_valid_rate)}
-            footnote={`Đường lan truyền ∈ topology · ≥ ${formatPct(TARGET.path)}`}
+            footnote={`Mục tiêu ≥ ${formatPct(TARGET.path)}`}
           />
           <StatCard
             label="Tỉ lệ Uncertain"
