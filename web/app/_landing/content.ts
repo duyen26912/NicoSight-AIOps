@@ -23,9 +23,9 @@ export const NAV_LINKS = [
 ];
 
 export const CAPABILITIES = [
-  { name: "Gom cảnh báo", does: "Gom các alert cùng nguyên nhân thành một incident", output: "1 incident thay cho nhiều alert rời rạc" },
-  { name: "Phân tích nguyên nhân gốc (RCA)", does: "Phân tích metrics, logs, traces và topology để tìm service gây lỗi và fault type", output: "Service gốc, fault type, propagation path, evidence và confidence" },
-  { name: "Đề xuất khắc phục", does: "Đề xuất cách khắc phục kèm dry-run, blast radius, rollback", output: "Đề xuất chờ Team Lead duyệt" },
+  { icon: BellRingIcon, name: "Gom cảnh báo", does: "Gom các alert cùng nguyên nhân thành một incident", output: "1 incident thay cho nhiều alert rời rạc" },
+  { icon: FileSearchIcon, name: "Phân tích nguyên nhân gốc (RCA)", does: "Phân tích metrics, logs, traces và topology để tìm service gây lỗi và fault type", output: "Service gốc, fault type, propagation path, evidence và confidence" },
+  { icon: WrenchIcon, name: "Đề xuất khắc phục", does: "Đề xuất cách khắc phục kèm dry-run, blast radius, rollback", output: "Đề xuất chờ Team Lead duyệt" },
 ];
 
 export const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [

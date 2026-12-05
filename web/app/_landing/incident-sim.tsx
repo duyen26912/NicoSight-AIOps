@@ -26,8 +26,8 @@ export function IncidentSim() {
 
   return (
     <Section id="demo" className="bg-[#020617] text-white">
-      <div className="[&_p]:text-[#94A3B8]">
-        <Heading id="demo" title="Xem Nico AI xử lý một sự cố" lead="Đi qua từng giai đoạn của incident payment rò rỉ bộ nhớ, rồi thử phê duyệt bằng từng tài khoản." />
+      <div className="[&_h2]:text-white [&_p]:text-[#94A3B8]">
+        <Heading id="demo" title="Xem NicoSight xử lý một sự cố" lead="Đi qua từng giai đoạn của incident payment rò rỉ bộ nhớ, rồi thử phê duyệt bằng từng tài khoản." />
       </div>
       <div data-reveal className="mt-10 overflow-hidden rounded-2xl border border-white/10 bg-[#0B1224]">
         <div className="flex flex-wrap items-center gap-3 border-b border-white/10 px-5 py-3">
