@@ -4,6 +4,7 @@
 // Bảng chỉ để theo dõi: duyệt / từ chối làm ở trang chi tiết incident, nơi có bằng chứng, dry-run và rollback.
 import { CloudOffIcon, InboxIcon, RefreshCwIcon, SearchXIcon, ServerIcon, SquareArrowOutUpRightIcon, TriangleAlertIcon, UserRoundIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
 import { FILTER_GRID, IncidentSearch } from "@/app/incidents/filter-bar";
@@ -55,6 +56,7 @@ export function ApprovalList() {
   const { filters, tab, setFilter, setTab, clearFilters } = useApprovalFilters();
   const { data, error, loading, fetching, updatedAt, pollMs, refresh } = useApprovals();
   const nowMs = useNow(30_000);
+  const router = useRouter();
 
   const all = useMemo(() => approvalRows(data?.proposals ?? [], data?.incidents ?? []), [data]);
   // Số trên tab theo bộ lọc đang áp dụng (trừ Trạng thái, vốn gắn với tab) để thấy kết quả nằm ở tab nào.
@@ -182,7 +184,14 @@ export function ApprovalList() {
                 </EmptyTableRow>
               )
             ) : (
-              pageRows.map((row) => <Row key={row.proposal.id} row={row} nowMs={nowMs} />)
+              pageRows.map((row) => (
+                <Row
+                  key={row.proposal.id}
+                  row={row}
+                  nowMs={nowMs}
+                  onOpen={() => router.push(`/incidents/${encodeURIComponent(row.proposal.incident_id)}`)}
+                />
+              ))
             )}
           </TableBody>
         </Table>
@@ -199,22 +208,26 @@ const Dash = ({ title }: { title: string }) => (
   </span>
 );
 
-function Row({ row, nowMs }: { row: ApprovalRow; nowMs: number }) {
+function Row({ row, nowMs, onOpen }: { row: ApprovalRow; nowMs: number; onOpen: () => void }) {
   const { proposal: p } = row;
   const href = `/incidents/${encodeURIComponent(p.incident_id)}`;
+  // Bấm bất kỳ đâu trên dòng đều mở incident; link và nút sao chép tự xử lý, không kích hoạt dòng.
   return (
-    <TableRow>
+    <TableRow className="cursor-pointer" onClick={onOpen}>
       <TableCell className="py-3 pl-4 md:pl-6">
         <div className="flex items-center gap-1">
           <Link
             href={href}
+            onClick={(e) => e.stopPropagation()}
             title={p.incident_id}
             // Mã incident luôn chữ đen như ở danh sách incident.
             className="min-w-0 truncate font-mono text-[13px] font-medium text-foreground no-underline hover:underline"
           >
             {p.incident_id}
           </Link>
-          <CopyIdButton value={p.incident_id} />
+          <span className="flex" onClick={(e) => e.stopPropagation()}>
+            <CopyIdButton value={p.incident_id} />
+          </span>
         </div>
       </TableCell>
       <TableCell>
@@ -257,6 +270,7 @@ function Row({ row, nowMs }: { row: ApprovalRow; nowMs: number }) {
       <TableCell className="text-center max-2xl:sticky max-2xl:right-0 max-2xl:bg-card">
         <Link
           href={href}
+          onClick={(e) => e.stopPropagation()}
           aria-label={`Xem Incident ${p.incident_id}`}
           title="Xem Incident"
           className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "text-primary hover:text-primary")}
