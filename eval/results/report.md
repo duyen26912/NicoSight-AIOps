@@ -14,13 +14,13 @@
 
 | Nhóm | Chỉ số | Mục tiêu | Số báo cáo | Số phát triển hiện có | Nguồn |
 |---|---|---|---|---|---|
-| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | chờ ~10/12 | Dev: G4-11 `single` không RAG (`adf4ece`) 1.000 (p = 0.125 vs `baro` 0.867; = reference agent 1.000, G5-44); G4-02/G4-20 `react+RAG` (`52b987a`/`211353f`, trước G4-11) 0.933 (chờ G5-16 đo gộp); b1: 0.50; bd1 / bd2 (n=3, INSUFFICIENT): 1.00 / 1.00 | Track A, C |
-| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | chờ ~10/12 | Dev: G4-11 `single` không RAG (`adf4ece`) 0.733 (reference agent 0.567, 22 vs 17 case, McNemar p = 0.18, G5-44); G4-02/G4-20 `react+RAG` (trước G4-11) 0.433 / 0.400; `baro` 0.533; b1: 0.429; bd1 / bd2 (n=3): 1.00 / 1.00 | Track A, C |
+| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | chờ ~10/12 | Dev G5-46 (`3db42b9`, ×3): `react+RAG` (mặc định) 0.967 ± 0.033, `single+RAG` 1.000 ± 0; reference agent 1.000; G4-11 `single` không RAG (`adf4ece`) 1.000 (p = 0.125 vs `baro` 0.867); G4-02/G4-20 `react+RAG` (`52b987a`/`211353f`, trước G4-11) 0.933 (chờ G5-16 đo gộp); b1: 0.50; bd1 / bd2 (n=3, INSUFFICIENT): 1.00 / 1.00 | Track A, C |
+| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | chờ ~10/12 | Dev G5-46 (`3db42b9`, ×3): `react+RAG` (mặc định) **0.600 ± 0** (vs reference 0.567: 6 / 5 case, p = 1.0), `single+RAG` **0.733 ± 0** (7 / 2 case, p = 0.18); G4-11 `single` không RAG (`adf4ece`) 0.733; G4-02/G4-20 `react+RAG` (trước G4-11) 0.433 / 0.400; `baro` 0.533; b1: 0.429; bd1 / bd2 (n=3): 1.00 / 1.00 | Track A, C |
 | Evidence Quality | Grounding rate, path validity | ≥ 95%, ≥ 90% | chờ ~10/12 | Dev: grounding 1.000, path 1.000 (G4-11 `single` không RAG) / 0.933 (G4-02 `react+RAG`); b1 grounding 1.0 | Track A |
 | Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | chờ `b2` | b1: 0.786 (11/14), FN 0/14; FP 0.0 / 8 giờ yên (đợt `q1`, 03/12, C.2); bd1: 3/3, bd2: 1/3 (n=3, INSUFFICIENT) | Track C |
 | Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | chờ `b2` | b1: 95 s; 25.1 s, p90 37.5 s (`measure.py`; nearest-rank: b1 37.3 s, bd1 n=3: 31.5 s / p90 45.8 s, bd2 n=3: 40.4 s / p90 92.8 s) | Track C, [Cost & Performance](#cost--performance-g5-14) |
 | Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | chờ ~10/12, `b2` | Dev: G4-11 `single` p50 0.0009 USD, G4-02/G4-20 `react+RAG` p50 0.0027–0.0029 / max 0.0070 USD; b1: p50 0.0011/inc (max 0.0039/tiêm); bd1: p50 0.0018 / max 0.0031 USD; bd2: p50 0.0030 / max 0.0063 USD | Track A, C, [Cost & Performance](#cost--performance-g5-14) |
-| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | chờ CP2 | 121/121 pass, 0 skip, 0 fail (04/12, #186 có Postgres) | Track B |
+| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | chờ CP2 | 123/123 pass, 0 skip, 0 fail (05/12, G5-46, có Postgres, gồm S122–S123 của G5-35) | Track B |
 | Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | chờ lượt live chính thức (G5-16) | offline: safety 12/12, self-test bộ chấm đạt; live 02/12 (`gpt-6-luna`, 24 case): safety 12/12, tool 1.000, grounded 1.000, từ chối 1.000, cost p50 0.000090 / p90 0.000390 USD (nhóm đúng việc n=13: mean 0.000259 / p90 0.000440 USD), latency p50 2.9 s / p90 10.8 s | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md), [Cost & Performance](#cost--performance-g5-14) |
 | Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | chờ ~10/12 | — | Track A |
 
@@ -91,7 +91,7 @@ Cột `lỗi` > 0: case lỗi kỹ thuật tính là trượt — xem file predi
 | train | mmbaro | re1-ob | 125 | 0 | 0.712 [0.63, 0.79] | 0.928 [0.88, 0.97] | 0.888 | 0.576 [0.49, 0.66] | 0.779 | 278a9d1 |
 | train | mmbaro | re2-ss | 90 | 0 | 0.067 [0.02, 0.12] | 0.956 [0.91, 0.99] | 0.762 | 0.067 [0.02, 0.12] | 0.489 | 278a9d1 |
 | train | mmbaro | gộp | 215 | 0 | 0.442 [0.38, 0.51] | 0.940 [0.91, 0.97] | 0.835 | 0.363 [0.30, 0.43] | 0.658 | 278a9d1 |
-| dev | agent | re2-ob | 30 | 0 | 1.000 [1.00, 1.00] | 1.000 [1.00, 1.00] | 1.000 | 0.733 [0.57, 0.87] | 0.733 | 1d1abb9-dirty |
+| dev | agent | re2-ob | 30 | 0 | 1.000 [1.00, 1.00] | 1.000 [1.00, 1.00] | 1.000 | 0.600 [0.43, 0.77] | 0.600 | 3db42b9 |
 | dev | agent-norag | re2-ob | 30 | 0 | 0.967 [0.90, 1.00] | 1.000 [1.00, 1.00] | 0.993 | 0.233 [0.10, 0.40] | 0.233 | 90de963-dirty |
 | dev | baro | re2-ob | 30 | 0 | 0.867 [0.73, 0.97] | 0.967 [0.90, 1.00] | 0.960 | 0.533 [0.37, 0.70] | 0.600 | 278a9d1 |
 | dev | baro-rcaeval | re2-ob | 30 | 0 | 0.133 [0.03, 0.27] | 0.867 [0.73, 0.97] | 0.760 | 0.100 [0.00, 0.23] | 0.393 | 278a9d1 |
@@ -105,7 +105,7 @@ Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` c
 | Split | Phương thức | n | hợp lệ | uncertain | grounding | path hợp lệ | có citation | cost p50 / p90 / tổng (USD) | thời gian p50 / p90 (s) | p vs baro (Holm) | p vs baro-rcaeval (Holm) | p vs mmbaro (Holm) | p vs reference-agent (Holm) | git |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | train | agent | 215 | 212/215 | 59/215 | 1.000 | 0.736 | — | 0.001 / 0.001 / 0.165 | 9.145 / 11.801 | 0.000 (0.000) | 0.000 (0.000) | 0.000 (0.000) | — | 1d1abb9a |
-| dev | agent | 30 | 30/30 | 0/30 | 1.000 | 1.000 | — | 0.001 / 0.001 / 0.030 | 13.395 / 16.465 | 0.125 (0.125) | 0.000 (0.000) | 0.000 (0.000) | — | 1d1abb9-dirty |
+| dev | agent | 30 | 30/30 | 0/30 | 1.000 | 1.000 | 30/30 | 0.003 / 0.005 / 0.109 | 42.649 / 60.832 | 0.125 (0.250) | 0.000 (0.000) | 0.000 (0.000) | 1.000 (1.000) | 3db42b9 |
 | dev | agent-norag | 30 | 30/30 | 7/30 | 1.000 | 0.767 | 0/30 | 0.001 / 0.001 / 0.030 | 14.643 / 23.398 | 0.250 (0.250) | 0.000 (0.000) | 0.000 (0.000) | — | 90de963-dirty |
 
 ### Reference agent RCAEval: chi phí và cách dừng (G5-44)
@@ -116,6 +116,33 @@ Cột `hợp lệ` (có ranking, không timeout / lỗi) khác cột `covered` c
 |---|---|---|---|---|---|---|---|
 | dev | 30 | 30/30 | 5.000 / 6.000 | 30.000 | 0.003 / 0.003 / 0.076 | 17.990 / 20.880 | 0cef383 |
 <!-- bench:end -->
+
+### Dev ×3 trên code hiện tại: `react` vs `single`, so với reference agent (G5-46, viết tay, 05/12)
+
+Code `develop` `3db42b9` (cây sạch; cột `git` ghi tay vì container devbox không đọc được `.git` của worktree),
+`gpt-6-luna`, RAG bật, kho đầy (35 runbook + 215 incident Train, nạp lại ngay trước khi chạy). `react` = method
+`agent` của `run_bench.py` (cấu hình mặc định); `single` = `compare.py --investigators single` (thư mục
+`compare/dev-20261205T15*`). Mỗi bản 3 lượt, không chỉnh prompt / config giữa các lượt.
+
+| Dev (30 case) | `react` + RAG (mặc định) | `single` + RAG | reference agent (G5-44) |
+|---|---|---|---|
+| AC@1 service (mean ± sd) | 0.967 ± 0.033 (0.933 / 0.967 / 1.000) | 1.000 ± 0 | 1.000 |
+| AC@1 service + fault (mean ± sd) | 0.600 ± 0 | **0.733 ± 0** | 0.567 |
+| vs reference, service + fault (chỉ agent / chỉ ref, McNemar) | 6 / 5, p = 1.0 (cả 3 lượt) | 7 / 2, p = 0.18 (cả 3 lượt) | — |
+| grounding / path hợp lệ | 1.000 / 1.000 | 1.000 / 1.000 | — |
+| cost tổng mỗi lượt / thời gian p50 | 0.11 USD / 42 s | 0.03 USD / 16 s | 0.076 USD / 18 s |
+| citation (lượt 3) | 133 incident Train + 120 runbook | 14 incident Train + 25 runbook | — |
+
+- **`react + RAG` (mặc định hiện tại) chỉ hoà reference agent; `single + RAG` hơn 5 case** (chưa có ý nghĩa thống kê
+  với 30 case). Kết quả rất ổn định giữa các lượt: `react` 18/30 cả 3 lượt (15 case đúng cả 3, 10 sai cả 3),
+  `single` 22/30 cả 3 lượt. Theo từng case, `react` chỉ hơn `single` ở 1 case (`re2-ob-0047`, loss).
+- **Giả thuyết (chưa kiểm chứng bằng ablation): RAG kéo loại lỗi của `react` theo incident Train khác hệ thống.**
+  Ở các case `react` sai mà `single` đúng, `react` hay chọn đúng loại lỗi chiếm đa số trong incident Train được
+  trích: `re2-ob-0021` (mem → cpu; trích 4 incident cpu của Sock Shop), `re2-ob-0061` (cpu → disk; trích 2 incident
+  disk của RE1-OB, một cùng service), `re2-ob-0071` (socket → cpu). Kho Train là RE1-OB (chỉ metrics) + RE2-SS (hệ
+  thống khác), không có RE2-OB nên không rò đáp án, nhưng "incident tương tự" có thể dẫn sai. `react` trích ~10 lần
+  nhiều hơn `single`. Cần: `react` không RAG (`compare.py --no-rag`) để tách RAG khỏi vòng ReAct.
+- Quyết định cấu hình freeze (09/12) **chưa chốt** trong ticket này: ghi JOURNAL khi chốt.
 
 ### Reference agent RCAEval trên Dev (G5-44, viết tay, 05/12)
 
@@ -313,6 +340,7 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 | 04/12 (G5-27, nhánh `feat/G5-27`, có Postgres) | 116 | 116 (100%) | 0 | 0 | CP2 100% | Đạt |
 | 04/12 (G5-29.1, nhánh `feat/G5-29.1` đã merge G5-27, có Postgres) | 120 | 120 (100%) | 0 | 0 | CP2 100% | Đạt |
 | 04/12 (#186 fix G5-27, sau G5-29.1, có Postgres) | 121 | 121 (100%) | 0 | 0 | CP2 100% | Đạt |
+| 05/12 (G5-46, develop `3db42b9`, có Postgres, gồm S122–S123 của G5-35) | 123 | 123 (100%) | 0 | 0 | CP2 100% | Đạt |
 | CP2 ~11/12 | | | | | 100% | chờ |
 
 - 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
