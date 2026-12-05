@@ -13,6 +13,7 @@ export const TECH_TABS = [
   "proposals",
   "suspects",
   "analysis",
+  "trace",
   "alerts",
   "evidence",
   "sources",
@@ -51,4 +52,8 @@ export function detailQuery(current: Pick<URLSearchParams, "toString">, loc: Det
   }
   const qs = next.toString();
   return qs ? `?${qs}` : "";
+}
+
+export function postMortemHref(incidentId: string): string {
+  return `/incidents/${encodeURIComponent(incidentId)}?view=tech&tab=postmortem`;
 }

@@ -77,7 +77,10 @@ export function CommanderControl({ incident, onChanged }: { incident: IncidentDe
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      <span className="text-muted-foreground">Incident Commander:</span>
+      {/* G5-36: nhãn ngắn "IC" (header gọn); rê chuột / trình đọc màn hình có tên đầy đủ. */}
+      <abbr title="Incident Commander" aria-label="Incident Commander" className="text-muted-foreground no-underline">
+        IC:
+      </abbr>
       <CommanderName incident={incident} />
       {view.isMe ? <span className="text-xs text-muted-foreground">(bạn)</span> : null}
       {view.canClaim ? (

@@ -162,6 +162,9 @@ export const SOURCE_LABEL: Record<IncidentContext["coverage"][number]["source"],
 };
 
 /** Câu gợi ý cho chat theo trạng thái incident (bấm là gửi). */
+/** Câu hỏi về quá trình chẩn đoán (G5-34: tool chat `get_diagnosis_trace` đọc sổ bước G5-30). */
+export const TRACE_CHIP = "NicoSight đã kiểm tra những gì?";
+
 export function chatChips(incident: IncidentDetail): string[] {
   const rca = incident.rca;
   const root = rca?.root_cause;
@@ -176,6 +179,7 @@ export function chatChips(incident: IncidentDetail): string[] {
       "Vì sao agent chưa kết luận được?",
       `Log lỗi gần đây của ${incident.services[0] ?? "service có alert"}`,
       "Có K8s event bất thường nào trong 30 phút qua?",
+      TRACE_CHIP,
     ];
   }
   return [
@@ -183,6 +187,7 @@ export function chatChips(incident: IncidentDetail): string[] {
     top ? `Vì sao không phải ${top.suspect.service}?` : `Bằng chứng nào cho thấy ${root} là nguyên nhân?`,
     `Log lỗi gần đây của ${root}`,
     "Lần trước gặp lỗi tương tự xử lý thế nào?",
+    TRACE_CHIP,
   ];
 }
 

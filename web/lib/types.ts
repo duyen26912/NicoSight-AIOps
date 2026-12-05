@@ -452,6 +452,8 @@ export interface ChatToolCall {
   args: Record<string, unknown>;
   ok: boolean;
   error: ChatToolError | null;
+  /** Kết quả tool (đã che, cắt ≤ 4.000 ký tự; G5-36). Không có ở backend cũ / lịch sử lưu trước G5-36. */
+  output?: string;
 }
 
 export interface ChatResponse {
@@ -781,4 +783,11 @@ export interface AgentTrace {
   trace_url: string | null; // Langfuse, chỉ cho lần mới nhất
   storage: "postgres" | "memory";
   steps: AgentStep[];
+}
+
+/** GET /changelog, theo thứ tự trong CHANGELOG.md. */
+export interface ChangelogEntry {
+  version: string;
+  date: string | null;
+  markdown: string;
 }

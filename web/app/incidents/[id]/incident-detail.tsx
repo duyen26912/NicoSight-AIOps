@@ -9,7 +9,7 @@
 //   [Công tắc: NicoSight | Chi tiết kỹ thuật]
 //   NicoSight (mặc định, progress-panel.tsx): tiến trình 5 bước | card theo bước (kết luận + đề xuất + Duyệt / đang
 //     chạy / đã xử lý); ô hỏi nhanh dính đáy màn hình.
-//   Chi tiết kỹ thuật (?view=tech&tab=…): Tabs Tổng quan · Đề xuất · Top-5 & đã loại · Phân tích AI · Alert · Bằng chứng ·
+//   Chi tiết kỹ thuật (?view=tech&tab=…): Tabs Tổng quan · Đề xuất · Top-5 & đã loại · Phân tích AI · Quá trình chẩn đoán · Alert · Bằng chứng ·
 //     Nguồn tham khảo · Dòng thời gian · Post-mortem.
 // Trợ lý AI: nút nổi góc dưới phải, bấm thì mở khung nổi position: fixed từ cạnh phải (đè lên trang, không đổi bố cục);
 // dùng chung cho cả hai chế độ.
@@ -23,6 +23,7 @@ import {
   LibraryIcon,
   ListOrderedIcon,
   RefreshCwIcon,
+  RouteIcon,
   SearchXIcon,
   SparklesIcon,
   WrenchIcon,
@@ -31,6 +32,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { askMotion } from "@/components/ask-bar";
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
@@ -60,6 +62,7 @@ import { ProgressOverview, QuickAsk } from "./progress-panel";
 import { ProposalSection } from "./proposal-panel";
 import { RcaAnalysis } from "./rca-panel";
 import { SuspectsPanel } from "./suspects-panel";
+import { TracePanel } from "./trace-panel";
 
 /** Khung trang chi tiết. */
 const PAGE =
@@ -136,34 +139,47 @@ function Header({
   onRefresh: () => void;
 }) {
   const summary = incidentSummary(incident);
+  // G5-36: header gọn 2 dòng, mỗi dòng trái / phải:
+  //   [←] mã · SEV · trạng thái ………………………… IC: <người> [Nhận xử lý]
+  //       alert · giờ · số alert …………………… ● trạng thái cập nhật · giờ cập nhật [↻]
+  // Màn hẹp: phần bên phải rớt xuống dưới phần bên trái của cùng dòng.
   return (
-    <div className="flex shrink-0 flex-wrap items-start gap-3">
+    <div className="flex shrink-0 items-start gap-3">
       <BackLink />
       <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <h1 className="text-xl font-semibold tracking-tight md:text-2xl">
-            Incident <span className="font-mono">{incident.id}</span>
-          </h1>
-          <SeverityBadge severity={incident.severity} />
-          <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-mono text-xl font-semibold tracking-tight md:text-2xl">
+              <span className="sr-only">Incident </span>
+              {incident.id}
+            </h1>
+            <SeverityBadge severity={incident.severity} />
+            <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
+          </div>
+          {/* G5-21: Incident Commander — một người chịu trách nhiệm, chỉ IC gửi duyệt đề xuất. */}
+          <div className="ml-auto">
+            <CommanderControl incident={incident} onChanged={onCommanderChange} />
+          </div>
         </div>
-        {/* Dạng gọn: "ServiceLatencyHigh, phát hiện lúc 20 Th11, 09:30, gồm 1 alert" (không giây, không nguồn alert). */}
-        <p className="mt-(--title-gap) truncate text-sm text-muted-foreground">
-          {summary ? <span className="font-medium text-foreground">{summary}</span> : null}
-          {summary ? ", p" : "P"}hát hiện lúc {formatShortDateTime(incident.opened_at)}, gồm {alertCountLabel(incident.alert_ids.length)}
-        </p>
-        {/* G5-21: Incident Commander — một người chịu trách nhiệm, chỉ IC gửi duyệt đề xuất. */}
-        <div className="mt-2">
-          <CommanderControl incident={incident} onChanged={onCommanderChange} />
+        <div className="mt-(--title-gap) flex flex-wrap items-center gap-x-3 gap-y-1">
+          {/* "ServiceLatencyHigh · 20 Th11, 09:30 · 1 alert" (không giây, không nguồn alert). */}
+          <p className="min-w-0 truncate text-sm text-muted-foreground">
+            {summary ? <span className="font-medium text-foreground">{summary}</span> : null}
+            {summary ? " · " : null}
+            <span title="Thời điểm phát hiện">{formatShortDateTime(incident.opened_at)}</span>
+            {" · "}
+            {alertCountLabel(incident.alert_ids.length)}
+          </p>
+          {/* Trạng thái dữ liệu: phụ, chữ nhỏ, cùng dòng mô tả; nút làm mới nhỏ ngay cạnh. */}
+          <div className="ml-auto flex items-center gap-1.5">
+            <MetaLine className="text-xs text-muted-foreground">
+              <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
+            </MetaLine>
+            <Button variant="ghost" size="icon-sm" onClick={onRefresh} aria-label="Làm mới" title="Làm mới" disabled={loading}>
+              <RefreshCwIcon className={cn(fetching && !loading && "animate-spin")} aria-hidden />
+            </Button>
+          </div>
         </div>
-      </div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <MetaLine className="hidden text-xs text-muted-foreground sm:inline-flex">
-          <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
-        </MetaLine>
-        <Button variant="outline" size="icon-lg" className="bg-card" onClick={onRefresh} aria-label="Làm mới" disabled={loading}>
-          <RefreshCwIcon aria-hidden />
-        </Button>
       </div>
     </div>
   );
@@ -182,11 +198,11 @@ function TabCount({ n }: { n: number }) {
 
 /**
  * Tab dạng viên giống Kho tri thức, rộng bằng card bên dưới; chỗ thừa chia đều vào các tab. Theo bề rộng khung
- * (container): đủ rộng (≥ 80rem) 9 tab một hàng · vừa (≥ 42rem) lưới 5 cột × 2 hàng · hẹp hơn tự xuống hàng, mỗi
+ * (container): đủ rộng (≥ 90rem) 10 tab một hàng · vừa (≥ 56rem) lưới 5 cột × 2 hàng · hẹp hơn tự xuống hàng, mỗi
  * hàng vẫn lấp đầy. Không cuộn ngang.
  */
 const TAB_LIST =
-  "flex w-full flex-wrap justify-normal gap-1 group-data-horizontal/tabs:h-auto @2xl:grid @2xl:grid-cols-[repeat(5,auto)] @[80rem]:flex @[80rem]:flex-nowrap";
+  "flex w-full flex-wrap justify-normal gap-1 group-data-horizontal/tabs:h-auto @4xl:grid @4xl:grid-cols-[repeat(5,auto)] @[90rem]:flex @[90rem]:flex-nowrap";
 const TAB_TRIGGER = "h-6.5 flex-auto px-3";
 
 /**
@@ -239,6 +255,10 @@ function DetailTabs({
             <SparklesIcon aria-hidden />
             Phân tích AI
           </TabsTrigger>
+          <TabsTrigger value="trace" className={TAB_TRIGGER}>
+            <RouteIcon aria-hidden />
+            Quá trình chẩn đoán
+          </TabsTrigger>
           <TabsTrigger value="alerts" className={TAB_TRIGGER}>
             <BellIcon aria-hidden />
             Alert <TabCount n={incident.alerts.length} />
@@ -281,6 +301,9 @@ function DetailTabs({
         </TabsContent>
         <TabsContent value="analysis" className={panel}>
           <RcaAnalysis incident={incident} />
+        </TabsContent>
+        <TabsContent value="trace" className={panel}>
+          <TracePanel incident={incident} onTab={onTab} />
         </TabsContent>
         <TabsContent value="alerts" className={panel}>
           <AlertsTable alerts={incident.alerts} />
@@ -385,7 +408,7 @@ export function IncidentDetailView({ id }: { id: string }) {
   const chatButtonRef = useRef<HTMLButtonElement>(null);
   // Mở chat thì đưa con trỏ vào ô nhập (effect chạy sau khi khung đã dựng và đã hiện, không cần hẹn giờ).
   useEffect(() => {
-    if (chatOpen) chatRef.current?.querySelector("textarea")?.focus();
+    if (chatOpen) chatRef.current?.querySelector<HTMLInputElement>("#incident-chat-ask")?.focus();
   }, [chatOpen]);
   const openChat = () => {
     setChatUsed(true);
@@ -510,9 +533,14 @@ export function IncidentDetailView({ id }: { id: string }) {
         )}
 
         {/* Ô hỏi nhanh dính đáy màn hình (chế độ NicoSight): nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ
-            trong tầm nhìn khi cuộn. Chế độ này không có nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat). */}
+            trong tầm nhìn khi cuộn. Chế độ này không có nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat).
+            Khung chat đang mở thì hạ xuống và mờ đi, ô cùng kiểu trong khung bật lên (G5-36); vẫn dựng để giữ chữ đang
+            gõ, `inert` để không Tab vào được. Hạ 2rem (= lề dưới của trang) để không kéo dài trang. */}
         {view === "nico" ? (
-          <div className="sticky bottom-4 z-20 mt-auto">
+          <div
+            inert={chatOpen}
+            className={cn("sticky bottom-4 z-20 mx-auto mt-auto w-full md:w-3/4", askMotion(!chatOpen, "translate-y-8"))}
+          >
             <QuickAsk incident={data} onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} />
           </div>
         ) : null}
@@ -549,6 +577,7 @@ export function IncidentDetailView({ id }: { id: string }) {
             expanded={chatExpanded}
             onToggleExpand={() => setChatExpanded((v) => !v)}
             question={chatQuestion}
+            open={chatOpen}
             className="w-full"
           />
         ) : null}

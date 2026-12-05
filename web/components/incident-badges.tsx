@@ -42,6 +42,7 @@ import {
   PROPOSAL_STATUS_CLASS,
   PROPOSAL_STATUS_LABEL,
   SEVERITY_CLASS,
+  SEVERITY_FULL,
   SEVERITY_LABEL,
   SEVERITY_SOFT_CLASS,
   SEVERITY_TEXT_CLASS,
@@ -133,7 +134,7 @@ export function SeverityBadge({
   return (
     <Badge
       className={cn(BADGE_BASE, tone === "solid" ? SEVERITY_CLASS[severity] : SEVERITY_SOFT_CLASS[severity], className)}
-      title={title}
+      title={title ?? SEVERITY_FULL[severity]}
     >
       <Icon aria-hidden />
       {SEVERITY_LABEL[severity]}
@@ -145,7 +146,10 @@ export function SeverityBadge({
 export function SeverityText({ severity, className }: { severity: Severity; className?: string }) {
   const Icon = SEVERITY_ICON[severity];
   return (
-    <span className={cn("inline-flex items-center gap-1.5 font-medium [&>svg]:size-3.5 [&>svg]:shrink-0", SEVERITY_TEXT_CLASS[severity], className)}>
+    <span
+      className={cn("inline-flex items-center gap-1.5 font-medium [&>svg]:size-3.5 [&>svg]:shrink-0", SEVERITY_TEXT_CLASS[severity], className)}
+      title={SEVERITY_FULL[severity]}
+    >
       <Icon aria-hidden />
       {SEVERITY_LABEL[severity]}
     </span>

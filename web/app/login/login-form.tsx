@@ -1,10 +1,11 @@
 "use client";
 
 // Form đăng nhập 3 tài khoản cố định (MVP-05). Backend: POST /api/v1/auth/login đặt cookie httpOnly.
-// G5-24: khối "Đăng nhập nhanh (demo)" chỉ hiện khi GET /auth/demo-login báo đang bật (G5-23, tự tắt theo mốc `until`).
+// G5-24: khối "Đăng nhập nhanh" (demo) chỉ hiện khi GET /auth/demo-login báo đang bật (G5-23, tự tắt theo mốc `until`).
 // G5-25: widget Cloudflare Turnstile khi GET /auth/turnstile báo bật (chỉ production); token gửi kèm cả đăng nhập bằng
-// mật khẩu lẫn nút demo, dùng một lần nên widget được reset sau mỗi lần gửi.
-import { EyeIcon, EyeOffIcon, Loader2Icon, LockIcon, ShieldCheckIcon, UserIcon, ZapIcon } from "lucide-react";
+// mật khẩu lẫn nút demo, dùng một lần nên widget được reset khi đăng nhập thất bại (G5-36: không reset lúc bấm, để
+// widget không quay lại "đang xác minh" trong lúc đăng nhập; thành công thì rời trang, không cần token mới).
+import { EyeIcon, EyeOffIcon, Loader2Icon, LockIcon, UserIcon, ZapIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
@@ -83,11 +84,9 @@ export function LoginForm({ next }: { next?: string }) {
   const untilNote = demoUntilNote(demo?.until ?? null);
   const pending = busy || demoBusy !== null;
 
-  /** Token Turnstile cho lần gửi này (null khi tắt); widget reset ngay vì token chỉ dùng được một lần. */
-  function takeCaptchaToken(): string | null {
-    const token = captchaToken;
+  /** Đăng nhập thất bại: token vừa gửi đã bị backend dùng (một lần) → xin token mới cho lần thử sau. */
+  function resetCaptcha() {
     if (siteKey) turnstileRef.current?.reset();
-    return token;
   }
 
   async function onDemoLogin(name: string) {
@@ -99,9 +98,10 @@ export function LoginForm({ next }: { next?: string }) {
     setDemoBusy(name);
     setErrors({});
     try {
-      await demoLogin(name, takeCaptchaToken());
+      await demoLogin(name, captchaToken);
       // điều hướng do effect ở trên (user đổi)
     } catch (err) {
+      resetCaptcha();
       if (demoLoginTurnedOff(err)) {
         setDemo(null);
         fail({ banner: "Đăng nhập nhanh vừa tắt. Đăng nhập bằng mật khẩu." });
@@ -134,9 +134,10 @@ export function LoginForm({ next }: { next?: string }) {
     setBusy(true);
     setErrors({});
     try {
-      await login(username.trim(), password, takeCaptchaToken());
+      await login(username.trim(), password, captchaToken);
       // điều hướng do effect ở trên (user đổi)
     } catch (err) {
+      resetCaptcha();
       setPassword("");
       fail(loginFailure(err));
     } finally {
@@ -280,7 +281,7 @@ export function LoginForm({ next }: { next?: string }) {
             <span className="h-px flex-1 bg-border" />
             <span id="demo-login-title" className="flex items-center gap-1">
               <ZapIcon className="size-3.5" aria-hidden />
-              Đăng nhập nhanh (demo)
+              Đăng nhập nhanh
             </span>
             <span className="h-px flex-1 bg-border" />
           </div>
@@ -303,10 +304,6 @@ export function LoginForm({ next }: { next?: string }) {
         </section>
       )}
 
-      <p className="mt-4 text-center text-sm leading-5 font-normal text-balance text-muted-foreground @[25.125rem]:-mx-3 @[25.125rem]:whitespace-nowrap">
-        <ShieldCheckIcon className="mr-1.5 inline size-4 align-text-bottom" aria-hidden />
-        Hệ thống chỉ dành cho người dùng được cấp quyền truy cập.
-      </p>
     </div>
   );
 }

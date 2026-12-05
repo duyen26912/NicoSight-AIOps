@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import mock from "@/lib/mocks/incident.awaiting_approval.json";
 import type { Citation } from "@/lib/types";
 
-import { citationHeading, groupCitations } from "./citations";
+import { citationHeading, groupCitations, postMortemCitationHref } from "./citations";
 
 const fromMock = mock.rca.citations as Citation[];
-// Mock backend sinh (scripts/gen_api_mocks.py) chưa có citation nguồn "rejection": thêm ở đây để thử đủ 3 nhóm.
+// Thêm citation nguồn "rejection" để thử đủ bốn nhóm.
 const rejection: Citation = {
   source: "rejection",
   ref: "rej-p_5e6f7a8b",
@@ -18,9 +18,9 @@ const rejection: Citation = {
 const citations = [...fromMock, rejection];
 
 describe("groupCitations", () => {
-  it("nhóm theo loại nguồn, đúng thứ tự runbook, Train, reject", () => {
+  it("nhóm theo thứ tự runbook, Train, đề xuất bị từ chối và post-mortem", () => {
     const groups = groupCitations([...citations].reverse());
-    expect(groups.map((g) => g.source)).toEqual(["runbook", "train_incident", "rejection"]);
+    expect(groups.map((g) => g.source)).toEqual(["runbook", "train_incident", "rejection", "postmortem"]);
     expect(groups.flatMap((g) => g.items)).toHaveLength(citations.length);
   });
 
@@ -37,6 +37,19 @@ describe("groupCitations", () => {
 
   it("mock giữ references bằng đúng citations[].ref", () => {
     expect(mock.rca.references).toEqual(fromMock.map((c) => c.ref));
+  });
+});
+
+describe("postMortemCitationHref", () => {
+  it("mở tab kỹ thuật Post-mortem với hoặc không có hậu tố chỉ mục", () => {
+    const href = "/incidents/inc-9a0b1c2d3e?view=tech&tab=postmortem";
+    expect(postMortemCitationHref("pm-inc-9a0b1c2d3e")).toBe(href);
+    expect(postMortemCitationHref("pm-inc-9a0b1c2d3e#nguyen-nhan")).toBe(href);
+  });
+
+  it("bỏ qua citation sai dạng hoặc có thành phần đường dẫn", () => {
+    expect(postMortemCitationHref("rb-02-memory-oom#phan-biet")).toBeNull();
+    expect(postMortemCitationHref("pm-inc-xyz/../../")).toBeNull();
   });
 });
 

@@ -14,12 +14,15 @@ import { Textarea } from "@/components/ui/textarea";
 import { type ApiError } from "@/lib/api";
 import { formatDateTime } from "@/components/incident-display";
 import { useAuth } from "@/lib/auth";
-import type { IncidentDetail, PostMortem, PostMortemSections } from "@/lib/types";
+import type { IncidentDetail, PostMortem, PostMortemMemory, PostMortemSections } from "@/lib/types";
 
 import { getPostMortem, savePostMortem, toApiError } from "./detail-api";
 import {
   INCIDENT_NOT_ENDED,
+  editableMemory,
   isIncidentEnded,
+  memoryEqual,
+  memoryServiceError,
   overLimitKeys,
   POSTMORTEM_CONFLICT,
   SECTION_KEYS,
@@ -27,6 +30,7 @@ import {
   SECTION_MAX,
   sectionsEqual,
 } from "./postmortem";
+import { MemoryConfirmation, MemoryEditor } from "./postmortem-memory";
 
 const NOT_ENDED_TEXT = "Chưa có post-mortem: incident chưa kết thúc.";
 
@@ -51,6 +55,7 @@ function StatusLine({ pm }: { pm: PostMortem }) {
 function ReadView({ pm }: { pm: PostMortem }) {
   return (
     <div className="space-y-5">
+      <MemoryConfirmation memory={pm.memory} draft={pm.status === "draft"} />
       {SECTION_KEYS.map((k) => (
         <section key={k} aria-label={SECTION_LABEL[k]} className="space-y-2">
           <h3 className="text-sm font-semibold">{SECTION_LABEL[k]}</h3>
@@ -111,6 +116,7 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
   const [loading, setLoading] = useState(ended);
   const [editing, setEditing] = useState(false);
   const [values, setValues] = useState<PostMortemSections | null>(null);
+  const [memory, setMemory] = useState<PostMortemMemory | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   /** Bản mới do người khác lưu, hiện bên cạnh chữ của bạn sau khi gặp 409. */
@@ -174,6 +180,7 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
 
   const startEdit = () => {
     setValues({ ...pm.sections });
+    setMemory(editableMemory(pm));
     setSaveError(null);
     setConflict(null);
     setEditing(true);
@@ -181,22 +188,31 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
   const cancelEdit = () => {
     setEditing(false);
     setValues(null);
+    setMemory(null);
     setSaveError(null);
     setConflict(null);
   };
 
-  const dirty = editing && values !== null && !sectionsEqual(values, pm.sections);
+  const normalizedMemory = memory ? { ...memory, service: memory.service?.trim() || null } : null;
+  const memoryChanged = normalizedMemory !== null && !memoryEqual(normalizedMemory, editableMemory(pm));
+  const dirty = editing && values !== null && (pm.status === "draft" || !sectionsEqual(values, pm.sections) || memoryChanged);
   const tooLong = values ? overLimitKeys(values).length > 0 : false;
+  const canSave = dirty && !tooLong && !!normalizedMemory && !memoryServiceError(normalizedMemory);
 
   const save = async () => {
-    if (!values) return;
+    if (!values || !canSave || saving) return;
     setSaving(true);
     setSaveError(null);
     try {
-      const saved = await savePostMortem(incident.id, { sections: values, base_revision: pm.revision });
+      const saved = await savePostMortem(incident.id, {
+        sections: values,
+        base_revision: pm.revision,
+        memory: pm.status === "draft" || memoryChanged ? normalizedMemory : pm.memory,
+      });
       setPm(saved);
       setEditing(false);
       setValues(null);
+      setMemory(null);
       setConflict(null);
     } catch (e) {
       const err = toApiError(e);
@@ -209,6 +225,8 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
         } catch (e2) {
           setSaveError(toApiError(e2).message);
         }
+      } else if (err.code === "KNOWLEDGE_LEAK") {
+        setSaveError("Nội dung nhắc tới dữ liệu đánh giá. Hãy sửa nội dung hoặc bỏ chọn dùng làm kinh nghiệm rồi lưu lại.");
       } else {
         setSaveError(err.message);
       }
@@ -227,7 +245,7 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
               <Button variant="outline" size="sm" onClick={cancelEdit} disabled={saving}>
                 Hủy
               </Button>
-              <Button size="sm" onClick={() => void save()} disabled={saving || !dirty || tooLong}>
+              <Button size="sm" onClick={() => void save()} disabled={saving || !canSave}>
                 <SaveIcon aria-hidden />
                 {saving ? "Đang lưu..." : "Lưu"}
               </Button>
@@ -268,14 +286,17 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
             {conflict.saved_by ?? "Người khác"} vừa lưu phiên bản {conflict.revision}. Đã tải bản mới.
           </p>
           <p>
-            Chữ bạn đang gõ vẫn được giữ trong các ô bên dưới để chép sang. Bấm Lưu sẽ ghi đè bản mới, hãy so sánh trước (bản mới
+            Nội dung và xác nhận bạn đang sửa vẫn được giữ. Bấm Lưu sẽ tạo phiên bản từ các giá trị này, hãy so sánh trước (bản mới
             nhất nằm ở phần &ldquo;Bản mới nhất&rdquo; dưới cùng).
           </p>
         </div>
       ) : null}
 
-      {editing && values ? (
-        <EditView values={values} onChange={(k, v) => setValues({ ...values, [k]: v })} disabled={saving} />
+      {editing && values && memory ? (
+        <>
+          <MemoryEditor memory={memory} onChange={setMemory} disabled={saving} />
+          <EditView values={values} onChange={(k, v) => setValues({ ...values, [k]: v })} disabled={saving} />
+        </>
       ) : (
         <ReadView pm={pm} />
       )}

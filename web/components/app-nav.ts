@@ -1,14 +1,29 @@
-// Menu chính của dashboard — dùng chung cho sidebar (theo nhóm, như template) và tìm kiếm ở top bar.
-import { BotIcon, BrainIcon, CircleDollarSignIcon, FlaskConicalIcon,LayoutDashboardIcon, ScrollTextIcon, SettingsIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react";
+// Menu chính của dashboard — dùng chung cho sidebar (theo nhóm) và tìm kiếm ở top bar.
+// G5-40: hai nhóm Quy trình (luồng xử lý incident) và Vận hành (trợ lý, chaos, chi phí, audit).
+import {
+  BotIcon,
+  BrainIcon,
+  CircleDollarSignIcon,
+  ClipboardCheckIcon,
+  FlaskConicalIcon,
+  LayoutDashboardIcon,
+  ScrollTextIcon,
+  SettingsIcon,
+  TriangleAlertIcon,
+  type LucideIcon,
+} from "lucide-react";
 
 import { NAV_VI } from "@/lib/i18n";
+
+/** Danh sách incident lọc sẵn "Chờ duyệt" (mục Duyệt đề xuất). */
+export const APPROVALS_HREF = "/incidents?status=awaiting_approval";
 
 export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
-  /** Hiện số incident đang mở cạnh mục (badge đỏ). */
-  badge?: "openIncidents";
+  /** openIncidents: số incident đang mở (đỏ); awaitingApproval: số incident chờ duyệt đề xuất. */
+  badge?: "openIncidents" | "awaitingApproval";
 }
 
 export interface NavGroup {
@@ -16,38 +31,47 @@ export interface NavGroup {
   items: NavItem[];
 }
 
-// Nhóm theo ảnh mẫu sidebar (Tổng quan / Vận hành); chỉ gồm các trang có thật.
 export const NAV_GROUPS: NavGroup[] = [
   {
-    label: NAV_VI.groupOverview,
+    label: NAV_VI.groupWorkflow,
     items: [
       { href: "/dashboard", label: NAV_VI.dashboard, icon: LayoutDashboardIcon },
-      { href: "/audit", label: NAV_VI.audit, icon: ScrollTextIcon },
-      { href: "/finops", label: NAV_VI.finops, icon: CircleDollarSignIcon },
+      { href: "/incidents", label: NAV_VI.incidents, icon: TriangleAlertIcon, badge: "openIncidents" },
+      { href: APPROVALS_HREF, label: NAV_VI.approvals, icon: ClipboardCheckIcon, badge: "awaitingApproval" },
+      { href: "/memory", label: NAV_VI.memory, icon: BrainIcon },
     ],
   },
   {
     label: NAV_VI.groupOperations,
     items: [
-      { href: "/incidents", label: NAV_VI.incidents, icon: TriangleAlertIcon, badge: "openIncidents" },
       { href: "/agent", label: NAV_VI.agent, icon: BotIcon },
-      { href: "/memory", label: NAV_VI.memory, icon: BrainIcon },
+      { href: "/chaos", label: NAV_VI.chaos, icon: FlaskConicalIcon },
+      { href: "/finops", label: NAV_VI.finops, icon: CircleDollarSignIcon },
+      { href: "/audit", label: NAV_VI.audit, icon: ScrollTextIcon },
     ],
   },
 ];
-
-/** Công cụ thử nghiệm (không phải việc vận hành hằng ngày): nằm gần cuối sidebar, ngay trên Trợ giúp. */
-export const LAB_NAV: NavItem[] = [{ href: "/chaos", label: NAV_VI.chaos, icon: FlaskConicalIcon }];
 
 /** Cài đặt: mở từ menu Tài khoản ở cuối sidebar (không nằm trong nhóm menu). */
 export const SETTINGS_NAV: NavItem = { href: "/settings", label: NAV_VI.settings, icon: SettingsIcon };
 
 /** Mọi trang có tên — tìm kiếm ở top bar tra cứu ở đây. */
-export const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), ...LAB_NAV, SETTINGS_NAV];
+export const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_NAV];
 
 /** Hướng dẫn sử dụng + liên hệ nhóm (README dự án — MVP-14: thông tin nhóm, luồng demo, chạy local). */
 export const HELP_URL = "https://github.com/AI20K-Build-Phase-Cohort-5/P-060#readme";
 
-export function isNavActive(href: string, pathname: string): boolean {
-  return pathname === href || pathname.startsWith(`${href}/`);
+/**
+ * Mục đang mở. Mục có query (Duyệt đề xuất) chỉ sáng khi đủ mọi tham số của nó; khi đó mục cùng đường dẫn không có
+ * query (Incident) không sáng. `search` null (chưa đọc được query) = so theo đường dẫn.
+ */
+export function isNavActive(href: string, pathname: string, search: URLSearchParams | null = null): boolean {
+  const [path, query] = href.split("?");
+  if (query) {
+    if (pathname !== path || !search) return false;
+    return [...new URLSearchParams(query)].every(([k, v]) => search.get(k) === v);
+  }
+  if (!(pathname === path || pathname.startsWith(`${path}/`))) return false;
+  // Đang ở một mục có query cùng đường dẫn (vd. /incidents?status=awaiting_approval) → mục đó sáng thay.
+  return !NAV.some((n) => n.href !== href && n.href.startsWith(`${path}?`) && isNavActive(n.href, pathname, search));
 }

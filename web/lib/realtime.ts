@@ -1,6 +1,6 @@
 /** One same-origin socket per tab. REST remains the source of truth. */
 export interface IncidentEvent {
-  type: "incident.created" | "incident.updated" | "proposal.updated" | "ready" | "sync.required";
+  type: "incident.created" | "incident.updated" | "proposal.updated" | "diagnosis.step" | "ready" | "sync.required";
   incident_id?: string;
   proposal_id?: string;
   at?: string;
@@ -86,7 +86,7 @@ export class IncidentStream {
         this.armWatchdog(socket);
         return;
       }
-      if (!["ready", "sync.required", "incident.created", "incident.updated", "proposal.updated"].includes(event.type)) return;
+      if (!["ready", "sync.required", "incident.created", "incident.updated", "proposal.updated", "diagnosis.step"].includes(event.type)) return;
       if (event.type !== "ready" && event.type !== "sync.required" && typeof event.incident_id !== "string") return;
       this.attempts = 0;
       this.armWatchdog(socket);

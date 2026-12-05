@@ -23,6 +23,8 @@ if git rev-parse -q --verify "refs/tags/${VERSION}" > /dev/null \
   exit 1
 fi
 
+git show "${target}:CHANGELOG.md" | python3 -m src.changelog "$VERSION" > /dev/null
+
 prev=$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$target" 2> /dev/null || true)
 echo "Release ${VERSION} trên origin/main = $(git log -1 --format='%h %s' "$target")"
 if [ -n "$prev" ]; then

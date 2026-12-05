@@ -1,0 +1,21 @@
+{
+  "incident_id": "inc-0a1b2c3d4e",
+  "status": "saved",
+  "revision": 2,
+  "sections": {
+    "timeline": "- Đề xuất quá hạn duyệt",
+    "root_cause": "Chưa xác định nguyên nhân gốc.",
+    "remediation": "_Không có._",
+    "outcome": "Đề xuất chưa được thực thi."
+  },
+  "markdown": "# Post-mortem inc-0a1b2c3d4e\n\n## Timeline\n\n- Đề xuất quá hạn duyệt\n\n## Nguyên nhân gốc\n\nChưa xác định nguyên nhân gốc.\n\n## Cách xử lý\n\n_Không có._\n\n## Kết quả\n\nĐề xuất chưa được thực thi.\n",
+  "generated_at": "2026-11-18T16:30:00Z",
+  "saved_by": "sre1",
+  "saved_at": "2026-11-18T16:40:00Z",
+  "memory": {
+    "use": false,
+    "service": null,
+    "fault_type": null,
+    "remediation": "unknown"
+  }
+}

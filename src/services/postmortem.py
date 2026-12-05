@@ -316,6 +316,15 @@ class PostMortemService:
                 latest = self._latest(conn, incident_id)
         return latest or self.draft(inc)
 
+    def saved(self, incident_id: str) -> PostMortem | None:
+        """Revision SRE đã lưu gần nhất, None nếu chưa lưu. Không dựng bản nháp (không đọc audit): cho chat tra nhiều
+        incident một lượt (G5-34 `find_similar_incidents`)."""
+        if self.database is None:
+            with self.memory.lock:
+                return self._latest(None, incident_id)
+        with self.database.transaction() as conn:
+            return self._latest(conn, incident_id)
+
     # ---- lưu ----
     def save(self, incident_id: str, body: PostMortemUpdate, actor: str, role: str | None) -> PostMortem:
         """Chỉ SRE. Lỗi: 403 ROLE_FORBIDDEN, 404, 409 INCIDENT_NOT_ENDED / POSTMORTEM_CONFLICT. Mọi kết quả có audit."""

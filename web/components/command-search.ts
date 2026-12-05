@@ -1,6 +1,6 @@
 // Phần thuần của Global Search (Command Palette): danh sách trang, kết quả sự cố / dịch vụ và cách lọc theo từ khoá.
 // Chỉ đọc dữ liệu đã có ở client (menu + GET /incidents mà khung ứng dụng đang poll), không gọi thêm API.
-import { NAV } from "@/components/app-nav";
+import { APPROVALS_HREF, NAV } from "@/components/app-nav";
 import { incidentSummary } from "@/components/incident-display";
 import type { Incident } from "@/lib/types";
 
@@ -17,36 +17,29 @@ export interface PageEntry {
 /** Số sự cố / dịch vụ tối đa hiện cho một từ khoá. */
 export const DATA_LIMIT = 5;
 
-export const APPROVALS_HREF = "/incidents?status=awaiting_approval";
+export { APPROVALS_HREF };
 
 const PAGE_KEYWORDS: Record<string, string> = {
   "/dashboard": "tong quan overview dashboard",
   "/audit": "audit log nhat ky",
   "/finops": "finops chi phi llm ngan sach cost",
   "/incidents": "incident su co danh sach",
+  [APPROVALS_HREF]: "approval phe duyet cho duyet proposal de xuat",
   "/chaos": "chaos thu nghiem",
   "/agent": "ai agent chat tro ly",
   "/memory": "knowledge runbook kho tri thuc memory",
   "/settings": "settings cai dat giao dien",
 };
 
-/** Mọi trang có thật trong menu, kèm "Duyệt đề xuất" (danh sách incident lọc sẵn Chờ duyệt) đứng sau Incident. */
+/** Mọi trang có thật trong menu (kể cả "Duyệt đề xuất", G5-36), theo thứ tự sidebar. */
 export function pageEntries(): PageEntry[] {
-  const byHref = (href: string) => NAV.filter((n) => n.href === href);
-  const first = [...byHref("/dashboard"), ...byHref("/incidents")];
-  const rest = NAV.filter((n) => !first.includes(n));
-  const toEntry = (n: (typeof NAV)[number]): PageEntry => ({
-    id: `page:${n.href}`,
+  return NAV.map((n) => ({
+    id: n.href === APPROVALS_HREF ? "page:approvals" : `page:${n.href}`,
     label: n.label,
     href: n.href,
-    hint: "Trang",
+    hint: n.href === APPROVALS_HREF ? "Incident" : "Trang",
     keywords: PAGE_KEYWORDS[n.href] ?? "",
-  });
-  return [
-    ...first.map(toEntry),
-    { id: "page:approvals", label: "Duyệt đề xuất", href: APPROVALS_HREF, hint: "Incident", keywords: "approval phe duyet cho duyet proposal" },
-    ...rest.map(toEntry),
-  ];
+  }));
 }
 
 /** Bỏ dấu tiếng Việt và hoa / thường để gõ "su co" vẫn khớp "Sự cố". */

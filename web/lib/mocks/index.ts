@@ -1,9 +1,9 @@
 // JSON mẫu theo contract MVP-02, sinh bằng `python scripts/gen_api_mocks.py` (đừng sửa tay file .json).
 // Dùng để dựng UI khi backend chưa có endpoint (đang trả 501), vd. bật bằng NEXT_PUBLIC_USE_MOCKS=1.
 import type {
-  AuditLog, ChaosScenario, DemoLoginInfo, TurnstileInfo, ChaosStatus, FinOpsSummary, Incident, IncidentContext, IncidentDetail, User, ApiErrorBody,
+  AgentTrace, AuditLog, ChaosScenario, DemoLoginInfo, TurnstileInfo, ChaosStatus, FinOpsSummary, Incident, IncidentContext, IncidentDetail, User, ApiErrorBody,
   ErrorCode,
-  KnowledgeSummary, PostMortem, RejectionPage, RunbookDetail, RunbookSummary,
+  KnowledgeSummary, PostMortem, PostMortemMemoryPage, RejectionPage, RunbookDetail, RunbookSummary,
 } from "../types";
 
 import demoLoginDisabled from "./auth.demo_login.disabled.json";
@@ -19,11 +19,13 @@ import errors from "./errors.json";
 import finopsSummary from "./finops.summary.json";
 import awaitingApproval from "./incident.awaiting_approval.json";
 import draftProposal from "./incident.draft_proposal.json";
+import expired from "./incident.expired.json";
 import noAction from "./incident.no_action.json";
 import resolved from "./incident.resolved.json";
 import uncertain from "./incident.uncertain.json";
 import incidents from "./incidents.json";
 import knowledgeRejections from "./knowledge.rejections.json";
+import knowledgePostmortems from "./knowledge.postmortems.json";
 import runbookMemoryOom from "./knowledge.runbook.rb-02-memory-oom.json";
 import knowledgeRunbooks from "./knowledge.runbooks.json";
 import knowledgeSummary from "./knowledge.summary.json";
@@ -32,8 +34,11 @@ import sre1 from "./me.sre1.json";
 import sre2 from "./me.sre2.json";
 import postmortemDraft from "./postmortem.draft.json";
 import postmortemSaved from "./postmortem.saved.json";
+import postmortemUnused from "./postmortem.unused.json";
+import traceAwaitingApproval from "./trace.awaiting_approval.json";
+import traceEmpty from "./trace.empty.json";
 
-const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved] as unknown as IncidentDetail[];
+const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved, expired] as unknown as IncidentDetail[];
 
 export const mocks = {
   incidents: incidents as unknown as Incident[],
@@ -46,13 +51,19 @@ export const mocks = {
   turnstile: { enabled: turnstileEnabled as TurnstileInfo, disabled: turnstileDisabled as TurnstileInfo },
   /** GET /incidents/{id}/context (G5-22): bối cảnh của incident chờ duyệt; incident khác dùng lại (đổi id). */
   incidentContext: contextAwaitingApproval as unknown as IncidentContext,
+  /** GET /incidents/{id}/trace (G5-30): trace đủ của incident chờ duyệt (inc-7f3a9c21d0) và trace rỗng. */
+  trace: { done: traceAwaitingApproval as unknown as AgentTrace, empty: traceEmpty as unknown as AgentTrace },
   chaosScenarios: chaosScenarios as unknown as ChaosScenario[],
   chaosStatus: chaosStatus as unknown as ChaosStatus,
   audit: audit as unknown as AuditLog,
   /** GET /audit?incident_id= (G5-04): audit của incident đã xử lý, gồm incident.view và lần approve bị chặn. */
   auditByIncident: { "inc-9a0b1c2d3e": auditIncidentResolved } as unknown as Record<string, AuditLog>,
   /** GET /incidents/inc-9a0b1c2d3e/postmortem (G5-03): bản nháp tự sinh (revision 0) và bản SRE đã lưu (revision 1). */
-  postmortem: { draft: postmortemDraft as unknown as PostMortem, saved: postmortemSaved as unknown as PostMortem },
+  postmortem: {
+    draft: postmortemDraft as unknown as PostMortem,
+    saved: postmortemSaved as unknown as PostMortem,
+    unused: postmortemUnused as unknown as PostMortem,
+  },
   errors: errors as unknown as Record<ErrorCode, ApiErrorBody>,
   /** GET /finops/summary?days=7 (G5-02): 3 incident (1 chạy lại chẩn đoán, 1 lượt timeout), 4 câu chat của 3 người. */
   finops: finopsSummary as unknown as FinOpsSummary,
@@ -60,6 +71,7 @@ export const mocks = {
   knowledge: {
     summary: knowledgeSummary as unknown as KnowledgeSummary,
     rejections: knowledgeRejections as unknown as RejectionPage,
+    postmortems: knowledgePostmortems as unknown as PostMortemMemoryPage,
     runbooks: knowledgeRunbooks as unknown as RunbookSummary[],
     runbookById: { "rb-02-memory-oom": runbookMemoryOom } as unknown as Record<string, RunbookDetail>,
   },

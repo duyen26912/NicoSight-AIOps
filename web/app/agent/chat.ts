@@ -43,6 +43,9 @@ const call = (name: string, args: ChatToolCall["args"], error: ChatToolError | n
   args,
   ok: !error,
   error,
+  output: error
+    ? "LỖI NGUỒN DỮ LIỆU: không đọc được K8s events (mock)."
+    : `Kết quả mẫu của ${name} (mock)\n- inc-7f3a9c21d0: checkoutservice, latency p99 2,4 s (nền 180 ms), 5 phút trước`,
 });
 
 /** Trả lời mẫu khi NEXT_PUBLIC_USE_MOCKS=1. Câu có "log" → trả lời một phần, kèm một tool lỗi. */

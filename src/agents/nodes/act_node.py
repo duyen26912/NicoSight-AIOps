@@ -11,7 +11,8 @@ import json
 import logging
 
 from src.agents.chat_state import AgentState
-from src.agents.nodes.runtime import MAX_CALLS_PER_ROUND, RESULT_HEADER, ChatRuntime
+from src.agents.guardrails import redact_sensitive
+from src.agents.nodes.runtime import MAX_CALLS_PER_ROUND, RESULT_HEADER, TOOL_OUTPUT_CHARS, ChatRuntime
 from src.agents.tools.chat_tools import run_chat_tool
 
 logger = logging.getLogger("ai20k.act")
@@ -29,7 +30,9 @@ def make_act_node(rt: ChatRuntime):
                 blocks.append(f"### {name}\nBỎ QUA: tối đa {MAX_CALLS_PER_ROUND} tool mỗi lượt.")
                 continue
             res = await asyncio.to_thread(run_chat_tool, ctx, name, args)
-            trace.append({"tool": name, "args": res.args, "ok": res.ok, "error": res.error})
+            # output: cho dashboard xem từng tool (G5-36); che thêm một lớp và cắt ngắn, LLM vẫn nhận bản đầy đủ.
+            output = redact_sensitive(res.content or "")[:TOOL_OUTPUT_CHARS]
+            trace.append({"tool": name, "args": res.args, "ok": res.ok, "error": res.error, "output": output})
             if res.error == "write_forbidden":
                 blocked.append(name)
             shown = json.dumps(res.args, ensure_ascii=False, default=str)[:300]

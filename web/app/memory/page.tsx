@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Kho tri thức · ITOPS-03" };
 export default function MemoryPage() {
   // useSearchParams (tab trên URL) cần Suspense để `next build` không lỗi khi prerender.
   return (
-    <Suspense fallback={<ListPageSkeleton label="Đang tải kho tri thức" kpis={4} />}>
+    <Suspense fallback={<ListPageSkeleton label="Đang tải kho tri thức" kpis={5} />}>
       <MemoryView />
     </Suspense>
   );

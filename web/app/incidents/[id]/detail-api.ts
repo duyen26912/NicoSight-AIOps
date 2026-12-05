@@ -4,6 +4,7 @@
 import { api, ApiError } from "@/lib/api";
 import { USE_MOCKS } from "@/lib/auth";
 import type {
+  AgentTrace,
   AuditLog,
   CommanderRequest,
   Incident,
@@ -21,6 +22,7 @@ import {
   mockGetIncident,
   mockGetIncidentAudit,
   mockGetIncidentContext,
+  mockGetIncidentTrace,
   mockGetPostMortem,
   mockRejectProposal,
   mockSavePostMortem,
@@ -55,6 +57,13 @@ export function getIncident(id: string): Promise<IncidentDetail> {
 export function getIncidentContext(id: string): Promise<IncidentContext> {
   if (USE_MOCKS) return mock(() => mockGetIncidentContext(id));
   return api<IncidentContext>(`/incidents/${enc(id)}/context`);
+}
+
+/** GET /incidents/{id}/trace (G5-30): các bước của một lần chẩn đoán; bỏ `generation` = lần mới nhất. */
+export function getIncidentTrace(id: string, generation?: number): Promise<AgentTrace> {
+  if (USE_MOCKS) return mock(() => mockGetIncidentTrace(id, generation));
+  const query = generation === undefined ? "" : `?generation=${generation}`;
+  return api<AgentTrace>(`/incidents/${enc(id)}/trace${query}`);
 }
 
 /** POST /incidents/{id}/commander (G5-21): nhận / chuyển Incident Commander. Trả incident sau thao tác. */

@@ -12,7 +12,9 @@ import type {
   IncidentStatus,
   ProposalAction,
   ProposalStatus,
+  RemediationEffect,
   Severity,
+  StepStatus,
 } from "@/lib/types";
 
 /** Trạng thái incident (src/models/incident.py). */
@@ -40,7 +42,13 @@ export const PROPOSAL_STATUS_VI: Record<ProposalStatus, string> = {
   escalated: "Chuyển cấp trên",
 };
 
-/** Mức độ alert / incident (4 giá trị backend; không dùng P1–P4, spec D6). */
+/**
+ * Mức độ alert / incident (4 giá trị backend; không dùng P1–P4, spec D6). Nhãn hiển thị là mã SEV (G5-36, quy ước của
+ * nhóm, bắt đầu từ SEV0 = nặng nhất), nghĩa tiếng Việt ở `SEVERITY_VI` dùng cho tooltip và bộ lọc.
+ */
+export const SEVERITY_SEV: Record<Severity, string> = { critical: "SEV0", error: "SEV1", warning: "SEV2", info: "SEV3" };
+
+/** Nghĩa tiếng Việt của từng mức. */
 export const SEVERITY_VI: Record<Severity, string> = {
   critical: "Nghiêm trọng",
   error: "Lỗi",
@@ -62,6 +70,22 @@ export const EVIDENCE_SOURCE_VI: Record<EvidenceSource, string> = {
   topology: "Topology",
   changes: "Thay đổi",
 };
+
+export const REMEDIATION_EFFECT_VI: Record<RemediationEffect, string> = {
+  effective: "Có hiệu quả",
+  not_effective: "Không hiệu quả",
+  unknown: "Chưa rõ hiệu quả",
+};
+
+export const MEMORY_VI = {
+  postmortems: "Post-mortem",
+  rejections: "Đề xuất bị từ chối",
+  used: "Đang dùng",
+  unused: "Không dùng",
+  service: "Service gốc",
+  faultType: "Loại lỗi",
+  remediation: "Hiệu quả xử lý",
+} as const;
 
 /** Hành động trong allowlist — thuật ngữ Kubernetes giữ tiếng Anh. */
 export const ACTION_VI: Record<ProposalAction, string> = {
@@ -106,17 +130,19 @@ export const ACTOR_VI = {
 
 /** Menu chính (components/app-nav.ts) và chân sidebar. */
 export const NAV_VI = {
-  groupOverview: "Tổng quan",
+  groupWorkflow: "Quy trình",
   groupOperations: "Vận hành",
+  approvals: "Duyệt đề xuất",
   dashboard: "Tổng quan",
   audit: "Nhật ký audit",
-  finops: "FinOps",
+  finops: "Chi phí LLM", // G5-36: trang chỉ có chi phí gọi LLM (sổ llm_usage), không phải FinOps hạ tầng
   incidents: "Incident",
-  chaos: "Thử nghiệm chaos",
+  chaos: "Thử nghiệm Chaos",
   agent: "Trợ lý AI",
   memory: "Kho tri thức",
   settings: "Cài đặt",
   help: "Trợ giúp",
+  version: "Phiên bản",
 } as const;
 
 /** Nhãn trường / cột dùng lại ở nhiều màn. */
@@ -141,6 +167,52 @@ export const FIELD_VI = {
   detail: "Chi tiết",
   copy: "Sao chép",
 } as const;
+
+/** Tab "Quá trình chẩn đoán" (G5-31): tên chặng. */
+export const TRACE_STAGE_VI = {
+  alert: "Alert → Incident",
+  evidence: "Evidence layer",
+  investigate: "Điều tra ReAct",
+  rag: "Tra tài liệu (RAG)",
+  verify: "Verifier",
+  consensus: "Self-consistency",
+  propose: "Đề xuất và Policy",
+  other: "Bước khác",
+} as const;
+
+/** Tên bước (tên span của backend, src/services/agent_trace.py); bước lạ giữ nguyên tên. */
+export const TRACE_STEP_VI: Record<string, string> = {
+  topology: "Dựng topology",
+  ranking: "Xếp hạng nghi phạm",
+  collect: "Thu thập bằng chứng",
+  rag: "Tổng hợp tài liệu",
+  search_knowledge: "Tìm runbook và incident cũ",
+  recall_live_memory: "Nhớ lại lý do từ chối và post-mortem",
+};
+
+export const STEP_STATUS_VI: Record<StepStatus, string> = {
+  running: "Đang chạy",
+  ok: "Hoàn tất",
+  warning: "Cảnh báo",
+  error: "Lỗi",
+};
+
+/** Lý do agent bị ép kết luận (src/agents/react_investigator.py). */
+export const TRACE_FORCED_VI: Record<string, string> = {
+  max_iterations: "hết số vòng",
+  budget: "hết ngân sách",
+  timeout: "sắp hết thời gian",
+};
+
+/** Phương pháp xếp hạng nghi phạm: khoá của `per_method`. */
+export const RANK_METHOD_LABEL: Record<string, string> = {
+  baro: "BARO",
+  mm_baro: "MM-BARO",
+  nsigma: "NSigma",
+  pdiagnose: "PDiagnose",
+  pagerank: "PageRank",
+  rrf: "RRF",
+};
 
 /** Tháng viết tắt cho định dạng ngày ngắn ("20 Th11, 09:30"). */
 export const MONTH_SHORT_VI = ["Th1", "Th2", "Th3", "Th4", "Th5", "Th6", "Th7", "Th8", "Th9", "Th10", "Th11", "Th12"];

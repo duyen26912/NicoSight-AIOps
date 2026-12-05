@@ -31,7 +31,9 @@ async def test_tool_loop_reads_real_tool_and_answers():
     chat = ScriptedChat([tool("list_services"), answer(f"Có {ROOT_CAUSE} và frontend.")])
     out = await ask(make_test_graph(chat), "App có những service nào?")
     assert out["response"] == f"Có {ROOT_CAUSE} và frontend."
-    assert out["tool_trace"] == [{"tool": "list_services", "args": {}, "ok": True, "error": None}]
+    (t,) = out["tool_trace"]
+    assert {k: v for k, v in t.items() if k != "output"} == {"tool": "list_services", "args": {}, "ok": True, "error": None}
+    assert ROOT_CAUSE in t["output"]  # G5-36: output tool cho dashboard
     second_call = chat.calls[1]
     assert second_call[0]["role"] == "system" and "list_services" in second_call[0]["content"]
     assert second_call[-1]["content"].startswith(RESULT_HEADER) and ROOT_CAUSE in second_call[-1]["content"]
@@ -65,8 +67,9 @@ async def test_write_actions_are_blocked_and_never_touch_the_system(name):
     ds = FakeDataSource()
     chat = ScriptedChat([tool(name, target=ROOT_CAUSE, replicas=3), answer("Tôi không thực hiện được, chỉ đọc.")])
     out = await ask(make_test_graph(chat, ds=ds), f"{name} {ROOT_CAUSE} giúp tôi")
-    assert out["tool_trace"][0] == {"tool": name, "args": {"target": ROOT_CAUSE, "replicas": 3}, "ok": False,
-                                    "error": "write_forbidden"}
+    assert {k: v for k, v in out["tool_trace"][0].items() if k != "output"} == {
+        "tool": name, "args": {"target": ROOT_CAUSE, "replicas": 3}, "ok": False, "error": "write_forbidden"}
+    assert out["tool_trace"][0]["output"].startswith("TỪ CHỐI")
     assert out["blocked_actions"] == [name] and ds.calls == []
     assert "trang incident" in chat.calls[1][-1]["content"]
 

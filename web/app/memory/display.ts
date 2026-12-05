@@ -1,11 +1,23 @@
 // Nhãn + bộ lọc của trang Memory (G4-15). Lọc ở client trên toàn bộ lý do reject đã tải (kho nhỏ, giống Audit).
-import type { KnowledgeSource, RejectionMemoryItem, RejectionStatus, TrainBucket } from "@/lib/types";
+import { MEMORY_VI } from "@/lib/i18n";
+import type { KnowledgeSource, PostMortemMemoryItem, RejectionMemoryItem, RejectionStatus, TrainBucket } from "@/lib/types";
+
+export const MEMORY_TABS = ["postmortems", "rejections", "runbooks", "train"] as const;
+export type MemoryTab = (typeof MEMORY_TABS)[number];
+
+export function memoryTab(value: string | null): MemoryTab {
+  return MEMORY_TABS.find((tab) => tab === value) ?? "postmortems";
+}
+
+export function filterPostMortems(items: PostMortemMemoryItem[], service: string, fault: string, showUnused: boolean) {
+  return items.filter((pm) => (showUnused || pm.in_memory) && (!service || pm.service === service) && (!fault || pm.fault_type === fault));
+}
 
 export const SOURCE_LABEL: Record<KnowledgeSource, string> = {
   runbook: "Runbook",
   train_incident: "Sự cố Train",
-  rejection: "Lý do bị từ chối",
-  postmortem: "Post-mortem", // G5-29.1: chưa nằm trong summary.sources (số ở postmortems_in_memory)
+  rejection: MEMORY_VI.rejections,
+  postmortem: MEMORY_VI.postmortems,
 };
 
 export const SOURCE_ORDER: KnowledgeSource[] = ["rejection", "runbook", "train_incident"];

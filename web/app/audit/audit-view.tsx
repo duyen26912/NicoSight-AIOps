@@ -1,6 +1,6 @@
 "use client";
 
-// Màn Audit log (MVP-16): trạng thái hash chain + bộ lọc (giữ trên URL) + bảng bản ghi mới nhất trước + drawer chi tiết.
+// Màn Audit log (MVP-16): cảnh báo khi hash chain bị phá + bộ lọc (giữ trên URL) + bảng bản ghi mới nhất trước + drawer chi tiết.
 // Chỉ đọc: GET /audit, không có thao tác sửa / xoá. Bố cục, bộ lọc, phân trang dùng chung với danh sách incident (MVP-11).
 import {
   BanIcon,
@@ -13,7 +13,6 @@ import {
   ScrollTextIcon,
   SearchXIcon,
   ShieldAlertIcon,
-  ShieldCheckIcon,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -32,7 +31,6 @@ import type { AuditLog, AuditRecord } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { IncidentSearch } from "../incidents/filter-bar";
-import { AUDIT_LIMIT } from "./audit-api";
 import { AuditDetail } from "./audit-detail";
 import { AUDIT_FILTER_GRID, AuditFilterBar } from "./audit-filter-bar";
 import {
@@ -140,8 +138,8 @@ export function AuditView() {
         />
       </section>
 
-      {/* Trạng thái hash chain nằm dưới 4 thẻ tóm tắt. */}
-      <ChainStatus data={data} limit={limit} />
+      {/* Chỉ báo khi hash chain bị phá (G5-36: bỏ dải xanh "hợp lệ"), nằm dưới 4 thẻ tóm tắt. */}
+      <ChainBroken data={data} />
 
       <Card className="gap-0 py-0">
         <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", AUDIT_FILTER_GRID)}>
@@ -247,35 +245,19 @@ export function AuditView() {
   );
 }
 
-/** Kết quả kiểm hash chain trên toàn bộ log (backend tính), kèm cảnh báo khi chỉ tải được phần mới nhất. */
-function ChainStatus({ data, limit }: { data: AuditLog | null; limit: number }) {
-  if (!data) return null;
-  const truncated = data.items.length >= limit;
-  if (!data.chain_ok) {
-    return (
-      <div
-        role="alert"
-        className="flex items-start gap-2 rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-sm text-critical"
-      >
-        <ShieldAlertIcon className="mt-0.5 size-4 shrink-0" />
-        <span>
-          <strong>Chuỗi hash bị phá</strong> từ bản ghi #{data.broken_at ?? "?"}: audit log đã bị sửa ngoài hệ thống. Báo
-          Tech Lead và kiểm lại bằng <code className="font-mono">scripts/verify_audit_chain.py</code>.
-        </span>
-      </div>
-    );
-  }
+/** Cảnh báo hash chain bị phá (backend tính trên toàn bộ log); chuỗi hợp lệ thì không hiện gì. */
+function ChainBroken({ data }: { data: AuditLog | null }) {
+  if (!data || data.chain_ok) return null;
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-success/30 bg-success/10 px-3 py-2 text-sm text-success">
-      <span className="inline-flex items-center gap-2">
-        <ShieldCheckIcon className="size-4 shrink-0" />
-        Chuỗi hash hợp lệ: không bản ghi nào bị sửa hoặc xoá
+    <div
+      role="alert"
+      className="flex items-start gap-2 rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-sm text-critical"
+    >
+      <ShieldAlertIcon className="mt-0.5 size-4 shrink-0" />
+      <span>
+        <strong>Chuỗi hash bị phá</strong> từ bản ghi #{data.broken_at ?? "?"}: audit log đã bị sửa ngoài hệ thống. Báo
+        Tech Lead và kiểm lại bằng <code className="font-mono">scripts/verify_audit_chain.py</code>.
       </span>
-      {truncated ? (
-        <span className="text-success/80">
-          Bảng chỉ hiện {limit} bản ghi mới nhất{limit >= AUDIT_LIMIT ? " (backend giới hạn)" : ""}
-        </span>
-      ) : null}
     </div>
   );
 }

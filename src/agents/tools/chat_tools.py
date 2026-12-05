@@ -58,6 +58,7 @@ class ChatContext:
     proposals_factory: Callable[[], Any] | None = None
     postmortems_factory: Callable[[], Any] | None = None
     k8s_factory: Callable[[], Any] | None = None  # → (CoreV1Api, AppsV1Api)
+    step_ledger_factory: Callable[[], Any] | None = None  # G5-34: sổ bước G5-30; None = sổ của backend
     _ds: DataSource | None = None
     _inv: InvestigationContext | None = None
     _knowledge_inv: InvestigationContext | None = None
@@ -134,6 +135,14 @@ class ChatContext:
         from src.services.postmortem import get_postmortem_service
 
         return get_postmortem_service()
+
+    def step_ledger(self):
+        """Sổ bước chẩn đoán (G5-30) để `get_diagnosis_trace` đọc: Postgres nếu có DATABASE_URL, không thì bộ nhớ."""
+        if self.step_ledger_factory:
+            return self.step_ledger_factory()
+        from src.services.agent_trace import get_step_ledger
+
+        return get_step_ledger(self.settings)
 
     def k8s(self):
         """(CoreV1Api, AppsV1Api) của SA rca-reader (chỉ đọc, không đọc Secret)."""
