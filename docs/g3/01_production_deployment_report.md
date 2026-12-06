@@ -1,20 +1,20 @@
 # Production & Deployment Report — ITOPS-03 (NicoSight)
 
-> Người thực hiện: Khuất Duy Hiếu (G6-1) · Thời điểm kiểm: **06/12/2026, 15:59–16:05 (UTC+7)**, sau khi deploy
-> `v2.9.1`. Lượt kiểm đầu (14:15–14:25, trên `v2.8.0`) cung cấp số liệu log cho §4.\
+> Người thực hiện: Khuất Duy Hiếu (G6-1) · Thời điểm kiểm: **06/12/2026, 16:57–17:00 (UTC+7)**, sau khi deploy
+> `v2.10.1`. Lượt kiểm đầu (14:15–14:25, trên `v2.8.0`) cung cấp số liệu log cho §4.\
 > Production URL: **https://c5-app-t060.hieukd.dev**\
-> Bản đang chạy: **`v2.9.1`**, commit **`b0e939b`** (`b0e939b2434ea8dca0231f21bc542e9f224fbbdc`, commit lúc
-> 06/12 15:54 +07), `env: production`. Release:
-> [v2.9.1](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/releases/tag/v2.9.1); backend và web khởi động lúc
-> 06/12 15:58 +07.
+> Bản đang chạy: **`v2.10.1`**, commit **`a4adf4e`** (`a4adf4e23d8e5a0d122b50400bab9a4cd7b62357`, commit lúc
+> 06/12 16:52 +07), `env: production`. Release:
+> [v2.10.1](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/releases/tag/v2.10.1); backend và web khởi động lúc
+> 06/12 16:57 +07.
 
 ## 1. Kết luận
 
 | Tiêu chí (G6-1) | Kết quả | Bằng chứng |
 |---|---|---|
 | Truy cập cho người dùng pilot | **Đạt**: đăng nhập nhanh (demo-login) bật đến 20/12; 7 lượt đăng nhập thật từ 08:53 đến 13:26 ngày 06/12 | §2, §4 |
-| Smoke test: login, incident, chẩn đoán, phê duyệt (xem), Trợ lý AI | **Đạt**: mọi luồng có request `200` từ phiên thật trong 24 giờ, **0 lỗi 5xx** (log của `v2.8.0`, xem §4 về phần khác với `v2.9.1`) | §4 |
-| HTTPS, health check, frontend, backend, database, service phụ thuộc | **Đạt** trên `v2.9.1` | §3 |
+| Smoke test: login, incident, chẩn đoán, phê duyệt (xem), Trợ lý AI | **Đạt**: mọi luồng có request `200` từ phiên thật trong 24 giờ, **0 lỗi 5xx** (log của `v2.8.0`, xem §4 về phần khác với `v2.10.1`) | §4 |
+| HTTPS, health check, frontend, backend, database, service phụ thuộc | **Đạt** trên `v2.10.1` | §3 |
 | Production URL trong `README` | **Đạt**: [README.md](../../README.md) phần đầu và mục 6 | — |
 | Version, commit, thời điểm kiểm | **Đạt** | đầu file |
 
@@ -66,9 +66,9 @@ Quy tắc trong lúc pilot:
 
 | Request | Mã | Thời gian | Ý nghĩa |
 |---|---|---|---|
-| `GET /version` (web) | 200 | 0,43 s | `v2.9.1`, `b0e939b`, `env: production` |
-| `GET /api/v1/version` (backend) | 200 | 0,36 s | cùng version / commit với web |
-| `GET /login` | 200 | 0,41 s | frontend chạy |
+| `GET /version` (web) | 200 | 0,61 s | `v2.10.1`, `a4adf4e`, `env: production` |
+| `GET /api/v1/version` (backend) | 200 | 0,39 s | cùng version / commit với web |
+| `GET /login` | 200 | 0,37 s | frontend chạy |
 | `GET /api/v1/auth/demo-login` | 200 | — | `enabled: true`, đến `2026-12-20T23:59:00+07:00` |
 | `GET /api/v1/auth/turnstile` | 200 | — | Turnstile bật |
 | `GET /api/v1/auth/me`, `/api/v1/incidents`, `/api/v1/changelog` | 401 `UNAUTHENTICATED` | — | API cần đăng nhập |
@@ -82,19 +82,19 @@ Quy tắc trong lúc pilot:
 `GET /health` gọi từ trong pod backend:
 
 ```json
-{"status":"ok","env":"production","version":"v2.9.1",
+{"status":"ok","env":"production","version":"v2.10.1",
  "db":{"configured":true,"ok":true,"user":"aiops_runtime","server_version":"16.16 (Debian 16.16-1.pgdg12+1)","vector":"0.8.7"},
  "langfuse":"on (production)","app_profile":"online-boutique (boutique)"}
 ```
 
-- Audit log: `python scripts/verify_audit_chain.py --db` trong pod backend → `OK: 129 bản ghi, hash chain nguyên vẹn
+- Audit log: `python scripts/verify_audit_chain.py --db` trong pod backend → `OK: 130 bản ghi, hash chain nguyên vẹn
   (PostgreSQL audit_log)`, exit 0.
 - Node k3s `v1.37.2+k3s1`, `Ready`, tuổi 16 ngày.
 
 | Workload (`aiops`) | Image | Trạng thái |
 |---|---|---|
-| `aiops-backend` | `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:v2.9.1` | 1/1 Running, 0 restart |
-| `aiops-web` | `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-web:v2.9.1` | 1/1 Running, 0 restart |
+| `aiops-backend` | `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:v2.10.1` | 1/1 Running, 0 restart |
+| `aiops-web` | `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-web:v2.10.1` | 1/1 Running, 0 restart |
 | `aiops-postgres` | `pgvector/pgvector:0.8.7-pg16` | 1/1 Running, 16 ngày |
 | `aiops-postgres-backup` (CronJob) | — | 3 lượt sao lưu gần nhất `Completed` |
 
@@ -112,15 +112,17 @@ Quy tắc trong lúc pilot:
 
 ## 4. Smoke test các luồng (access log backend, 24 giờ trước 14:16 ngày 06/12)
 
-Log này lấy từ pod backend `v2.8.0` ở lượt kiểm đầu. Khi deploy `v2.9.0` và `v2.9.1`, pod được thay mới nên log cũ
-không còn trên cluster. Phần ứng dụng khác nhau giữa `v2.8.0` và `v2.9.1` (`git diff --stat 35e149c v2.9.1 -- src
-web prompts infra`) chỉ gồm:
+Log này lấy từ pod backend `v2.8.0` ở lượt kiểm đầu. Các lần deploy sau thay pod mới nên log cũ không còn trên
+cluster. Phần ứng dụng khác nhau giữa `v2.8.0` và `v2.10.1` (`git diff --stat 35e149c v2.10.1 -- src web prompts
+infra`) gồm:
 
 - luật gợi ý loại lỗi của agent chẩn đoán bật mặc định (`DIAGNOSE_REACT_HINT_RULE`, `prompts/rca_fault_hint_rule.md`,
   `src/evidence/fault_hint.py`);
-- thứ tự mục trong sidebar (`web/components/app-nav.ts`).
+- sidebar: mục Đánh giá tạm ẩn (trang `/eval` vẫn còn) (`web/components/app-nav.ts`);
+- tour hướng dẫn khi đăng nhập lần đầu (G5-39, `web/components/product-tour.tsx`);
+- thẻ Tổng Incidents và MTTR ở trang Tổng quan (G6-6, `web/app/_dashboard/`).
 
-Không có thay đổi ở API, đăng nhập, HITL hay database. Trên `v2.9.1`, các endpoint công khai và health ở §3 đều đã
+Không có thay đổi ở API, đăng nhập, HITL hay database. Trên `v2.10.1`, các endpoint công khai và health ở §3 đều đã
 kiểm lại.
 
 Nguồn: `kubectl -n aiops logs deploy/aiops-backend -c backend --since=24h`. Có 8.084 dòng, đếm theo route (bỏ id).
@@ -143,15 +145,16 @@ chủ yếu là `GET /auth/me` của trang chưa đăng nhập, `404` là lượ
 Ghi chú: Accept / Cancel không có trong log 24 giờ. Ticket yêu cầu luồng phê duyệt "chỉ xem", nên lượt kiểm này
 không bấm. Luồng duyệt đã được kiểm ở G6-3
 ([03_safety_guardrails_validation.md](03_safety_guardrails_validation.md)) trên code của `v2.8.0`. Từ `v2.8.0` đến
-`v2.9.1`, `src/hitl`, `src/api`, `tests/safety` và `tests/test_hitl` không đổi dòng nào
-(`git diff 35e149c v2.9.1` rỗng trên các đường dẫn này).
+`v2.10.1`, `src/hitl`, `src/api`, `tests/safety` và `tests/test_hitl` không đổi dòng nào
+(`git diff 35e149c v2.10.1` rỗng trên các đường dẫn này).
 
 ## 5. Deploy và rollback
 
 - `develop` → CI build image `sha-<commit>` → tự deploy **testing**. Production chỉ nhận **bản release**: annotated
   tag `vX.Y.Z` trên `main` (`make release`) → `.github/workflows/release.yml` gắn tag cho image đã qua CI (không
   build lại) → `deploy.yml` environment `production`. Các lượt release ngày 06/12 (giờ VN), đều `success`:
-  `v2.8.0` (02:14), `v2.9.0` (15:13: luật gợi ý loại lỗi, sidebar) và `v2.9.1` (15:57: chỉ sửa `CHANGELOG.md`).
+  `v2.8.0` (02:14), `v2.9.0` (15:13: luật gợi ý loại lỗi, sidebar), `v2.9.1` (15:57: chỉ sửa `CHANGELOG.md`),
+  `v2.10.0` (16:35: tour hướng dẫn, thẻ Tổng quan) và `v2.10.1` (16:56: ẩn mục Đánh giá ở sidebar).
 - Trước mỗi lần tạo tag đã kiểm production không có chaos hay chẩn đoán nào đang chạy. Mỗi lần deploy, backend và web
   khởi động lại trong khoảng 1 phút.
 - Kiểm nhanh bản đang chạy: `curl https://c5-app-t060.hieukd.dev/api/v1/version` (backend) và `/version` (web), hoặc
