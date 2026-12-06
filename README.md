@@ -7,7 +7,7 @@
 
 | Thành viên | Vai trò |
 |---|---|
-| Nguyễn Thị Duyên | Leader, Project Owner |
+| Nguyễn Thị Duyên | Leader, Project Owner, Frontend |
 | Khuất Duy Hiếu | Tech Lead, DevOps |
 | Nguyễn Đức Huân | AI Engineer |
 | Đỗ Minh Hoàng | Fullstack Dev |
@@ -388,6 +388,7 @@ curl -b lead1.txt -X POST $API/proposals/<proposal_id>/reject -H 'Content-Type: 
 | Benchmark RCAEval (AC@k, ablation) | [eval/bench/](eval/bench/), `make bench-dev` |
 | Đo live: gom alert, phát hiện, FP 8 giờ | [eval/live/](eval/live/) |
 | Báo cáo tổng hợp | [eval/results/report.md](eval/results/report.md) |
+| Video giới thiệu NicoSight (3:10) | <https://www.youtube.com/watch?v=fauwHYOVH2g> |
 | Video demo ngắn (2:28) | <https://www.youtube.com/watch?v=DQGho07hCG0> |
 | Video demo đầy đủ (8:29) | <https://youtu.be/VhdkPv_9JLo> |
 

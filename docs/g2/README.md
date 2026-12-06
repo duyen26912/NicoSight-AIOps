@@ -9,7 +9,7 @@ Team Lead duyệt (HITL) → thực thi, mọi bước ghi audit log.
 
 | Yêu cầu | File | Nội dung chính 
 |---|---|---|
-| MVP Demo | [01_mvp_demo.md](01_mvp_demo.md) | Link 2 video (ngắn / đầy đủ), user flow, truy cập hệ thống thật, tài khoản demo, cách tự chạy lại | 
+| MVP Demo | [01_mvp_demo.md](01_mvp_demo.md) | Link 3 video (ngắn / đầy đủ / giới thiệu), user flow, truy cập hệ thống thật, tài khoản demo, cách tự chạy lại | 
 | Architecture diagram | [02_architecture.md](02_architecture.md) | Components, data flow, ranh giới an toàn; chi tiết ở [architecture_diagram.md](../architecture_diagram.md) |
 | Repo ≥ 10 PR merged | [03_repo_pr.md](03_repo_pr.md) | 55 PR merged, quy trình nhánh / PR / CI, danh sách PR theo người | 
 | README.md | [../../README.md](../../README.md) | Setup, env vars, chạy local, deploy k3s, tài khoản demo, sample request | 
@@ -32,7 +32,7 @@ Team Lead duyệt (HITL) → thực thi, mọi bước ghi audit log.
 ## Thành viên nhóm Nico AI
 | Thành viên | Vai trò | Student ID |
 |---|---|---|
-| Nguyễn Thị Duyên | Leader, Project Owner | 2A202603698 |
+| Nguyễn Thị Duyên | Leader, Project Owner, Frontend | 2A202603698 |
 | Khuất Duy Hiếu | Tech Lead, DevOps | 2A202603383 |
 | Nguyễn Đức Huân | AI Engineer | 2A202603554 |
 | Đỗ Minh Hoàng | Fullstack Dev | 2A202603690 |
