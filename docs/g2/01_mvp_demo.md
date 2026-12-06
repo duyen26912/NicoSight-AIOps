@@ -2,19 +2,19 @@
 ## Thành viên nhóm Nico AI
 | Thành viên | Vai trò | Student ID |
 |---|---|---|
-| Nguyễn Thị Duyên | Leader, Project Owner | 2A202603698 |
+| Nguyễn Thị Duyên | Leader, Project Owner, Frontend | 2A202603698 |
 | Khuất Duy Hiếu | Tech Lead, DevOps | 2A202603383 |
 | Nguyễn Đức Huân | AI Engineer | 2A202603554 |
 | Đỗ Minh Hoàng | Fullstack Dev | 2A202603690 |
 
 ## Video
 
-| Mục | Video ngắn (luồng MVP) | Video đầy đủ |
-|---|---|---|
-| Link | https://www.youtube.com/watch?v=DQGho07hCG0 | https://youtu.be/VhdkPv_9JLo |
-| Tiêu đề | G07 - T060 - NicoAI - MVP AIOPS-03 | G07 - T060 - NicoAI - MVP AIOPS-03 |
-| Độ dài | 2:28 | 8:29 |
-| Nội dung | Chỉ luồng chính: tạo sự cố → agent chẩn đoán → duyệt → thực thi → app hết lỗi | Luồng chính và giải thích chi tiết từng màn hình |
+| Mục | Video ngắn (luồng MVP) | Video đầy đủ | Video giới thiệu NicoSight |
+|---|---|---|---|
+| Link | https://www.youtube.com/watch?v=DQGho07hCG0 | https://youtu.be/VhdkPv_9JLo | https://www.youtube.com/watch?v=fauwHYOVH2g |
+| Tiêu đề | G07 - T060 - NicoAI - MVP AIOPS-03 | G07 - T060 - NicoAI - MVP AIOPS-03 | NicoSight – Giám sát hạ tầng thông minh và chẩn đoán sự cố bằng AI |
+| Độ dài | 2:28 | 8:29 | 3:10 |
+| Nội dung | Chỉ luồng chính: tạo sự cố → agent chẩn đoán → duyệt → thực thi → app hết lỗi | Luồng chính và giải thích chi tiết từng màn hình | Giới thiệu sản phẩm NicoSight |
 
 Môi trường: cụm k3s testing, app demo Online Boutique, model `gpt-6-luna`.
 

@@ -4,6 +4,14 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Tài liệu Gate 3: mục lục `docs/g3/README.md` gồm deliverables, kết quả chính và Production URL ([#228](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/228)).
+
+### Thay đổi
+
+- README và tài liệu Gate 2: thêm video giới thiệu NicoSight, cập nhật vai trò thành viên ([#228](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/228)).
+
 ## [v2.8.0] – 06/12/2026
 
 ### Thêm
