@@ -4,6 +4,10 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thay đổi
+
+- Trợ lý AI hiểu mức độ SEV0–SEV3: trả lời được "SEV0 là gì?", hiện mức theo mã SEV giống dashboard và lọc incident theo mã SEV (G6-11).
+
 ## [v2.10.1] – 06/12/2026
 
 ### Thay đổi
