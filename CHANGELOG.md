@@ -4,7 +4,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
-## [v2.11.0] – 06/12/2026
+## [v2.11.0] – 07/12/2026
 
 ### Thêm
 
