@@ -4,6 +4,14 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Tài liệu Gate 3: mục lục `docs/g3/README.md` gồm deliverables, kết quả chính và Production URL.
+
+### Thay đổi
+
+- README và tài liệu Gate 2: thêm video giới thiệu NicoSight, cập nhật vai trò thành viên.
+
 ## [v2.8.0] – 06/12/2026
 
 ### Thêm
