@@ -4,6 +4,7 @@
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
 | Tài liệu | [PRD](docs/g1/02_prd.md) · [Brief](docs/g1/01_brief.md) | Thiết kế | [Wireframe](docs/g1/03_wireframe_ui_flow.md) · [API contract](docs/api_contract_mvp.md) |
+| Production | https://c5-app-t060.hieukd.dev ([báo cáo deploy](docs/g3/01_production_deployment_report.md)) | Version | `GET /api/v1/version` hoặc trang Cài đặt |
 
 | Thành viên | Vai trò |
 |---|---|
@@ -281,8 +282,10 @@ make -C infra up && make -C infra verify         # cài mọi thứ + kiểm RBA
 make -C infra urls                               # địa chỉ dashboard, Prometheus, Grafana
 ```
 
-CD: push vào `develop` → CI build image, deploy môi trường **testing**; push vào `main` → **production**
-(`.github/workflows/deploy.yml`, runner self-hosted). Trong cluster backend chạy `DATASOURCE_MODE=live`,
+CD: push vào `develop` → CI build image, deploy môi trường **testing**. Production (https://c5-app-t060.hieukd.dev)
+chỉ nhận bản release: annotated tag `vX.Y.Z` trên `main` (`make release`) → `.github/workflows/release.yml` →
+`deploy.yml` (runner self-hosted); kết quả kiểm production ở
+[docs/g3/01_production_deployment_report.md](docs/g3/01_production_deployment_report.md). Trong cluster backend chạy `DATASOURCE_MODE=live`,
 `EXECUTOR_MODE=k8s`, `CHAOS_MODE=k8s`; Secret đăng nhập tạo bằng `make -C infra aiops-auth-secret`.
 
 <a id="muc-7"></a>
@@ -295,7 +298,8 @@ CD: push vào `develop` → CI build image, deploy môi trường **testing**; p
 | `lead1` | Team Lead | Accept / Cancel đề xuất, reset chaos |
 
 Mật khẩu không nằm trong repo: local tự đặt bằng `scripts/hash_password.py`; môi trường testing thì nhóm gửi riêng
-cho mentor. Link testing (cần Tailscale): [docs/g2/01_mvp_demo.md](docs/g2/01_mvp_demo.md#truy-cap-demo). Backend chặn bằng code (không chỉ ẩn nút): SRE không duyệt được, người gửi duyệt không tự duyệt được,
+cho mentor. Production có nút **Đăng nhập nhanh** (không mật khẩu, có Turnstile) đến hết 20/12 cho pilot, xem
+[01_production_deployment_report.md §2](docs/g3/01_production_deployment_report.md#2-truy-cập-cho-người-dùng-pilot). Link testing (cần Tailscale): [docs/g2/01_mvp_demo.md](docs/g2/01_mvp_demo.md#truy-cap-demo). Backend chặn bằng code (không chỉ ẩn nút): SRE không duyệt được, người gửi duyệt không tự duyệt được,
 agent không bao giờ submit / approve.
 
 <a id="muc-8"></a>
