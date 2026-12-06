@@ -11,6 +11,7 @@
 import {
   ActivityIcon,
   CircleHelpIcon,
+  CompassIcon,
   CircleUserIcon,
   LogOutIcon,
   ServerIcon,
@@ -22,6 +23,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { HELP_URL } from "@/components/app-nav";
 import { PageHeader } from "@/components/page-header";
+import { useProductTour } from "@/components/product-tour";
 import { useAccent, useThemeMode } from "@/components/theme-toggle";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -231,6 +233,7 @@ function Value<T>({ v, render }: { v: Loaded<T>; render: (d: T) => ReactNode }) 
 export function SettingsView() {
   const { user, loading, logout } = useAuth();
   const { open, setOpen, isMobile } = useSidebar();
+  const { start: startTour } = useProductTour();
   const version = useEndpoint<VersionInfo>("/version", MOCK_VERSION);
   const webVersion = useEndpoint<VersionInfo>("/version", MOCK_VERSION, fetchWebVersion);
   const mismatch = version.state === "ok" && webVersion.state === "ok" && commitMismatch(version.data, webVersion.data);
@@ -286,6 +289,12 @@ export function SettingsView() {
           </Row>
           <Row label="Màu chủ đạo" hint="Nút, sidebar, liên kết và biểu đồ">
             <AccentPicker />
+          </Row>
+          <Row label="Hướng dẫn làm quen" hint="Xem lại tour giới thiệu các màn chính">
+            <Button variant="outline" onClick={startTour}>
+              <CompassIcon aria-hidden />
+              Xem lại hướng dẫn
+            </Button>
           </Row>
           {!isMobile ? (
             <Row label="Thu gọn sidebar" hint="Chỉ hiện biểu tượng · phím tắt Ctrl/⌘ + B">

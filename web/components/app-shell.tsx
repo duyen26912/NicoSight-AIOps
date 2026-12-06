@@ -15,6 +15,7 @@ import { BrandMark } from "@/components/brand-logo";
 import { CommandPalette } from "@/components/command-palette";
 import { isOpenIncident } from "@/components/incident-display";
 import { LiveToggle } from "@/components/live-toggle";
+import { ProductTourProvider } from "@/components/product-tour";
 import { NotificationsBell } from "@/components/notifications-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
@@ -54,20 +55,22 @@ function Chrome({ children }: { children: ReactNode }) {
   return (
     <TooltipProvider>
       <SidebarProvider>
-        <AppSidebar counts={counts} />
-        <SidebarInset className="min-w-0">
-          <header className="sticky top-0 z-30 flex h-(--app-header-height) shrink-0 items-center gap-2 border-b bg-card px-4 md:px-6 [&_button:hover]:text-primary">
-            <MobileMenuButton />
-            <BrandMark className="size-7 md:hidden" />
-            <CommandPalette incidents={data ?? null} />
-            <div className="ml-auto flex items-center gap-1.5">
-              <LiveToggle />
-              <ThemeToggle />
-              <NotificationsBell incidents={data ?? null} />
-            </div>
-          </header>
-          {children}
-        </SidebarInset>
+        <ProductTourProvider>
+          <AppSidebar counts={counts} />
+          <SidebarInset className="min-w-0">
+            <header className="sticky top-0 z-30 flex h-(--app-header-height) shrink-0 items-center gap-2 border-b bg-card px-4 md:px-6 [&_button:hover]:text-primary">
+              <MobileMenuButton />
+              <BrandMark className="size-7 md:hidden" />
+              <CommandPalette incidents={data ?? null} />
+              <div className="ml-auto flex items-center gap-1.5">
+                <LiveToggle />
+                <ThemeToggle />
+                <NotificationsBell incidents={data ?? null} />
+              </div>
+            </header>
+            {children}
+          </SidebarInset>
+        </ProductTourProvider>
       </SidebarProvider>
     </TooltipProvider>
   );
