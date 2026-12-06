@@ -129,6 +129,13 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **06/12 — G6-11, trợ lý chat biết mức SEV0–SEV3 (trước agent freeze 09/12):**
+  - Vấn đề: định nghĩa SEV (PRD 8.3, G5-37) chỉ có trong tài liệu và comment rule; dashboard hiện mã SEV nhưng chat
+    không biết, không trả lời được "SEV0 là gì?", tool chat chỉ in `critical` / `error`.
+  - Làm: bảng mức (mã ↔ giá trị API ↔ ý nghĩa ↔ rule) sinh từ `SEVERITY_SEV` + `SEVERITY_MEANING` vào prompt chat;
+    tool chat in `SEV0 (critical)`, lọc `list_incidents` nhận cả mã SEV. Test kiểm bảng khớp rule Prometheus.
+  - Không làm: prompt RCA (đã thấy mã SEV, định nghĩa không giúp tìm root cause, tránh đổi cấu hình vừa chốt);
+    không đưa vào RAG (truy hồi theo độ tương đồng dễ trượt với câu hỏi định nghĩa, lẫn vào truy hồi của RCA).
 - **05/12 — Thí nghiệm RAG × `react` (kiểm chứng giả thuyết sau G5-46), tiêu chí ghi TRƯỚC khi chạy:**
   - Giả thuyết (nhóm): incident Train RE2-SS (hệ thống khác) / RE1-OB (chỉ metrics) mà RAG trả về kéo loại lỗi của
     `react` (Dev `3db42b9`: `react + RAG` 0.600 ± 0, `single + RAG` 0.733 ± 0, reference agent 0.567).

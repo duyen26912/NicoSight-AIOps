@@ -35,6 +35,24 @@ Severity = Literal["critical", "error", "warning", "info"]
 # Mã SEV hiển thị (PRD 8.3, G5-37; SEV0 nặng nhất). Prompt RCA dùng mã này thay giá trị API: giá trị `error`
 # dễ bị LLM đọc như alert về lỗi (signal errors) dù alert là latency.
 SEVERITY_SEV: dict[str, str] = {"critical": "SEV0", "error": "SEV1", "warning": "SEV2", "info": "SEV3"}
+SEV_SEVERITY: dict[str, str] = {v: k for k, v in SEVERITY_SEV.items()}
+# G6-11: ý nghĩa từng mức + rule của nhóm (PRD 8.3), cho trợ lý chat trả lời "SEV0 là gì?". Khớp rule: test G6-11.
+SEVERITY_MEANING: dict[str, tuple[str, str]] = {
+    "critical": ("Người dùng thấy lỗi trên site", "FrontendHTTP5xxRateHigh, FrontendErrorBudgetBurn"),
+    "error": ("Một service lỗi / chết, ảnh hưởng chức năng",
+              "ServiceErrorRateHigh, ContainerOOMKilled, PodNotReady, "
+              "ServiceLatencyP99High của frontend / checkoutservice (> 800 ms)"),
+    "warning": ("Suy giảm, chưa hỏng",
+                "ServiceLatencyP99High các service khác (> 250 ms), ServiceTrafficDrop, ContainerMemoryNearLimit, "
+                "ContainerCPUThrottled, PodRestarting"),
+    "info": ("Thông tin", "không rule nào của nhóm; rule mặc định của kube-prometheus-stack mức `info`"),
+}
+
+
+def sev_label(severity: str) -> str:
+    """`critical` → `SEV0 (critical)`: mã dashboard hiện kèm giá trị API."""
+    code = SEVERITY_SEV.get(severity)
+    return f"{code} ({severity})" if code else severity
 IncidentStatus = Literal[
     "new", "diagnosing", "uncertain", "awaiting_approval", "executing", "resolved", "rejected", "expired", "failed"
 ]
