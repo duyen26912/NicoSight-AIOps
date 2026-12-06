@@ -129,6 +129,13 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **06/12 — G6-16, thêm bucket 15s / 20s / 60s cho histogram latency (span_metrics + service_graph):**
+  - Vấn đề: `inc-016e3985a6` (recommendation pod failure) báo "Latency p99 · frontend 23.6 s"; Jaeger cho thấy 9 request
+    chậm thật 16,6–20,0 s (frontend kẹt dial `ListRecommendations`). Bucket cũ `… 10s, 30s` nên `histogram_quantile` nội
+    suy trong khoảng 10–30 s ra 23,5 s; request > 30 s thì p99 kẹt ở 30 s (vd. b1 c01, c05 "30000ms").
+  - Làm: bucket `… 10s, 15s, 20s, 30s, 60s` cho cả hai connector của OTel Collector. Không đổi recording rule / alert
+    (ngưỡng 250 / 800 ms, SLO 500 ms vẫn là mốc bucket có sẵn), chỉ thêm mốc. Áp bằng helmfile ngoài CD trên từng
+    server. Agent live đọc tín hiệu này nên làm trước freeze 09/12; replay (Track A) không bị ảnh hưởng.
 - **06/12 — G6-14, runbook pod failure hết mâu thuẫn về hành động khắc phục (trước agent freeze 09/12, chỉ sửa runbook):**
   - Vấn đề: incident `inc-016e3985a6` trên testing (chaos `recommendation-pod-failure`) RCA đúng (recommendationservice,
     pod_failure, medium) nhưng agent trả `no_action: no_safe_action` ("pod kết thúc với Error, chưa rõ nguyên nhân"), trích

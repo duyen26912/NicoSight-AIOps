@@ -15,6 +15,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ### Sửa lỗi
 
+- Độ trễ p99 chính xác hơn ở khoảng 10–60 s: thêm mốc histogram 15 s, 20 s, 60 s (trước đây request chậm ~20 s hiện thành 23,6 s, quá 30 s thì kẹt ở 30 s) (G6-16).
 - Runbook pod failure không còn mâu thuẫn: pod bị kill / không Ready mà không phải OOM, lỗi cấu hình hay thiếu tài nguyên thì gợi ý `rollout_restart`; chỉ đưa cho người khi restart không giúp (G6-14).
 
 ## [v2.10.1] – 06/12/2026
