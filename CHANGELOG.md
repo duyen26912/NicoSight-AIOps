@@ -4,9 +4,14 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Review post-mortem sau sự cố: Team Lead đóng, trả lại hoặc mở lại post-mortem; danh sách và chi tiết incident có trạng thái review; post-mortem đã đóng thì khóa, không sửa được tới khi Team Lead mở lại (G6-9).
+
 ### Thay đổi
 
 - Trợ lý AI hiểu mức độ SEV0–SEV3: trả lời được "SEV0 là gì?", hiện mức theo mã SEV giống dashboard và lọc incident theo mã SEV (G6-11).
+- Tiến trình incident tách rõ AI và người: khi SRE tự đề xuất thao tác AI không gợi ý (AI không có thao tác an toàn, chưa kết luận hoặc gợi ý khác), bước Đề xuất chuyển màu hổ phách "SRE làm thay AI", ghi cả kết luận của AI lẫn việc SRE làm; header có thêm badge thứ hai "SRE làm thay AI" cạnh badge kết quả (G6-15).
 
 ### Sửa lỗi
 

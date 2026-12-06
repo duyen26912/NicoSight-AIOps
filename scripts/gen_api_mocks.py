@@ -24,7 +24,7 @@ from src.models.chaos import CHAOS_SCENARIOS, ChaosRun, ChaosStatus  # noqa: E40
 from src.models.context import Change, IncidentContext, SourceCoverage  # noqa: E402
 from src.models.evaluation import EvalSummary  # noqa: E402
 from src.models.finops import FinOpsSummary  # noqa: E402
-from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent  # noqa: E402
+from src.models.incident import Alert, IncidentDetail, IncidentListItem, TimelineEvent  # noqa: E402
 from src.models.knowledge import (  # noqa: E402
     KnowledgeSummary,
     PostMortemMemoryPage,
@@ -34,7 +34,13 @@ from src.models.knowledge import (  # noqa: E402
     SourceStats,
     TrainBucket,
 )
-from src.models.postmortem import PostMortem, PostMortemMemory, PostMortemSections, render_markdown  # noqa: E402
+from src.models.postmortem import (  # noqa: E402
+    PostMortem,
+    PostMortemMemory,
+    PostMortemReview,
+    PostMortemSections,
+    render_markdown,
+)
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
 from src.models.rca import (  # noqa: E402
     Citation,
@@ -48,7 +54,7 @@ from src.models.rca import (  # noqa: E402
 )
 from src.services.agent_trace import stage_of  # noqa: E402
 from src.services.llm_usage import UsageEvent, summarize  # noqa: E402
-from src.services.postmortem import build_sections, suggest_memory  # noqa: E402
+from src.services.postmortem import build_sections, derive_review_status, suggest_memory  # noqa: E402
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
 T0 = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)  # mốc giả cố định để file sinh ra ổn định
@@ -289,7 +295,7 @@ def incident_resolved() -> IncidentDetail:
     return IncidentDetail(
         id=inc_id, status="resolved", severity="critical", services=["frontend"], root_cause="cartservice",
         confidence="high", alert_ids=["al_6"], opened_at=t(-59), last_alert_at=t(-59), resolved_at=t(-50),
-        commander="sre2", commander_since=t(-55.4),
+        commander="sre2", commander_since=t(-55.4), review_status="in_review",  # G6-9: khớp postmortem.saved
         timeline=[TimelineEvent(at=t(-59), kind="incident_opened", message="Mở incident từ alertmanager: ServiceErrorRateHigh"),
                   TimelineEvent(at=t(-55.4), kind="commander_assigned", message="sre2 nhận làm Incident Commander"),
                   TimelineEvent(at=t(-50), kind="incident_resolved", message="Mọi alert đã resolved")],
@@ -297,10 +303,13 @@ def incident_resolved() -> IncidentDetail:
     )
 
 
+RETURN_REASON = "Phần nguyên nhân gốc còn trống, bổ sung bằng chứng từ log frontend trước khi đóng"
+
+
 def incident_expired() -> IncidentDetail:
     return IncidentDetail(
         id="inc-0a1b2c3d4e", status="expired", severity="warning", services=["frontend"],
-        opened_at=t(-2040), last_alert_at=t(-2039),
+        opened_at=t(-2040), last_alert_at=t(-2039), review_status="changes_requested",  # G6-9: khớp postmortem.unused
         timeline=[TimelineEvent(at=t(-2010), kind="proposal_expired", message="Đề xuất quá hạn duyệt")],
     )
 
@@ -359,7 +368,8 @@ def postmortems() -> tuple[PostMortem, PostMortem]:
     inc = incident_resolved()
     sections = build_sections(inc, incident_audit().items)
     draft = PostMortem(incident_id=inc.id, status="draft", revision=0, sections=sections,
-                       markdown=render_markdown(inc.id, sections), generated_at=t(-49), memory=suggest_memory(inc))
+                       markdown=render_markdown(inc.id, sections), generated_at=t(-49), memory=suggest_memory(inc),
+                       review_status="pending")
     edited = PostMortemSections(**{
         **sections.model_dump(),
         "outcome": sections.outcome + "\n\n**Ghi chú của SRE:** cartservice chạy lại bình thường sau restart; "
@@ -368,8 +378,19 @@ def postmortems() -> tuple[PostMortem, PostMortem]:
     saved = PostMortem(incident_id=inc.id, status="saved", revision=1, sections=edited,
                        markdown=render_markdown(inc.id, edited), generated_at=t(-49), saved_by="sre2", saved_at=t(-40),
                        memory=PostMortemMemory(use=True, service="cartservice", fault_type="pod_failure",
-                                               remediation="effective"))
+                                               remediation="effective"),
+                       review_status="in_review")
     return draft, saved
+
+
+def postmortem_closed(saved: PostMortem) -> PostMortem:
+    """G6-9: Team Lead trả lại revision 1, SRE lưu revision 2, Team Lead đóng → post-mortem khóa."""
+    reviews = [
+        PostMortemReview(seq=1, action="return", revision=1, actor="lead1", at=t(-35),
+                         reason="Ghi rõ vì sao chọn restart thay vì scale, kèm số liệu sau khi restart"),
+        PostMortemReview(seq=2, action="close", revision=2, actor="lead1", at=t(-20)),
+    ]
+    return saved.model_copy(update={"revision": 2, "saved_at": t(-30), "review_status": "closed", "reviews": reviews})
 
 
 def postmortem_unused() -> PostMortem:
@@ -378,7 +399,9 @@ def postmortem_unused() -> PostMortem:
                                   remediation="_Không có._", outcome="Đề xuất chưa được thực thi.")
     return PostMortem(incident_id=inc.id, status="saved", revision=2, sections=sections,
                       markdown=render_markdown(inc.id, sections), generated_at=t(-2010), saved_by="sre1",
-                      saved_at=t(-2000), memory=PostMortemMemory(use=False))
+                      saved_at=t(-2000), memory=PostMortemMemory(use=False), review_status="changes_requested",
+                      reviews=[PostMortemReview(seq=1, action="return", revision=2, actor="lead1", at=t(-1990),
+                                                reason=RETURN_REASON)])
 
 
 def knowledge_postmortems(saved: PostMortem, unused: PostMortem) -> PostMortemMemoryPage:
@@ -506,8 +529,8 @@ def incident_context_pending() -> IncidentContext:
     )
 
 
-def summary(d: IncidentDetail) -> Incident:
-    return Incident(**d.model_dump(include=set(Incident.model_fields)))
+def summary(d: IncidentDetail) -> IncidentListItem:
+    return IncidentListItem(**d.model_dump(include=set(IncidentListItem.model_fields)))
 
 
 def build() -> dict[str, object]:
@@ -520,6 +543,9 @@ def build() -> dict[str, object]:
         "incident.resolved": incident_resolved(),
         "incident.expired": incident_expired(),
     }
+    for d in details.values():  # G6-9: incident chưa có post-mortem → not_ended / pending (tính như backend)
+        if d.review_status is None:
+            d.review_status = derive_review_status(d.status, 0)
     dump = lambda m: m.model_dump(mode="json")  # noqa: E731
     out: dict[str, object] = {name: dump(d) for name, d in details.items()}
     out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
@@ -548,6 +574,7 @@ def build() -> dict[str, object]:
     out["postmortem.draft"] = dump(draft)
     out["postmortem.saved"] = dump(saved)
     out["postmortem.unused"] = dump(unused)
+    out["postmortem.closed"] = dump(postmortem_closed(saved))  # G6-9
     out["finops.summary"] = dump(finops_summary())
     # G5-45: GET /eval/summary = chính eval/results/dashboard.json (export_dashboard.py), qua validate của model.
     out["eval.summary"] = dump(EvalSummary.model_validate_json(
@@ -578,6 +605,12 @@ def build() -> dict[str, object]:
             ("KNOWLEDGE_UNAVAILABLE", "Chưa cấu hình cơ sở dữ liệu nên chưa có kho tri thức"),
             ("INCIDENT_NOT_ENDED", "Incident đang ở trạng thái awaiting_approval, chỉ có post-mortem khi đã kết thúc"),
             ("POSTMORTEM_CONFLICT", "Post-mortem đã được lưu ở revision 2 (đang sửa từ 1); tải lại rồi sửa tiếp"),
+            # G6-9: review post-mortem sau sự cố
+            ("POSTMORTEM_CLOSED", "Post-mortem đã được Team Lead đóng review; muốn sửa thì Team Lead mở lại"),
+            ("INCIDENT_NOT_RESOLVED", "Incident đang ở trạng thái expired, chỉ đóng review khi đã resolved"),
+            ("POSTMORTEM_NOT_SAVED", "Chưa có post-mortem nào được SRE lưu, chưa đóng review được"),
+            ("REVIEW_CONFLICT", "Post-mortem đã có revision 3 (đang xem 2); tải lại rồi review"),
+            ("INVALID_REVIEW_TRANSITION", "Không đóng được khi review đang ở changes_requested (đã trả lại, chờ SRE sửa)"),
         ]
     }
     return out

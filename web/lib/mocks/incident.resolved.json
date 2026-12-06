@@ -35,6 +35,7 @@
       "alert_id": null
     }
   ],
+  "review_status": "in_review",
   "alerts": [
     {
       "id": "al_6",

@@ -13,6 +13,11 @@
   chọn dùng làm kinh nghiệm). Bản nháp gợi ý khối này từ RCA (`suggest_memory`). Đánh dấu dùng làm kinh nghiệm một
   post-mortem nhắc case RCAEval ngoài Train / `inject_time` → 422 `KNOWLEDGE_LEAK` (cùng luật kho RAG, G4-09; DB có
   CHECK tương ứng, migration 010). Agent đọc ở `KnowledgeStore.postmortems`.
+- Review sau sự cố (G6-9, PRD v2.37): Team Lead đóng / trả lại / mở lại (`review`), mỗi lần là một dòng chỉ thêm
+  (bảng `postmortem_reviews`, migration 012), cùng advisory lock với `save`. `review_status` không lưu: tính lúc đọc
+  bằng `derive_review_status` (hàm thuần) từ trạng thái incident + revision mới nhất + lần review cuối. Vai trò kiểm
+  ở đây (không chỉ ở route); mọi kết quả có audit `postmortem.review`. Đóng rồi thì `save` bị chặn
+  (409 `POSTMORTEM_CLOSED`). Lưu / review ghi mốc timeline (`postmortem_saved`, `review_*`) và phát `incident.updated`.
 """
 
 from __future__ import annotations
@@ -27,13 +32,16 @@ from datetime import UTC, datetime
 from psycopg.types.json import Jsonb
 
 from src.models.audit import ACTION_INCIDENT_VIEW, AuditRecord, concerns_incident
-from src.models.incident import IncidentDetail
+from src.models.incident import Incident, IncidentDetail
 from src.models.postmortem import (
     ENDED_STATUSES,
     PostMortem,
     PostMortemMemory,
+    PostMortemReview,
     PostMortemSections,
     PostMortemUpdate,
+    ReviewRequest,
+    ReviewStatus,
     render_markdown,
 )
 from src.models.proposal import Proposal
@@ -41,6 +49,7 @@ from src.services.knowledge_guard import text_leaks
 
 POSTMORTEM_LOCK = 31303  # cạnh STATE_LOCK / AUDIT_LOCK của services/db.py
 ACTION_SAVE = "postmortem.save"
+ACTION_REVIEW = "postmortem.review"
 NONE = "_Không có._"
 
 STATUS_VI = {
@@ -263,13 +272,49 @@ def memory_leaks(sections: PostMortemSections, memory: PostMortemMemory | None) 
     return text_leaks(blob)
 
 
+# ---------------- review sau sự cố (G6-9) ----------------
+# Trạng thái review phải có để làm từng thao tác (ngoài ra: đóng cần incident `resolved` và đã có revision).
+REVIEW_FROM: dict[str, ReviewStatus] = {"close": "in_review", "return": "in_review", "reopen": "closed"}
+REVIEW_TIMELINE_KIND = {"close": "review_closed", "return": "review_returned", "reopen": "review_reopened"}
+REVIEW_VERB_VI = {"close": "đóng", "return": "trả lại", "reopen": "mở lại"}
+REVIEW_STATUS_VI: dict[str, str] = {
+    "not_ended": "incident chưa kết thúc",
+    "pending": "chờ SRE viết post-mortem",
+    "in_review": "chờ Team Lead review",
+    "changes_requested": "đã trả lại, chờ SRE sửa",
+    "closed": "đã đóng",
+}
+
+
+def derive_review_status(incident_status: str, latest_revision: int, last_action: str | None = None,
+                         last_action_revision: int | None = None) -> ReviewStatus:
+    """Hàm thuần: `review_status` từ trạng thái incident, revision mới nhất (0 = chưa lưu) và lần review cuối
+    (`action`, `revision` lúc review; None = chưa review)."""
+    if incident_status not in ENDED_STATUSES:
+        return "not_ended"
+    if latest_revision <= 0:
+        return "pending"
+    if last_action == "close":
+        return "closed"
+    if last_action == "return" and latest_revision <= (last_action_revision or 0):
+        return "changes_requested"
+    return "in_review"  # chưa review, review cuối là mở lại, hoặc trả lại nhưng SRE đã lưu revision mới hơn
+
+
+def _status_of(incident_status: str, latest_revision: int, reviews: list[PostMortemReview]) -> ReviewStatus:
+    last = reviews[-1] if reviews else None
+    return derive_review_status(incident_status, latest_revision, last.action if last else None,
+                                last.revision if last else None)
+
+
 # ---------------- lưu ----------------
 class MemoryStore:
-    """Revision trong bộ nhớ khi không có DB (một bản cho cả tiến trình)."""
+    """Revision + review trong bộ nhớ khi không có DB (một bản cho cả tiến trình)."""
 
     def __init__(self):
         self.lock = threading.Lock()
         self.revisions: dict[str, list[PostMortem]] = {}
+        self.reviews: dict[str, list[PostMortemReview]] = {}
 
 
 _PROCESS_MEMORY = MemoryStore()
@@ -288,13 +333,17 @@ class PostMortemService:
         self._clock = clock
 
     # ---- đọc ----
-    def _ended_incident(self, incident_id: str) -> IncidentDetail:
+    def _incident(self, incident_id: str) -> IncidentDetail:
         inc = self.incidents.get_incident(incident_id)
         if inc is None:
             raise PostMortemError(404, "NOT_FOUND", "incident không tồn tại")
         inc.proposals = self.proposals.list_for_incident(incident_id)
         if inc.proposals:  # đề xuất hết hạn tính lười có thể vừa đổi trạng thái incident
             inc.status = self.incidents.get_incident(incident_id).status
+        return inc
+
+    def _ended_incident(self, incident_id: str) -> IncidentDetail:
+        inc = self._incident(incident_id)
         if inc.status not in ENDED_STATUSES:
             raise PostMortemError(409, "INCIDENT_NOT_ENDED",
                                   f"Incident đang ở trạng thái {inc.status}, chỉ có post-mortem khi đã kết thúc")
@@ -310,11 +359,39 @@ class PostMortemService:
         inc = self._ended_incident(incident_id)
         if self.database is None:
             with self.memory.lock:
-                latest = self._latest(None, incident_id)
+                latest, reviews = self._latest(None, incident_id), self._reviews(None, incident_id)
         else:
             with self.database.transaction() as conn:
-                latest = self._latest(conn, incident_id)
-        return latest or self.draft(inc)
+                latest, reviews = self._latest(conn, incident_id), self._reviews(conn, incident_id)
+        pm = latest or self.draft(inc)
+        pm.review_status = _status_of(inc.status, latest.revision if latest else 0, reviews)
+        pm.reviews = reviews
+        return pm
+
+    def review_statuses(self, incidents: Iterable[Incident]) -> dict[str, ReviewStatus]:
+        """`review_status` của nhiều incident (G6-9, `GET /incidents`): MỘT truy vấn gộp cho các incident đã kết
+        thúc (revision mới nhất + review cuối); incident chưa kết thúc không cần đọc gì."""
+        incs = list(incidents)
+        ended = [i.id for i in incs if i.status in ENDED_STATUSES]
+        facts: dict[str, tuple[int, str | None, int | None]] = {}
+        if ended and self.database is None:
+            with self.memory.lock:
+                for iid in ended:
+                    revs, reviews = self.memory.revisions.get(iid), self.memory.reviews.get(iid)
+                    last = reviews[-1] if reviews else None
+                    facts[iid] = (revs[-1].revision if revs else 0, last.action if last else None,
+                                  last.revision if last else None)
+        elif ended:
+            with self.database.transaction() as conn:
+                rows = conn.execute(
+                    "SELECT i.id, COALESCE((SELECT max(p.revision) FROM postmortems p WHERE p.incident_id = i.id), 0), "
+                    "r.action, r.revision FROM unnest(%s::text[]) AS i(id) "
+                    "LEFT JOIN LATERAL (SELECT action, revision FROM postmortem_reviews pr "
+                    "WHERE pr.incident_id = i.id ORDER BY seq DESC LIMIT 1) r ON true",
+                    (ended,),
+                ).fetchall()
+            facts = {r[0]: (r[1], r[2], r[3]) for r in rows}
+        return {i.id: derive_review_status(i.status, *facts.get(i.id, (0, None, None))) for i in incs}
 
     def saved(self, incident_id: str) -> PostMortem | None:
         """Revision SRE đã lưu gần nhất, None nếu chưa lưu. Không dựng bản nháp (không đọc audit): cho chat tra nhiều
@@ -326,19 +403,27 @@ class PostMortemService:
             return self._latest(conn, incident_id)
 
     # ---- lưu ----
-    def save(self, incident_id: str, body: PostMortemUpdate, actor: str, role: str | None) -> PostMortem:
-        """Chỉ SRE. Lỗi: 403 ROLE_FORBIDDEN, 404, 409 INCIDENT_NOT_ENDED / POSTMORTEM_CONFLICT. Mọi kết quả có audit."""
+    def _write_tx(self):
+        """(transaction DB dưới POSTMORTEM_LOCK, khóa bộ nhớ): `save` và `review` dùng chung."""
         if self.database is not None:
-            tx, mem = self.database.transaction(POSTMORTEM_LOCK), nullcontext()
-        else:
-            tx, mem = nullcontext(), self.memory.lock
+            return self.database.transaction(POSTMORTEM_LOCK), nullcontext()
+        return nullcontext(), self.memory.lock
+
+    def save(self, incident_id: str, body: PostMortemUpdate, actor: str, role: str | None) -> PostMortem:
+        """Chỉ SRE. Lỗi: 403 ROLE_FORBIDDEN, 404, 409 INCIDENT_NOT_ENDED / POSTMORTEM_CLOSED / POSTMORTEM_CONFLICT,
+        422 KNOWLEDGE_LEAK. Mọi kết quả có audit."""
+        tx, mem = self._write_tx()
         with tx as conn, mem:
             try:
                 if role != "sre":
                     raise PostMortemError(403, "ROLE_FORBIDDEN", "Chỉ SRE được sửa và lưu post-mortem")
-                self._ended_incident(incident_id)
+                inc = self._ended_incident(incident_id)
                 latest = self._latest(conn, incident_id)
                 current = latest.revision if latest else 0
+                reviews = self._reviews(conn, incident_id)
+                if _status_of(inc.status, current, reviews) == "closed":
+                    raise PostMortemError(409, "POSTMORTEM_CLOSED",
+                                          "Post-mortem đã được Team Lead đóng review; muốn sửa thì Team Lead mở lại")
                 if body.base_revision != current:
                     raise PostMortemError(409, "POSTMORTEM_CONFLICT",
                                           f"Post-mortem đã được lưu ở revision {current} "
@@ -367,7 +452,67 @@ class PostMortemService:
                 "sha256": hashlib.sha256(pm.markdown.encode()).hexdigest(),
                 "memory": pm.memory.model_dump() if pm.memory else None,
             }, role=role)
+            self.incidents.add_timeline(incident_id, "postmortem_saved",
+                                        f"{actor} lưu post-mortem revision {pm.revision}")
+        pm.review_status = _status_of(inc.status, pm.revision, reviews)
+        pm.reviews = reviews
         return pm
+
+    # ---- review sau sự cố (G6-9) ----
+    def review(self, incident_id: str, req: ReviewRequest, actor: str, role: str | None) -> PostMortem:
+        """Chỉ Team Lead: đóng / trả lại / mở lại. Lỗi: 403 ROLE_FORBIDDEN, 404, 409 INCIDENT_NOT_RESOLVED (đóng khi
+        incident không `resolved`) / POSTMORTEM_NOT_SAVED (đóng khi chưa có revision) / INVALID_REVIEW_TRANSITION /
+        REVIEW_CONFLICT (`revision` khác revision mới nhất). Mọi kết quả có audit `postmortem.review`."""
+        tx, mem = self._write_tx()
+        with tx as conn, mem:
+            try:
+                if role != "lead":
+                    raise PostMortemError(403, "ROLE_FORBIDDEN", "Chỉ Team Lead được review post-mortem")
+                inc = self._incident(incident_id)
+                latest = self._latest(conn, incident_id)
+                current = latest.revision if latest else 0
+                reviews = self._reviews(conn, incident_id)
+                status = _status_of(inc.status, current, reviews)
+                verb = REVIEW_VERB_VI[req.action]
+                if req.action == "close" and inc.status != "resolved":
+                    raise PostMortemError(409, "INCIDENT_NOT_RESOLVED",
+                                          f"Incident đang ở trạng thái {inc.status}, chỉ đóng review khi đã resolved")
+                if req.action == "close" and latest is None:
+                    raise PostMortemError(409, "POSTMORTEM_NOT_SAVED",
+                                          "Chưa có post-mortem nào được SRE lưu, chưa đóng review được")
+                if status != REVIEW_FROM[req.action]:
+                    raise PostMortemError(409, "INVALID_REVIEW_TRANSITION",
+                                          f"Không {verb} được khi review đang ở {status} ({REVIEW_STATUS_VI[status]})")
+                if req.revision != current:
+                    raise PostMortemError(409, "REVIEW_CONFLICT",
+                                          f"Post-mortem đã có revision {current} (đang xem {req.revision}); "
+                                          "tải lại rồi review")
+                rv = PostMortemReview(seq=len(reviews) + 1, action=req.action, revision=current, reason=req.reason,
+                                      actor=actor, at=self._clock())
+                self._append_review(conn, incident_id, rv)
+            except PostMortemError as e:
+                self.audit.append(actor, ACTION_REVIEW, incident_id, "blocked",
+                                  {"code": e.code, "message": e.message, "incident_id": incident_id,
+                                   "action": req.action}, role=role)
+                e.audited = True
+                raise
+            reviews.append(rv)
+            new_status = _status_of(inc.status, current, reviews)
+            self.audit.append(actor, ACTION_REVIEW, incident_id, "ok", {
+                "incident_id": incident_id,
+                "action": rv.action,
+                "seq": rv.seq,
+                "revision": rv.revision,
+                "reason": rv.reason,
+                "review_status": new_status,
+            }, role=role)
+            message = f"{actor} {verb} review post-mortem (revision {rv.revision})"
+            if rv.reason:
+                message += f": {' '.join(rv.reason.split())[:200]}"
+            self.incidents.add_timeline(incident_id, REVIEW_TIMELINE_KIND[rv.action], message)
+        assert latest is not None  # trả lại / đóng cần in_review, mở lại cần closed: đều đã có revision
+        latest.review_status, latest.reviews = new_status, reviews
+        return latest
 
     # ---- kho: conn None = bộ nhớ (người gọi giữ memory.lock) ----
     def _latest(self, conn, incident_id: str) -> PostMortem | None:
@@ -385,6 +530,26 @@ class PostMortemService:
         return PostMortem(incident_id=incident_id, status="saved", revision=row[0], sections=sections,
                           markdown=render_markdown(incident_id, sections), generated_at=row[2], saved_by=row[3],
                           saved_at=row[4], memory=PostMortemMemory.model_validate(row[5]) if row[5] else None)
+
+    def _reviews(self, conn, incident_id: str) -> list[PostMortemReview]:
+        if conn is None:
+            return [r.model_copy() for r in self.memory.reviews.get(incident_id, [])]
+        rows = conn.execute(
+            "SELECT seq, action, revision, reason, actor, at FROM postmortem_reviews WHERE incident_id = %s "
+            "ORDER BY seq",
+            (incident_id,),
+        ).fetchall()
+        return [PostMortemReview(seq=r[0], action=r[1], revision=r[2], reason=r[3], actor=r[4], at=r[5]) for r in rows]
+
+    def _append_review(self, conn, incident_id: str, rv: PostMortemReview) -> None:
+        if conn is None:
+            self.memory.reviews.setdefault(incident_id, []).append(rv)
+            return
+        conn.execute(
+            "INSERT INTO postmortem_reviews (incident_id, seq, action, revision, reason, actor, at) "
+            "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (incident_id, rv.seq, rv.action, rv.revision, rv.reason, rv.actor, rv.at),
+        )
 
     def _append(self, conn, pm: PostMortem) -> None:
         if conn is None:

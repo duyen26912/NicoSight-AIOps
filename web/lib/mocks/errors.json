@@ -100,5 +100,35 @@
       "code": "POSTMORTEM_CONFLICT",
       "message": "Post-mortem đã được lưu ở revision 2 (đang sửa từ 1); tải lại rồi sửa tiếp"
     }
+  },
+  "POSTMORTEM_CLOSED": {
+    "error": {
+      "code": "POSTMORTEM_CLOSED",
+      "message": "Post-mortem đã được Team Lead đóng review; muốn sửa thì Team Lead mở lại"
+    }
+  },
+  "INCIDENT_NOT_RESOLVED": {
+    "error": {
+      "code": "INCIDENT_NOT_RESOLVED",
+      "message": "Incident đang ở trạng thái expired, chỉ đóng review khi đã resolved"
+    }
+  },
+  "POSTMORTEM_NOT_SAVED": {
+    "error": {
+      "code": "POSTMORTEM_NOT_SAVED",
+      "message": "Chưa có post-mortem nào được SRE lưu, chưa đóng review được"
+    }
+  },
+  "REVIEW_CONFLICT": {
+    "error": {
+      "code": "REVIEW_CONFLICT",
+      "message": "Post-mortem đã có revision 3 (đang xem 2); tải lại rồi review"
+    }
+  },
+  "INVALID_REVIEW_TRANSITION": {
+    "error": {
+      "code": "INVALID_REVIEW_TRANSITION",
+      "message": "Không đóng được khi review đang ở changes_requested (đã trả lại, chờ SRE sửa)"
+    }
   }
 }

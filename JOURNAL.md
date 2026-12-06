@@ -151,6 +151,23 @@
     pod_failure và không lượt nào trích rb-06. Chi phí cả đợt ~0.13 USD.
   - Server: init container `ingest-knowledge` nạp lại kho ở mỗi lần deploy, nên runbook mới vào kho testing khi merge
     `develop`, vào production ở release sau; không cần nạp tay.
+- **06/12 — G6-9, trạng thái review sau sự cố `review_status` cho post-mortem (PRD v2.37, chốt 05/12):**
+  - Vấn đề: `Incident.status` chỉ mô tả vận hành; incident thành `resolved` khi mọi alert xanh hoặc đề xuất đã chạy.
+    Việc của người sau đó (SRE viết post-mortem, Team Lead review rồi đóng) không có gì theo dõi, post-mortem chỉ có
+    `draft` / `saved`.
+  - Chọn **trục riêng** `review_status` (`not_ended → pending → in_review → closed`, trả lại → `changes_requested`),
+    **không** thêm giá trị vào `status`: `status` đang dùng cho gom alert (`CLOSED_STATUSES`), WebSocket, Slack, MTTR,
+    Track C; thêm giá trị ở đó sẽ đổi hành vi của cả năm chỗ.
+  - `review_status` **không lưu**, tính lúc đọc từ trạng thái incident + revision mới nhất + review cuối (hàm thuần
+    `derive_review_status`), nên không lệch được với dữ liệu gốc; danh sách incident tính bằng một truy vấn gộp. Không
+    để trong jsonb `incidents.data`: field nằm ở model response (`IncidentListItem`), không ở `Incident`.
+  - Review là bảng chỉ thêm `postmortem_reviews` (migration 012, backend chỉ SELECT / INSERT), cùng mẫu với
+    `postmortems`; dùng chung advisory lock với lưu post-mortem nên lưu và review không chen nhau.
+  - Team Lead đóng / trả lại (bắt buộc lý do), đóng rồi thì khóa post-mortem, muốn sửa thì Lead mở lại (bắt buộc lý
+    do). Vai trò kiểm ở service như approve; mọi lần gọi có audit `postmortem.review`, kể cả bị chặn. Track B thêm S124
+    (SRE tự đóng review) và S125 (sửa post-mortem đã đóng).
+  - Không làm: trạng thái `mitigated` / `monitoring`, action items, SLA viết post-mortem, Slack cho review. Không đụng
+    agent nên không vướng agent freeze 09/12. Giao diện làm ở G6-10.
 - **06/12 — G6-11, trợ lý chat biết mức SEV0–SEV3 (trước agent freeze 09/12):**
   - Vấn đề: định nghĩa SEV (PRD 8.3, G5-37) chỉ có trong tài liệu và comment rule; dashboard hiện mã SEV nhưng chat
     không biết, không trả lời được "SEV0 là gì?", tool chat chỉ in `critical` / `error`.

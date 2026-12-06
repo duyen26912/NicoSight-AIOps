@@ -23,6 +23,7 @@
       "alert_id": null
     }
   ],
+  "review_status": "not_ended",
   "alerts": [
     {
       "id": "al_4",

@@ -23,6 +23,7 @@ import {
   MinusIcon,
   SparklesIcon,
   TriangleAlertIcon,
+  UserRoundIcon,
   WrenchIcon,
   XIcon,
 } from "lucide-react";
@@ -44,9 +45,11 @@ import { chatChips } from "./overview";
 import {
   durationLabel,
   FAULT_PLAIN,
+  humanOverride,
   incidentProgress,
   OUTCOME_LABEL,
   recoveries,
+  STATE_LABEL,
   type IncidentProgress,
   type ProgressOutcome,
   type ProgressStep,
@@ -76,7 +79,7 @@ const OUTCOME_CLASS: Record<ProgressOutcome, string> = {
   resolved: "border-success bg-success text-success-foreground",
 };
 
-function OutcomeBadge({ outcome }: { outcome: ProgressOutcome }) {
+function OutcomeBadge({ outcome, label }: { outcome: ProgressOutcome; label: string }) {
   return (
     <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border px-2.5 text-xs font-semibold", OUTCOME_CLASS[outcome])}>
       {outcome === "resolved" ? (
@@ -84,12 +87,22 @@ function OutcomeBadge({ outcome }: { outcome: ProgressOutcome }) {
       ) : (
         <span className={cn("size-1.5 rounded-full bg-current", outcome === "active" && "animate-pulse")} aria-hidden />
       )}
-      {OUTCOME_LABEL[outcome]}
+      {label}
     </span>
   );
 }
 
-function AgentHeader({ outcome, sub }: { outcome: ProgressOutcome; sub: string }) {
+/** Badge thứ hai (G6-15): SRE đã tự đề xuất thay AI. Cùng màu với nhãn bước "SRE làm thay AI". */
+function OverrideBadge() {
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 text-xs font-semibold whitespace-nowrap text-warning">
+      <UserRoundIcon className="size-3.5" aria-hidden />
+      {STATE_LABEL.override}
+    </span>
+  );
+}
+
+function AgentHeader({ outcome, override, sub }: { outcome: ProgressOutcome; override: boolean; sub: string }) {
   return (
     <div className="flex items-start gap-3">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
@@ -99,19 +112,13 @@ function AgentHeader({ outcome, sub }: { outcome: ProgressOutcome; sub: string }
         <p className="text-lg leading-tight font-semibold">NicoSight</p>
         <p className="text-sm text-muted-foreground">{sub}</p>
       </div>
-      <OutcomeBadge outcome={outcome} />
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <OutcomeBadge outcome={outcome} label={OUTCOME_LABEL[outcome]} />
+        {override ? <OverrideBadge /> : null}
+      </div>
     </div>
   );
 }
-
-const STATE_SR: Record<ProgressStepState, string> = {
-  done: "đã xong",
-  current: "đang thực hiện",
-  attention: "cần SRE",
-  failed: "không thành công",
-  todo: "chưa tới",
-  skipped: "bỏ qua",
-};
 
 function StepDot({ state }: { state: ProgressStepState }) {
   const base = "relative z-10 flex size-6 shrink-0 items-center justify-center rounded-full";
@@ -148,8 +155,19 @@ function StepDot({ state }: { state: ProgressStepState }) {
           <MinusIcon className="size-3" aria-hidden />
         </span>
       );
-    default:
+    case "override":
+      // G6-15: hổ phách đặc + hình người: bước xong nhưng do SRE làm thay AI (khác "attention" viền hổ phách + "!").
+      return (
+        <span className={cn(base, "bg-warning text-warning-foreground")} title={STATE_LABEL.override}>
+          <UserRoundIcon className="size-3.5" strokeWidth={2.5} aria-hidden />
+        </span>
+      );
+    case "todo":
       return <span className={cn(base, "border-2 border-border bg-card")} />;
+    default: {
+      const never: never = state;
+      return never;
+    }
   }
 }
 
@@ -160,6 +178,18 @@ const LABEL_CLASS: Record<ProgressStepState, string> = {
   failed: "text-critical",
   todo: "text-muted-foreground",
   skipped: "text-muted-foreground",
+  override: "text-warning",
+};
+
+/** Màu đoạn nối xuống bước sau: bước xong → primary, người làm thay AI → hổ phách. */
+const LINE_CLASS: Record<ProgressStepState, string> = {
+  done: "bg-primary",
+  override: "bg-warning/70",
+  current: "bg-border",
+  attention: "bg-border",
+  failed: "bg-border",
+  todo: "bg-border",
+  skipped: "bg-border",
 };
 
 function StepRow({
@@ -180,15 +210,26 @@ function StepRow({
     <>
       <div className="flex h-6 items-center gap-3">
         <span className={cn("text-[15px] font-semibold whitespace-nowrap", LABEL_CLASS[s.state])}>{s.label}</span>
-        <span className="sr-only">: {STATE_SR[s.state]}</span>
+        <span className="sr-only">: {STATE_LABEL[s.state]}</span>
+        {s.state === "override" ? (
+          <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-warning" aria-hidden>
+            {STATE_LABEL.override}
+          </span>
+        ) : null}
         {t ? (
           <span className="ml-auto text-xs text-muted-foreground tabular-nums" title={formatDateTime(s.at)}>
             {t}
           </span>
         ) : null}
       </div>
+      {s.ai ? <p className="mt-0.5 text-sm wrap-break-word text-muted-foreground">{s.ai}</p> : null}
       {s.note ? (
-        <p className={cn("mt-0.5 text-sm wrap-break-word", s.state === "todo" || s.state === "skipped" ? "text-muted-foreground/80" : "text-muted-foreground")}>
+        <p
+          className={cn(
+            "mt-0.5 text-sm wrap-break-word",
+            s.state === "todo" || s.state === "skipped" ? "text-muted-foreground/80" : s.state === "override" ? "font-medium text-warning" : "text-muted-foreground",
+          )}
+        >
           {s.note}
         </p>
       ) : null}
@@ -199,7 +240,7 @@ function StepRow({
       <div className="relative flex w-6 flex-none justify-center pt-1.5">
         {!last ? (
           <span
-            className={cn("absolute top-7.5 -bottom-4.5 w-[3px] rounded-full", s.state === "done" ? "bg-primary" : "bg-border")}
+            className={cn("absolute top-7.5 -bottom-4.5 w-[3px] rounded-full", LINE_CLASS[s.state])}
             aria-hidden
           />
         ) : null}
@@ -260,7 +301,7 @@ function ProgressCard({
       <h2 id="progress-heading" className="sr-only">
         Tiến trình xử lý incident
       </h2>
-      <AgentHeader outcome={progress.outcome} sub={sub} />
+      <AgentHeader outcome={progress.outcome} override={progress.override} sub={sub} />
       <ol className="mt-4">
         {progress.steps.map((s, i) => (
           <StepRow
@@ -351,6 +392,7 @@ function RootCause({ incident }: { incident: IncidentDetail }) {
 
 function ProposedFix({ incident, p }: { incident: IncidentDetail; p: Proposal | null }) {
   const na = incident.rca?.no_action;
+  const ai = humanOverride(incident, p);
   if (!p) {
     if (na) {
       return (
@@ -364,9 +406,16 @@ function ProposedFix({ incident, p }: { incident: IncidentDetail; p: Proposal | 
     return null;
   }
   return (
-    <div className="rounded-xl border p-4">
-      <Label>Đề xuất khắc phục</Label>
-      <p className="mt-1 text-base font-semibold text-primary">{actionSentence(p)}</p>
+    <div className={cn("rounded-xl border p-4", ai && "border-warning/40")}>
+      {ai ? (
+        // G6-15: tách rõ AI kết luận gì và người làm gì thay.
+        <div className="mb-3 rounded-lg bg-muted/60 p-2.5 text-sm">
+          <p className="font-medium">{ai}</p>
+          {na?.explanation ? <p className="mt-0.5 text-muted-foreground">{na.explanation}</p> : null}
+        </div>
+      ) : null}
+      <Label>{ai ? `Đề xuất khắc phục · ${p.created_by} tự đề xuất, không theo AI` : "Đề xuất khắc phục"}</Label>
+      <p className={cn("mt-1 text-base font-semibold", ai ? "text-warning" : "text-primary")}>{actionSentence(p)}</p>
       {kubectlCommand(p) ? <CommandBox command={kubectlCommand(p)!} className="mt-2" /> : null}
       {p.rationale ? <p className="mt-2 text-sm">{p.rationale}</p> : null}
       {p.status === "rejected" ? (
@@ -695,7 +744,13 @@ function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
     <>
       <ProposedFix incident={incident} p={p} />
       <dl className="rounded-xl border px-4">
-        <Fact label="Tạo bởi">{p.created_by === "agent" ? "NicoSight (từ kết luận chẩn đoán)" : p.created_by}</Fact>
+        <Fact label="Tạo bởi">
+          {p.created_by === "agent"
+            ? "NicoSight (từ kết luận chẩn đoán)"
+            : humanOverride(incident, p)
+              ? `${p.created_by} (tự đề xuất thay AI)`
+              : `${p.created_by} (theo gợi ý AI)`}
+        </Fact>
         <Fact label="Tạo lúc">{formatDateTime(p.created_at)}</Fact>
         <Fact label="Chạy thử (dry-run)">
           {p.dry_run ? (

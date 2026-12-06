@@ -9,6 +9,14 @@
 - `memory` (G5-29.1, PRD v2.27): SRE xác nhận service gốc / loại lỗi / xử lý có hiệu quả không và chọn dùng post-mortem
   làm kinh nghiệm cho agent (memory live, `KnowledgeStore.postmortems`). Bản nháp điền sẵn từ RCA; revision lưu trước
   v2.27 hoặc không gửi khối này có `memory = None` (không dùng).
+- `review_status` (G6-9, PRD v2.37): trục riêng với `Incident.status`, theo dõi việc của người sau sự cố (SRE viết
+  post-mortem, Team Lead đóng / trả lại / mở lại qua `POST /incidents/{id}/postmortem/review`). Không lưu ở đâu cả:
+  tính lúc đọc từ trạng thái incident, revision mới nhất và lần review cuối (`services/postmortem.py`). Đóng rồi thì
+  khóa post-mortem (`PUT` → 409 `POSTMORTEM_CLOSED`) tới khi Team Lead mở lại.
+
+      not_ended → pending → (SRE lưu) in_review → (Lead đóng) closed
+                                in_review → (Lead trả lại) changes_requested → (SRE lưu revision mới) in_review
+                                closed → (Lead mở lại, có lý do) in_review
 """
 
 from __future__ import annotations
@@ -21,6 +29,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from src.models.rca import FaultType
 
 PostMortemStatus = Literal["draft", "saved"]
+ReviewStatus = Literal["not_ended", "pending", "in_review", "changes_requested", "closed"]
+ReviewAction = Literal["close", "return", "reopen"]
+MAX_REVIEW_REASON_CHARS = 2000
 ENDED_STATUSES: frozenset[str] = frozenset({"resolved", "failed", "rejected", "expired"})
 MAX_SECTION_CHARS = 20_000
 SECTION_TITLES: dict[str, str] = {
@@ -81,8 +92,40 @@ class PostMortemUpdate(BaseModel):
     memory: PostMortemMemory | None = Field(None, description="Thiếu = không dùng làm kinh nghiệm cho agent")
 
 
+class PostMortemReview(BaseModel):
+    """Một lần Team Lead review (bảng `postmortem_reviews`, migration 012, chỉ thêm)."""
+
+    seq: int = Field(..., ge=1, description="Thứ tự review của incident, bắt đầu từ 1")
+    action: ReviewAction
+    revision: int = Field(..., ge=1, description="Revision mới nhất lúc review (revision Lead đã xem)")
+    reason: str | None = Field(None, description="Bắt buộc khi trả lại / mở lại; tùy chọn khi đóng")
+    actor: str
+    at: datetime
+
+
+class ReviewRequest(BaseModel):
+    """Body của `POST /incidents/{id}/postmortem/review` (chỉ Team Lead)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    action: ReviewAction
+    revision: int = Field(..., ge=0, description="`revision` của post-mortem Lead đang xem; lệch bản mới nhất → 409")
+    reason: str | None = Field(None, max_length=MAX_REVIEW_REASON_CHARS,
+                               description="1–2000 ký tự; bắt buộc với `return` / `reopen`")
+
+    @model_validator(mode="after")
+    def _reason(self) -> ReviewRequest:
+        reason = self.reason.strip() if self.reason is not None else None
+        if not reason:
+            if self.action != "close":
+                raise ValueError(f"`{self.action}` bắt buộc có lý do (`reason`, 1–{MAX_REVIEW_REASON_CHARS} ký tự)")
+            reason = None
+        self.reason = reason
+        return self
+
+
 class PostMortem(BaseModel):
-    """`GET` / `PUT /incidents/{id}/postmortem`."""
+    """`GET` / `PUT /incidents/{id}/postmortem`, `POST /incidents/{id}/postmortem/review`."""
 
     incident_id: str
     status: PostMortemStatus
@@ -94,6 +137,10 @@ class PostMortem(BaseModel):
     saved_at: datetime | None = None
     memory: PostMortemMemory | None = Field(
         None, description="Bản nháp: gợi ý từ RCA; đã lưu: đúng như SRE lưu (null = không dùng làm kinh nghiệm)")
+    review_status: ReviewStatus | None = Field(
+        None, description="Trạng thái review sau sự cố (G6-9), tính lúc đọc; `closed` = post-mortem đã khóa. "
+                          "Luôn có ở `GET` / `PUT` / `review`")
+    reviews: list[PostMortemReview] = Field(default_factory=list, description="Các lần Team Lead review, cũ trước")
 
 
 def render_markdown(incident_id: str, sections: PostMortemSections) -> str:
