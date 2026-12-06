@@ -33,6 +33,8 @@ export const ACTION_LABEL: Record<string, string> = {
   "executor.run": "Thực thi",
   "incident.view": "Xem incident",
   "incident.commander": "Nhận / chuyển IC",
+  "postmortem.save": "Lưu post-mortem",
+  "postmortem.review": "Review post-mortem",
   "notification.send": "Gửi thông báo",
   "chaos.inject": "Tạo sự cố",
   "chaos.reset": "Gỡ sự cố",

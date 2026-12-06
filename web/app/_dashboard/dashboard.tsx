@@ -2,6 +2,7 @@
 
 // Trang Tổng quan: lời chào theo tài khoản + kỳ đang xem, khu KPI (kpi-row.tsx: Tổng Incidents + 4 thẻ 2 × 2),
 // "Cần Team Lead xử lý", xu hướng sự cố, chất lượng chẩn đoán AI, service bị ảnh hưởng + hoạt động.
+// G6-10: Team Lead có thêm hàng "Post-mortem cần review" (mọi thời gian, không theo ô Khoảng thời gian).
 // Unslop (26/11/2026): bỏ sparkline, số 0 đệm; điểm nhấn màu dồn vào biểu đồ.
 // Bổ sung theo benchmark (26/11/2026): hạn duyệt từng đề xuất (SAP Fiori
 // Worklist) · thứ tự khối theo vai trò: Team Lead thấy "Cần xử lý" trước, SRE thấy "Cần phân loại" + "Đề xuất cần
@@ -31,8 +32,9 @@ import { IncidentTrendChart, TrendLegend } from "./incident-chart";
 import { AiQualityCard } from "./insights";
 import { computeKpis, computeTotalTrend, type TotalRange } from "./kpi";
 import { KpiSection } from "./kpi-row";
+import { reviewQueue } from "./metrics";
 // TẠM ẨN: import { ActivityCard, ProposalApprovalsCard, TopServicesCard } from "./panels";
-import { ActivityCard, TopServicesCard } from "./panels";
+import { ActivityCard, PostMortemReviewCard, TopServicesCard } from "./panels";
 // TẠM ẨN: import { useIncidentDetails } from "./use-incident-details";
 
 const RANGES = Object.keys(RANGE_LABEL) as RangeKey[];
@@ -80,6 +82,8 @@ export function Dashboard() {
   const loading = !data && !error;
   const showAllTime = range === "all" ? undefined : () => setRange("all");
   const { user } = useAuth();
+  // G6-10: việc review post-mortem của Team Lead không phụ thuộc kỳ đang xem — còn chờ là còn hiện.
+  const reviews = useMemo(() => (data && user?.role === "lead" ? reviewQueue(data).items : null), [data, user?.role]);
   // TẠM ẨN (G5-44): dữ liệu chỉ phục vụ khối đề xuất theo vai trò.
   // const isSre = user?.role === "sre";
   // // Chi tiết cho nhóm nhỏ: incident chờ duyệt (hạn duyệt) + với SRE, ứng viên có đề xuất nháp / hết hạn.
@@ -187,6 +191,8 @@ export function Dashboard() {
             <ProposalApprovalsCard items={stats.pendingApprovals} details={details} ready={detailsReady} />
           )}
           */}
+
+          {reviews ? <PostMortemReviewCard items={reviews} now={stats.ref} /> : null}
 
           <div className="grid gap-4 xl:grid-cols-2">
             {/* Trống trong khoảng đang chọn → thao tác sửa: xem toàn bộ thời gian (spec F7). */}

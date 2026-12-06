@@ -1,10 +1,14 @@
 "use client";
 
 // Tab "Post-mortem" (G5-05, F10): bản tự sinh từ timeline / RCA / đề xuất / audit, SRE sửa 4 phần rồi lưu kèm
-// base_revision; Team Lead chỉ xem. 409 POSTMORTEM_CONFLICT (người khác vừa lưu): tải bản mới nhưng GIỮ chữ đang gõ.
+// base_revision; Team Lead không sửa. 409 POSTMORTEM_CONFLICT (người khác vừa lưu): tải bản mới nhưng GIỮ chữ đang gõ.
+// G6-10: review sau sự cố (postmortem-review.tsx) — Team Lead đóng / trả lại / mở lại; đã đóng thì khoá sửa
+// (PUT → 409 POSTMORTEM_CLOSED); 409 REVIEW_CONFLICT (SRE vừa lưu bản mới) → báo + tải lại. Incident đổi (WebSocket /
+// poll của màn chi tiết: có lần lưu / review mới) thì tự tải lại bản post-mortem, trừ khi đang sửa.
 import { ClipboardCheckIcon, FileClockIcon, PencilIcon, RefreshCwIcon, SaveIcon, TriangleAlertIcon } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
+import { ReviewStatusBadge } from "@/components/incident-badges";
 import { MarkdownLite } from "@/components/markdown-lite";
 import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -14,9 +18,9 @@ import { Textarea } from "@/components/ui/textarea";
 import { type ApiError } from "@/lib/api";
 import { formatDateTime } from "@/components/incident-display";
 import { useAuth } from "@/lib/auth";
-import type { IncidentDetail, PostMortem, PostMortemMemory, PostMortemSections } from "@/lib/types";
+import type { IncidentDetail, PostMortem, PostMortemMemory, PostMortemSections, ReviewAction } from "@/lib/types";
 
-import { getPostMortem, savePostMortem, toApiError } from "./detail-api";
+import { getPostMortem, reviewPostMortem, savePostMortem, toApiError } from "./detail-api";
 import {
   INCIDENT_NOT_ENDED,
   editableMemory,
@@ -24,21 +28,25 @@ import {
   memoryEqual,
   memoryServiceError,
   overLimitKeys,
+  POSTMORTEM_CLOSED,
   POSTMORTEM_CONFLICT,
+  REVIEW_CONFLICT,
   SECTION_KEYS,
   SECTION_LABEL,
   SECTION_MAX,
   sectionsEqual,
 } from "./postmortem";
 import { MemoryConfirmation, MemoryEditor } from "./postmortem-memory";
+import { ReviewBox } from "./postmortem-review";
 
 const NOT_ENDED_TEXT = "Chưa có post-mortem: incident chưa kết thúc.";
 
-/** Nhãn Bản nháp / Đã lưu + người sửa cuối + giờ lưu. */
+/** Nhãn Bản nháp / Đã lưu + review (Chờ review / Cần sửa / Đã đóng) + người sửa cuối + giờ lưu. */
 function StatusLine({ pm }: { pm: PostMortem }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <Badge variant={pm.status === "saved" ? "secondary" : "outline"}>{pm.status === "saved" ? "Đã lưu" : "Bản nháp"}</Badge>
+      {pm.review_status !== "pending" ? <ReviewStatusBadge status={pm.review_status} /> : null}
       {pm.status === "saved" && pm.saved_by ? (
         <span>
           Sửa lần cuối bởi <span className="font-medium text-foreground">{pm.saved_by}</span>
@@ -106,10 +114,17 @@ function EditView({
   );
 }
 
-export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
+/** Dấu hiệu post-mortem vừa đổi ở phía server: review_status + số mốc lưu / review trên timeline của incident. */
+function postMortemVersion(incident: IncidentDetail): string {
+  const n = incident.timeline.filter((e) => e.kind === "postmortem_saved" || e.kind.startsWith("review_")).length;
+  return `${incident.review_status ?? "-"}|${n}`;
+}
+
+export function PostMortemPanel({ incident, onRefresh }: { incident: IncidentDetail; onRefresh?: () => void }) {
   const { user } = useAuth();
-  const canEdit = user?.role === "sre";
+  const isSre = user?.role === "sre";
   const ended = isIncidentEnded(incident.status);
+  const version = postMortemVersion(incident);
 
   const [pm, setPm] = useState<PostMortem | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -121,6 +136,13 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   /** Bản mới do người khác lưu, hiện bên cạnh chữ của bạn sau khi gặp 409. */
   const [conflict, setConflict] = useState<PostMortem | null>(null);
+  /** G6-10: thông báo sau 409 REVIEW_CONFLICT (đã tải lại bản mới nhất). */
+  const [reviewNotice, setReviewNotice] = useState<string | null>(null);
+  // Đang sửa thì không tự tải lại: lần Lưu phải dùng đúng revision đang sửa để backend báo 409 nếu ai đó vừa lưu.
+  const editingRef = useRef(false);
+  useEffect(() => {
+    editingRef.current = editing;
+  }, [editing]);
 
   const load = useCallback(async () => {
     try {
@@ -140,9 +162,12 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
 
   useEffect(() => {
     if (!ended) return;
-    const t = setTimeout(() => void load(), 0); // trong callback hẹn giờ: tránh setState đồng bộ trong effect
+    // trong callback hẹn giờ: tránh setState đồng bộ trong effect. `version` đổi (có lần lưu / review mới) → tải lại.
+    const t = setTimeout(() => {
+      if (!editingRef.current) void load();
+    }, 0);
     return () => clearTimeout(t);
-  }, [ended, load]);
+  }, [ended, load, version]);
 
   if (!ended || error?.code === INCIDENT_NOT_ENDED) {
     return (
@@ -178,7 +203,11 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
     );
   }
 
+  const closed = pm.review_status === "closed";
+  const canEdit = isSre && !closed;
+
   const startEdit = () => {
+    setReviewNotice(null);
     setValues({ ...pm.sections });
     setMemory(editableMemory(pm));
     setSaveError(null);
@@ -197,7 +226,7 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
   const memoryChanged = normalizedMemory !== null && !memoryEqual(normalizedMemory, editableMemory(pm));
   const dirty = editing && values !== null && (pm.status === "draft" || !sectionsEqual(values, pm.sections) || memoryChanged);
   const tooLong = values ? overLimitKeys(values).length > 0 : false;
-  const canSave = dirty && !tooLong && !!normalizedMemory && !memoryServiceError(normalizedMemory);
+  const canSave = dirty && !closed && !tooLong && !!normalizedMemory && !memoryServiceError(normalizedMemory);
 
   const save = async () => {
     if (!values || !canSave || saving) return;
@@ -214,6 +243,7 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
       setValues(null);
       setMemory(null);
       setConflict(null);
+      onRefresh?.(); // review_status, tiến trình, timeline của incident đổi theo
     } catch (e) {
       const err = toApiError(e);
       if (err.code === POSTMORTEM_CONFLICT) {
@@ -225,6 +255,14 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
         } catch (e2) {
           setSaveError(toApiError(e2).message);
         }
+      } else if (err.code === POSTMORTEM_CLOSED) {
+        // Team Lead vừa đóng review: tải bản mới (khoá), giữ chữ đang gõ để chép ra nếu cần.
+        setSaveError("Team Lead vừa đóng review nên post-mortem đã khoá, bản của bạn chưa được lưu. Cần Team Lead mở lại mới sửa được.");
+        try {
+          setPm(await getPostMortem(incident.id));
+        } catch {
+          // giữ thông báo trên; bấm Tải lại sau
+        }
       } else if (err.code === "KNOWLEDGE_LEAK") {
         setSaveError("Nội dung nhắc tới dữ liệu đánh giá. Hãy sửa nội dung hoặc bỏ chọn dùng làm kinh nghiệm rồi lưu lại.");
       } else {
@@ -232,6 +270,30 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
       }
     } finally {
       setSaving(false);
+    }
+  };
+
+  const submitReview = async (action: ReviewAction, reason: string | null, revision: number): Promise<string | null> => {
+    try {
+      setPm(await reviewPostMortem(incident.id, { action, revision, reason }));
+      setReviewNotice(null);
+      onRefresh?.();
+      return null;
+    } catch (e) {
+      const err = toApiError(e);
+      if (err.code !== REVIEW_CONFLICT) return err.message;
+      // SRE vừa lưu bản mới: không review mù trên bản cũ — tải lại, đóng hộp thoại, báo để Team Lead đọc lại.
+      try {
+        const latest = await getPostMortem(incident.id);
+        setPm(latest);
+        setReviewNotice(
+          `${latest.saved_by ?? "SRE"} vừa lưu phiên bản ${latest.revision} trong lúc bạn xem. Đã tải bản mới nhất, hãy đọc lại rồi review.`,
+        );
+      } catch (e2) {
+        return toApiError(e2).message;
+      }
+      onRefresh?.();
+      return null;
     }
   };
 
@@ -267,12 +329,20 @@ export function PostMortemPanel({ incident }: { incident: IncidentDetail }) {
         </div>
       </div>
 
-      {!canEdit ? (
+      {!isSre ? (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ClipboardCheckIcon className="size-3.5" aria-hidden />
-          Chỉ SRE được sửa post-mortem; Team Lead chỉ xem.
+          Chỉ SRE được sửa post-mortem; Team Lead review (đóng / trả lại / mở lại).
         </p>
       ) : null}
+
+      {reviewNotice ? (
+        <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">
+          {reviewNotice}
+        </p>
+      ) : null}
+
+      <ReviewBox pm={pm} incidentStatus={incident.status} role={user?.role} disabled={loading || editing} onSubmit={submitReview} />
 
       {saveError ? (
         <p role="alert" className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-sm text-critical">

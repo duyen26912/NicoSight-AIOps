@@ -13,6 +13,7 @@ import type {
   ProposalAction,
   ProposalStatus,
   RemediationEffect,
+  ReviewStatus,
   Severity,
   StepStatus,
 } from "@/lib/types";
@@ -40,6 +41,15 @@ export const PROPOSAL_STATUS_VI: Record<ProposalStatus, string> = {
   expired: "Hết hạn",
   rolled_back: "Đã hoàn tác",
   escalated: "Chuyển cấp trên",
+};
+
+/** Trạng thái review post-mortem sau sự cố (G6-9, src/models/postmortem.py): trục riêng, không thay trạng thái incident. */
+export const REVIEW_STATUS_VI: Record<ReviewStatus, string> = {
+  not_ended: "Chưa kết thúc",
+  pending: "Chờ post-mortem",
+  in_review: "Chờ review",
+  changes_requested: "Cần sửa",
+  closed: "Đã đóng",
 };
 
 /**
@@ -113,6 +123,11 @@ export const TIMELINE_VI: Record<string, string> = {
   incident_resolved: "Incident đã xử lý",
   commander_assigned: "Nhận Incident Commander",
   commander_transferred: "Chuyển Incident Commander",
+  // G6-9: post-mortem + review sau sự cố
+  postmortem_saved: "Lưu post-mortem",
+  review_closed: "Đóng review post-mortem",
+  review_returned: "Trả lại post-mortem",
+  review_reopened: "Mở lại review post-mortem",
 };
 
 export const TIMELINE_CATEGORY_VI = {

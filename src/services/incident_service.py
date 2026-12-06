@@ -329,6 +329,17 @@ class IncidentService:
                 self._notice(status, inc, message)
             return True
 
+    def add_timeline(self, incident_id: str, kind: str, message: str) -> bool:
+        """Ghi một mốc timeline không đổi trạng thái + phát `incident.updated` (G6-9: post-mortem lưu / review).
+        Gọi trong transaction của người gọi thì cùng commit / rollback với nó. False khi incident không tồn tại."""
+        with self._state():
+            inc = self._incidents.get(incident_id)
+            if inc is None:
+                return False
+            inc.timeline.append(TimelineEvent(kind=kind, message=message))
+            self._emit("incident.updated", incident_id)
+            return True
+
     # ---------------- Incident Commander (G5-21) ----------------
     def transaction(self):
         """Transaction (DB: advisory STATE_LOCK) để tầng HITL kiểm luật + đổi IC + ghi audit nguyên tử; không DB: no-op

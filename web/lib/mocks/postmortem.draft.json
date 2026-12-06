@@ -17,5 +17,7 @@
     "service": "cartservice",
     "fault_type": "pod_failure",
     "remediation": "effective"
-  }
+  },
+  "review_status": "pending",
+  "reviews": []
 }

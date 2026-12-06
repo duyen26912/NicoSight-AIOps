@@ -11,6 +11,8 @@
 //   - proposal_expired · execution_finished · incident_resolved → Hệ thống (backend tự sinh, không do người).
 //   - commander_assigned (G5-21) → IC hiện tại khi `commander_since` khớp mốc (≤ 30 s); commander_transferred → để
 //     trống (người chuyển chỉ có trong audit, mục Hoạt động).
+//   - postmortem_saved · review_closed / returned / reopened (G6-9) → để trống: người lưu / review có trong audit
+//     (mục Hoạt động) và trong `message`, không tách từ câu chữ. Review của Team Lead xếp nhóm "Phê duyệt".
 import { ACTOR_VI, TIMELINE_CATEGORY_VI, TIMELINE_VI } from "@/lib/i18n";
 import type { IncidentDetail, Proposal, TimelineEvent } from "@/lib/types";
 
@@ -36,11 +38,12 @@ export function categoryOf(kind: string): TimelineCategory {
     kind === "proposal_approved" ||
     kind === "proposal_rejected" ||
     kind === "commander_assigned" ||
-    kind === "commander_transferred"
+    kind === "commander_transferred" ||
+    kind.startsWith("review_")
   ) {
     return "approval";
   }
-  return "system"; // incident_opened / incident_resolved / proposal_expired / execution_finished / kind lạ
+  return "system"; // incident_opened / incident_resolved / proposal_expired / execution_finished / postmortem_saved / kind lạ
 }
 
 export interface TimelineRow {

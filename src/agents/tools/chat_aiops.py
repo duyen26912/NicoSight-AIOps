@@ -13,13 +13,14 @@ from typing import get_args
 
 from src.agents.tools.chat_tools import ChatContext, ChatTool, register
 from src.agents.tools.observability import Param, ToolArgError
-from src.models.incident import IncidentStatus, Severity
+from src.models.incident import SEV_SEVERITY, IncidentStatus, Severity, sev_label
 
 INCIDENT_ID = re.compile(r"^inc-[a-z0-9]{1,40}$")
 _INC = Param("string", "ID incident, dạng inc-xxxxxxxxxx (xem list_incidents)", required=True)
 _STATUS = tuple(get_args(IncidentStatus))
 OPEN = "open"  # mọi trạng thái trừ resolved (incident còn nhận alert / còn việc phải làm)
 _SEVERITY = tuple(get_args(Severity))
+_SEV_CODES = tuple(SEV_SEVERITY)  # SEV0..SEV3: mã dashboard hiện (G6-11)
 
 
 def _ts(at: datetime | None) -> str:
@@ -40,6 +41,7 @@ def _one_line(text: str, limit: int = 200) -> str:
 # ---------------- incident ----------------
 def _list_incidents(ctx: ChatContext, status: str | None = None, service: str | None = None,
                     severity: str | None = None, limit: int = 10) -> str:
+    severity = SEV_SEVERITY.get(severity or "", severity)
     if status == OPEN:
         incs = [i for i in ctx.incidents().list_incidents(None, service, severity) if i.status != "resolved"]
     else:
@@ -50,7 +52,7 @@ def _list_incidents(ctx: ChatContext, status: str | None = None, service: str | 
     for i in incs[:limit]:
         rc = f"root cause {i.root_cause} ({i.confidence})" if i.root_cause else \
             ("Uncertain" if i.confidence == "uncertain" else "chưa có kết luận")
-        lines.append(f"- {i.id} · {i.status} · {i.severity} · service có alert: {', '.join(i.services) or '-'} · "
+        lines.append(f"- {i.id} · {i.status} · {sev_label(i.severity)} · service có alert: {', '.join(i.services) or '-'} · "
                      f"{rc} · mở {_ts(i.opened_at)} · {len(i.alert_ids)} alert")
     return "\n".join(lines)
 
@@ -60,13 +62,13 @@ def _get_incident(ctx: ChatContext, incident_id: str) -> str:
     if inc is None:
         raise ToolArgError(f"không có incident {incident_id}")
     proposals = ctx.proposals().list_for_incident(incident_id)
-    out = [f"Incident {inc.id} (trang /incidents/{inc.id}): {inc.status}, severity {inc.severity}, "
+    out = [f"Incident {inc.id} (trang /incidents/{inc.id}): {inc.status}, mức {sev_label(inc.severity)}, "
            f"mở {_ts(inc.opened_at)}, kết thúc {_ts(inc.resolved_at)}, service có alert: {', '.join(inc.services) or '-'}"]
     # G5-34: ai đang xử lý (IC, G5-21)
     out.append(f"Incident Commander: {inc.commander} (nhận từ {_ts(inc.commander_since)})" if inc.commander
                else "Incident Commander: chưa có người nhận")
     out.append(f"Alert ({len(inc.alerts)}):")
-    out += [f"- {a.name} · {a.service or '-'} · {a.severity} · {a.status} · từ {_ts(a.starts_at)} · "
+    out += [f"- {a.name} · {a.service or '-'} · {sev_label(a.severity)} · {a.status} · từ {_ts(a.starts_at)} · "
             f"{_one_line(a.summary, 160)}" for a in inc.alerts[:10]]
     rca = inc.rca
     if rca is None:
@@ -152,7 +154,7 @@ def _list_active_alerts(ctx: ChatContext, service: str | None = None, limit: int
     if not alerts:
         return "Không có alert nào đang firing" + (f" cho {service}." if service else ".")
     lines = [f"{len(alerts)} alert đang firing, hiện {min(limit, len(alerts))}:"]
-    lines += [f"- {a.name} · {a.service or '-'} · {a.severity} · từ {_ts(a.starts_at)} · incident {a.incident_id or '-'}"
+    lines += [f"- {a.name} · {a.service or '-'} · {sev_label(a.severity)} · từ {_ts(a.starts_at)} · incident {a.incident_id or '-'}"
               f" · {_one_line(a.summary, 160)}" for a in alerts[:limit]]
     return "\n".join(lines)
 
@@ -360,11 +362,11 @@ def _find_similar_incidents(ctx: ChatContext, incident_id: str, limit: int = 5) 
 
 
 register(ChatTool(
-    "list_incidents", "Danh sách incident (mới nhất trước): trạng thái, severity, service có alert, root cause.",
+    "list_incidents", "Danh sách incident (mới nhất trước): trạng thái, mức (SEV0–SEV3), service có alert, root cause.",
     {"status": Param("string", "Lọc theo trạng thái; `open` = mọi incident chưa resolved (đang mở)",
                      enum=(OPEN, *_STATUS)),
      "service": Param("string", "Lọc theo service có alert hoặc root cause"),
-     "severity": Param("string", "Lọc theo severity", enum=_SEVERITY),
+     "severity": Param("string", "Lọc theo mức: mã SEV0–SEV3 hoặc giá trị API", enum=(*_SEV_CODES, *_SEVERITY)),
      "limit": Param("integer", "Số incident tối đa", minimum=1, maximum=30)},
     _list_incidents))
 register(ChatTool(

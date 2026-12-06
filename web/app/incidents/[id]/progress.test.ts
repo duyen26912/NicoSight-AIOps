@@ -4,7 +4,7 @@ import { actionSentence, FAULT_TYPE_LABEL, kubectlCommand } from "@/components/i
 import { mocks } from "@/lib/mocks";
 import type { IncidentDetail, Proposal } from "@/lib/types";
 
-import { durationLabel, FAULT_PLAIN, incidentProgress, recoveries, type ProgressStepKey } from "./progress";
+import { durationLabel, FAULT_PLAIN, incidentProgress, recoveries, reviewStep, type ProgressStepKey } from "./progress";
 
 const clone = (d: IncidentDetail): IncidentDetail => JSON.parse(JSON.stringify(d));
 const pending = () => clone(mocks.incidentById["inc-7f3a9c21d0"]);
@@ -15,6 +15,7 @@ const resolved = () => clone(mocks.incidentById["inc-9a0b1c2d3e"]);
 
 const states = (d: IncidentDetail) => Object.fromEntries(incidentProgress(d).steps.map((s) => [s.key, s.state]));
 const note = (d: IncidentDetail, k: ProgressStepKey) => incidentProgress(d).steps.find((s) => s.key === k)?.note;
+const ai = (d: IncidentDetail, k: ProgressStepKey) => incidentProgress(d).steps.find((s) => s.key === k)?.ai;
 
 function withProposal(d: IncidentDetail, patch: Partial<Proposal>): IncidentDetail {
   d.proposals = [{ ...d.proposals[0], ...patch }];
@@ -24,7 +25,7 @@ function withProposal(d: IncidentDetail, patch: Partial<Proposal>): IncidentDeta
 describe("incidentProgress", () => {
   it("chờ Team Lead duyệt: 3 bước xong, đang ở Duyệt", () => {
     const d = pending();
-    expect(states(d)).toEqual({ detect: "done", diagnose: "done", propose: "done", approve: "current", remediate: "todo" });
+    expect(states(d)).toEqual({ detect: "done", diagnose: "done", propose: "done", approve: "current", remediate: "todo", review: "todo" });
     const pr = incidentProgress(d);
     expect(pr.focus).toBe("approve");
     expect(pr.outcome).toBe("active");
@@ -45,7 +46,7 @@ describe("incidentProgress", () => {
     d.rca = null;
     d.proposals = [];
     d.status = "diagnosing";
-    expect(states(d)).toEqual({ detect: "done", diagnose: "current", propose: "todo", approve: "todo", remediate: "todo" });
+    expect(states(d)).toEqual({ detect: "done", diagnose: "current", propose: "todo", approve: "todo", remediate: "todo", review: "todo" });
     expect(incidentProgress(d).focus).toBe("diagnose");
   });
 
@@ -60,8 +61,11 @@ describe("incidentProgress", () => {
     const d = uncertain();
     d.proposals = [{ ...pending().proposals[0], incident_id: d.id, created_by: "sre2", status: "draft", requester: null }];
     expect(states(d).diagnose).toBe("done");
-    expect(note(d, "propose")).toContain("sre2 tạo");
+    expect(states(d).propose).toBe("override");
+    expect(ai(d, "propose")).toBe("AI chưa kết luận (chưa đủ bằng chứng)");
+    expect(note(d, "propose")).toBe("→ sre2 tự đề xuất: Khởi động lại paymentservice");
     expect(incidentProgress(d).focus).toBe("approve");
+    expect(incidentProgress(d).override).toBe(true);
   });
 
   it("no_action: dừng ở Đề xuất", () => {
@@ -71,6 +75,64 @@ describe("incidentProgress", () => {
     expect(note(d, "propose")).toMatch(/^Không có thao tác an toàn/);
   });
 
+  it("đề xuất do agent tạo: Đề xuất xanh, không có dòng AI riêng", () => {
+    const pr = incidentProgress(pending());
+    expect(pr.steps.find((s) => s.key === "propose")).toMatchObject({ state: "done", ai: null });
+    expect(pr.override).toBe(false);
+  });
+
+  it("G6-15: AI no_action, SRE tự đề xuất rồi chạy xong → override + badge riêng", () => {
+    const d = noAction();
+    d.proposals = [
+      {
+        ...resolved().proposals[0],
+        incident_id: d.id,
+        target: "productcatalogservice",
+        created_by: "sre1",
+        requester: "sre1",
+        approver: "lead1",
+        status: "executed",
+      },
+    ];
+    d.status = "resolved";
+    d.resolved_at = "2026-11-20T03:50:00Z";
+    const pr = incidentProgress(d);
+    // review_status của fixture còn "not_ended" (trước khi đổi status) → không đoán: bước review để "chưa tới".
+    expect(states(d)).toEqual({ detect: "done", diagnose: "done", propose: "override", approve: "done", remediate: "done", review: "todo" });
+    expect(ai(d, "propose")).toBe("AI: không có thao tác an toàn · chuyển cho team platform / network");
+    expect(note(d, "propose")).toBe("→ sre1 tự đề xuất: Khởi động lại productcatalogservice");
+    expect(pr.outcome).toBe("resolved");
+    expect(pr.override).toBe(true); // badge 1 "Đã xử lý" + badge 2 "SRE làm thay AI"
+    expect(pr.focus).toBeNull();
+  });
+
+  it("G6-15: AI gợi ý khác thao tác SRE tự tạo → override, ghi gợi ý của AI", () => {
+    const d = withProposal(pending(), { action: "scale", replicas: 3, previous_replicas: 1, created_by: "sre1" });
+    expect(d.rca?.recommendation?.action).toBe("rollout_restart");
+    expect(states(d).propose).toBe("override");
+    expect(ai(d, "propose")).toBe("AI gợi ý: Khởi động lại paymentservice");
+    expect(note(d, "propose")).toBe("→ sre1 tự đề xuất: Đổi paymentservice từ 1 lên 3 replica");
+    expect(incidentProgress(d).override).toBe(true);
+  });
+
+  it("G6-15: SRE tự tạo đúng thao tác AI gợi ý → vẫn xanh, chỉ ghi người tạo", () => {
+    const d = withProposal(pending(), { created_by: "sre1" });
+    expect(states(d).propose).toBe("done");
+    expect(ai(d, "propose")).toBeNull();
+    expect(note(d, "propose")).toBe("Khởi động lại paymentservice · sre1 tạo theo gợi ý AI");
+    expect(incidentProgress(d).override).toBe(false);
+  });
+
+  it("G6-15: alert tự hết trước khi chạy đề xuất của SRE → vẫn có badge SRE làm thay AI (SRE đã đề xuất thay AI)", () => {
+    const d = noAction();
+    d.proposals = [{ ...pending().proposals[0], incident_id: d.id, created_by: "sre1", status: "expired" }];
+    d.status = "resolved";
+    const pr = incidentProgress(d);
+    expect(states(d).propose).toBe("override");
+    expect(pr.outcome).toBe("resolved");
+    expect(pr.override).toBe(true);
+  });
+
   it("đang thực thi", () => {
     const d = withProposal(pending(), { status: "executing", approver: "lead1", decided_at: "2026-11-20T02:04:00Z" });
     d.status = "executing";
@@ -78,9 +140,10 @@ describe("incidentProgress", () => {
     expect(note(d, "approve")).toBe("lead1 duyệt");
   });
 
-  it("đã xử lý bằng thao tác: mọi bước xong", () => {
+  it("đã xử lý bằng thao tác: mọi bước xử lý xong, post-mortem chờ review không đổi focus / badge", () => {
     const pr = incidentProgress(resolved());
-    expect(pr.steps.every((s) => s.state === "done")).toBe(true);
+    expect(pr.steps.filter((s) => s.key !== "review").every((s) => s.state === "done")).toBe(true);
+    expect(states(resolved()).review).toBe("current"); // fixture: SRE đã lưu, in_review
     expect(pr.focus).toBeNull();
     expect(pr.outcome).toBe("resolved");
   });
@@ -172,5 +235,59 @@ describe("kubectlCommand", () => {
   it("thiếu thông tin → null (không bịa lệnh)", () => {
     expect(kubectlCommand({ ...base, action: "delete_pod", pod: null })).toBeNull();
     expect(kubectlCommand({ ...base, action: "scale" })).toBeNull();
+  });
+});
+
+describe("bước Post-mortem / Review (G6-10)", () => {
+  const ev = (kind: string, at: string) => ({ at, kind, message: kind, alert_id: null });
+  const step = (d: IncidentDetail) => reviewStep(d);
+
+  it("là bước thứ 6, sau Khắc phục", () => {
+    expect(incidentProgress(pending()).steps.map((s) => s.key)).toEqual(["detect", "diagnose", "propose", "approve", "remediate", "review"]);
+  });
+
+  it("incident chưa kết thúc: chưa tới", () => {
+    expect(step(pending())).toMatchObject({ state: "todo", note: null, at: null });
+  });
+
+  it("chờ SRE viết: cần SRE, nhưng không thành bước hiện tại / không đổi badge", () => {
+    const d = resolved();
+    d.review_status = "pending";
+    expect(step(d)).toMatchObject({ state: "attention", note: "Chờ SRE viết và lưu post-mortem" });
+    expect(incidentProgress(d).focus).toBeNull();
+    expect(incidentProgress(d).outcome).toBe("resolved");
+  });
+
+  it("chờ review: mốc là lần lưu gần nhất; sau khi mở lại thì ghi mở lại", () => {
+    const d = resolved();
+    d.timeline.push(ev("postmortem_saved", "2026-11-20T02:00:00Z"), ev("postmortem_saved", "2026-11-20T02:30:00Z"));
+    expect(step(d)).toMatchObject({ state: "current", at: "2026-11-20T02:30:00Z", note: "SRE đã lưu · chờ Team Lead review" });
+    d.timeline.push(ev("review_closed", "2026-11-20T03:00:00Z"), ev("review_reopened", "2026-11-20T03:10:00Z"));
+    expect(step(d)).toMatchObject({ state: "current", at: "2026-11-20T03:10:00Z", note: "Team Lead mở lại · chờ review" });
+  });
+
+  it("bị trả lại: cần SRE sửa; đã đóng: xong, mốc là lần đóng", () => {
+    const d = resolved();
+    d.review_status = "changes_requested";
+    d.timeline.push(ev("review_returned", "2026-11-20T02:40:00Z"));
+    expect(step(d)).toMatchObject({ state: "attention", at: "2026-11-20T02:40:00Z" });
+    d.review_status = "closed";
+    d.timeline.push(ev("review_closed", "2026-11-20T03:00:00Z"));
+    expect(step(d)).toMatchObject({ state: "done", at: "2026-11-20T03:00:00Z", note: "Team Lead đã đóng review" });
+  });
+
+  it("incident thất bại vẫn có review; outcome chỉ tính các bước xử lý", () => {
+    const d = withProposal(pending(), { status: "rolled_back", approver: "lead1" });
+    d.status = "failed";
+    d.review_status = "changes_requested";
+    expect(states(d)).toMatchObject({ remediate: "failed", review: "attention" });
+    expect(incidentProgress(d).outcome).toBe("failed");
+    expect(incidentProgress(d).focus).toBe("remediate");
+  });
+
+  it("backend không gửi review_status: không đoán", () => {
+    const d = resolved();
+    d.review_status = null;
+    expect(step(d)).toMatchObject({ state: "todo", note: "Chưa có trạng thái review" });
   });
 });

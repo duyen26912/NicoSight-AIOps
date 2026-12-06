@@ -17,5 +17,16 @@
     "service": null,
     "fault_type": null,
     "remediation": "unknown"
-  }
+  },
+  "review_status": "changes_requested",
+  "reviews": [
+    {
+      "seq": 1,
+      "action": "return",
+      "revision": 2,
+      "reason": "Phần nguyên nhân gốc còn trống, bổ sung bằng chứng từ log frontend trước khi đóng",
+      "actor": "lead1",
+      "at": "2026-11-18T16:50:00Z"
+    }
+  ]
 }

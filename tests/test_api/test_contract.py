@@ -40,7 +40,7 @@ from src.models.finops import (
     UsageTotals,
     UserChatCost,
 )
-from src.models.incident import Alert, Incident, IncidentDetail
+from src.models.incident import Alert, Incident, IncidentDetail, IncidentListItem
 from src.models.knowledge import (
     KnowledgeSummary,
     PostMortemMemoryItem,
@@ -56,7 +56,14 @@ from src.models.knowledge import (
     SourceStats,
     TrainBucket,
 )
-from src.models.postmortem import PostMortem, PostMortemMemory, PostMortemSections, PostMortemUpdate
+from src.models.postmortem import (
+    PostMortem,
+    PostMortemMemory,
+    PostMortemReview,
+    PostMortemSections,
+    PostMortemUpdate,
+    ReviewRequest,
+)
 from src.models.proposal import BlastRadius, Proposal, ProposalCreate
 from src.models.rca import Evidence, NoAction, RCAResult, Recommendation, Suspect
 from src.models.schemas import ChatIncidentRef, ChatRequest
@@ -78,6 +85,7 @@ MVP_ENDPOINTS = {
     ("post", "/api/v1/incidents/{incident_id}/diagnose"),
     ("get", "/api/v1/incidents/{incident_id}/postmortem"),
     ("put", "/api/v1/incidents/{incident_id}/postmortem"),
+    ("post", "/api/v1/incidents/{incident_id}/postmortem/review"),  # G6-9
     ("post", "/api/v1/incidents/{incident_id}/proposals"),
     ("get", "/api/v1/proposals/{proposal_id}"),
     ("get", "/api/v1/incidents/{incident_id}/context"),
@@ -258,6 +266,9 @@ TS_TO_MODEL = {
     "RunbookSection": RunbookSection,
     "RunbookDetail": RunbookDetail,
     "PostMortem": PostMortem,
+    "PostMortemReview": PostMortemReview,
+    "ReviewRequest": ReviewRequest,
+    "IncidentListItem": IncidentListItem,
     "PostMortemSections": PostMortemSections,
     "PostMortemUpdate": PostMortemUpdate,
     "FinOpsSummary": FinOpsSummary,

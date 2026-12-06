@@ -18,6 +18,7 @@ from src.agents.llm_client import ChatFn, LLMReply, llm_configured, openai_chat
 from src.agents.prompts import load_prompt, render_app_context
 from src.agents.tools.chat_tools import ChatContext, render_tool_catalog
 from src.config import Settings, get_settings
+from src.models.incident import SEVERITY_MEANING, SEVERITY_SEV
 
 MAX_CALLS_PER_ROUND = 3
 TOOL_OUTPUT_CHARS = 4000  # output tool trả về dashboard (G5-36), giống trần mỗi trường của sổ quá trình chẩn đoán
@@ -76,6 +77,7 @@ class ChatRuntime:
         values = {
             "incident_context": render_incident_context(incident_context),
             "tool_catalog": render_tool_catalog(),
+            "severity_table": render_severity_table(),
             "max_iterations": str(max_iterations),
             "max_calls_per_round": str(MAX_CALLS_PER_ROUND),
             "window_minutes": str(s.chat_window_minutes),
@@ -85,6 +87,12 @@ class ChatRuntime:
         for k, v in values.items():
             out = out.replace("{{" + k + "}}", v)
         return re.sub(r"\n{3,}", "\n\n", out)  # khối rỗng (chat chung) không để lại dòng trống thừa
+
+
+def render_severity_table() -> str:
+    """Bảng mức SEV0–SEV3 (G6-11, PRD 8.3) sinh từ `SEVERITY_SEV` / `SEVERITY_MEANING`, không chép tay vào prompt."""
+    rows = [f"| {SEVERITY_SEV[k]} | `{k}` | {meaning} | {rules} |" for k, (meaning, rules) in SEVERITY_MEANING.items()]
+    return "\n".join(["| Mức | Giá trị API | Ý nghĩa | Rule của nhóm |", "|---|---|---|---|", *rows])
 
 
 INCIDENT_CONTEXT_HEADER = (

@@ -21,9 +21,12 @@ import {
   CircleMinusIcon,
   CalendarXIcon,
   CircleXIcon,
+  EyeIcon,
   FileClockIcon,
+  FilePenLineIcon,
   InfoIcon,
   LoaderCircleIcon,
+  LockIcon,
   OctagonAlertIcon,
   PencilLineIcon,
   PlayIcon,
@@ -41,6 +44,8 @@ import {
   NEEDS_HUMAN_LABEL,
   PROPOSAL_STATUS_CLASS,
   PROPOSAL_STATUS_LABEL,
+  REVIEW_STATUS_CLASS,
+  REVIEW_STATUS_LABEL,
   SEVERITY_CLASS,
   SEVERITY_FULL,
   SEVERITY_LABEL,
@@ -50,7 +55,7 @@ import {
   STATUS_LABEL,
 } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
-import type { Confidence, IncidentStatus, ProposalStatus, Severity } from "@/lib/types";
+import type { Confidence, IncidentStatus, ProposalStatus, ReviewStatus, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 /** Khung chung mọi badge trạng thái (ghi đè h-5 / rounded-4xl / icon 12px của Badge gốc). */
@@ -87,6 +92,15 @@ export const PROPOSAL_STATUS_ICON: Record<ProposalStatus, LucideIcon> = {
   expired: STATUS_ICON.expired,
   rolled_back: Undo2Icon,
   escalated: CircleArrowUpIcon,
+};
+
+/** G6-9: review post-mortem — chờ viết (bút) · chờ review (mắt) · cần sửa (quay lại) · đã đóng (khoá). */
+export const REVIEW_STATUS_ICON: Record<ReviewStatus, LucideIcon> = {
+  not_ended: CircleDotIcon,
+  pending: FilePenLineIcon,
+  in_review: EyeIcon,
+  changes_requested: Undo2Icon,
+  closed: LockIcon,
 };
 
 /** Confidence: High = circle-check (xanh lá) · Medium = circle-minus (cam) · Uncertain = circle-help (xám). Outline. */
@@ -215,6 +229,16 @@ export function ConfidenceBadge({ confidence, className }: { confidence: Confide
       className={cn(CONFIDENCE_CLASS[confidence], className)}
     >
       {CONFIDENCE_LABEL[confidence]}
+    </StateBadge>
+  );
+}
+
+/** Badge review post-mortem (G6-9); `not_ended` / null → không hiện gì (incident chưa kết thúc chưa có review). */
+export function ReviewStatusBadge({ status, className }: { status: ReviewStatus | null | undefined; className?: string }) {
+  if (!status || status === "not_ended") return null;
+  return (
+    <StateBadge icon={REVIEW_STATUS_ICON[status]} className={cn(REVIEW_STATUS_CLASS[status], className)} title="Review post-mortem">
+      {REVIEW_STATUS_LABEL[status]}
     </StateBadge>
   );
 }

@@ -2,9 +2,9 @@
 import { describe, expect, it } from "vitest";
 
 import { mocks } from "@/lib/mocks";
-import type { Incident, IncidentDetail, Proposal } from "@/lib/types";
+import type { Incident, IncidentDetail, IncidentListItem, Proposal } from "@/lib/types";
 
-import { computeAiQuality, computeTiming, formatDuration, pendingDeadline, submittableProposals } from "./metrics";
+import { computeAiQuality, computeTiming, formatDuration, pendingDeadline, reviewQueue, submittableProposals } from "./metrics";
 
 const H = 3_600_000;
 const REF = Date.parse("2026-11-20T12:00:00Z");
@@ -73,6 +73,31 @@ describe("pendingDeadline / submittableProposals", () => {
     const detail: IncidentDetail = { ...d, status: "awaiting_approval", proposals: [{ ...p, status: "draft" }, { ...p, id: "e", status: "expired" }, { ...p, id: "x", status: "executed" }] };
     expect(submittableProposals(detail).map((x) => x.status)).toEqual(["draft", "expired"]);
     expect(submittableProposals({ ...detail, status: "resolved" })).toEqual([]);
+  });
+});
+
+describe("reviewQueue (G6-10)", () => {
+  const item = (id: string, over: Partial<IncidentListItem>): IncidentListItem => ({ ...inc(id, { status: "resolved" }), review_status: "in_review", ...over });
+  const ev = (kind: string, at: number) => ({ at: iso(at), kind, message: "", alert_id: null });
+
+  it("only in_review, waiting longest first; waiting since = last save / reopen, else resolved_at", () => {
+    const q = reviewQueue([
+      item("new", { timeline: [ev("postmortem_saved", REF - H)] }),
+      item("old", { timeline: [ev("postmortem_saved", REF - 9 * H), ev("postmortem_saved", REF - 5 * H)] }),
+      item("reopened", { timeline: [ev("postmortem_saved", REF - 9 * H), ev("review_closed", REF - 8 * H), ev("review_reopened", REF - 2 * H)] }),
+      item("no-event", { resolved_at: iso(REF - 3 * H) }),
+      item("nothing", {}),
+      item("closed", { review_status: "closed" }),
+      item("returned", { review_status: "changes_requested" }),
+    ]);
+    expect(q.items.map((x) => x.inc.id)).toEqual(["old", "no-event", "reopened", "new", "nothing"]);
+    expect(q.items[0].since).toBe(REF - 5 * H);
+    expect(q.items.at(-1)!.since).toBeNull();
+    expect(q.count).toBe(5);
+  });
+
+  it("empty when nothing waits", () => {
+    expect(reviewQueue([])).toEqual({ items: [], count: 0 });
   });
 });
 

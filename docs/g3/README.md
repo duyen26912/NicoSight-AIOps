@@ -17,7 +17,7 @@ thực thi, mọi bước ghi audit log. G3 đo chất lượng, an toàn, độ
 | Reliability | [04_reliability_recovery_report.md](04_reliability_recovery_report.md) | Trạng thái service, phục hồi sau lỗi, rủi ro còn lại |
 | Cost & Performance report | [05_cost_performance_report.md](05_cost_performance_report.md) | Token, chi phí / incident, latency, hướng tối ưu |
 | Pilot ≥ 5 người dùng thật | [06_pilot_feedback_report.md](06_pilot_feedback_report.md) | Feedback form, ghi chú phỏng vấn, log sử dụng, cải tiến đã làm |
-| Danh sách người dùng pilot | [07_pilot_user_roster.xlsx](07_pilot_user_roster.xlsx) | Mã người tham gia, người mời, vai trò, trạng thái |
+| Danh sách người dùng pilot | [07_pilot_user_roster.md](07_pilot_user_roster.md) | Mã P1–P10, vai trò, kinh nghiệm, điểm F1–F7, nhận xét mở O1–O4 |
 
 - Repo: https://github.com/AI20K-Build-Phase-Cohort-5/P-060
 - Tài liệu G1: [../g1/](../g1/)

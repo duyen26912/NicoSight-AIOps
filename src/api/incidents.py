@@ -13,6 +13,9 @@ Team Lead, bắt buộc lý do); luật ở `src/hitl/policy.py`, audit `inciden
 (chặn trước service — 401, 422 — do `audited_route`). Lỗi: 403 ROLE_FORBIDDEN (Team Lead / agent nhận IC),
 403 NOT_COMMANDER (SRE không phải IC chuyển), 404 NOT_FOUND, 409 COMMANDER_TAKEN (đã có IC), 409 INVALID_STATE
 (đã là IC), 422 VALIDATION_ERROR (thiếu lý do, người nhận không phải SRE).
+
+Review post-mortem (G6-9): list và chi tiết có thêm `review_status`, tính lúc đọc bằng một truy vấn gộp
+(`PostMortemService.review_statuses`), không lưu vào `incidents.data`.
 """
 
 from __future__ import annotations
@@ -37,6 +40,7 @@ from src.models.incident import (
     DiagnoseAccepted,
     Incident,
     IncidentDetail,
+    IncidentListItem,
     IncidentStatus,
     Severity,
 )
@@ -44,6 +48,7 @@ from src.services import agent_trace
 from src.services.diagnosis_pipeline import DiagnosisPipeline, get_diagnosis_pipeline
 from src.services.incident_context import IncidentContextService, get_incident_context_service
 from src.services.incident_service import IncidentService, get_incident_service
+from src.services.postmortem import PostMortemService, get_postmortem_service
 
 # Route hành động → action audit cho lỗi chặn trước service (401 / 422). Route đọc không có trong map.
 AUDITED_ACTIONS = {"set_commander": "incident.commander"}
@@ -52,7 +57,7 @@ router = APIRouter(prefix="/incidents", tags=["incidents"], route_class=audited_
 logger = logging.getLogger("itops.api.incidents")
 
 
-@router.get("", response_model=list[Incident], responses=error_responses(401))
+@router.get("", response_model=list[IncidentListItem], responses=error_responses(401))
 def list_incidents(
     status: IncidentStatus | None = None,
     service: str | None = None,
@@ -60,11 +65,14 @@ def list_incidents(
     commander: Literal["me", "none"] | None = None,
     user: User = Depends(current_user),
     svc: IncidentService = Depends(get_incident_service),
-) -> list[Incident]:
+    postmortems: PostMortemService = Depends(get_postmortem_service),
+) -> list[IncidentListItem]:
     """Mới nhất trước. `service` khớp service có alert hoặc root cause. `commander=me`: incident mình là IC;
-    `commander=none`: chưa có IC (G5-21)."""
+    `commander=none`: chưa có IC (G5-21). Mỗi incident kèm `review_status` (G6-9)."""
     me = user.username if commander == "me" else None
-    return svc.list_incidents(status, service, severity, commander=me, unassigned=commander == "none")
+    incs = svc.list_incidents(status, service, severity, commander=me, unassigned=commander == "none")
+    reviews = postmortems.review_statuses(incs)
+    return [IncidentListItem(**i.model_dump(), review_status=reviews.get(i.id)) for i in incs]
 
 
 @router.get("/{incident_id}", response_model=IncidentDetail, responses=error_responses(401, 404))
@@ -73,6 +81,7 @@ def get_incident(
     user: User = Depends(current_user),
     svc: IncidentService = Depends(get_incident_service),
     proposals: ProposalService = Depends(get_proposal_service),
+    postmortems: PostMortemService = Depends(get_postmortem_service),
 ) -> IncidentDetail:
     inc = svc.get_incident(incident_id)
     if inc is None:
@@ -80,6 +89,7 @@ def get_incident(
     inc.proposals = proposals.list_for_incident(incident_id)  # MVP-06, mới nhất trước
     if inc.proposals:  # trạng thái incident có thể vừa đổi do đề xuất hết hạn (tính lười)
         inc.status = svc.get_incident(incident_id).status
+    inc.review_status = postmortems.review_statuses([inc]).get(incident_id)  # G6-9, sau khi trạng thái đã cập nhật
     try:
         get_audit_log().record_incident_view(user.username, incident_id, role=user.role)
     except Exception:

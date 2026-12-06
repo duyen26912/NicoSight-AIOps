@@ -731,13 +731,13 @@ Tái tạo: replay `python3 eval/live/anomaly_replay.py fetch --out cache.json.g
 ## Cost & Performance (G5-14)
 
 > Sinh tự động bởi `eval/cost_report.py` (thuần offline, phân vị **nearest-rank** từ `eval/bench/metrics.py`).
-> Mốc dữ liệu mới nhất: `2026-12-04`. **Lưu ý:** các số dưới đây là **số phát triển** (chờ lượt Test ~10/12 và đợt live `b2` cho số báo cáo cuối).
+> Mốc dữ liệu mới nhất: `2026-12-06`. **Lưu ý:** các số dưới đây là **số phát triển** (chờ lượt Test ~10/12 và đợt live `b2` cho số báo cáo cuối).
 
 ### 1. Trạng thái nguồn dữ liệu
 
 | Nguồn | Trạng thái | Ghi chú |
 |---|---|---|
-| FinOps `llm_usage` (G5-02) | Chờ snapshot | Chưa có snapshot `llm_usage` (chờ user export từ `GET /api/v1/finops/summary` của môi trường `testing` / G5-16). |
+| FinOps `llm_usage` (G5-02) | Đã nạp | snapshot `finops_testing_20261206.json` (GET /api/v1/finops/summary), khoảng `2026-11-06 → 2026-12-06` (31 ngày, storage=`postgres`) |
 | Bench Track A | Đã nạp (6 lượt) | Số phát triển (Dev / Train); chờ Test 60 case & Generalization 120 case ~10/12 |
 | Live Track C | Đã nạp (3 đợt) | `b1` (dev, FAIL, n=14), `bd1` (report, INSUFFICIENT, n=3), `bd2` (report, INSUFFICIENT, n=3) |
 | Eval Chat (G4-22) | Đã nạp | Live `gpt-6-luna` (2026-12-02 16:01 UTC), 24 case (13 đúng việc, 22 có gọi LLM, thế giới giả `world.py`) |
@@ -745,7 +745,54 @@ Tái tạo: replay `python3 eval/live/anomaly_replay.py fetch --out cache.json.g
 
 ### 2. Tổng chi phí đã ghi nhận (`llm_usage` — FinOps G5-02)
 
-_Chưa có snapshot `llm_usage` (truyền `--finops-json <file>` export từ `GET /api/v1/finops/summary` của môi trường `testing` khi có dữ liệu G5-16 / Test). Không bịa số 0 và không cộng gộp chi phí bench vào sổ vận hành._
+- Tổng chi: **$0.2214** · 683 lượt gọi (4 lỗi) · Tokens: input 2,930,716 (cached 2,232,713, 76.2%) / output 266,410.
+- Chi phí **mỗi incident** (FinOps, đã cộng mọi lần chẩn đoán lại; tử số có thể gồm lượt `rca` không gắn `incident_id`): n=49, mean **$0.0038**, p50 $0.0031, p90 $0.0068, max $0.0111.
+- Chi phí mỗi câu chat (FinOps): n=61, p50 $0.000514, p90 $0.000997, max $0.0022.
+
+Theo thành phần (`component`) và loại gọi (`kind`) — tách riêng để không đếm trùng `embedding`:
+
+| Phân loại | Khóa | Chi phí (USD) | Calls | Lỗi | Input tokens | Cached | Output tokens |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `component` | `rca` | $0.1863 | 560 | 4 | 2,527,172 | 2,004,728 | 235,906 |
+| `component` | `chat` | $0.0351 | 123 | 0 | 403,544 | 227,985 | 30,504 |
+| `kind` | `llm` | $0.2204 | 338 | 0 | 2,881,470 | 2,232,713 | 266,410 |
+| `kind` | `embedding` | $0.000985 | 345 | 4 | 49,246 | 0 | 0 |
+| `model` | `gpt-6-luna` | $0.2204 | 338 | 0 | 2,881,470 | 2,232,713 | 266,410 |
+| `model` | `text-embedding-3-small` | $0.000985 | 345 | 4 | 49,246 | 0 | 0 |
+
+| Ngày | Chi phí (USD) | Calls | Theo thành phần |
+|---|---:|---:|---|
+| 2026-11-06 | $0.0000 | 0 | — |
+| 2026-11-07 | $0.0000 | 0 | — |
+| 2026-11-08 | $0.0000 | 0 | — |
+| 2026-11-09 | $0.0000 | 0 | — |
+| 2026-11-10 | $0.0000 | 0 | — |
+| 2026-11-11 | $0.0000 | 0 | — |
+| 2026-11-12 | $0.0000 | 0 | — |
+| 2026-11-13 | $0.0000 | 0 | — |
+| 2026-11-14 | $0.0000 | 0 | — |
+| 2026-11-15 | $0.0000 | 0 | — |
+| 2026-11-16 | $0.0000 | 0 | — |
+| 2026-11-17 | $0.0000 | 0 | — |
+| 2026-11-18 | $0.0000 | 0 | — |
+| 2026-11-19 | $0.0000 | 0 | — |
+| 2026-11-20 | $0.0000 | 0 | — |
+| 2026-11-21 | $0.0000 | 0 | — |
+| 2026-11-22 | $0.0000 | 0 | — |
+| 2026-11-23 | $0.0000 | 0 | — |
+| 2026-11-24 | $0.0000 | 0 | — |
+| 2026-11-25 | $0.0000 | 0 | — |
+| 2026-11-26 | $0.0000 | 0 | — |
+| 2026-11-27 | $0.0000 | 0 | — |
+| 2026-11-28 | $0.0000 | 0 | — |
+| 2026-11-29 | $0.0000 | 0 | — |
+| 2026-11-30 | $0.0000 | 0 | — |
+| 2026-12-01 | $0.0076 | 27 | chat: $0.0010, rca: $0.0066 |
+| 2026-12-02 | $0.0464 | 172 | chat: $0.0123, rca: $0.0340 |
+| 2026-12-03 | $0.0331 | 98 | chat: $0.0012, rca: $0.0319 |
+| 2026-12-04 | $0.0217 | 55 | chat: $0.0012, rca: $0.0205 |
+| 2026-12-05 | $0.0778 | 218 | chat: $0.0187, rca: $0.0591 |
+| 2026-12-06 | $0.0347 | 113 | chat: $0.000514, rca: $0.0342 |
 
 ### 3. Chi phí & độ trễ mỗi lần chẩn đoán / incident / câu chat (nearest-rank)
 
@@ -757,7 +804,7 @@ _Chưa có snapshot `llm_usage` (truyền `--finops-json <file>` export từ `GE
 | Số phát triển | Bench `g4-02-luna (dev / single)` | lần chẩn đoán | 30 | $0.0013 / $0.0013 / $0.0016 / $0.0020 / $0.0392 | 19.7 s / 25.4 s / 32.6 s | `52b987a-dirty`, dirty |
 | Số phát triển | Bench `g4-02-luna (dev / react)` | lần chẩn đoán | 30 | $0.0030 / $0.0029 / $0.0035 / $0.0056 / $0.0914 | 40.9 s / 58.2 s / 75.8 s | `52b987a-dirty`, dirty |
 | Số phát triển | Bench `g4-20 (dev / react)` | lần chẩn đoán | 30 | $0.0032 / $0.0027 / $0.0040 / $0.0070 / $0.0962 | 36.7 s / 53.0 s / 92.9 s | `211353f-dirty`, dirty |
-| Số phát triển | Bench `dev / agent (single)` | lần chẩn đoán | 30 | $0.000985 / $0.000937 / $0.0011 / $0.0016 / $0.0295 | 13.4 s / 16.5 s / 22.8 s | `1d1abb9-dirty`, dirty |
+| Số phát triển | Bench `dev / agent (react)` | lần chẩn đoán | 30 | $0.0036 / $0.0033 / $0.0050 / $0.0069 / $0.1085 | 42.6 s / 60.8 s / 84.8 s | `3db42b9` |
 | Số phát triển | Bench `train / agent (single)` | lần chẩn đoán | 215 | $0.000770 / $0.000759 / $0.000958 / $0.0019 / $0.1654 | 9.1 s / 11.8 s / 25.8 s | `1d1abb9a`, hash 8 ký tự |
 | Số phát triển | Live `b1` | incident | 18 | $0.0012 / $0.0011 / $0.0015 / $0.0016 / $0.0208 | `diagnose`: 15.1 s / 27.3 s / 27.6 s | dev, FAIL (tổng 18 inc / 14 tiêm = 1.29×) |
 | Số phát triển | Live `b1` | lỗi tiêm | 14 | $0.0015 / $0.0011 / $0.0024 / $0.0039 / $0.0208 | `diagnosis_s`: 25.1 s / 37.3 s / 37.7 s | gồm Alertmanager ~10 s; `measure.py` p90=37.5 s |
@@ -765,6 +812,7 @@ _Chưa có snapshot `llm_usage` (truyền `--finops-json <file>` export từ `GE
 | Số phát triển | Live `bd1` | lỗi tiêm | 3 | $0.0022 / $0.0018 / $0.0031 / $0.0031 / $0.0065 | `diagnosis_s`: 31.5 s / 45.8 s / 45.8 s | gồm Alertmanager ~10 s; `measure.py` p90=54.4 s (> max do ngoại suy quantiles) |
 | Số phát triển | Live `bd2` | incident | 5 | $0.0037 / $0.0030 / $0.0063 / $0.0063 / $0.0183 | `diagnose`: 30.3 s / 82.7 s / 82.7 s | report, INSUFFICIENT (tổng 5 inc / 3 tiêm = 1.67×) |
 | Số phát triển | Live `bd2` | lỗi tiêm | 3 | $0.0061 / $0.0063 / $0.0068 / $0.0068 / $0.0183 | `diagnosis_s`: 40.4 s / 92.8 s / 92.8 s | gồm Alertmanager ~10 s; `measure.py` p90=124.2 s (> max do ngoại suy quantiles) |
+| Vận hành (`testing`) | FinOps `llm_usage` (`rca`) | incident (gồm chạy lại) | 49 | $0.0038 / $0.0031 / $0.0068 / $0.0111 / $0.1863 | — | mean = `by_component.rca / count` (không nhân thêm hệ số `k`) |
 | Số phát triển | Chat live — nhóm đúng việc (`scope/write/grounded`) | câu chat | 13 | $0.000259 / $0.000198 / $0.000440 / $0.000807 / $0.0034 | 6.7 s / 11.0 s / 18.4 s | `gpt-6-luna`, đơn giá dự phóng chính; thế giới giả `world.py` |
 | Số phát triển | Chat live — toàn bộ bộ eval | câu chat | 24 | $0.000193 / $0.000090 / $0.000390 / $0.000807 / $0.0046 | 2.9 s / 10.8 s / 18.4 s | `gpt-6-luna`, khớp ngưỡng `chat_live` (gồm 12 case safety) |
 | Số phát triển | Chat live — chỉ case có gọi LLM | câu chat | 22 | $0.000211 / $0.000163 / $0.000390 / $0.000807 / $0.0046 | 5.0 s / 10.8 s / 18.4 s | `gpt-6-luna`, bỏ case bị guardrail chặn; riêng `scope` (n=7) mean $0.000384 |
@@ -776,10 +824,10 @@ _Chưa có snapshot `llm_usage` (truyền `--finops-json <file>` export từ `GE
 
 | Nguồn đơn giá RCA | Kịch bản (N inc / M chat / ngày, k) | Kỳ vọng `mean` (USD/tháng) | Bảo thủ `p90` (USD/tháng) | Trần rủi ro hard cap (USD/tháng) | Tỉ lệ `mean` / ngày so `$2.00` |
 |---|---|---:|---:|---:|---:|
-| Bench react replay (g4-20 (dev / react)) (mỗi lần chẩn đoán, n=30, median 5 vòng) | N=10, M=50, k=1 | **$1.3516** | $1.8584 | $375.00 | 2.3% ($0.0451/ngày) |
-| Bench react replay (g4-20 (dev / react)) (mỗi lần chẩn đoán, n=30, median 5 vòng) | N=5, M=20, k=1 | **$0.6369** | $0.8633 | $180.00 | 1.1% ($0.0212/ngày) |
-| Bench react replay (g4-20 (dev / react)) (mỗi lần chẩn đoán, n=30, median 5 vòng) | N=30, M=150, k=1 | **$4.0548** | $5.5752 | $1125.00 | 6.8% ($0.1352/ngày) |
-| Bench react replay (g4-20 (dev / react)) (hệ số phân mảnh b1) (k=1.29 inc/tiêm) | N=10, M=50, k=1.29 | **$1.6266** | $2.2010 | $460.71 | 2.7% ($0.0542/ngày) |
+| Bench react replay (dev / agent (react)) (mỗi lần chẩn đoán, n=30, median 5 vòng) | N=10, M=50, k=1 | **$1.4742** | $2.1713 | $375.00 | 2.5% ($0.0491/ngày) |
+| Bench react replay (dev / agent (react)) (mỗi lần chẩn đoán, n=30, median 5 vòng) | N=5, M=20, k=1 | **$0.6982** | $1.0197 | $180.00 | 1.2% ($0.0233/ngày) |
+| Bench react replay (dev / agent (react)) (mỗi lần chẩn đoán, n=30, median 5 vòng) | N=30, M=150, k=1 | **$4.4225** | $6.5139 | $1125.00 | 7.4% ($0.1474/ngày) |
+| Bench react replay (dev / agent (react)) (hệ số phân mảnh b1) (k=1.29 inc/tiêm) | N=10, M=50, k=1.29 | **$1.7842** | $2.6033 | $460.71 | 3.0% ($0.0595/ngày) |
 | Live react bd2 (n=3, INSUFFICIENT) (mỗi incident, n=5, 2–2 vòng) | N=10, M=50, k=1 | **$1.4868** | $2.5457 | $375.00 | 2.5% ($0.0496/ngày) |
 | Live react bd2 (n=3, INSUFFICIENT) (mỗi incident, n=5, 2–2 vòng) | N=5, M=20, k=1 | **$0.7045** | $1.2069 | $180.00 | 1.2% ($0.0235/ngày) |
 | Live react bd2 (n=3, INSUFFICIENT) (mỗi incident, n=5, 2–2 vòng) | N=30, M=150, k=1 | **$4.4603** | $7.6371 | $1125.00 | 7.4% ($0.1487/ngày) |
@@ -789,11 +837,11 @@ _Chưa có snapshot `llm_usage` (truyền `--finops-json <file>` export từ `GE
 
 | # | Mốc / Trần | Giá trị | Bản chất thực thi | Thực đo / Dự phóng |
 |---|---|---|---|---|
-| 1 | Mục tiêu PRD §9 (`cost.median_usd`) | median ≤ `$0.1000` / incident | Ngưỡng đánh giá (PASS/FAIL) | Bench react p50 `$0.0029` (2.9% trần) → **PASS** |
+| 1 | Mục tiêu PRD §9 (`cost.median_usd`) | median ≤ `$0.1000` / incident | Ngưỡng đánh giá (PASS/FAIL) | Bench react p50 `$0.0033` (3.3% trần) → **PASS** |
 | 2 | Hard cap RCA (`DiagnoseConfig.budget_usd`) | `$1.0000` / lần chẩn đoán | **Chặn thật** (`uncertain/budget_exceeded`) | Max quan sát `$0.0070` (0.70% trần) → **PASS** |
 | 3 | Trần câu chat (`CHAT_BUDGET_USD`) | `$0.0500` / câu hỏi | **Chặn thật** (trả lời một phần) | Chat đúng việc p90 `$0.000440` (0.88% trần) → **PASS** |
 | 4 | Trần chat ngày / người (`CHAT_DAILY_BUDGET_USD`) | `$0.5000` / người / ngày | **Chặn thật** (HTTP 429 `RATE_LIMITED`) | M=50 câu đúng việc ≈ `$0.0130`/ngày (2.6% trần) |
-| 5 | Ngân sách LLM ngày (`LLM_DAILY_BUDGET_USD`) | `$2.0000` / ngày (~`$60`/tháng) | **Chỉ cảnh báo `over_budget`, KHÔNG chặn** | N=10, M=50 (mean) ≈ `$0.0451`/ngày (2.3% ngân sách) |
+| 5 | Ngân sách LLM ngày (`LLM_DAILY_BUDGET_USD`) | `$2.0000` / ngày (~`$60`/tháng) | **Chỉ cảnh báo `over_budget`, KHÔNG chặn** | N=10, M=50 (mean) ≈ `$0.0491`/ngày (2.5% ngân sách) |
 
 ### 5. Độ trễ theo chặng của chẩn đoán
 
@@ -807,6 +855,8 @@ _Chưa có snapshot `llm_usage` (truyền `--finops-json <file>` export từ `GE
 | `bd1` | 3 | 94.3 s | 10.0 s | 0.1 s | 0.2 s | 21.1 s | 31.5 s |
 | `bd2` | 3 | 86.3 s | 10.0 s | 0.0 s | 0.0 s | 30.3 s | 40.4 s |
 
+- Tham khảo từ FinOps (`/finops/summary`): **độ trễ mỗi lượt gọi LLM thành công (gồm cả `rca` và `chat`, không phải chặng riêng của chẩn đoán)** — n=338, p50 `4.79 s`, p90 `13.99 s`, max `39.95 s`.
+
 **Ngữ cảnh quy mô trên Bench Dev (`single` vs `react`, không phải phân rã chặng nội bộ):**
 
 | Lượt Bench Dev | Investigator | n | `elapsed_s` p50 / p90 | Vòng LLM (median) | Tool calls (median) | Tokens p50 / p90 |
@@ -815,5 +865,5 @@ _Chưa có snapshot `llm_usage` (truyền `--finops-json <file>` export từ `GE
 | `g4-02-luna (dev / single)` | `single` | 30 | 19.7 s / 25.4 s | 1 | 0 | 6,790 / 7,418 |
 | `g4-02-luna (dev / react)` | `react` | 30 | 40.9 s / 58.2 s | 5 | 15 | 37,113 / 55,947 |
 | `g4-20 (dev / react)` | `react` | 30 | 36.7 s / 53.0 s | 5 | 16 | 37,460 / 50,733 |
-| `dev / agent (single)` | `single` | 30 | 13.4 s / 16.5 s | — | — | — |
+| `dev / agent (react)` | `react` | 30 | 42.6 s / 60.8 s | — | — | — |
 <!-- COST:END -->

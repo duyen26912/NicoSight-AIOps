@@ -29,7 +29,8 @@
         "message": "Giao SRE: đã xác định nguyên nhân, không có thao tác an toàn (network_path)",
         "alert_id": null
       }
-    ]
+    ],
+    "review_status": "not_ended"
   },
   {
     "id": "inc-c41d0e9b52",
@@ -55,7 +56,8 @@
         "message": "Mở incident từ alertmanager: ServiceLatencyHigh",
         "alert_id": null
       }
-    ]
+    ],
+    "review_status": "not_ended"
   },
   {
     "id": "inc-2b8e44f1a7",
@@ -81,7 +83,8 @@
         "message": "Mở incident từ alertmanager: ServiceLatencyHigh",
         "alert_id": null
       }
-    ]
+    ],
+    "review_status": "not_ended"
   },
   {
     "id": "inc-7f3a9c21d0",
@@ -147,7 +150,8 @@
         "message": "sre1 gửi duyệt rollout_restart paymentservice",
         "alert_id": null
       }
-    ]
+    ],
+    "review_status": "not_ended"
   },
   {
     "id": "inc-9a0b1c2d3e",
@@ -185,7 +189,8 @@
         "message": "Mọi alert đã resolved",
         "alert_id": null
       }
-    ]
+    ],
+    "review_status": "in_review"
   },
   {
     "id": "inc-0a1b2c3d4e",
@@ -209,6 +214,7 @@
         "message": "Đề xuất quá hạn duyệt",
         "alert_id": null
       }
-    ]
+    ],
+    "review_status": "changes_requested"
   }
 ]

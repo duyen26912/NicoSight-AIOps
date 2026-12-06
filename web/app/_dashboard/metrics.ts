@@ -1,6 +1,6 @@
 // Chỉ số bổ sung cho Tổng quan (benchmark: PagerDuty Analytics, Langfuse, SAP Fiori Worklist). Thuần, có unit test.
 // Chỉ dùng trường API có thật; thiếu dữ liệu → null (UI hiện "—"), không bao giờ tự thành 0.
-import type { Confidence, Incident, IncidentDetail, Proposal } from "@/lib/types";
+import type { Confidence, Incident, IncidentDetail, IncidentListItem, Proposal } from "@/lib/types";
 
 const ts = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
 
@@ -89,6 +89,31 @@ export function pendingDeadline(detail: IncidentDetail | undefined): { expiresAt
   const pending = (detail?.proposals ?? []).filter((p) => p.status === "pending");
   const t = pending.map((p) => ts(p.expires_at)).filter(Number.isFinite);
   return { expiresAt: t.length ? Math.min(...t) : null, count: pending.length };
+}
+
+export interface ReviewQueueItem {
+  inc: IncidentListItem;
+  /** Từ lúc nào bắt đầu chờ review: lần lưu / mở lại gần nhất (timeline), không có thì lúc incident kết thúc. */
+  since: number | null;
+}
+
+/**
+ * G6-10: post-mortem chờ Team Lead review (`review_status` = in_review, từ GET /incidents), chờ lâu nhất trước.
+ * Cùng cách với `pendingDeadline`: chỉ đọc dữ liệu đã có, thiếu mốc thì null (xếp cuối), không đoán.
+ */
+export function reviewQueue(incidents: IncidentListItem[]): { items: ReviewQueueItem[]; count: number } {
+  const items = incidents
+    .filter((i) => i.review_status === "in_review")
+    .map((inc) => {
+      const t = inc.timeline
+        .filter((e) => e.kind === "postmortem_saved" || e.kind === "review_reopened")
+        .map((e) => ts(e.at))
+        .filter(Number.isFinite);
+      const fallback = ts(inc.resolved_at);
+      return { inc, since: t.length ? Math.max(...t) : Number.isFinite(fallback) ? fallback : null };
+    })
+    .sort((a, b) => (a.since ?? Infinity) - (b.since ?? Infinity));
+  return { items, count: items.length };
 }
 
 /** Đề xuất SRE còn gửi duyệt được: nháp / hết hạn, trên incident chưa xử lý xong. */
