@@ -11,10 +11,6 @@ export interface TourStep {
   title: string;
   description: string;
   art: TourArt;
-  /** Nhãn nhóm hiện phía trên tiêu đề (chỉ các bước có card). */
-  kicker?: string;
-  /** Ô "Lưu ý" dưới mô tả. */
-  note?: string;
 }
 
 /** Lời chào: modal lớn ở giữa, đứng trước chuỗi bước. */
@@ -30,56 +26,44 @@ export const TOUR_WELCOME: TourStep = {
 export const TOUR_STEPS: TourStep[] = [
   {
     href: "/dashboard",
-    kicker: "Tổng quan",
     title: NAV_VI.dashboard,
     description:
       "Đây là màn hình đầu tiên bạn thấy mỗi ngày. Số incident, incident nghiêm trọng, MTTR và các service đang có vấn đề được gom về một chỗ, theo kỳ và bộ lọc bạn chọn ở đầu trang. Nhìn một lượt là biết hệ thống đang ổn hay cần xử lý ngay.",
-    note: "Bấm biểu tượng dấu hỏi cạnh mỗi chỉ số để xem cách tính.",
     art: "dashboard",
   },
   {
     href: "/incidents",
-    kicker: "Vận hành",
     title: NAV_VI.incidents,
     description:
       "Mỗi cảnh báo được gom thành một incident. Mở một incident để xem nguyên nhân gốc do agent chẩn đoán, độ tin cậy, các bằng chứng đi kèm và dòng thời gian xử lý, thay vì phải tự lục log từng hệ thống.",
-    note: "Số màu đỏ cạnh mục này là số incident đang mở.",
     art: "incidents",
   },
   {
     href: "/approvals",
-    kicker: "Vận hành",
     title: NAV_VI.approvals,
     description:
       "Agent chỉ đề xuất cách khắc phục, không tự làm. Bạn xem phạm vi ảnh hưởng và phương án hoàn tác rồi duyệt hoặc từ chối. Chỉ khi được duyệt, thao tác mới được thực thi và ghi vào nhật ký.",
-    note: "Mọi quyết định duyệt đều được lưu lại để truy vết sau này.",
     art: "approvals",
   },
   {
     href: "/agent",
-    kicker: "Vận hành",
     title: NAV_VI.agent,
     description:
       "Hỏi agent bằng tiếng Việt về service, incident hay tình trạng hệ thống. Agent trả lời dựa trên dữ liệu thật và kho tri thức của nhóm, kèm nguồn để bạn kiểm tra lại.",
-    note: "Agent có bộ lọc chặn các yêu cầu độc hại trước khi xử lý.",
     art: "agent",
   },
   {
     href: "/memory",
-    kicker: "Vận hành",
     title: NAV_VI.memory,
     description:
       "Nơi lưu runbook và những sự cố đã xử lý. Khi gặp lại lỗi tương tự, bạn và agent tra cứu cách đã làm trước đó, nên người mới vào nhóm cũng xử lý được nhanh hơn.",
-    note: "Có thể tìm theo từ khoá hoặc theo ý nghĩa của câu hỏi.",
     art: "memory",
   },
   {
     href: "/audit",
-    kicker: "Quản trị",
     title: NAV_VI.audit,
     description:
       "Mọi hành động quan trọng, từ lời gọi agent đến phê duyệt và thay đổi cấu hình, đều được ghi lại: ai làm, lúc nào, trên đối tượng nào. Dùng khi cần rà soát hoặc giải trình sau sự cố.",
-    note: "Nhật ký chỉ để xem, không thể sửa hay xoá.",
     art: "audit",
   },
 ];

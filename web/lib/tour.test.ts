@@ -39,7 +39,7 @@ describe("các bước tour", () => {
     for (const s of TOUR_STEPS) {
       expect(s.title.length).toBeGreaterThan(0);
       expect(s.description.length).toBeLessThanOrEqual(320);
-      expect(`${s.title}${s.description}${s.kicker}${s.note}`).not.toContain("·");
+      expect(`${s.title}${s.description}`).not.toContain("·");
     }
   });
 

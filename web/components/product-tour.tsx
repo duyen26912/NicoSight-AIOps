@@ -5,7 +5,7 @@
 // - Bàn phím: Esc đóng, mũi tên trái / phải chuyển bước, Tab xoay vòng trong card (focus trap), trả focus về chỗ cũ khi đóng.
 // - Mục sidebar được tìm bằng thuộc tính data-tour="<href>" (app-sidebar.tsx). Sidebar thu gọn vẫn làm nổi ô icon.
 //   Không thấy mục (mobile: sidebar là menu trượt đang đóng) thì card nằm giữa màn hình, không có vùng sáng.
-import { ArrowRightIcon, InfoIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, XIcon } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -281,21 +281,12 @@ function TourOverlay({ stage, setStage, onClose, name }: { stage: number; setSta
               </div>
             </div>
             <TourArtwork art={step.art} className="mt-4" />
-            {step.kicker ? <p className="mt-4 font-mono text-xs font-semibold tracking-wide text-primary uppercase">{step.kicker}</p> : null}
-            <h2 id={titleId} className={cn("text-base font-semibold", step.kicker ? "mt-1" : "mt-4")}>
+            <h2 id={titleId} className="mt-4 text-base font-semibold">
               {step.title}
             </h2>
             <p id={descId} className="mt-1.5 text-sm text-pretty text-muted-foreground">
               {step.description}
             </p>
-            {step.note ? (
-              <p className="mt-3 flex gap-2 rounded-lg border border-border bg-muted/50 p-3 text-xs text-muted-foreground">
-                <InfoIcon className="mt-px size-3.5 shrink-0 text-primary" aria-hidden />
-                <span>
-                  <span className="font-semibold text-foreground">Lưu ý:</span> {step.note}
-                </span>
-              </p>
-            ) : null}
             <div className="mt-5 flex items-center gap-2">
               <Button variant="link" size="sm" className="mr-auto px-0 text-sm font-semibold" onClick={onClose}>
                 Bỏ qua
@@ -308,9 +299,6 @@ function TourOverlay({ stage, setStage, onClose, name }: { stage: number; setSta
                 {isLastStep(index) ? <ArrowRightIcon data-icon="inline-end" aria-hidden /> : null}
               </Button>
             </div>
-            <p className="mt-3 text-center font-mono text-[11px] text-muted-foreground" aria-hidden>
-              Dùng phím ← → hoặc Esc
-            </p>
           </>
         )}
       </div>
