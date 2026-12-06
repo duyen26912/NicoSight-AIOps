@@ -8,6 +8,10 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 - Trợ lý AI hiểu mức độ SEV0–SEV3: trả lời được "SEV0 là gì?", hiện mức theo mã SEV giống dashboard và lọc incident theo mã SEV (G6-11).
 
+### Sửa lỗi
+
+- Runbook pod failure không còn mâu thuẫn: pod bị kill / không Ready mà không phải OOM, lỗi cấu hình hay thiếu tài nguyên thì gợi ý `rollout_restart`; chỉ đưa cho người khi restart không giúp (G6-14).
+
 ## [v2.10.1] – 06/12/2026
 
 ### Thay đổi
