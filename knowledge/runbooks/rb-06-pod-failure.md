@@ -35,16 +35,22 @@ Một hoặc nhiều pod của service bị kill hoặc không Ready. Nếu serv
 |---|---|
 | OOMKilled ([rb-02](rb-02-memory-oom.md)) | Lý do `OOMKilled`, memory tăng tới limit trước đó |
 | Network partition ([rb-05](rb-05-network-partition.md)) | Chỉ một cạnh lỗi; pod vẫn Ready và phục vụ caller khác |
-| Lỗi cấu hình / code lúc khởi động | `CrashLoopBackOff` với lỗi rõ trong log khởi động; restart không giúp |
+| Lỗi cấu hình / code lúc khởi động | `CrashLoopBackOff` / `ImagePullBackOff` **kèm lỗi rõ** trong log khởi động hoặc event (thiếu biến môi trường, sai image, lỗi kết nối lúc init); restart không giúp |
+| Không lên lịch được | Event `FailedScheduling`, pod ở `Pending`, chưa từng chạy |
+
+Pod bị kill hoặc kết thúc với lý do chung chung (`Error`, `Completed`, không có lý do) mà **không** thuộc các dòng trên vẫn là pod failure: không cần biết ai / cái gì đã kill pod mới chọn được hành động.
 
 ## Khắc phục (trong allowlist)
 
-- **Pod đã tự hồi phục** (bị kill một lần, pod mới Ready): không cần thao tác; ghi nhận và theo dõi.
-- **`rollout_restart`** khi pod kẹt không Ready mà không phải `CrashLoopBackOff` do cấu hình.
-- **`scale` lên 2–3 replica** để service còn phục vụ khi một pod chết (giảm thời gian gián đoạn lần sau).
+- **Pod đã tự hồi phục** (bị kill một lần, pod mới Ready, lỗi ở caller đã hết): không cần thao tác; ghi nhận và theo dõi.
+- **`rollout_restart` Deployment của service** là hành động mặc định khi pod **không Ready kéo dài**, **restart lặp lại** hoặc **kết thúc với `Error`**, và lý do **không phải** `OOMKilled`, `CrashLoopBackOff` / `ImagePullBackOff` có lỗi cấu hình rõ trong log, hay `FailedScheduling`. Restart tạo pod mới thay pod hỏng; chỉ chạm một Deployment, rollout được theo dõi, không cần hoàn tác.
+- Không rõ nguyên nhân pod bị kill **không phải** lý do để bỏ qua bước trên: restart an toàn và cho biết ngay lỗi có lặp lại không.
+- **`scale` lên 2–3 replica** khi service chỉ có 1 replica và cần giảm thời gian gián đoạn lần sau (thêm, không thay cho restart khi pod đang hỏng).
+- Sau khi thực thi: pod mới Ready, request rate tới service hồi lại, lỗi ở caller hết trong vài phút.
 
 ## Khi nào đưa cho người
 
-- `CrashLoopBackOff` / `ImagePullBackOff`: lỗi cấu hình, image hoặc code, ngoài allowlist.
+- Đã `rollout_restart` mà pod mới vẫn không Ready, hoặc lại bị kill / restart sau vài phút.
+- `CrashLoopBackOff` / `ImagePullBackOff` có lỗi cấu hình, image hoặc code rõ trong log / event: ngoài allowlist.
 - Pod không được lên lịch (`FailedScheduling`): node thiếu tài nguyên.
-- Pod liên tục bị kill dù không OOM: nghi có tác nhân bên ngoài (chaos, node lỗi).
+- Nhiều service khác nhau cùng mất pod một lúc: nghi node lỗi.

@@ -129,6 +129,28 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **06/12 — G6-14, runbook pod failure hết mâu thuẫn về hành động khắc phục (trước agent freeze 09/12, chỉ sửa runbook):**
+  - Vấn đề: incident `inc-016e3985a6` trên testing (chaos `recommendation-pod-failure`) RCA đúng (recommendationservice,
+    pod_failure, medium) nhưng agent trả `no_action: no_safe_action` ("pod kết thúc với Error, chưa rõ nguyên nhân"), trích
+    `rb-06-pod-failure#trieu-chung` và `#khac-phuc`; người làm `rollout_restart` qua HITL thì hết sự cố. Live b1 (c10) cùng
+    kịch bản thì agent gợi ý đúng, nên hành vi dao động. Nguyên nhân: rb-06 tự mâu thuẫn, "Khắc phục" bảo restart khi pod
+    kẹt không Ready, còn "Khi nào đưa cho người" bảo pod bị kill liên tục dù không OOM thì đưa cho người.
+  - Làm: viết lại 3 mục cuối của rb-06 (giữ frontmatter, 5 mục, citation id). Pod không Ready kéo dài / restart lặp lại /
+    kết thúc với `Error`, không phải `OOMKilled`, `CrashLoopBackOff` / `ImagePullBackOff` có lỗi cấu hình rõ, hay
+    `FailedScheduling` → `rollout_restart` Deployment là hành động mặc định; chưa rõ ai kill pod không phải lý do đưa cho
+    người. Đưa cho người khi restart rồi vẫn hỏng, các trường hợp loại trừ, hoặc nhiều service cùng mất pod (nghi node).
+    Thêm dòng "Không lên lịch được" vào bảng phân biệt. Không đổi prompt, code hay cấu hình đã chốt.
+  - Kiểm (laptop `devbox/dev`, `gpt-6-luna`, kho local nạp lại: 3 chunk rb-06 đổi): `eval/live/regress.py` trên 4 recording
+    pod_failure của b1 (`eval/results/g6-14-dev/regress-pod-failure/`), trước (runbook cũ) ×1 / sau ×2: gợi ý không đổi
+    (2 case recommendationservice `delete_pod`, cartservice `scale` khi RCA ra cpu, 1 case RCA sai → `network_path`), không
+    case nào `no_safe_action` ở cả hai phía, nên recording b1 không tái hiện được lỗi; recording của `inc-016e3985a6` nằm
+    trên testing, chưa chạy lại. Truy hồi runbook cho câu "pod_failure … Error … khắc phục": 4 kết quả đầu đều là rb-06,
+    có `#khac-phuc` bản mới.
+  - Dev ×1 không hồi quy (`eval/results/g6-14-dev/`, cấu hình chốt react + RAG + A): service + fault 0.700, AC@1 service
+    0.967, grounding 1.000, 0.003 USD / case (freeze-react-A: 0.700 / 0.733, 0.967 / 1.000, 1.000). Dev không có case
+    pod_failure và không lượt nào trích rb-06. Chi phí cả đợt ~0.13 USD.
+  - Server: init container `ingest-knowledge` nạp lại kho ở mỗi lần deploy, nên runbook mới vào kho testing khi merge
+    `develop`, vào production ở release sau; không cần nạp tay.
 - **06/12 — G6-9, trạng thái review sau sự cố `review_status` cho post-mortem (PRD v2.37, chốt 05/12):**
   - Vấn đề: `Incident.status` chỉ mô tả vận hành; incident thành `resolved` khi mọi alert xanh hoặc đề xuất đã chạy.
     Việc của người sau đó (SRE viết post-mortem, Team Lead review rồi đóng) không có gì theo dõi, post-mortem chỉ có

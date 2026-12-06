@@ -1,0 +1,178 @@
+{
+  "model": "gpt-6-luna",
+  "remap_severity": false,
+  "summary": {
+    "n_recordings": 4,
+    "top5_mismatch": [],
+    "with_misses": [
+      "inc-5d3eeb4449",
+      "inc-7a6580ea35",
+      "inc-90060120e3",
+      "inc-9f1288e0ed"
+    ],
+    "conclusion_changed_vs_live": [
+      "inc-90060120e3"
+    ],
+    "cost.median_usd": 0.0032,
+    "cost.max_usd": 0.0046,
+    "n": 4,
+    "rca.ac1_service": 0.75,
+    "rca.ac1_service_fault": 0.5,
+    "baro.ac1_service": 0.5,
+    "baro.ac3_service": 1.0,
+    "rca.uncertain_rate": 0.0,
+    "action.appropriate_network": null,
+    "action.appropriate_in_process": 0.75,
+    "action.no_action_rate": 0.25
+  },
+  "rows": [
+    {
+      "incident_id": "inc-5d3eeb4449",
+      "file": "inc-5d3eeb4449.json.gz",
+      "root_cause": "cartservice",
+      "fault_type": "cpu",
+      "confidence": "medium",
+      "uncertain_reason": null,
+      "top5": [
+        "checkoutservice",
+        "cartservice",
+        "frontend",
+        "shippingservice",
+        "adservice"
+      ],
+      "cost_usd": 0.001799,
+      "elapsed_s": 20.938,
+      "model": "gpt-6-luna",
+      "action": "scale",
+      "action_target": "cartservice",
+      "no_action": null,
+      "live": {
+        "root_cause": "cartservice",
+        "fault_type": "cpu",
+        "confidence": "medium",
+        "top5": [
+          "checkoutservice",
+          "cartservice",
+          "frontend",
+          "shippingservice",
+          "adservice"
+        ],
+        "model": "gpt-6-luna"
+      },
+      "top5_matches_live": true,
+      "replay_hits": 19,
+      "replay_misses": 2
+    },
+    {
+      "incident_id": "inc-7a6580ea35",
+      "file": "inc-7a6580ea35.json.gz",
+      "root_cause": "checkoutservice",
+      "fault_type": "delay",
+      "confidence": "medium",
+      "uncertain_reason": null,
+      "top5": [
+        "checkoutservice",
+        "cartservice",
+        "frontend",
+        "paymentservice",
+        "recommendationservice"
+      ],
+      "cost_usd": 0.004229,
+      "elapsed_s": 48.935,
+      "model": "gpt-6-luna",
+      "action": null,
+      "action_target": null,
+      "no_action": "network_path",
+      "live": {
+        "root_cause": "checkoutservice",
+        "fault_type": "pod_failure",
+        "confidence": "medium",
+        "top5": [
+          "checkoutservice",
+          "cartservice",
+          "frontend",
+          "paymentservice",
+          "recommendationservice"
+        ],
+        "model": "gpt-6-luna"
+      },
+      "top5_matches_live": true,
+      "replay_hits": 22,
+      "replay_misses": 7
+    },
+    {
+      "incident_id": "inc-90060120e3",
+      "file": "inc-90060120e3.json.gz",
+      "root_cause": "recommendationservice",
+      "fault_type": "pod_failure",
+      "confidence": "medium",
+      "uncertain_reason": null,
+      "top5": [
+        "recommendationservice",
+        "paymentservice",
+        "checkoutservice",
+        "adservice",
+        "loadgenerator"
+      ],
+      "cost_usd": 0.004645,
+      "elapsed_s": 55.286,
+      "model": "gpt-6-luna",
+      "action": "delete_pod",
+      "action_target": "recommendationservice",
+      "no_action": null,
+      "live": {
+        "root_cause": "paymentservice",
+        "fault_type": "mem",
+        "confidence": "medium",
+        "top5": [
+          "recommendationservice",
+          "paymentservice",
+          "checkoutservice",
+          "adservice",
+          "loadgenerator"
+        ],
+        "model": "gpt-6-luna"
+      },
+      "top5_matches_live": true,
+      "replay_hits": 23,
+      "replay_misses": 10
+    },
+    {
+      "incident_id": "inc-9f1288e0ed",
+      "file": "inc-9f1288e0ed.json.gz",
+      "root_cause": "recommendationservice",
+      "fault_type": "pod_failure",
+      "confidence": "medium",
+      "uncertain_reason": null,
+      "top5": [
+        "recommendationservice",
+        "adservice",
+        "productcatalogservice",
+        "checkoutservice",
+        "frontend"
+      ],
+      "cost_usd": 0.002234,
+      "elapsed_s": 20.376,
+      "model": "gpt-6-luna",
+      "action": "delete_pod",
+      "action_target": "recommendationservice",
+      "no_action": null,
+      "live": {
+        "root_cause": "recommendationservice",
+        "fault_type": "pod_failure",
+        "confidence": "medium",
+        "top5": [
+          "recommendationservice",
+          "adservice",
+          "productcatalogservice",
+          "checkoutservice",
+          "frontend"
+        ],
+        "model": "gpt-6-luna"
+      },
+      "top5_matches_live": true,
+      "replay_hits": 22,
+      "replay_misses": 3
+    }
+  ]
+}
