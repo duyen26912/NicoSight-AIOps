@@ -164,7 +164,7 @@ nên bảng này chỉ so khoảng log có sẵn với giờ nộp, không gắn
 - **Access log thô không còn:** lấy từ pod `v2.8.0`; các lần deploy `v2.9.0` đến `v2.10.1` thay pod mới. Audit log
   trong Postgres vẫn còn (bất biến, append-only) và đã được đọc lại ở §6.5. Audit log không ghi chat, poll hay
   các request `GET` thông thường.
-- **Phỏng vấn mới có video, chưa có ghi chú bằng văn bản.** Phần định tính trong §3 và §4 vẫn chỉ dựa vào feedback form.
+- **Phỏng vấn:** có video (link ở §1). Phần định tính trong §3 và §4 lấy từ feedback form.
 
 ### 6.5 Audit log ngày 06/12, đọc trực tiếp từ production
 
