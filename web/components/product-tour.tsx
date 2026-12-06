@@ -11,7 +11,6 @@ import { createPortal } from "react-dom";
 
 import { TourArtwork } from "@/components/tour-illustrations";
 import { Button } from "@/components/ui/button";
-import { accountName } from "@/lib/account-name";
 import { useAuth } from "@/lib/auth";
 import {
   hasSeenTour,
@@ -98,12 +97,12 @@ export function ProductTourProvider({ children }: { children: ReactNode }) {
   return (
     <TourContext.Provider value={value}>
       {children}
-      {stage !== null && username ? <TourOverlay stage={stage} setStage={setStage} onClose={close} name={accountName(user!)} /> : null}
+      {stage !== null && username ? <TourOverlay stage={stage} setStage={setStage} onClose={close} /> : null}
     </TourContext.Provider>
   );
 }
 
-function TourOverlay({ stage, setStage, onClose, name }: { stage: number; setStage: (n: number) => void; onClose: () => void; name: string }) {
+function TourOverlay({ stage, setStage, onClose }: { stage: number; setStage: (n: number) => void; onClose: () => void }) {
   const welcome = stage === 0;
   const index = stage - 1;
   const step = welcome ? TOUR_WELCOME : TOUR_STEPS[index];
@@ -240,9 +239,7 @@ function TourOverlay({ stage, setStage, onClose, name }: { stage: number; setSta
             </Button>
             <TourArtwork art={step.art} className="bg-linear-to-b from-primary/5 to-transparent" />
             <div className="mt-6 text-center">
-              <p className="text-base text-muted-foreground">
-                Chào <span className="font-semibold text-primary">{name}</span>,
-              </p>
+              <p className="text-sm font-medium text-muted-foreground">Làm quen nhanh · ~1 phút</p>
               <h2 id={titleId} className="mt-1 text-xl font-bold text-balance">
                 {step.title}
               </h2>
@@ -250,7 +247,7 @@ function TourOverlay({ stage, setStage, onClose, name }: { stage: number; setSta
                 {step.description}
               </p>
             </div>
-            <div className="mt-7 flex flex-col items-center gap-2">
+            <div className="mt-7 flex items-center justify-center gap-3">
               <Button ref={primaryRef} size="lg" className="h-10 px-8 text-sm" onClick={goNext}>
                 Bắt đầu khám phá
               </Button>

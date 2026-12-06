@@ -16,7 +16,7 @@ export interface TourStep {
 /** Lời chào: modal lớn ở giữa, đứng trước chuỗi bước. */
 export const TOUR_WELCOME: TourStep = {
   href: null,
-  title: "Cùng NicoSight xử lý sự cố nhanh hơn",
+  title: "Cách làm việc trên NicoSight",
   description:
     "NicoSight gom cảnh báo, tự tìm nguyên nhân gốc và đề xuất cách khắc phục để bạn duyệt. Mất khoảng một phút để xem các màn chính.",
   art: "welcome",
