@@ -11,8 +11,8 @@
 | Tiêu chí | Kết quả |
 |---|---|
 | ≥ 5 người dùng thật có feedback form | **Đạt**: 10 phản hồi, trong đó 6 người thuộc nhóm mục tiêu (§2) |
-| Log sử dụng | **Một phần**: số liệu tóm tắt access log và audit log ngày 06/12 (§6); thiếu log thô, thiếu log từ 14:16 trở đi (P5 đến P10), không gắn được từng người do dùng chung 3 tài khoản |
-| Ghi chú phỏng vấn, giờ bắt đầu / kết thúc để đối chiếu log | Chưa có |
+| Log sử dụng | **Có, một phần**: audit log ngày 06/12 đọc trực tiếp từ production, 82 bản ghi từ 08:53 đến 20:43, hash chain nguyên vẹn (§6.5); access log chỉ còn số liệu tóm tắt đến 14:16; không gắn được từng người do dùng chung 3 tài khoản |
+| Phỏng vấn người dùng | **Có video**: [YouTube](https://www.youtube.com/watch?v=KsQ5uebRTng); chưa có ghi chú tóm tắt nội dung, giờ bắt đầu / kết thúc để đối chiếu log |
 | Danh sách cải tiến đã làm từ feedback | 5 mục đã làm (§5, #1–#4 và #6); 4 mục còn lại chưa làm |
 | Họ tên, email không commit | **Đạt** (file này chỉ dùng mã P1–P10) |
 
@@ -158,15 +158,70 @@ nên bảng này chỉ so khoảng log có sẵn với giờ nộp, không gắn
 - **Dùng chung tài khoản:** 10 người dùng 3 tài khoản cố định (`sre1`, `sre2`, `lead1`), nên log không gắn được hành
   động với từng mã P1 đến P10. 7 lượt đăng nhập không khớp 10 người (có người dùng chung phiên, và log còn gồm phiên
   của nhóm phát triển).
-- **Thiếu log của P5 đến P10:** access log chỉ phủ đến 14:16, trước giờ nộp form của 6 người này (14:45 đến 20:39).
+- **Access log chỉ phủ đến 14:16**, trước giờ nộp form của P5 đến P10 (14:45 đến 20:39). Audit log (§6.5) phủ đến 20:43 nên có hoạt động quanh các giờ này, nhưng không gắn được với người nào.
 - **Chat ít:** chỉ 2 lượt `POST /chat/stream` trong 24 giờ, trong khi F5 (Trợ lý AI) có 10 điểm. Cần nói rõ rằng điểm F5
   không dựa trên mức dùng tương ứng ở log này.
-- **Log thô không còn:** access log lấy từ pod `v2.8.0`; các lần deploy `v2.9.0` đến `v2.10.1` thay pod mới. Bảng
-  `audit_log` trong Postgres vẫn còn (bất biến, append-only) và có thể xuất lại bằng truy vấn theo ngày.
-- **Không có ghi chú phỏng vấn.** Bằng chứng định tính chỉ gồm feedback form (§3, §4).
+- **Access log thô không còn:** lấy từ pod `v2.8.0`; các lần deploy `v2.9.0` đến `v2.10.1` thay pod mới. Audit log
+  trong Postgres vẫn còn (bất biến, append-only) và đã được đọc lại ở §6.5. Audit log không ghi chat, poll hay
+  các request `GET` thông thường.
+- **Phỏng vấn mới có video, chưa có ghi chú bằng văn bản.** Phần định tính trong §3 và §4 vẫn chỉ dựa vào feedback form.
 
-### 6.5 Việc còn thiếu
+### 6.5 Audit log ngày 06/12, đọc trực tiếp từ production
 
-- Xuất `audit_log` cả ngày 06/12 ra CSV (giao cho G6-1, ClickUp task "Xuất log sử dụng pilot ngày 06/12 cho G6-6"),
-  ẩn danh, rồi bổ sung bảng đếm theo giờ vào mục này.
-- Nếu G6-1 còn file output `kubectl logs` lượt 14:15, đính kèm bản đã ẩn IP.
+Nguồn: `GET /api/v1/audit?limit=1000` trên https://c5-app-t060.hieukd.dev, đọc lúc khoảng 20:45 ngày 06/12 sau khi
+đăng nhập bằng tài khoản `sre1`. Toàn bộ log có 189 bản ghi, `chain_ok = true`. Lọc theo ngày 06/12 (giờ Việt Nam,
+UTC+7) còn **82 bản ghi**, từ 08:53 đến 20:43. Bảng dưới chỉ đếm theo hành động, không kèm trường `detail`.
+
+| Hành động | Số lần | Ghi chú |
+|---|---|---|
+| `auth.login` / `auth.logout` | 20 / 6 | tài khoản `sre1`, `sre2`, `lead1` |
+| `incident.view` | 20 | |
+| `chaos.inject` / `chaos.expire` / `chaos.reset` | 5 / 3 / 2 | `currency-cpu-stress` × 2, `cart-pod-kill`, `payment-memory-leak` × 2 |
+| `proposal.create` (do agent) | 9 | |
+| `proposal.submit` | 4 | |
+| `proposal.approve` | 5 | 3 thành công (`lead1`), **2 bị chặn** (`sre1` tự duyệt đề xuất do chính mình gửi) |
+| `executor.run` | 3 | cả 3 lượt đứng ngay sau một `proposal.approve` thành công của `lead1` (cách 12 đến 13 giây) |
+| `incident.commander` | 1 | 09:34 |
+| `proposal.expire` | 1 | `p_3e559c5a`, 20:30 |
+| `alert.webhook` (anonymous, `blocked`) | 3 | request không có token (14:16, 15:59, 16:58) |
+
+**Đối chiếu với access log (§6.1), trước 14:16:**
+
+- 7 lượt `auth.login` lúc 08:53, 09:18, 09:38 (`sre2`), 10:29, 11:29, 13:26:30 và 13:26:44 (`lead1`): khớp với 7 lượt
+  `POST /auth/demo-login` từ 08:53 đến 13:26.
+- 2 lượt `chaos.inject`: `currency-cpu-stress` lúc 09:24:58 và `cart-pod-kill` lúc 13:28:20: khớp với 2 lượt
+  `POST /chaos` lúc 09:24 và 13:28.
+- 1 lượt `incident.commander` lúc 09:34:08: khớp với 1 lượt `POST /incidents/<id>/commander`.
+
+**Phân bố theo giờ:** 19 bản ghi từ 08:00 đến 14:00, 5 bản ghi từ 14:00 đến 20:00 (gồm 3 webhook bị chặn, 1 lượt
+đăng nhập lúc 14:20 và 1 lượt lúc 19:12), và **58 bản ghi từ 20:00 đến 20:43**. Đợt 20:00 đến 20:43 gồm 3 lượt tiêm
+lỗi (20:00, 20:06, 20:31), 3 lượt duyệt thành công kèm 3 lượt thực thi, 2 lượt `chaos.reset`, 16 lượt xem incident và
+3 tài khoản đăng nhập xen kẽ. Đợt này trùng giờ nộp form của P8 (20:31), P9 (20:38) và P10 (20:39), nhưng log không
+ghi người thao tác, nên không thể khẳng định đây là phiên của họ hay phiên thử của nhóm. Hai bản ghi cuối (20:40:38
+đăng nhập và 20:43:17 xem incident của `sre1`) có thể thuộc phiên đọc log này.
+
+**Điều audit log chứng minh được về an toàn (liên quan F4 và F7):** trong cả ngày, không có lượt thực thi nào mà
+không có người duyệt đứng trước; người gửi đề xuất không tự duyệt được (2 lượt `blocked` lúc 20:03:08 và 20:03:19);
+việc thực thi chỉ xảy ra sau khi `lead1` duyệt.
+
+**Ảnh chụp trang Audit (giao diện web, lấy từ production sau 20:43):** các bản ghi #108 đến #189 là phần ngày
+06/12 của lần đọc API ở trên (82 bản ghi). Khi chụp, tổng số bản ghi đã tăng lên 191 và 192 do có thao tác mới sau
+lúc đọc.
+
+| Bản ghi | Thời gian | Ảnh |
+|---|---|---|
+| #189 đến #180 | 20:43:17 đến 20:36:52 | ![Audit #189 đến #180](assets/06-audit-189-180.png) |
+| #179 đến #170 | 20:36:39 đến 20:30:18 | ![Audit #179 đến #170](assets/06-audit-179-170.png) |
+| #169 đến #160 | 20:22:18 đến 20:12:25 | ![Audit #169 đến #160](assets/06-audit-169-160.png) |
+| #131 đến #122 | 19:12:21 đến 13:28:20 | ![Audit #131 đến #122](assets/06-audit-131-122.png) |
+| #122 đến #113 | 13:28:20 đến 09:34:08 | ![Audit #122 đến #113](assets/06-audit-122-113.png) |
+| #112 đến #108 | 09:33:33 đến 08:53:50 | ![Audit #112 đến #108](assets/06-audit-112-108.png) |
+
+Các ảnh chưa phủ **#132 đến #159** (20:00:31 đến 20:12:xx), gồm lượt tiêm lỗi đầu tiên của đợt tối và 2 lượt duyệt bị
+chặn lúc 20:03. Các số liệu về phần này ở bảng trên lấy từ lần đọc API, chưa có ảnh đi kèm.
+
+### 6.6 Việc còn thiếu
+
+- Access log thô của ngày 06/12 (nếu G6-1 còn file output `kubectl logs` lượt 14:15, đính kèm bản đã ẩn IP). Đây là
+  phần duy nhất còn thiếu so với yêu cầu trong ClickUp task giao G6-1, vì audit log đã đọc được ở §6.5.
+- Giờ bắt đầu và kết thúc phiên theo từng người pilot, để gắn log với P1 đến P10.
