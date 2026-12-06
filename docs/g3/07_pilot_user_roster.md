@@ -15,6 +15,16 @@
 
 ## Điểm đánh giá (thang 1–5)
 
+**Câu hỏi:**
+
+- F1. Tôi nhanh chóng biết sự cố nào cần xử lý trước.
+- F2. Giải thích root cause dễ hiểu.
+- F3. Evidence đủ để tôi tin hoặc nghi ngờ kết luận.
+- F4. Thông tin trước khi duyệt (dry-run, blast radius, rollback) đủ để quyết định.
+- F5. Trợ lý AI trả lời đúng trọng tâm.
+- F6. Công cụ này giúp tôi tìm nguyên nhân nhanh hơn cách đang làm.
+- F7. Tôi yên tâm vì AI không tự thực thi thao tác.
+
 | Mã | F1 | F2 | F3 | F4 | F5 | F6 | F7 |
 |---|---|---|---|---|---|---|---|
 | P1 | 4 | 4 | 4 | 4 | 4 | 4 | 3 |
@@ -26,16 +36,6 @@
 | P7 | 4 | 4 | 3 | 3 | 4 | 4 | 4 |
 | P8 | 4 | 4 | 4 | 4 | 5 | 4 | 4 |
 | **TB** | **4.00** | **4.00** | **4.00** | **4.00** | **3.88** | **4.38** | **4.38** |
-
-**Câu hỏi:**
-
-- F1. Tôi nhanh chóng biết sự cố nào cần xử lý trước.
-- F2. Giải thích root cause dễ hiểu.
-- F3. Evidence đủ để tôi tin hoặc nghi ngờ kết luận.
-- F4. Thông tin trước khi duyệt (dry-run, blast radius, rollback) đủ để quyết định.
-- F5. Trợ lý AI trả lời đúng trọng tâm.
-- F6. Công cụ này giúp tôi tìm nguyên nhân nhanh hơn cách đang làm.
-- F7. Tôi yên tâm vì AI không tự thực thi thao tác.
 
 ## Nhận xét mở
 
