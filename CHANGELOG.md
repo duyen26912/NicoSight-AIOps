@@ -4,20 +4,22 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.11.0] – 06/12/2026
+
 ### Thêm
 
-- Review post-mortem sau sự cố: Team Lead đóng, trả lại hoặc mở lại post-mortem; danh sách và chi tiết incident có trạng thái review; post-mortem đã đóng thì khóa, không sửa được tới khi Team Lead mở lại (G6-9).
-- Dashboard review post-mortem: tab Post-mortem có badge Chờ review / Cần sửa / Đã đóng, Team Lead bấm Đóng hoặc Trả lại / Mở lại (bắt buộc lý do), SRE thấy lý do trả lại và bị khóa sửa khi đã đóng; danh sách incident có badge review, bộ lọc `?review=` và 2 thẻ "Chờ post-mortem" / "Chờ review"; tiến trình thêm bước "Post-mortem / Review"; trang Tổng quan của Team Lead có hàng "Post-mortem cần review" (G6-10).
+- Review post-mortem sau sự cố: Team Lead đóng, trả lại hoặc mở lại post-mortem; danh sách và chi tiết incident có trạng thái review; post-mortem đã đóng thì khóa, không sửa được tới khi Team Lead mở lại (G6-9, [#258](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/258)).
+- Dashboard review post-mortem: tab Post-mortem có badge Chờ review / Cần sửa / Đã đóng, Team Lead bấm Đóng hoặc Trả lại / Mở lại (bắt buộc lý do), SRE thấy lý do trả lại và bị khóa sửa khi đã đóng; danh sách incident có badge review, bộ lọc `?review=` và 2 thẻ "Chờ post-mortem" / "Chờ review"; tiến trình thêm bước "Post-mortem / Review"; trang Tổng quan của Team Lead có hàng "Post-mortem cần review" (G6-10, [#261](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/261)).
 
 ### Thay đổi
 
-- Trợ lý AI hiểu mức độ SEV0–SEV3: trả lời được "SEV0 là gì?", hiện mức theo mã SEV giống dashboard và lọc incident theo mã SEV (G6-11).
-- Tiến trình incident tách rõ AI và người: khi SRE tự đề xuất thao tác AI không gợi ý (AI không có thao tác an toàn, chưa kết luận hoặc gợi ý khác), bước Đề xuất chuyển màu hổ phách "SRE làm thay AI", ghi cả kết luận của AI lẫn việc SRE làm; header có thêm badge thứ hai "SRE làm thay AI" cạnh badge kết quả (G6-15).
+- Trợ lý AI hiểu mức độ SEV0–SEV3: trả lời được "SEV0 là gì?", hiện mức theo mã SEV giống dashboard và lọc incident theo mã SEV (G6-11, [#255](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/255)).
+- Tiến trình incident tách rõ AI và người: khi SRE tự đề xuất thao tác AI không gợi ý (AI không có thao tác an toàn, chưa kết luận hoặc gợi ý khác), bước Đề xuất chuyển màu hổ phách "SRE làm thay AI", ghi cả kết luận của AI lẫn việc SRE làm; header có thêm badge thứ hai "SRE làm thay AI" cạnh badge kết quả (G6-15, [#256](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/256), [#257](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/257)).
 
 ### Sửa lỗi
 
-- Độ trễ p99 chính xác hơn ở khoảng 10–60 s: thêm mốc histogram 15 s, 20 s, 60 s (trước đây request chậm ~20 s hiện thành 23,6 s, quá 30 s thì kẹt ở 30 s) (G6-16).
-- Runbook pod failure không còn mâu thuẫn: pod bị kill / không Ready mà không phải OOM, lỗi cấu hình hay thiếu tài nguyên thì gợi ý `rollout_restart`; chỉ đưa cho người khi restart không giúp (G6-14).
+- Độ trễ p99 chính xác hơn ở khoảng 10–60 s: thêm mốc histogram 15 s, 20 s, 60 s (trước đây request chậm ~20 s hiện thành 23,6 s, quá 30 s thì kẹt ở 30 s) (G6-16, [#260](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/260)).
+- Runbook pod failure không còn mâu thuẫn: pod bị kill / không Ready mà không phải OOM, lỗi cấu hình hay thiếu tài nguyên thì gợi ý `rollout_restart`; chỉ đưa cho người khi restart không giúp (G6-14, [#259](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/259)).
 
 ## [v2.10.1] – 06/12/2026
 
