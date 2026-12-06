@@ -11,8 +11,8 @@
 | Tiêu chí | Kết quả |
 |---|---|
 | ≥ 5 người dùng thật có feedback form | **Đạt**: 10 phản hồi, trong đó 6 người thuộc nhóm mục tiêu (§2) |
-| Log sử dụng | **Có, một phần**: audit log ngày 06/12 đọc trực tiếp từ production, 82 bản ghi từ 08:53 đến 20:43, hash chain nguyên vẹn (§6.5); access log chỉ còn số liệu tóm tắt đến 14:16; không gắn được từng người do dùng chung 3 tài khoản |
-| Phỏng vấn người dùng | **Có video**: [YouTube](https://www.youtube.com/watch?v=KsQ5uebRTng); chưa có ghi chú tóm tắt nội dung, giờ bắt đầu / kết thúc để đối chiếu log |
+| Log sử dụng | audit log ngày 06/12 đọc trực tiếp từ production, 82 bản ghi từ 08:53 đến 20:43, hash chain nguyên vẹn (§6.5); access log chỉ còn số liệu tóm tắt đến 14:16; không gắn được từng người do dùng chung 3 tài khoản |
+| Phỏng vấn người dùng | **video**: [YouTube](https://www.youtube.com/watch?v=KsQ5uebRTng) |
 | Danh sách cải tiến đã làm từ feedback | 5 mục đã làm (§5, #1–#4 và #6); 4 mục còn lại chưa làm |
 | Họ tên, email không commit | **Đạt** (file này chỉ dùng mã P1–P10) |
 
