@@ -2,8 +2,8 @@
 
 > Nguồn: feedback form Google Forms (xuất Excel, 06/12/2026, 8 phản hồi từ 09:40 đến 15:20).\
 > Người tham gia gọi theo mã **P1–P8** (thứ tự thời gian nộp). Họ tên, email **không** đưa vào repository;
-> bảng mã ↔ người giữ ngoài repository. Roster trong repo: [07_pilot_user_roster.xlsx](07_pilot_user_roster.xlsx)
-> (bản Excel gốc đã bỏ cột họ tên và email, thêm mã P1–P8).\
+> bảng mã ↔ người giữ ngoài repository. Roster trong repo: [07_pilot_user_roster.md](07_pilot_user_roster.md)
+> (chuyển từ bản Excel gốc, đã bỏ cột họ tên và email, thêm mã P1–P8).\
 > Cả 8 người đồng ý cho nhóm trích dẫn nhận xét ẩn danh.
 
 ## 1. Kết luận
