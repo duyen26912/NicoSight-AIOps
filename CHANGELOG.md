@@ -4,6 +4,12 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.10.1] – 06/12/2026
+
+### Thay đổi
+
+- Tài liệu Gate 3: báo cáo production (G6-1) cập nhật theo bản đang chạy production.
+
 ## [v2.10.0] – 06/12/2026
 
 ### Thêm
