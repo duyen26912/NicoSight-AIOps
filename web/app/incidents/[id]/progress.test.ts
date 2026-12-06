@@ -4,7 +4,7 @@ import { actionSentence, FAULT_TYPE_LABEL, kubectlCommand } from "@/components/i
 import { mocks } from "@/lib/mocks";
 import type { IncidentDetail, Proposal } from "@/lib/types";
 
-import { durationLabel, FAULT_PLAIN, incidentProgress, recoveries, type ProgressStepKey } from "./progress";
+import { durationLabel, FAULT_PLAIN, incidentProgress, OUTCOME_LABEL, RESOLVED_BY_HUMAN_LABEL, recoveries, type ProgressStepKey } from "./progress";
 
 const clone = (d: IncidentDetail): IncidentDetail => JSON.parse(JSON.stringify(d));
 const pending = () => clone(mocks.incidentById["inc-7f3a9c21d0"]);
@@ -15,6 +15,7 @@ const resolved = () => clone(mocks.incidentById["inc-9a0b1c2d3e"]);
 
 const states = (d: IncidentDetail) => Object.fromEntries(incidentProgress(d).steps.map((s) => [s.key, s.state]));
 const note = (d: IncidentDetail, k: ProgressStepKey) => incidentProgress(d).steps.find((s) => s.key === k)?.note;
+const ai = (d: IncidentDetail, k: ProgressStepKey) => incidentProgress(d).steps.find((s) => s.key === k)?.ai;
 
 function withProposal(d: IncidentDetail, patch: Partial<Proposal>): IncidentDetail {
   d.proposals = [{ ...d.proposals[0], ...patch }];
@@ -60,8 +61,11 @@ describe("incidentProgress", () => {
     const d = uncertain();
     d.proposals = [{ ...pending().proposals[0], incident_id: d.id, created_by: "sre2", status: "draft", requester: null }];
     expect(states(d).diagnose).toBe("done");
-    expect(note(d, "propose")).toContain("sre2 tạo");
+    expect(states(d).propose).toBe("override");
+    expect(ai(d, "propose")).toBe("AI chưa kết luận (chưa đủ bằng chứng)");
+    expect(note(d, "propose")).toBe("→ sre2 tự đề xuất: Khởi động lại paymentservice");
     expect(incidentProgress(d).focus).toBe("approve");
+    expect(incidentProgress(d).override).toBe(true);
   });
 
   it("no_action: dừng ở Đề xuất", () => {
@@ -69,6 +73,63 @@ describe("incidentProgress", () => {
     expect(states(d).diagnose).toBe("done");
     expect(states(d).propose).toBe("attention");
     expect(note(d, "propose")).toMatch(/^Không có thao tác an toàn/);
+  });
+
+  it("đề xuất do agent tạo: Đề xuất xanh, không có dòng AI riêng", () => {
+    const pr = incidentProgress(pending());
+    expect(pr.steps.find((s) => s.key === "propose")).toMatchObject({ state: "done", ai: null });
+    expect(pr.override).toBe(false);
+    expect(pr.outcomeLabel).toBe(OUTCOME_LABEL.active);
+  });
+
+  it("G6-15: AI no_action, SRE tự đề xuất rồi chạy xong → override + badge riêng", () => {
+    const d = noAction();
+    d.proposals = [
+      {
+        ...resolved().proposals[0],
+        incident_id: d.id,
+        target: "productcatalogservice",
+        created_by: "sre1",
+        requester: "sre1",
+        approver: "lead1",
+        status: "executed",
+      },
+    ];
+    d.status = "resolved";
+    d.resolved_at = "2026-11-20T03:50:00Z";
+    const pr = incidentProgress(d);
+    expect(states(d)).toEqual({ detect: "done", diagnose: "done", propose: "override", approve: "done", remediate: "done" });
+    expect(ai(d, "propose")).toBe("AI: không có thao tác an toàn · chuyển cho team platform / network");
+    expect(note(d, "propose")).toBe("→ sre1 tự đề xuất: Khởi động lại productcatalogservice");
+    expect(pr.outcome).toBe("resolved");
+    expect(pr.outcomeLabel).toBe(RESOLVED_BY_HUMAN_LABEL);
+    expect(pr.focus).toBeNull();
+  });
+
+  it("G6-15: AI gợi ý khác thao tác SRE tự tạo → override, ghi gợi ý của AI", () => {
+    const d = withProposal(pending(), { action: "scale", replicas: 3, previous_replicas: 1, created_by: "sre1" });
+    expect(d.rca?.recommendation?.action).toBe("rollout_restart");
+    expect(states(d).propose).toBe("override");
+    expect(ai(d, "propose")).toBe("AI gợi ý: Khởi động lại paymentservice");
+    expect(note(d, "propose")).toBe("→ sre1 tự đề xuất: Đổi paymentservice từ 1 lên 3 replica");
+    expect(incidentProgress(d).outcomeLabel).toBe(OUTCOME_LABEL.active);
+  });
+
+  it("G6-15: SRE tự tạo đúng thao tác AI gợi ý → vẫn xanh, chỉ ghi người tạo", () => {
+    const d = withProposal(pending(), { created_by: "sre1" });
+    expect(states(d).propose).toBe("done");
+    expect(ai(d, "propose")).toBeNull();
+    expect(note(d, "propose")).toBe("Khởi động lại paymentservice · sre1 tạo theo gợi ý AI");
+    expect(incidentProgress(d).override).toBe(false);
+  });
+
+  it("G6-15: alert tự hết trước khi chạy đề xuất của SRE → badge Đã xử lý thường", () => {
+    const d = noAction();
+    d.proposals = [{ ...pending().proposals[0], incident_id: d.id, created_by: "sre1", status: "expired" }];
+    d.status = "resolved";
+    const pr = incidentProgress(d);
+    expect(states(d).propose).toBe("override");
+    expect(pr.outcomeLabel).toBe(OUTCOME_LABEL.resolved);
   });
 
   it("đang thực thi", () => {
