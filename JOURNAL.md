@@ -272,6 +272,9 @@
     cạnh nhau; baseline `baro`, `baro-rcaeval`, `mmbaro`, `reference-agent`. Kết luận "agent hơn baseline" dựa trên
     cấu hình chính; số của cấu hình phụ không được thay cho số chính sau khi đã thấy kết quả. Mỗi cấu hình chạy đúng
     một lần trên Test chính + Generalization; không chỉnh gì sau Test (nếu sửa bug: báo cả hai số, ghi lý do).
+  - Đo lại độ dao động trên code chốt (chỉ đo, không chỉnh; `eval/results/freeze-react-A/`, ×2): service + fault
+    0.700, 0.733; AC@1 service 0.967, 1.000; grounding 1.000; 0.003 USD / case. Gộp với 2 lượt A ngày 05/12: 4 lượt
+    0.700, 0.733, 0.700, 0.733 (TB 0.717), service 29–30/30.
 - **05/12 — G5-46, đo trước freeze (phần còn thiếu của G5-16): Dev ×3 `react` vs `single` trên code hiện tại, Track B:**
   - Vì sao: G5-16 đóng sau Chặng 1 (eval chat); lượt Dev cuối là G4-11 (30/11, `single`, kho RAG trống). Từ đó agent đổi
     nhiều (G5-26, G5-30, G5-35, G5-37) mà chưa đo lại cấu hình mặc định; `safety.md` thiếu S122–S123.
