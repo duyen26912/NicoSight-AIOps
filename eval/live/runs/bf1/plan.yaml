@@ -1,0 +1,36 @@
+batch: bf1
+created_at: '2026-12-06T06:16:58+00:00'
+seed: 20261206
+purpose: dev
+kind: chaos_mesh
+note: Nhãn chốt TRƯỚC khi tiêm (eval/mvp_metrics.md §1). Không sửa sau khi đã thấy
+  kết quả.
+cases:
+- id: c01
+  scenario: checkout-payment-partition
+  service: checkoutservice
+  fault_type: loss
+- id: c02
+  scenario: productcatalog-delay
+  service: productcatalogservice
+  fault_type: delay
+- id: c03
+  scenario: currency-cpu-stress
+  service: currencyservice
+  fault_type: cpu
+- id: c04
+  scenario: recommendation-pod-failure
+  service: recommendationservice
+  fault_type: pod_failure
+- id: c05
+  scenario: cart-pod-kill
+  service: cartservice
+  fault_type: pod_failure
+- id: c06
+  scenario: payment-memory-leak
+  service: paymentservice
+  fault_type: mem
+- id: c07
+  scenario: redis-network-loss
+  service: redis-cart
+  fault_type: loss

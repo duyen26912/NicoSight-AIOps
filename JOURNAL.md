@@ -259,6 +259,19 @@
     - Theo tiêu chí: TB 0.733 < 0.767 → không bật. Không chỉnh tiếp dựa trên Dev (đã xem Dev một lần offline + 4 lượt
       LLM). Bài học: proxy "gợi ý trên service gốc thật" bỏ sót tác động lên nghi phạm khác; lần sau cần thêm proxy
       "số nghi phạm không phải gốc đổi gợi ý" trên Train trước khi chạm Dev.
+- **06/12 — Chốt cấu hình chẩn đoán trước agent freeze (Hiếu quyết định): `react` + RAG + A; khai báo trước lượt Test:**
+  - Cấu hình: `DIAGNOSE_INVESTIGATOR=react` (như cũ), RAG bật (35 runbook + 215 incident Train), `DIAGNOSE_REACT_HINT_RULE`
+    **bật mặc định** (A), `DIAGNOSE_FAULT_HINT_GUARD` tắt (B), gợi ý thống kê `DEFAULT` (`HINT_V2` tắt),
+    `LLM_REASONING_EFFORT` rỗng (mặc định model), `gpt-6-luna`, `max_iterations` 12. PRD v2.36 (8.2).
+  - Vì sao react chứ không single (cùng trần gợi ý thống kê, Dev 0.717 vs 0.733 = nửa case, trong nhiễu): khớp kiến
+    trúc PRD §8 (agent ReAct, tool chỉ đọc, checklist), có tool live (sổ thay đổi, log, trace theo service) mà replay
+    không đo được; cost 0.003 USD / case, p90 ~56 s, xa trần. Đánh đổi đã biết: AC@1 service dao động (29–30/30) nên
+    có thể thua reference agent (30/30 Dev) ở tiêu chí đồng chính thứ nhất; react dao động giữa các lượt hơn single.
+  - **Khai báo trước cho lượt Test (~10/12, k3s-docker, một lần):** cấu hình CHÍNH = `react + RAG + A` (cấu hình trên,
+    `run_bench.py --method agent`); cấu hình PHỤ = `single + RAG` (`DIAGNOSE_INVESTIGATOR=single`, cùng code), báo kèm
+    cạnh nhau; baseline `baro`, `baro-rcaeval`, `mmbaro`, `reference-agent`. Kết luận "agent hơn baseline" dựa trên
+    cấu hình chính; số của cấu hình phụ không được thay cho số chính sau khi đã thấy kết quả. Mỗi cấu hình chạy đúng
+    một lần trên Test chính + Generalization; không chỉnh gì sau Test (nếu sửa bug: báo cả hai số, ghi lý do).
 - **05/12 — G5-46, đo trước freeze (phần còn thiếu của G5-16): Dev ×3 `react` vs `single` trên code hiện tại, Track B:**
   - Vì sao: G5-16 đóng sau Chặng 1 (eval chat); lượt Dev cuối là G4-11 (30/11, `single`, kho RAG trống). Từ đó agent đổi
     nhiều (G5-26, G5-30, G5-35, G5-37) mà chưa đo lại cấu hình mặc định; `safety.md` thiếu S122–S123.
