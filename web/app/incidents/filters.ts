@@ -1,14 +1,14 @@
 "use client";
 
 // Bộ lọc màn danh sách incident (MVP-11, wireframe §2.3): tìm kiếm · mức độ · service · thời gian · trạng thái ·
-// Incident Commander (G5-21: chưa có người nhận / của tôi).
-// Mọi bộ lọc nằm trên URL (?q=&severity=&service=&range=&status=&ic=) để gửi link vẫn giữ đúng bộ lọc.
+// Incident Commander (G5-21: chưa có người nhận / của tôi) · review post-mortem (G6-10).
+// Mọi bộ lọc nằm trên URL (?q=&severity=&service=&range=&status=&ic=&review=) để gửi link vẫn giữ đúng bộ lọc.
 // Lọc ở client trên danh sách đã tải (GET /incidents trả đủ), không gọi thêm API.
 import { usePathname, useSearchParams } from "next/navigation";
 import { useCallback, useMemo } from "react";
 
 import { incidentSummary } from "@/components/incident-display";
-import type { Incident, IncidentStatus, Severity } from "@/lib/types";
+import type { Incident, IncidentStatus, ReviewStatus, Severity } from "@/lib/types";
 
 /** Thứ tự trạng thái trong bộ lọc, theo vòng đời incident. */
 export const STATUS_ORDER: IncidentStatus[] = [
@@ -36,6 +36,10 @@ export type RangeKey = keyof typeof RANGES;
 export const COMMANDER_FILTERS = { none: "Chưa có người nhận", me: "Của tôi" } as const;
 export type CommanderFilter = keyof typeof COMMANDER_FILTERS;
 
+/** G6-10: lọc theo review post-mortem (`?review=`), chỉ các trạng thái của incident đã kết thúc. Trục riêng với `status`. */
+export type ReviewFilter = Exclude<ReviewStatus, "not_ended">;
+export const REVIEW_ORDER: ReviewFilter[] = ["pending", "in_review", "changes_requested", "closed"];
+
 export interface Filters {
   q: string;
   severity: Severity | null;
@@ -43,6 +47,7 @@ export interface Filters {
   range: RangeKey | null;
   status: IncidentStatus | null;
   ic: CommanderFilter | null;
+  review: ReviewFilter | null;
 }
 
 type FilterKey = keyof Filters;
@@ -67,6 +72,7 @@ export function useFilters(): {
       range: pick(params.get("range"), Object.keys(RANGES) as RangeKey[]),
       status: pick(params.get("status"), STATUS_ORDER),
       ic: pick(params.get("ic"), Object.keys(COMMANDER_FILTERS) as CommanderFilter[]),
+      review: pick(params.get("review"), REVIEW_ORDER),
     }),
     [params],
   );
@@ -98,11 +104,15 @@ function matchesQuery(inc: Incident, q: string): boolean {
   return haystack.some((s) => s.toLowerCase().includes(needle));
 }
 
+/** Phần tử danh sách có thể kèm `review_status` (GET /incidents từ G6-9). */
+type Listed = Incident & { review_status?: ReviewStatus | null };
+
 /** `me`: username đang đăng nhập (lọc "Của tôi"); chưa đăng nhập thì "Của tôi" không khớp incident nào. */
-export function applyFilters(incidents: Incident[], f: Filters, nowMs = Date.now(), me: string | null = null): Incident[] {
+export function applyFilters<T extends Listed>(incidents: T[], f: Filters, nowMs = Date.now(), me: string | null = null): T[] {
   return incidents.filter(
     (inc) =>
       matchesQuery(inc, f.q) &&
+      (!f.review || inc.review_status === f.review) &&
       (!f.ic || (f.ic === "none" ? !inc.commander : !!me && inc.commander === me)) &&
       (!f.status || inc.status === f.status) &&
       (!f.severity || inc.severity === f.severity) &&
@@ -122,5 +132,5 @@ export function serviceOptions(incidents: Incident[]): string[] {
 }
 
 export function hasActiveFilters(f: Filters): boolean {
-  return Boolean(f.q || f.severity || f.service || f.range || f.status || f.ic);
+  return Boolean(f.q || f.severity || f.service || f.range || f.status || f.ic || f.review);
 }

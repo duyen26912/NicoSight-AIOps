@@ -2,12 +2,13 @@
 
 // Màn danh sách incident (MVP-11): thẻ thống kê + bộ lọc (wireframe §2.3, giữ trên URL) + bảng incident
 // mới nhất trước, tự làm mới mỗi 3 giây. Badge / nhãn / định dạng giờ dùng chung (components/incident-*).
+// G6-10: incident đã kết thúc có thêm badge review post-mortem dưới trạng thái (Chờ post-mortem / Chờ review / …).
 import { CloudOffIcon, RefreshCwIcon, SearchXIcon, ShieldCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
-import { ConfidenceBadge, SeverityBadge, StatusBadge } from "@/components/incident-badges";
+import { ConfidenceBadge, ReviewStatusBadge, SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { formatDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { PageHeader } from "@/components/page-header";
 import { EmptyTableRow } from "@/components/states/empty-state";
@@ -21,7 +22,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MetaLine, UpdateStatus } from "@/components/update-status";
 import { useAuth } from "@/lib/auth";
-import type { Incident } from "@/lib/types";
+import type { Incident, IncidentListItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { FILTER_GRID, FilterBar, IncidentSearch } from "./filter-bar";
@@ -85,7 +86,7 @@ export function IncidentList() {
       <Card className="gap-0 py-0">
         {/* Tiêu đề + mô tả bên trái, tìm kiếm bên phải; hàng bộ lọc ở dưới đường kẻ. */}
         <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", FILTER_GRID)}>
-          <div className="flex min-w-0 flex-col gap-(--title-gap) xl:col-span-6">
+          <div className="flex min-w-0 flex-col gap-(--title-gap) xl:col-span-7">
             <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
               Incident
               {data ? (
@@ -164,7 +165,7 @@ export function IncidentList() {
   );
 }
 
-function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
+function IncidentRow({ inc, onOpen }: { inc: IncidentListItem; onOpen: () => void }) {
   const s = suspect(inc);
   const summary = incidentSummary(inc);
   const others = inc.services.filter((name) => name !== s?.name);
@@ -218,7 +219,10 @@ function IncidentRow({ inc, onOpen }: { inc: Incident; onOpen: () => void }) {
         )}
       </TableCell>
       <TableCell>
-        <StatusBadge status={inc.status} needsHuman={needsHumanAction(inc)} />
+        <div className="flex flex-col items-start gap-1">
+          <StatusBadge status={inc.status} needsHuman={needsHumanAction(inc)} />
+          <ReviewStatusBadge status={inc.review_status} />
+        </div>
       </TableCell>
       <TableCell className="whitespace-nowrap">
         {inc.commander ? (

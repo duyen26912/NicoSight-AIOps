@@ -1,37 +1,18 @@
-// 4 thẻ thống kê đầu màn danh sách incident (MVP-11 v1_2). Mọi số tính từ GET /incidents đã tải sẵn,
-// không gọi thêm API và không có số ước lượng (uptime / SLA / AC@1 không có trong backend nên không hiện).
-// Giao diện dùng StatCard chung (cùng Tổng quan / Chaos); "đang mở" và "service bị ảnh hưởng" dùng định nghĩa
-// chung ở components/incident-display.ts để số liệu khớp với trang Tổng quan.
-import { ActivityIcon, CircleCheckIcon, FileClockIcon, LayersIcon } from "lucide-react";
+// 6 thẻ thống kê đầu màn danh sách incident (MVP-11 v1_2; G6-10 thêm "Chờ post-mortem" + "Chờ review"). Mọi số tính
+// từ GET /incidents đã tải sẵn (kpi.ts), không gọi thêm API và không có số ước lượng (uptime / SLA / AC@1 không có
+// trong backend nên không hiện). Giao diện dùng StatCard chung (cùng Tổng quan / Chaos).
+import { ActivityIcon, CircleCheckIcon, EyeIcon, FileClockIcon, FilePenLineIcon, LayersIcon } from "lucide-react";
 
-import { affectedServices, isOpenIncident } from "@/components/incident-display";
 import { StatCard } from "@/components/stat-card";
-import type { Incident } from "@/lib/types";
+import type { IncidentListItem } from "@/lib/types";
 
-function isToday(iso: string | null, now: Date): boolean {
-  if (!iso) return false;
-  const d = new Date(iso);
-  return d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth() && d.getDate() === now.getDate();
-}
-
-export function computeKpis(incidents: Incident[], now = new Date()) {
-  const open = incidents.filter(isOpenIncident);
-  const services = affectedServices(open);
-  return {
-    open: open.length,
-    newToday: incidents.filter((i) => isToday(i.opened_at, now)).length,
-    awaiting: incidents.filter((i) => i.status === "awaiting_approval").length,
-    services,
-    resolvedToday: incidents.filter((i) => i.status === "resolved" && isToday(i.resolved_at, now)).length,
-    failed: incidents.filter((i) => i.status === "failed").length,
-  };
-}
+import { computeKpis } from "./kpi";
 
 /** `loading` = lần tải đầu đang chạy; tải lỗi mà chưa có dữ liệu thì hiện "—" thay vì skeleton mãi (spec F7). */
-export function KpiCards({ incidents, loading = incidents === null }: { incidents: Incident[] | null; loading?: boolean }) {
+export function KpiCards({ incidents, loading = incidents === null }: { incidents: IncidentListItem[] | null; loading?: boolean }) {
   const k = incidents ? computeKpis(incidents) : null;
   return (
-    <section aria-label="Thống kê incident" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <section aria-label="Thống kê incident" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
       <StatCard
         label="Incident đang mở"
         icon={ActivityIcon}
@@ -63,6 +44,24 @@ export function KpiCards({ incidents, loading = incidents === null }: { incident
         loading={loading && !k}
         value={k?.resolvedToday ?? "—"}
         footnote={k ? (k.failed ? `${k.failed} incident thất bại cần xem lại` : "Không có incident thất bại") : undefined}
+      />
+      <StatCard
+        label="Chờ post-mortem"
+        icon={FilePenLineIcon}
+        tone="neutral"
+        loading={loading && !k}
+        value={k?.postmortemDue ?? "—"}
+        footnote={
+          k ? (k.changesRequested ? `${k.changesRequested} bị trả lại, cần sửa` : k.postmortemDue ? "SRE chưa lưu post-mortem" : "Không có post-mortem nào còn nợ") : undefined
+        }
+      />
+      <StatCard
+        label="Chờ review"
+        icon={EyeIcon}
+        tone="info"
+        loading={loading && !k}
+        value={k?.inReview ?? "—"}
+        footnote={k ? (k.inReview ? "Post-mortem chờ Team Lead review" : "Không có post-mortem nào chờ review") : undefined}
       />
     </section>
   );

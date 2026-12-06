@@ -1,4 +1,5 @@
-// Các khối của Tổng quan: "Đề xuất chờ phê duyệt" (Team Lead), bảng service bị ảnh hưởng, dòng thời gian hoạt động.
+// Các khối của Tổng quan: "Đề xuất chờ phê duyệt" (Team Lead), "Post-mortem cần review" (Team Lead, G6-10), bảng service
+// bị ảnh hưởng, dòng thời gian hoạt động.
 // Unslop: icon theo màu chữ phụ (16px), không ô icon / huy chương màu; màu chỉ còn ở badge severity và chấm trạng thái.
 // Dữ liệu thật từ GET /incidents; severity hiển thị đúng enum backend qua SeverityBadge / SeverityText (spec F5).
 // Hai khối danh sách phân trang 5 dòng / trang bằng TablePagination chung (như Incidents / Audit / Chaos).
@@ -12,6 +13,8 @@ import {
   CheckIcon,
   CircleCheckIcon,
   CircleXIcon,
+  ClipboardCheckIcon,
+  ClipboardListIcon,
   ClockIcon,
   HashIcon,
   EyeIcon,
@@ -38,9 +41,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Incident, IncidentDetail, Proposal, Severity } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { postMortemHref } from "@/app/incidents/[id]/detail-view";
 import { useNow } from "@/app/incidents/[id]/hooks";
 
 import { rangePhrase, SEVERITY_RANK, type ActivityItem, type ServiceStat } from "./data";
+import type { ReviewQueueItem } from "./metrics";
 
 /** Nút Duyệt: nền xanh lá, chữ và icon trắng, hover đậm hơn. */
 const APPROVE = "bg-approve text-white hover:bg-approve-hover";
@@ -240,6 +245,67 @@ export function ProposalApprovalsCard({
   );
 }
 
+// ---------- Post-mortem cần review (Team Lead, G6-10) ----------
+
+/**
+ * Hàng "Cần review" của Team Lead: post-mortem SRE đã lưu, chờ đóng / trả lại; chờ lâu nhất lên đầu. Không đặt ở trang
+ * /approvals (chỉ dành cho đề xuất HITL). Mỗi dòng mở thẳng tab Post-mortem của incident (nút review nằm ở đó).
+ */
+export function PostMortemReviewCard({ items, now }: { items: ReviewQueueItem[]; now: number }) {
+  const { pageRows, ...pager } = usePagination(items, LIST_PAGE_SIZE, "review");
+  return (
+    <Card className={cn("gap-0 py-0", items.length && "pb-0")}>
+      <CardHeader className="border-b py-4">
+        <div className="row-span-2 flex min-w-0 flex-col gap-(--title-gap)">
+          <CardTitle className="flex items-center gap-2 text-base font-semibold">
+            Post-mortem cần review
+            <Badge variant="secondary" className="h-5 min-w-5 px-1.5 text-xs tabular-nums" aria-label={`${items.length} post-mortem chờ review`}>
+              {items.length}
+            </Badge>
+          </CardTitle>
+          <CardDescription>SRE đã lưu, chờ Team Lead đóng hoặc trả lại</CardDescription>
+        </div>
+        <CardAction>
+          <ViewAll href="/incidents?review=in_review" />
+        </CardAction>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col px-0">
+        {items.length ? (
+          <ul className="divide-y">
+            {pageRows.map(({ inc, since }) => (
+              <li key={inc.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-sm">
+                <SeverityBadge severity={inc.severity} tone="soft" />
+                <p className="min-w-0 flex-1 truncate font-semibold text-foreground" title={incidentSummary(inc) ?? inc.id}>
+                  {incidentSummary(inc) ?? inc.id}
+                </p>
+                <span className="shrink-0 font-mono text-xs text-muted-foreground" title="Mã incident">
+                  {inc.id}
+                </span>
+                {since !== null ? (
+                  <MetaItem icon={ClockIcon}>
+                    <span className="whitespace-nowrap tabular-nums" title={`Chờ từ ${formatDateTime(new Date(since).toISOString())}`}>
+                      {relativeTime(new Date(since).toISOString(), now)}
+                    </span>
+                  </MetaItem>
+                ) : null}
+                <Link href={postMortemHref(inc.id)} className={cn(buttonVariants({ variant: "outline", size: "sm" }), "ml-auto bg-card")}>
+                  <ClipboardCheckIcon aria-hidden />
+                  Review
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <EmptyState icon={CircleCheckIcon} className="flex-1 py-8">
+            Không có post-mortem nào chờ review.
+          </EmptyState>
+        )}
+      </CardContent>
+      {items.length ? <TablePagination {...pager} shown={pageRows.length} unit="post-mortem" className="md:px-4" /> : null}
+    </Card>
+  );
+}
+
 // ---------- Service bị ảnh hưởng nhiều nhất ----------
 
 /** Mức ảnh hưởng = severity cao nhất trong các incident của service (kèm số incident ở mức đó cho tooltip). */
@@ -343,6 +409,8 @@ export function eventMeta(kind: string): { icon: LucideIcon; tone: Tone } {
   if (kind === "proposal_rejected" || kind === "proposal_expired") return { icon: CircleXIcon, tone: "neutral" };
   if (kind.startsWith("proposal_")) return { icon: SendIcon, tone: "warning" };
   if (kind.startsWith("execution_")) return { icon: PlayIcon, tone: "progress" };
+  if (kind === "postmortem_saved") return { icon: ClipboardListIcon, tone: "neutral" };
+  if (kind.startsWith("review_")) return { icon: ClipboardCheckIcon, tone: "primary" };
   return { icon: ActivityIcon, tone: "neutral" };
 }
 

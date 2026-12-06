@@ -14,6 +14,7 @@ import type {
   ProposalAction,
   ProposalStatus,
   RCAResult,
+  ReviewStatus,
   Severity,
   UncertainReason,
 } from "@/lib/types";
@@ -24,6 +25,7 @@ import {
   INCIDENT_STATUS_VI,
   MONTH_SHORT_VI,
   PROPOSAL_STATUS_VI,
+  REVIEW_STATUS_VI,
   SEVERITY_SEV,
   SEVERITY_VI,
 } from "@/lib/i18n";
@@ -51,6 +53,17 @@ export const STATUS_CLASS: Record<IncidentStatus, string> = {
   rejected: TONE.neutral,
   expired: TONE.neutral,
   failed: TONE.critical,
+};
+
+/** G6-9: review post-mortem sau sự cố (trục riêng với trạng thái incident; `not_ended` không hiện badge). */
+export const REVIEW_STATUS_LABEL: Record<ReviewStatus, string> = REVIEW_STATUS_VI;
+
+export const REVIEW_STATUS_CLASS: Record<ReviewStatus, string> = {
+  not_ended: TONE.neutral,
+  pending: TONE.neutral,
+  in_review: TONE.info,
+  changes_requested: TONE.warning,
+  closed: TONE.success,
 };
 
 /** Trạng thái kết thúc: incident không còn "đang mở" (dùng chung Tổng quan + danh sách để số liệu khớp nhau). */

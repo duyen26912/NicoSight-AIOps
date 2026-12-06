@@ -4,7 +4,7 @@
 import { api } from "@/lib/api";
 import { USE_MOCKS } from "@/lib/auth";
 import { mocks } from "@/lib/mocks";
-import type { Incident } from "@/lib/types";
+import type { IncidentListItem } from "@/lib/types";
 
 import { mockGetIncident } from "./[id]/mock-backend";
 
@@ -13,11 +13,11 @@ import { mockGetIncident } from "./[id]/mock-backend";
  * cần đủ danh sách, và dropdown Service lấy từ dữ liệu. Khi số incident lớn thì đẩy `status` / `service` /
  * `severity` xuống query của GET /incidents (backend đã hỗ trợ) và thêm endpoint thống kê cho KPI.
  */
-export async function listIncidents(): Promise<Incident[]> {
+export async function listIncidents(): Promise<IncidentListItem[]> {
   if (USE_MOCKS) {
     return mocks.incidents
       .map((inc) => mockGetIncident(inc.id))
       .sort((a, b) => Date.parse(b.opened_at) - Date.parse(a.opened_at));
   }
-  return api<Incident[]>("/incidents");
+  return api<IncidentListItem[]>("/incidents"); // kèm review_status (G6-9)
 }
