@@ -7,7 +7,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 ### Thay đổi
 
 - Trợ lý AI hiểu mức độ SEV0–SEV3: trả lời được "SEV0 là gì?", hiện mức theo mã SEV giống dashboard và lọc incident theo mã SEV (G6-11).
-- Tiến trình incident tách rõ AI và người: khi SRE tự đề xuất thao tác AI không gợi ý (AI không có thao tác an toàn, chưa kết luận hoặc gợi ý khác), bước Đề xuất chuyển màu hổ phách "SRE làm thay AI", ghi cả kết luận của AI lẫn việc SRE làm; badge "Đã xử lý · SRE tự đề xuất" (G6-15).
+- Tiến trình incident tách rõ AI và người: khi SRE tự đề xuất thao tác AI không gợi ý (AI không có thao tác an toàn, chưa kết luận hoặc gợi ý khác), bước Đề xuất chuyển màu hổ phách "SRE làm thay AI", ghi cả kết luận của AI lẫn việc SRE làm; header có thêm badge thứ hai "SRE làm thay AI" cạnh badge kết quả (G6-15).
 
 ## [v2.10.1] – 06/12/2026
 
