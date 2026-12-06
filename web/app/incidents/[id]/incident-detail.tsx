@@ -325,7 +325,7 @@ function DetailTabs({
           </section>
         </TabsContent>
         <TabsContent value="postmortem" className={panel}>
-          <PostMortemPanel incident={incident} />
+          <PostMortemPanel incident={incident} onRefresh={onRefresh} />
         </TabsContent>
       </Card>
     </Tabs>

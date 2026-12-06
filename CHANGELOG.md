@@ -7,6 +7,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 ### Thêm
 
 - Review post-mortem sau sự cố: Team Lead đóng, trả lại hoặc mở lại post-mortem; danh sách và chi tiết incident có trạng thái review; post-mortem đã đóng thì khóa, không sửa được tới khi Team Lead mở lại (G6-9).
+- Dashboard review post-mortem: tab Post-mortem có badge Chờ review / Cần sửa / Đã đóng, Team Lead bấm Đóng hoặc Trả lại / Mở lại (bắt buộc lý do), SRE thấy lý do trả lại và bị khóa sửa khi đã đóng; danh sách incident có badge review, bộ lọc `?review=` và 2 thẻ "Chờ post-mortem" / "Chờ review"; tiến trình thêm bước "Post-mortem / Review"; trang Tổng quan của Team Lead có hàng "Post-mortem cần review" (G6-10).
 
 ### Thay đổi
 

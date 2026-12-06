@@ -55,6 +55,22 @@ describe("buildTimeline", () => {
     expect(buildTimeline(awaiting)[1].alertId).toBe("al_1");
   });
 
+  it("G6-9 post-mortem / review events: named, review grouped under approval, no actor parsed from the message", () => {
+    const inc: IncidentDetail = {
+      ...resolved,
+      timeline: [
+        { at: "2026-11-20T02:00:00Z", kind: "postmortem_saved", message: "sre1 lưu post-mortem revision 1", alert_id: null },
+        { at: "2026-11-20T02:10:00Z", kind: "review_returned", message: "lead1 trả lại review post-mortem (revision 1): thiếu số liệu", alert_id: null },
+        { at: "2026-11-20T02:20:00Z", kind: "review_closed", message: "lead1 đóng review post-mortem (revision 2)", alert_id: null },
+        { at: "2026-11-20T02:30:00Z", kind: "review_reopened", message: "lead1 mở lại review post-mortem (revision 2): bổ sung", alert_id: null },
+      ],
+    };
+    const rows = buildTimeline(inc);
+    expect(rows.map((r) => r.label)).toEqual(["Lưu post-mortem", "Trả lại post-mortem", "Đóng review post-mortem", "Mở lại review post-mortem"]);
+    expect(rows.map((r) => r.category)).toEqual(["system", "approval", "approval", "approval"]);
+    expect(rows.every((r) => r.actor === null)).toBe(true);
+  });
+
   it("unknown kinds keep the raw kind as the name", () => {
     const inc: IncidentDetail = { ...awaiting, timeline: [{ at: "2026-11-20T02:00:00Z", kind: "custom_kind", message: "", alert_id: null }] };
     expect(buildTimeline(inc)[0]).toMatchObject({ label: "custom_kind", actor: null, description: null });

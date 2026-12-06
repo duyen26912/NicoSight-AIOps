@@ -1,4 +1,5 @@
-// Tiến trình incident (G5-33): 5 bước Phát hiện → Chẩn đoán → Đề xuất → Duyệt → Khắc phục, dựng từ dữ liệu có thật
+// Tiến trình incident (G5-33): 5 bước Phát hiện → Chẩn đoán → Đề xuất → Duyệt → Khắc phục (+ G6-10: Post-mortem /
+// Review sau khi kết thúc), dựng từ dữ liệu có thật
 // (status, timeline, rca, proposals). Thuần, không UI — có unit test. Không đoán: thiếu mốc thời gian thì để null.
 //
 // Ánh xạ trạng thái (PRD Hình 2 + src/hitl/proposals.py):
@@ -13,13 +14,17 @@
 //   - incident resolved: bước còn lại chưa làm → "bỏ qua" (alert tự hết, không cần thao tác)
 //   - G6-15: đề xuất do người tạo khi AI không gợi ý đúng thao tác đó (no_action / uncertain / gợi ý khác / chưa có
 //     gợi ý) → Đề xuất = "override" (hổ phách), ghi cả kết luận của AI lẫn việc người làm; badge "Đã xử lý · SRE tự đề xuất".
+//   - G6-10: bước thứ 6 "Post-mortem / Review" sau khi incident kết thúc, theo `review_status` của backend (G6-9):
+//     pending / changes_requested → cần SRE · in_review → chờ Team Lead · closed → xong. Bước này KHÔNG tính vào
+//     `focus` / `outcome` (việc sau sự cố, không đổi badge xử lý và bước hiện tại của luồng chính).
 import { actionSentence } from "@/components/incident-display";
 import type { FaultType, ImpactSeries, IncidentContext, IncidentDetail, Proposal, Recommendation } from "@/lib/types";
 
 import { formatSignal, SIGNAL_LABEL } from "./overview";
+import { reviewStatusOf } from "./postmortem";
 import { primaryProposals } from "./proposal-select";
 
-export type ProgressStepKey = "detect" | "diagnose" | "propose" | "approve" | "remediate";
+export type ProgressStepKey = "detect" | "diagnose" | "propose" | "approve" | "remediate" | "review";
 
 /**
  * done: xong · current: đang ở bước này (máy hoặc người đang làm) · attention: dừng, cần SRE · failed: thất bại /
@@ -62,6 +67,7 @@ export const STEP_LABEL: Record<ProgressStepKey, string> = {
   propose: "Đề xuất",
   approve: "Duyệt",
   remediate: "Khắc phục",
+  review: "Post-mortem / Review",
 };
 
 export const OUTCOME_LABEL: Record<ProgressOutcome, string> = {
@@ -127,6 +133,33 @@ export function humanOverride(incident: IncidentDetail, p: Proposal | null): str
   if (rca.recommendation) return sameAction(rca.recommendation, p) ? null : `AI gợi ý: ${actionSentence({ ...rca.recommendation, previous_replicas: null, revision: rca.recommendation.expected_revision })}`;
   if (rca.no_action) return `AI: không có thao tác an toàn${rca.no_action.handoff ? ` · chuyển cho ${rca.no_action.handoff}` : ""}`;
   return "AI không gợi ý thao tác";
+}
+
+/** Mốc mới nhất trong các kind cho trước (timeline của incident). */
+const lastOf = (incident: IncidentDetail, kinds: string[]): string | null =>
+  kinds.map((k) => lastAt(incident, k)).reduce<string | null>((a, b) => (!a ? b : !b ? a : Date.parse(b) >= Date.parse(a) ? b : a), null);
+
+/** G6-10: bước Post-mortem / Review, đọc `review_status` backend tính (không tự suy ra từ timeline). */
+export function reviewStep(incident: IncidentDetail): ProgressStep {
+  const status = reviewStatusOf(incident);
+  const saved = lastAt(incident, "postmortem_saved");
+  switch (status) {
+    case "not_ended":
+      return step("review", "todo");
+    case "pending":
+      return step("review", "attention", null, "Chờ SRE viết và lưu post-mortem");
+    case "in_review": {
+      const reopened = lastAt(incident, "review_reopened");
+      const at = lastOf(incident, ["postmortem_saved", "review_reopened"]);
+      return step("review", "current", at, reopened && at === reopened ? "Team Lead mở lại · chờ review" : "SRE đã lưu · chờ Team Lead review");
+    }
+    case "changes_requested":
+      return step("review", "attention", lastAt(incident, "review_returned"), "Team Lead trả lại · SRE sửa và lưu lại");
+    case "closed":
+      return step("review", "done", lastAt(incident, "review_closed") ?? saved, "Team Lead đã đóng review");
+    default:
+      return step("review", "todo", null, "Chưa có trạng thái review");
+  }
 }
 
 export function incidentProgress(incident: IncidentDetail): IncidentProgress {
@@ -212,13 +245,14 @@ export function incidentProgress(incident: IncidentDetail): IncidentProgress {
     remediate = step("remediate", "todo");
   }
 
-  const steps = [detect, diagnose, propose, approve, remediate];
-  const focusStep = steps.find((s) => s.state === "current" || s.state === "attention" || s.state === "failed") ?? null;
+  const flow = [detect, diagnose, propose, approve, remediate];
+  const steps = [...flow, reviewStep(incident)];
+  const focusStep = flow.find((s) => s.state === "current" || s.state === "attention" || s.state === "failed") ?? null;
 
   let outcome: ProgressOutcome;
   if (resolved) outcome = "resolved";
-  else if (incident.status === "failed" || steps.some((s) => s.state === "failed")) outcome = "failed";
-  else if (steps.some((s) => s.state === "attention")) outcome = "needs_human";
+  else if (incident.status === "failed" || flow.some((s) => s.state === "failed")) outcome = "failed";
+  else if (flow.some((s) => s.state === "attention")) outcome = "needs_human";
   else outcome = "active";
 
   const override = aiVerdict !== null;

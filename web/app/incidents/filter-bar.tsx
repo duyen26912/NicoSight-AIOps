@@ -1,11 +1,11 @@
 "use client";
 
-// Bộ lọc màn danh sách incident (MVP-11, wireframe §2.3): hàng Mức độ + Service + Thời gian + Trạng thái +
-// Xoá bộ lọc (nhãn trên, ô chọn dưới). Ô tìm kiếm `IncidentSearch` nằm ở đầu thẻ, bên phải tiêu đề.
+// Bộ lọc màn danh sách incident (MVP-11, wireframe §2.3): hàng Mức độ + Service + Thời gian + Trạng thái + IC +
+// Post-mortem (G6-10) + Xoá bộ lọc (nhãn trên, ô chọn dưới). Ô tìm kiếm `IncidentSearch` nằm ở đầu thẻ, bên phải tiêu đề.
 import { SearchIcon, XIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 
-import { SEVERITY_FULL, STATUS_LABEL } from "@/components/incident-display";
+import { REVIEW_STATUS_LABEL, SEVERITY_FULL, STATUS_LABEL } from "@/components/incident-display";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -16,23 +16,26 @@ import {
   COMMANDER_FILTERS,
   hasActiveFilters,
   RANGES,
+  REVIEW_ORDER,
   SEVERITY_ORDER,
   STATUS_ORDER,
   type CommanderFilter,
   type Filters,
   type RangeKey,
+  type ReviewFilter,
 } from "./filters";
 
 const ALL = "all";
 
 /**
  * Lưới cột dùng chung cho đầu thẻ và hàng bộ lọc (màn ≥ xl, vì có sidebar):
- *   Mức độ 10rem · Service 12.5rem · Thời gian 10rem · Trạng thái 12.5rem · IC 11rem · khoảng trống giãn · cột cuối 20rem.
+ *   Mức độ 10rem · Service 12.5rem · Thời gian 10rem · Trạng thái 12.5rem · IC 11rem · Post-mortem 11rem · khoảng trống
+ *   giãn · cột cuối 20rem.
  * Cột cuối chứa "Xoá bộ lọc" (hàng lọc) và ô tìm kiếm (đầu thẻ): mép trái ô tìm kiếm thẳng với dấu ✕.
  * Màn hẹp hơn tổng chiều rộng: các cột co đều nhưng Mức độ = Thời gian, Service = Trạng thái vẫn bằng nhau.
  */
 export const FILTER_GRID =
-  "xl:grid-cols-[minmax(0,10rem)_minmax(0,12.5rem)_minmax(0,10rem)_minmax(0,12.5rem)_minmax(0,11rem)_minmax(1.5rem,1fr)_minmax(14rem,20rem)]";
+  "xl:grid-cols-[minmax(0,10rem)_minmax(0,12.5rem)_minmax(0,10rem)_minmax(0,12.5rem)_minmax(0,11rem)_minmax(0,11rem)_minmax(1.5rem,1fr)_minmax(14rem,20rem)]";
 const SEARCH_DEBOUNCE_MS = 250;
 
 interface FilterBarProps {
@@ -59,6 +62,7 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
     { value: ALL, label: "Tất cả" },
     ...(Object.keys(COMMANDER_FILTERS) as CommanderFilter[]).map((k) => ({ value: k, label: COMMANDER_FILTERS[k] })),
   ];
+  const reviewItems = [{ value: ALL, label: "Tất cả" }, ...REVIEW_ORDER.map((r) => ({ value: r, label: REVIEW_STATUS_LABEL[r] }))];
 
   return (
     <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4 xl:items-end", FILTER_GRID)}>
@@ -107,11 +111,20 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
         />
       </Field>
 
+      <Field label="Post-mortem">
+        <FilterSelect
+          items={reviewItems}
+          value={filters.review ?? ALL}
+          onChange={(v) => setFilter("review", v === ALL ? null : (v as ReviewFilter))}
+          ariaLabel="Lọc theo review post-mortem"
+        />
+      </Field>
+
       <Button
         variant="ghost"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-4 xl:col-span-1 xl:col-start-7 xl:pl-0"
+        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-4 xl:col-span-1 xl:col-start-8 xl:pl-0"
       >
         <XIcon />
         Xoá bộ lọc

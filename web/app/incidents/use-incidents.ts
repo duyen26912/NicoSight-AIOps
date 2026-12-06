@@ -6,7 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { ApiError } from "@/lib/api";
 import { usePolling, usePollInterval } from "@/lib/live-updates";
-import type { Incident } from "@/lib/types";
+import type { IncidentListItem } from "@/lib/types";
 import { useIncidentEvents } from "@/lib/use-incident-events";
 
 import { toApiError } from "./[id]/detail-api";
@@ -17,7 +17,7 @@ import { listIncidents } from "./list-api";
 export const LIST_POLL_MS = 5000;
 
 export interface IncidentListState {
-  data: Incident[] | null;
+  data: IncidentListItem[] | null;
   /** Lỗi lần tải gần nhất; dữ liệu cũ vẫn giữ để bảng không trống khi backend chập chờn. */
   error: ApiError | null;
   loading: boolean;
@@ -32,7 +32,7 @@ export interface IncidentListState {
 export function useIncidents(baseMs = LIST_POLL_MS): IncidentListState {
   const pollMs = usePollInterval(baseMs);
   const toLogin = useLoginRedirect();
-  const [data, setData] = useState<Incident[] | null>(null);
+  const [data, setData] = useState<IncidentListItem[] | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
   const [fetching, setFetching] = useState(false);

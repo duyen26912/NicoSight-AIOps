@@ -1,7 +1,7 @@
 // JSON mẫu theo contract MVP-02, sinh bằng `python scripts/gen_api_mocks.py` (đừng sửa tay file .json).
 // Dùng để dựng UI khi backend chưa có endpoint (đang trả 501), vd. bật bằng NEXT_PUBLIC_USE_MOCKS=1.
 import type {
-  AgentTrace, AuditLog, ChaosScenario, DemoLoginInfo, EvalSummary, TurnstileInfo, ChaosStatus, FinOpsSummary, Incident, IncidentContext, IncidentDetail, User, ApiErrorBody,
+  AgentTrace, AuditLog, ChaosScenario, DemoLoginInfo, EvalSummary, TurnstileInfo, ChaosStatus, FinOpsSummary, IncidentContext, IncidentDetail, IncidentListItem, User, ApiErrorBody,
   ErrorCode,
   KnowledgeSummary, PostMortem, PostMortemMemoryPage, RejectionPage, RunbookDetail, RunbookSummary,
 } from "../types";
@@ -33,6 +33,7 @@ import knowledgeSummary from "./knowledge.summary.json";
 import lead1 from "./me.lead1.json";
 import sre1 from "./me.sre1.json";
 import sre2 from "./me.sre2.json";
+import postmortemClosed from "./postmortem.closed.json";
 import postmortemDraft from "./postmortem.draft.json";
 import postmortemSaved from "./postmortem.saved.json";
 import postmortemUnused from "./postmortem.unused.json";
@@ -42,7 +43,7 @@ import traceEmpty from "./trace.empty.json";
 const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved, expired] as unknown as IncidentDetail[];
 
 export const mocks = {
-  incidents: incidents as unknown as Incident[],
+  incidents: incidents as unknown as IncidentListItem[], // kèm review_status (G6-9)
   /** Chi tiết theo id: awaiting_approval (proposal pending), draft_proposal, uncertain, no_action (G5-20), resolved. */
   incidentById: Object.fromEntries(details.map((d) => [d.id, d])) as Record<string, IncidentDetail>,
   me: { sre1: sre1 as User, sre2: sre2 as User, lead1: lead1 as User },
@@ -59,8 +60,10 @@ export const mocks = {
   audit: audit as unknown as AuditLog,
   /** GET /audit?incident_id= (G5-04): audit của incident đã xử lý, gồm incident.view và lần approve bị chặn. */
   auditByIncident: { "inc-9a0b1c2d3e": auditIncidentResolved } as unknown as Record<string, AuditLog>,
-  /** GET /incidents/inc-9a0b1c2d3e/postmortem (G5-03): bản nháp tự sinh (revision 0) và bản SRE đã lưu (revision 1). */
+  /** GET /incidents/inc-9a0b1c2d3e/postmortem (G5-03): bản nháp tự sinh (revision 0) và bản SRE đã lưu (revision 1).
+   *  G6-9: `unused` bị Team Lead trả lại (changes_requested), `closed` = bản đã lưu sau khi Team Lead đóng review. */
   postmortem: {
+    closed: postmortemClosed as unknown as PostMortem,
     draft: postmortemDraft as unknown as PostMortem,
     saved: postmortemSaved as unknown as PostMortem,
     unused: postmortemUnused as unknown as PostMortem,

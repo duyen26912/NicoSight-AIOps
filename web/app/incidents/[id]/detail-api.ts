@@ -14,6 +14,7 @@ import type {
   PostMortemUpdate,
   Proposal,
   ProposalCreate,
+  ReviewRequest,
 } from "@/lib/types";
 
 import {
@@ -25,6 +26,7 @@ import {
   mockGetIncidentTrace,
   mockGetPostMortem,
   mockRejectProposal,
+  mockReviewPostMortem,
   mockSavePostMortem,
   mockSetCommander,
   mockSubmitProposal,
@@ -107,6 +109,13 @@ export function getPostMortem(incidentId: string): Promise<PostMortem> {
 export function savePostMortem(incidentId: string, body: PostMortemUpdate): Promise<PostMortem> {
   if (USE_MOCKS) return mock(() => mockSavePostMortem(incidentId, body));
   return api<PostMortem>(`/incidents/${enc(incidentId)}/postmortem`, { method: "PUT", body: JSON.stringify(body) });
+}
+
+/** POST /incidents/{id}/postmortem/review (G6-9) — chỉ Team Lead: đóng / trả lại / mở lại. `revision` = revision đang
+ *  xem; lệch → 409 REVIEW_CONFLICT. Lỗi khác: 409 INCIDENT_NOT_RESOLVED / POSTMORTEM_NOT_SAVED / INVALID_REVIEW_TRANSITION. */
+export function reviewPostMortem(incidentId: string, body: ReviewRequest): Promise<PostMortem> {
+  if (USE_MOCKS) return mock(() => mockReviewPostMortem(incidentId, body));
+  return post<PostMortem>(`/incidents/${enc(incidentId)}/postmortem/review`, body);
 }
 
 /** GET /audit?incident_id= (G5-04): ai xem, gửi duyệt, duyệt / từ chối, hệ thống thực thi, kể cả lần bị chặn. */

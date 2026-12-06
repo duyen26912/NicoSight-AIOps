@@ -1,6 +1,7 @@
 "use client";
 
-// Đầu trang chi tiết incident (G5-33): "NicoSight đang xử lý" — card tiến trình 5 bước (trái) + card theo bước (phải):
+// Đầu trang chi tiết incident (G5-33): "NicoSight đang xử lý" — card tiến trình 5 bước + bước Post-mortem / Review
+// (G6-10, sau khi incident kết thúc) (trái) + card theo bước (phải):
 //   đang chẩn đoán → kết luận + độ tin cậy + đề xuất bằng lời thường + [Gửi duyệt / Duyệt] [Xem bằng chứng]
 //   → đang chạy / đã chạy (các bước thực thi, trước → sau) → Incident đã xử lý.
 // Bấm một bước ở card trái → card phải hiện chi tiết bước đó (alert đã gom, kết luận, đề xuất, ai duyệt, kết quả chạy);
@@ -30,7 +31,7 @@ import {
 import { useState, type ReactNode, type Ref } from "react";
 
 import { AskBar } from "@/components/ask-bar";
-import { SeverityBadge } from "@/components/incident-badges";
+import { ReviewStatusBadge, SeverityBadge } from "@/components/incident-badges";
 import { CommandBox } from "@/components/command-box";
 import { actionSentence, countdown, describeAction, formatDateTime, kubectlCommand, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
 import { Button } from "@/components/ui/button";
@@ -42,6 +43,7 @@ import { BlastRadiusView } from "./blast-radius";
 import type { DetailTab } from "./detail-view";
 import { useNow } from "./hooks";
 import { chatChips } from "./overview";
+import { reviewStatusOf } from "./postmortem";
 import {
   durationLabel,
   FAULT_PLAIN,
@@ -521,11 +523,20 @@ function Banner({ tone, icon: Icon, children }: { tone: "success" | "critical" |
   );
 }
 
-function PostMortemHint({ onTab }: { onTab: OnTab }) {
+/** Chữ nút sang tab Post-mortem theo review (G6-10); backend không gửi review_status thì giữ câu cũ. */
+const POSTMORTEM_HINT: Record<string, string> = {
+  pending: "Việc còn lại: viết và lưu post-mortem",
+  changes_requested: "Việc còn lại: sửa post-mortem theo góp ý của Team Lead",
+  in_review: "Post-mortem đang chờ Team Lead review",
+  closed: "Xem post-mortem (đã đóng review)",
+};
+
+function PostMortemHint({ incident, onTab }: { incident: IncidentDetail; onTab: OnTab }) {
+  const status = reviewStatusOf(incident);
   return (
     <Button variant="outline" className="w-full" onClick={() => onTab("postmortem")}>
       <ClipboardListIcon aria-hidden />
-      Việc còn lại: xem và lưu post-mortem
+      {(status && POSTMORTEM_HINT[status]) ?? "Việc còn lại: xem và lưu post-mortem"}
     </Button>
   );
 }
@@ -578,7 +589,7 @@ function Execution({ incident, ctx, p, onTab }: { incident: IncidentDetail; ctx:
           Cần SRE xử lý tay hoặc tạo đề xuất khác
         </Banner>
       )}
-      {resolved ? <PostMortemHint onTab={onTab} /> : null}
+      {resolved ? <PostMortemHint incident={incident} onTab={onTab} /> : null}
     </>
   );
 }
@@ -610,7 +621,7 @@ function CurrentStage({ incident, ctx, progress, onProposalChange, onTab }: Stag
         <Banner tone="success" icon={CircleCheckIcon}>
           Incident đã xử lý · alert tự hết, không cần thao tác
         </Banner>
-        <PostMortemHint onTab={onTab} />
+        <PostMortemHint incident={incident} onTab={onTab} />
       </>
     );
   }
@@ -800,6 +811,44 @@ function RemediateDetail({ incident, ctx, p, onTab }: { incident: IncidentDetail
   );
 }
 
+/** Các mốc lưu / review post-mortem trên timeline của incident (cũ → mới). */
+const REVIEW_EVENT_KINDS = new Set(["postmortem_saved", "review_closed", "review_returned", "review_reopened"]);
+
+function ReviewDetail({ incident, step, onTab }: { incident: IncidentDetail; step: ProgressStep; onTab: OnTab }) {
+  const events = incident.timeline
+    .filter((e) => REVIEW_EVENT_KINDS.has(e.kind))
+    .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <ReviewStatusBadge status={reviewStatusOf(incident)} />
+        {step.note ? <span className="text-sm text-muted-foreground">{step.note}</span> : null}
+      </div>
+      <p className="text-sm text-muted-foreground">
+        SRE viết và lưu post-mortem; Team Lead đóng review (khoá bản đó) hoặc trả lại kèm lý do để SRE sửa. Bản đã đóng chỉ
+        Team Lead mở lại được.
+      </p>
+      {events.length ? (
+        <ul className="divide-y rounded-xl border">
+          {events.map((e, i) => (
+            <li key={`${e.at}-${i}`} className="flex gap-3 px-4 py-2.5 text-sm">
+              <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={formatDateTime(e.at)}>
+                {clock(e.at)}
+              </span>
+              <span className="min-w-0 wrap-break-word">{e.message}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <TabLink onClick={() => onTab("postmortem")} icon={ClipboardListIcon}>
+          Mở post-mortem
+        </TabLink>
+      </div>
+    </>
+  );
+}
+
 function StepDetail({ step, ...props }: StageProps & { step: ProgressStepKey }) {
   const p = props.progress.proposal;
   switch (step) {
@@ -813,6 +862,8 @@ function StepDetail({ step, ...props }: StageProps & { step: ProgressStepKey }) 
       return <ApproveDetail incident={props.incident} p={p} onProposalChange={props.onProposalChange} onTab={props.onTab} />;
     case "remediate":
       return <RemediateDetail incident={props.incident} ctx={props.ctx} p={p} onTab={props.onTab} />;
+    case "review":
+      return <ReviewDetail incident={props.incident} step={props.progress.steps.find((s) => s.key === "review")!} onTab={props.onTab} />;
   }
 }
 
@@ -902,7 +953,8 @@ export function ProgressOverview({
   // Luôn có đúng một bước đang xem, card phải là nội dung của bước đó. Mặc định ("nhà"): bước hiện tại; incident đã
   // xong (không còn bước hiện tại) thì bước cuối đã đi qua. Bước chọn tay chỉ có hiệu lực khi tiến trình chưa đổi kể từ
   // lúc chọn: đổi → tự về bước hiện tại để không bỏ lỡ việc cần làm.
-  const home = progress.focus ?? [...progress.steps].reverse().find((s) => s.state !== "todo")!.key;
+  // Bước Post-mortem / Review (G6-10) không làm "nhà": card phải mặc định vẫn là kết quả xử lý, bấm bước đó để xem review.
+  const home = progress.focus ?? [...progress.steps].reverse().find((s) => s.key !== "review" && s.state !== "todo")!.key;
   const [picked, setPicked] = useState<{ key: ProgressStepKey; at: string } | null>(null);
   const viewing = picked && picked.at === state ? picked.key : home;
   const select = (k: ProgressStepKey) => setPicked(k === home ? null : { key: k, at: state });
