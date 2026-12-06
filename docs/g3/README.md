@@ -1,7 +1,7 @@
 # G3 — Production ready · ITOPS-03 AI Agent Giám sát Hạ tầng & Chẩn đoán Sự cố (Nico AI)
 
 
-NicoSight chạy production tại https://c5-app-t060.hieukd.dev (`v2.8.0`, kiểm tra 06/12): alert gom thành
+NicoSight chạy production tại https://c5-app-t060.hieukd.dev (`v2.9.1`, kiểm tra 06/12): alert gom thành
 incident → agent tìm root cause có evidence (chỉ đọc) → đề xuất khắc phục → Team Lead duyệt (HITL) →
 thực thi, mọi bước ghi audit log. G3 đo chất lượng, an toàn, độ ổn định, chi phí và pilot với người dùng thật.
 
