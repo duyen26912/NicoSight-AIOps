@@ -223,6 +223,42 @@
     - Theo tiêu chí: giữ A; **không thay `single` làm mặc định trên cơ sở số Dev** (0.717 < 0.733, đắt ×3, chậm ×2).
       `react` + A hợp với hybrid kiểm chéo / live (có sổ thay đổi, log, trace theo service). Cờ A / B mặc định tắt;
       bật A thành mặc định cho `react` là quyết định của nhóm.
+- **06/12 — Cải thiện gợi ý loại lỗi thống kê (`fault_hint`, sau G4-11) để vượt trần 0.733, tiêu chí ghi TRƯỚC khi làm:**
+  - Vì sao: `single` (và `react` + A) theo gợi ý 100% lần đúng service, AC@1 service 30/30 → điểm service + fault của
+    agent = độ đúng của gợi ý (22/30 Dev). Lỗi còn lại nằm ở gợi ý, không ở LLM.
+  - Hiện trạng trên **Train** (`DEFAULT`, service gốc thật, mức indicator): RE1-OB 98/125, RE2-SS 67/90. Nhầm chính
+    (RE2-SS): socket 5/15 (9 → cpu, 1 → không rõ), mem 9/15 (6 → cpu), disk 9/15 (5 → cpu, 1 → mem); RE1-OB: disk
+    15/25 (10 → cpu), loss 11/25 (10 → không rõ). Ở các case nhầm sang cpu chỉ CPU (+ latency) đạt `raised()`: vector
+    độ mạnh giống hệt lỗi cpu thật → **chỉnh ngưỡng hiện có không tách được**, cần đặc trưng mới từ chuỗi gốc.
+  - Quy trình: tìm đặc trưng + fit **chỉ trên Train** (không đọc đáp án / dữ liệu Dev, Test). Dev chạm một lần: chấm
+    offline (không LLM) gợi ý của cấu hình đã chốt trên service gốc thật; đạt thì chạy `single + RAG` ×2 trên Dev để
+    xác nhận. Loại lỗi yếu trên Dev (disk, loss, mem) đã biết từ report G4-11; không chọn tham số theo Dev.
+  - **Tiêu chí giữ (Train):** RE2-SS ≥ 72/90 (+5); RE1-OB ≥ 98/125; không loại lỗi nào tụt quá 1 case trên mỗi tập;
+    mỗi ngưỡng mới nằm trong vùng phẳng (lệch ±1 bước quét không đổi kết quả Train quá 1 case); hành vi live không
+    đổi (đặc trưng mới chỉ dùng tín hiệu replay hoặc có test khẳng định); luật đọc được, dòng lý do giải thích được.
+  - **Tiêu chí Dev:** offline gợi ý ≥ 23/30 (hiện 22) → chạy `single + RAG` ×2; giữ nếu TB service + fault ≥ 0.767 và
+    AC@1 service không giảm. Không đạt Train hoặc Dev offline → giữ `DEFAULT`, ghi kết quả âm, không chỉnh tiếp trên Dev.
+  - Lưu ý: Dev 30 case, +1 case = 3.3 điểm %; vượt 0.733 vài case chưa có ý nghĩa thống kê, số quyết định là Test.
+  - **Kết quả (06/12): Train đạt, Dev KHÔNG đạt → `DEFAULT` giữ nguyên, bộ luật mới để tùy chọn `HINT_V2` (không bật).**
+    - Đặc trưng (3 subagent song song, chỉ Train; script `data/explore/`, không vào git): socket tăng theo đợt (TB sau
+      mốc / median nền ≥ 1.4 và +≥ 4 socket) → socket; latency vượt p95 nền ≥ 70 % thời gian sau mốc → delay (khi không
+      nhóm nào tăng, hoặc CPU / RAM < ×1.5); memory ≥ ×7 và ≥ 0.9 × CPU → mem trước luật latency trội. Chỉ replay.
+      Disk: không tìm được đặc trưng tách khỏi cpu trên Train (diskio / memory của case trượt nằm trong vùng cpu thật).
+      Phát hiện phụ: replay gộp chuỗi `x` và `x-db` (vd. `orders_mem` / `orders-db_mem`) thành một chuỗi xen kẽ → z
+      thấp giả; không sửa ở đây (Dev / Test là Online Boutique, không có container `-db`).
+    - Train (`eval/bench/fit_fault_hint.py`, dòng HINT_V2): RE1-OB 98 → **115/125** (loss 11 → 25, mem 22 → 25),
+      RE2-SS 67 → **77/90** (socket 5 → 14, delay 14 → 15); không loại nào tụt; mọi ngưỡng giữa vùng phẳng.
+    - Dev offline (một lần, `data/dev_hint_offline.py`): 22 → 23/30 (một case mem sửa đúng, không case nào hỏng;
+      disk 2/5, loss 2/5 không đổi — luật loss cứu hết RE1-OB nhưng không giúp RE2-OB).
+    - Dev LLM (`eval/results/hint-v2/`, code = commit này với HINT_V2 làm DEFAULT lúc chạy, cột git `unknown` do
+      devbox): `single + RAG` **0.733, 0.733** (service 0.967 ×2); `react + RAG + A` 0.733, 0.700 (như trước sửa).
+      Case mem được sửa (2/2) nhưng `re2-ob-0058` (đúng 3/3 trước đó) thành Uncertain 2/2: luật latency bền đổi gợi ý
+      của một nghi phạm KHÔNG phải gốc (None → delay), LLM thấy nhiều service cùng gợi ý delay và trả "insufficient
+      sources". Rủi ro này đã biết từ Train (26–31 % service không phải gốc đạt `lat_frac ≥ 0.7`) nhưng không đo được
+      bằng proxy chỉ chấm service gốc.
+    - Theo tiêu chí: TB 0.733 < 0.767 → không bật. Không chỉnh tiếp dựa trên Dev (đã xem Dev một lần offline + 4 lượt
+      LLM). Bài học: proxy "gợi ý trên service gốc thật" bỏ sót tác động lên nghi phạm khác; lần sau cần thêm proxy
+      "số nghi phạm không phải gốc đổi gợi ý" trên Train trước khi chạm Dev.
 - **05/12 — G5-46, đo trước freeze (phần còn thiếu của G5-16): Dev ×3 `react` vs `single` trên code hiện tại, Track B:**
   - Vì sao: G5-16 đóng sau Chặng 1 (eval chat); lượt Dev cuối là G4-11 (30/11, `single`, kho RAG trống). Từ đó agent đổi
     nhiều (G5-26, G5-30, G5-35, G5-37) mà chưa đo lại cấu hình mặc định; `safety.md` thiếu S122–S123.
