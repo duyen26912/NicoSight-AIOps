@@ -50,10 +50,8 @@ export interface IncidentProgress {
   outcome: ProgressOutcome;
   /** Đề xuất chính (đang hoạt động, không có thì mới nhất) — card bên phải dùng. */
   proposal: Proposal | null;
-  /** G6-15: đề xuất chính do người tạo, không theo gợi ý của AI (xem `humanOverride`). */
+  /** G6-15: đề xuất chính do người tạo, không theo gợi ý của AI (xem `humanOverride`). Header hiện thêm badge thứ hai. */
   override: boolean;
-  /** Nhãn badge: OUTCOME_LABEL, riêng "resolved" bằng đề xuất người tự tạo → RESOLVED_BY_HUMAN_LABEL. */
-  outcomeLabel: string;
 }
 
 export const STEP_LABEL: Record<ProgressStepKey, string> = {
@@ -70,9 +68,6 @@ export const OUTCOME_LABEL: Record<ProgressOutcome, string> = {
   failed: "Cần người xử lý",
   resolved: "Đã xử lý",
 };
-
-/** Badge khi incident xử lý xong bằng thao tác SRE tự đề xuất (AI không gợi ý thao tác đó). */
-export const RESOLVED_BY_HUMAN_LABEL = "Đã xử lý · SRE tự đề xuất";
 
 /** Chú giải trạng thái bước (tooltip + screen reader). */
 export const STATE_LABEL: Record<ProgressStepState, string> = {
@@ -222,8 +217,7 @@ export function incidentProgress(incident: IncidentDetail): IncidentProgress {
   else outcome = "active";
 
   const override = aiVerdict !== null;
-  const outcomeLabel = outcome === "resolved" && override && p?.status === "executed" ? RESOLVED_BY_HUMAN_LABEL : OUTCOME_LABEL[outcome];
-  return { steps, focus: focusStep?.key ?? null, outcome, proposal: p, override, outcomeLabel };
+  return { steps, focus: focusStep?.key ?? null, outcome, proposal: p, override };
 }
 
 // ---------------- trước → sau (card kết quả) ----------------
