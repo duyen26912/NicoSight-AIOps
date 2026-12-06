@@ -102,10 +102,10 @@ Mục chưa làm (ghi riêng theo yêu cầu): #5, #7, #8, #9.
 ## 6. Bằng chứng log sử dụng
 
 Nguồn: access log backend (`kubectl logs`, pod `v2.8.0`, 8.084 dòng, 02:15:37 đến 14:17:25) và bảng `audit_log` trên
-Postgres production (85 bản ghi, #108 đến #192, 08:53:50 đến 21:01:16), do G6-1 xuất ngày 06/12. Hai file đã ẩn IP
-nằm trong [evidence/](evidence/): `audit_log_2026-12-06_VN.anon.csv` (đủ 85 bản ghi) và
-`prod-backend_2026-12-06_1415VN.anon.no-health.log` (714 dòng, bỏ `/healthz`, `/health` và `GET /auth/me`). File gốc
-chưa ẩn IP và file log đầy đủ 8.084 dòng không đưa vào repo. Số liệu ngoài hai file này lấy từ
+Postgres production (85 bản ghi, #108 đến #192, 08:53:50 đến 21:01:16), do G6-1 xuất ngày 06/12. Bản đã ẩn IP của cả
+hai nằm ở [assets/06-pilot-logs/](assets/06-pilot-logs/) (G6-8): `06-audit-log-2026-12-06.csv` (đủ 85 bản ghi) và
+`06-backend-access-log-2026-12-06.txt` (714 dòng, bỏ `/healthz`, `/health` và `GET /auth/me`). File gốc chưa ẩn IP và
+log đầy đủ 8.084 dòng không đưa vào repo. Số liệu ngoài hai file này lấy từ
 [01_production_deployment_report.md §4](01_production_deployment_report.md) và
 [04_reliability_recovery_report.md §2](04_reliability_recovery_report.md). Giờ trong bảng là giờ Việt Nam (UTC+7), cùng
 múi giờ với giờ nộp form.
@@ -223,7 +223,7 @@ mã `SELF_APPROVAL_FORBIDDEN`, "Người duyệt phải là Team Lead và khác 
 khi `lead1` duyệt và kiểm lại `policy` và `dry_run` đều `pass`.
 
 **Ảnh chụp trang Audit (giao diện web):** các bản ghi #108 đến #189 lúc chụp. Các bản ghi #132 đến #159 và #190 đến
-#192 không có trong ảnh; đủ trong file CSV.
+#192 không có trong ảnh; đủ trong file CSV ở `assets/06-pilot-logs/`.
 
 | Bản ghi | Thời gian | Ảnh |
 |---|---|---|
