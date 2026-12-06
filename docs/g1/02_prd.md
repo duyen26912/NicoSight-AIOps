@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.36 | Ngày cập nhật | 06/12/2026 |
+| Phiên bản | v2.37 | Ngày cập nhật | 06/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -380,6 +380,8 @@ stateDiagram-v2
 **Tiêu chí nghiệm thu:**
 - Post-mortem tự sinh từ timeline và audit log, gồm: timeline, root cause, cách xử lý, kết quả; SRE sửa được trước khi lưu.
 - *(v2.27)* Khi lưu, SRE xác nhận service gốc, loại lỗi và cách xử lý có hiệu quả không (điền sẵn từ RCA), và chọn có dùng post-mortem làm kinh nghiệm cho agent hay không ([F9](#f9)).
+- *(v2.37)* Mỗi incident có **trạng thái review sau sự cố** `review_status`, là trục riêng, không thêm giá trị vào `status` vận hành: `not_ended` (incident chưa kết thúc) → `pending` (chờ SRE viết post-mortem) → `in_review` (SRE đã lưu, chờ Team Lead) → `closed`; Team Lead trả lại → `changes_requested`, SRE lưu revision mới → `in_review`. Không lưu, tính lúc đọc từ trạng thái incident, revision mới nhất và lần review cuối.
+- *(v2.37)* Chỉ Team Lead **đóng** (incident `resolved`, đã có revision, đúng revision mới nhất đang xem) hoặc **trả lại** (bắt buộc lý do). SRE review → 403, có audit cả lần bị chặn. **Đóng rồi thì khóa post-mortem**: SRE lưu → 409; muốn sửa thì Team Lead **mở lại** (bắt buộc lý do), review về `in_review`. Lưu / đóng / trả lại / mở lại đều vào timeline incident và đẩy cập nhật qua WebSocket. Ngoài phạm vi: trạng thái `mitigated` / `monitoring`, action items, SLA viết post-mortem, Slack cho review.
 - Lọc incident theo mức độ (severity), service, thời gian, trạng thái.
 
 <a id="f9"></a>
@@ -741,12 +743,13 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `POST /alerts/alertmanager` | Alertmanager (token) | Webhook: gom alert vào incident, kích hoạt chẩn đoán |
 | `POST /alerts/pagerduty` | Mock PagerDuty (token) | Nhận sự kiện theo schema Events API v2 |
 | `POST /changes` · `GET /changes` | CD / hệ ngoài (token) · SRE, Team Lead | Sổ thay đổi ([E.3](#muc-3-2), v2.23). `POST`: webhook báo một thay đổi từ nguồn ngoài K8s, `Authorization: Bearer <CHANGES_WEBHOOK_TOKEN>` (token riêng, khác token Alertmanager; chưa đặt → từ chối mọi request); body `service`, `kind` (`image`, `env`, `resources`, `replicas`, `rollout`, `other`), `source` chỉ `cicd` / `manual` (`k8s`, `hitl` do backend tự ghi), `summary` (dữ liệu không tin cậy: bỏ ký tự điều khiển, cắt 500 ký tự), `at`, `actor`, `ref`, `revision`; 201 ghi mới, 200 `created: false` khi trùng `ref`; 401 / 422 có audit `change.webhook` blocked. `GET ?service=&from=&to=&limit=`: đọc sổ, mới nhất trước, mặc định 24 giờ |
-| `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian, `commander=me\|none`) và chi tiết incident |
+| `GET /incidents` · `GET /incidents/{id}` | SRE, Team Lead | Danh sách (lọc trạng thái, service, severity, thời gian, `commander=me\|none`) và chi tiết incident; (v2.37) mỗi incident kèm `review_status` (`not_ended` · `pending` · `in_review` · `changes_requested` · `closed`), tính lúc đọc bằng một truy vấn gộp, không lưu trong incident |
 | `GET /incidents/{id}/trace` | SRE, Team Lead | Quá trình chẩn đoán ([E.10](#muc-3-2), v2.29): các bước của một lần chẩn đoán live, `?generation=` (bỏ trống = lần mới nhất). Trả `{incident_id, generation, generations, status (running / done / empty), started_at, finished_at, duration_ms, cost_usd, tokens, llm_calls, tool_calls, trace_url, storage, steps}`; `steps` phẳng theo `seq` (thứ tự bắt đầu), cây qua `parent_seq`, mỗi bước có `name` (tên span Langfuse), `kind`, `stage` (pipeline / evidence / rag / investigate / verify / propose / other), `status` (running / ok / warning / error), thời gian, `input`, `metadata`, `output` (đã redact, cắt ≤ 4.000 ký tự), `model`, `tokens`, `cost_usd`. Chỉ đọc, không audit. Incident chưa chẩn đoán hoặc chẩn đoán trước v2.29 → `status: empty`. 401 · 404 · 422. WebSocket thêm sự kiện `diagnosis.step` `{incident_id, generation, seq, name, status}` khi một bước bắt đầu / xong |
 | `GET /incidents/{id}/context` | SRE, Team Lead | Bối cảnh cho tab Tổng quan (v2.19, [F7](#f7)): ảnh hưởng (golden signals service đầu vào, nền trước alert), thay đổi gần đây trong namespace app (không có event Chaos Mesh; v2.23 thêm sổ `change_events`: đổi image / env / resources, scale, thay đổi từ CD, trường `source`), độ phủ từng nguồn. Code thuần, chỉ đọc (`rca-reader`), cache 20 giây; nguồn lỗi / quá giờ → `partial`, phần còn lại vẫn trả |
 | `POST /incidents/{id}/commander` | SRE (nhận), IC / Team Lead (chuyển) | Nhận hoặc chuyển Incident Commander (v2.17, [F4](#f4)); chuyển bắt buộc lý do, có audit |
 | `POST /incidents/{id}/diagnose` | SRE | Chạy lại chẩn đoán |
 | `GET` · `PUT /incidents/{id}/postmortem` | SRE (PUT), cả hai (GET) | Lấy post-mortem tự sinh (4 phần Markdown); SRE sửa trước khi lưu, mỗi lần lưu là một revision, có audit |
+| `POST /incidents/{id}/postmortem/review` | Team Lead | (v2.37, [F8](#f8)) Review sau sự cố: đóng / trả lại / mở lại post-mortem; trả lại và mở lại bắt buộc lý do; có audit `postmortem.review` cả khi bị chặn |
 | `POST /incidents/{id}/proposals` | SRE | Tự tạo đề xuất từ allowlist; trả dry-run, rollback, blast radius |
 | `POST /proposals/{id}/submit` | SRE là IC | Gửi duyệt, người gọi trở thành requester; chưa có IC thì người gọi tự thành IC |
 | `POST /proposals/{id}/approve` · `/reject` | Team Lead | Duyệt (kiểm tra lại rồi thực thi) hoặc từ chối kèm lý do |
@@ -871,6 +874,22 @@ Chỉ có cho incident đã kết thúc (`resolved`, `failed`, `rejected`, `expi
 *(v2.27)* Response có thêm `memory`: `{ "use": true, "service": "paymentservice", "fault_type": "mem", "remediation": "effective" }` (`remediation`: `effective` · `not_effective` · `unknown`); bản nháp điền sẵn từ RCA và kết quả đề xuất (không có root cause → `use: false`); revision lưu trước v2.27 có `memory: null` (không dùng làm kinh nghiệm).
 
 `PUT` (chỉ SRE) nhận `{ "sections": { 4 phần }, "base_revision": 1, "memory": {…} }` (`memory` tùy chọn; thiếu = không dùng làm kinh nghiệm; `use: true` bắt buộc có `service`), lưu thành revision mới (chỉ thêm, không sửa revision cũ) và ghi audit `postmortem.save` (kèm sha256 nội dung). Các phần chứa chữ lấy từ alert bên ngoài: backend escape Markdown, dashboard render không cho HTML thô. Lỗi: `403 ROLE_FORBIDDEN` (Team Lead lưu) · `404` · `409 INCIDENT_NOT_ENDED` · `409 POSTMORTEM_CONFLICT` (`base_revision` khác revision hiện tại: có người vừa lưu, không ghi đè) · `422` (thiếu phần, phần dài quá 20.000 ký tự; v2.27: `memory` sai dạng, hoặc `KNOWLEDGE_LEAK` khi đánh dấu làm kinh nghiệm một post-mortem nhắc case RCAEval ngoài Train / `inject_time`). Mọi lần gọi `PUT`, kể cả bị chặn, có đúng 1 bản ghi audit.
+
+*(v2.37)* Response `GET` / `PUT` có thêm `review_status` và `reviews` (các lần Team Lead review, cũ trước: `{seq, action, revision, reason, actor, at}`). `PUT` khi `review_status = closed` → `409 POSTMORTEM_CLOSED` (có audit `postmortem.save` blocked). Lưu thành công ghi timeline `postmortem_saved` và phát `incident.updated` qua WebSocket.
+
+#### `POST /incidents/{id}/postmortem/review`
+
+*(v2.37)* Chỉ Team Lead (kiểm ở backend, không chỉ ở giao diện). Body `{ "action": "close" | "return" | "reopen", "revision": 2, "reason": "…" }`: `revision` là revision Lead đang xem; `reason` 1–2.000 ký tự, bắt buộc với `return` / `reopen`, tùy chọn với `close`; trường lạ → 422. Mỗi lần review là một dòng chỉ thêm (bảng `postmortem_reviews`, migration 012; backend chỉ `SELECT` / `INSERT`). Trả `200` cùng dạng `GET /postmortem`, với `review_status` mới.
+
+| `review_status` | Điều kiện (tính lúc đọc) |
+|---|---|
+| `not_ended` | `status` không thuộc `resolved`, `failed`, `rejected`, `expired` |
+| `pending` | đã kết thúc, chưa có revision post-mortem |
+| `in_review` | có revision; chưa review, hoặc review cuối là `reopen`, hoặc `return` nhưng đã có revision mới hơn |
+| `changes_requested` | review cuối là `return`, chưa có revision mới hơn |
+| `closed` | review cuối là `close` |
+
+Chuyển trạng thái: `close` và `return` từ `in_review`, `reopen` từ `closed`. Lỗi: `401` · `403 ROLE_FORBIDDEN` · `404` · `409 INCIDENT_NOT_RESOLVED` (đóng khi incident không `resolved`) · `409 POSTMORTEM_NOT_SAVED` (đóng khi chưa có revision) · `409 REVIEW_CONFLICT` (`revision` khác revision mới nhất) · `409 INVALID_REVIEW_TRANSITION` (chuyển sai trạng thái) · `422 VALIDATION_ERROR`. Mọi lần gọi, kể cả bị chặn, có đúng 1 bản ghi audit `postmortem.review`. Thành công: timeline `review_closed` / `review_returned` / `review_reopened` và `incident.updated` qua WebSocket. Memory của post-mortem (v2.27) không đổi theo review.
 
 #### `GET /audit?incident_id={id}`
 
@@ -1166,4 +1185,5 @@ gantt
 | 05/12/2026 | 2.34 | API (8.3): quy ước mức độ SEV0–SEV3 và bảng rule → mức. Rule của nhóm chia lại theo ảnh hưởng tới người dùng: `critical` (SEV0) chỉ còn frontend 5xx / error budget; ServiceErrorRateHigh, ContainerOOMKilled, latency frontend / checkout từ `critical` xuống `error` (SEV1), PodNotReady từ `warning` lên `error`; còn lại giữ nguyên. Không đổi enum / API, Slack vẫn gửi từ `warning`. Prompt RCA in alert kèm mã SEV thay giá trị API (`error` dễ bị LLM đọc như alert về lỗi). Lý do: trước đó rule chỉ dùng `critical` và `warning`, SEV1 không bao giờ xuất hiện và SEV0 lẫn lỗi người dùng thấy với lỗi một service nội bộ. Hồi quy agent trên recording Dev b1 trước agent freeze (JOURNAL). Ticket G5-37 | Khuất Duy Hiếu |
 | 05/12/2026 | 2.35 | API (8.3): thêm `GET /eval/summary` cho trang "Đánh giá" của dashboard: số Track A lấy từ lần chạy đủ split mới nhất (cùng nguồn với bảng trong `eval/results/report.md`), Track B / C chép tay từ report có ghi nguồn. Lý do: chứng minh agent hơn baseline mạnh nhất bằng số tin được (CI 95%, McNemar), không phải chép tay số vào UI. Ticket [G5-45](https://app.clickup.com/t/z8rp3fqq7q) | Khuất Duy Hiếu |
 | 06/12/2026 | 2.36 | 8.2: chốt cấu hình chẩn đoán trước agent freeze: `react` + RAG + quy tắc gợi ý loại lỗi thống kê trong prompt react (`DIAGNOSE_REACT_HINT_RULE` mặc định bật). Lượt Test: cấu hình này là chính, `single` + RAG là phụ, khai báo trước. Lý do: các thí nghiệm Dev 05–06/12 (RAG, self-consistency, mức suy luận, sửa react, gợi ý thống kê mới) trong JOURNAL | Khuất Duy Hiếu |
+| 06/12/2026 | 2.37 | F8, API (8.3): thêm trạng thái review sau sự cố `review_status` (trục riêng, tính lúc đọc) và `POST /incidents/{id}/postmortem/review` để Team Lead đóng / trả lại / mở lại post-mortem; đóng thì khóa post-mortem (`PUT` → 409 `POSTMORTEM_CLOSED`); `GET /incidents` và `GET /incidents/{id}` trả thêm `review_status`; migration 012 `postmortem_reviews` (chỉ thêm). Lý do: `status` chỉ mô tả vận hành, incident thành `resolved` khi alert hết hoặc đề xuất đã chạy, còn việc của người sau đó (viết post-mortem, Team Lead review rồi đóng) chưa có gì theo dõi. Không thêm giá trị vào `status` vì nó đang dùng cho gom alert, WebSocket, Slack, MTTR, Track C. Ticket [G6-9](https://app.clickup.com/t/z8rp3fqwcj) (backend), G6-10 (frontend) | Đỗ Minh Hoàng |
 

@@ -317,6 +317,7 @@ export function mockGetPostMortem(id: string): PostMortem {
     incident_id: id, status: "draft", revision: 0, sections, markdown: postmortemMarkdown(id, sections),
     generated_at: nowIso(), saved_by: null, saved_at: null,
     memory: { use: !!service, service, fault_type: service ? rca?.fault_type ?? null : null, remediation: "unknown" },
+    review_status: "pending", reviews: [], // G6-9
   };
 }
 
@@ -325,6 +326,9 @@ export function mockSavePostMortem(id: string, body: PostMortemUpdate): PostMort
   requireRole(user, "sre", "sửa post-mortem");
   requireEnded(id);
   const current = mockGetPostMortem(id);
+  if (current.review_status === "closed") { // G6-9: đóng review rồi thì khóa
+    throw new ApiError(409, "POSTMORTEM_CLOSED", "Post-mortem đã được Team Lead đóng review; muốn sửa thì Team Lead mở lại");
+  }
   if (body.sections.timeline.includes("/409")) {
     const other: PostMortem = {
       ...current,
@@ -353,6 +357,7 @@ export function mockSavePostMortem(id: string, body: PostMortemUpdate): PostMort
     saved_by: user.username,
     saved_at: nowIso(),
     memory: clone(body.memory ?? null),
+    review_status: "in_review", // G6-9: có revision mới thì chờ Team Lead review
   };
   postmortems.set(id, saved);
   return clone(saved);

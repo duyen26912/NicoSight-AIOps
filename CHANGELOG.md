@@ -4,6 +4,10 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Review post-mortem sau sự cố: Team Lead đóng, trả lại hoặc mở lại post-mortem; danh sách và chi tiết incident có trạng thái review; post-mortem đã đóng thì khóa, không sửa được tới khi Team Lead mở lại (G6-9).
+
 ### Thay đổi
 
 - Trợ lý AI hiểu mức độ SEV0–SEV3: trả lời được "SEV0 là gì?", hiện mức theo mã SEV giống dashboard và lọc incident theo mã SEV (G6-11).

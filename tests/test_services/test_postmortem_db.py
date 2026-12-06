@@ -1,7 +1,8 @@
 """G5-03: post-mortem trên Postgres thật (fixture persistence_db, CI đặt REQUIRE_DB_TESTS=1).
 
 Revision còn sau restart, hai SRE lưu cùng lúc chỉ một người thắng, backend không sửa / xoá được revision cũ,
-revision và audit cùng commit hoặc cùng rollback.
+revision và audit cùng commit hoặc cùng rollback. G6-9: vòng review đọc lại được sau restart, `review_status` không
+nằm trong jsonb `incidents.data`, backend không sửa / xoá được review.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from src.hitl.audit import AuditLog
 from src.hitl.executor import FakeExecutor
 from src.hitl.proposals import ProposalService, _IncidentServiceGateway
 from src.models.incident import Alert
-from src.models.postmortem import PostMortemSections, PostMortemUpdate
+from src.models.postmortem import PostMortemSections, PostMortemUpdate, ReviewRequest
 from src.services.db import AuditRepository, IncidentRepository, ProposalRepository
 from src.services.incident_service import IncidentService
 from src.services.postmortem import PostMortemError, PostMortemService
@@ -100,3 +101,58 @@ def test_runtime_role_cannot_rewrite_revisions(persistence_db, persistence_urls)
         with psycopg.connect(persistence_urls["TEST_DATABASE_URL"]) as conn:
             with pytest.raises(errors.InsufficientPrivilege):
                 conn.execute(statement)
+
+
+# ---------------- G6-9: review sau sự cố trên Postgres ----------------
+def review(svc: PostMortemService, inc: str, action: str, revision: int, reason: str | None = None):
+    return svc.review(inc, ReviewRequest(action=action, revision=revision, reason=reason), "lead1", "lead")
+
+
+def test_review_cycle_survives_restart_and_list_status_is_one_query(persistence_db):
+    svc = service(persistence_db)
+    inc = ended_incident(svc)
+    svc.save(inc, PostMortemUpdate(sections=SECTIONS, base_revision=0), "sre1", "sre")
+    review(svc, inc, "return", 1, "Thiếu bằng chứng")
+    assert service(persistence_db).get(inc).review_status == "changes_requested"  # tiến trình mới đọc từ DB
+    svc.save(inc, PostMortemUpdate(sections=SECTIONS, base_revision=1), "sre2", "sre")
+    review(svc, inc, "close", 2)
+
+    again = service(persistence_db)
+    pm = again.get(inc)
+    assert pm.review_status == "closed" and [(r.seq, r.action, r.revision) for r in pm.reviews] == [
+        (1, "return", 1), (2, "close", 2)]
+    assert again.review_statuses(again.incidents.list_incidents()) == {inc: "closed"}
+    with pytest.raises(PostMortemError) as e:
+        again.save(inc, PostMortemUpdate(sections=SECTIONS, base_revision=2), "sre1", "sre")
+    assert e.value.code == "POSTMORTEM_CLOSED"
+    assert review(again, inc, "reopen", 2, "Bổ sung số liệu").review_status == "in_review"
+    kinds = [x.kind for x in again.incidents.get_incident(inc).timeline]
+    assert kinds.count("postmortem_saved") == 2 and kinds[-1] == "review_reopened"
+    assert [(r.outcome, r.detail.get("action")) for r in again.audit.records() if r.action == "postmortem.review"] == [
+        ("ok", "return"), ("ok", "close"), ("ok", "reopen")]
+    assert again.audit.verify() is None
+
+
+def test_review_status_not_stored_in_incident_document(persistence_db, persistence_urls):
+    svc = service(persistence_db)
+    inc = ended_incident(svc)
+    svc.save(inc, PostMortemUpdate(sections=SECTIONS, base_revision=0), "sre1", "sre")
+    review(svc, inc, "close", 1)
+    with psycopg.connect(persistence_urls["TEST_DATABASE_URL"]) as conn:
+        data = conn.execute("SELECT data FROM incidents WHERE id = %s", (inc,)).fetchone()[0]
+    assert "review_status" not in data
+
+
+def test_runtime_role_cannot_rewrite_reviews(persistence_db, persistence_urls):
+    svc = service(persistence_db)
+    inc = ended_incident(svc)
+    svc.save(inc, PostMortemUpdate(sections=SECTIONS, base_revision=0), "sre1", "sre")
+    review(svc, inc, "close", 1)
+    url = persistence_urls["TEST_DATABASE_URL"]
+    for statement in ("UPDATE postmortem_reviews SET action = 'reopen'", "DELETE FROM postmortem_reviews",
+                      "TRUNCATE postmortem_reviews"):
+        with psycopg.connect(url) as conn, pytest.raises(errors.InsufficientPrivilege):
+            conn.execute(statement)
+    with psycopg.connect(url) as conn, pytest.raises(errors.CheckViolation):  # trả lại bắt buộc có lý do
+        conn.execute("INSERT INTO postmortem_reviews (incident_id, seq, action, revision, actor) "
+                     "VALUES (%s, 2, 'return', 1, 'lead1')", (inc,))

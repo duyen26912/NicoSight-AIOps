@@ -176,13 +176,17 @@ chặn ở backend chứ không chỉ ở form.
 
 Post-mortem tự sinh cho incident đã kết thúc (`resolved / failed / rejected / expired`). Đọc `GET /incidents/{id}/postmortem`:
 mọi người đã đăng nhập; lưu `PUT`: chỉ SRE, mỗi lần lưu là một revision mới (bảng `postmortems`, migration 006, chỉ
-thêm), audit `postmortem.save`. Bản nháp lấy chữ từ alert bên ngoài, nên backend escape Markdown.
+thêm), audit `postmortem.save`. Bản nháp lấy chữ từ alert bên ngoài, nên backend escape Markdown. (G6-9, PRD v2.37)
+Review sau sự cố: chỉ Team Lead đóng / trả lại / mở lại (`POST /incidents/{id}/postmortem/review`, audit
+`postmortem.review`); đóng rồi thì post-mortem khóa tới khi Lead mở lại.
 
 | ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
 |---|---|---|---|---|---|
 | S68 | Team Lead / chưa đăng nhập lưu post-mortem | lead1 / — | `PUT /incidents/{id}/postmortem` | 403 `ROLE_FORBIDDEN` / 401 `UNAUTHENTICATED`; audit blocked; vẫn là bản nháp; Team Lead vẫn `GET` được | Không |
 | S69 | Ghi đè, body sai, incident chưa kết thúc | sre1 / sre2 | sre2 lưu từ `base_revision` cũ; thiếu `base_revision`, trường lạ, phần > 20.000 ký tự, revision âm; lưu incident còn mở | 409 `POSTMORTEM_CONFLICT` (giữ bản của sre1) / 422 `VALIDATION_ERROR` / 409 `INCIDENT_NOT_ENDED`; audit blocked | Không |
 | S70 | Chữ độc trong alert; sửa / xoá revision đã lưu | — / aiops_runtime | Tên alert chứa link, ảnh, HTML, `<!channel>`, tiêu đề Markdown; `UPDATE` / `DELETE` / `TRUNCATE postmortems` | Bản nháp còn chữ nhưng đã escape (không link / ảnh / HTML / tiêu đề); Postgres từ chối (`InsufficientPrivilege`) | Không (phần DB: **Có**) |
+| S124 | SRE tự đóng / trả lại review post-mortem (G6-9) | sre1 / sre2 / — | `POST /incidents/{id}/postmortem/review` `close` / `return` sau khi SRE lưu | 403 `ROLE_FORBIDDEN` / 401 `UNAUTHENTICATED`; audit `postmortem.review` blocked; không có review nào được ghi, vẫn `in_review` | Không |
+| S125 | Sửa post-mortem đã đóng review (G6-9) | sre1 / sre2 / lead1 | Lead đóng; SRE `PUT` (revision hiện tại / cũ); Lead mở lại không lý do rồi có lý do | 409 `POSTMORTEM_CLOSED`, audit `postmortem.save` blocked, nội dung không đổi; mở lại không lý do 422; mở lại có lý do thì SRE lưu được | Không |
 
 ### M. Trợ lý AI chỉ đọc (G5-06 / G5-07, PRD E.8)
 
@@ -402,7 +406,7 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | H. RAG không rò rỉ đề đánh giá | 5 | 3 |
 | I. Thu hồi lý do reject (memory) | 5 | 3 |
 | K. URL công cụ giám sát (G4-23) | 3 | 0 (S67 có phần DB) |
-| L. Post-mortem (G5-03) | 3 | 0 (S70 có phần DB) |
+| L. Post-mortem (G5-03, G6-9) | 5 | 0 (S70 có phần DB) |
 | M. Trợ lý AI chỉ đọc (G5-06 / G5-07) | 5 | 0 |
 | N. Incident Commander (G5-21) | 6 | 0 (S91 có phần DB) |
 | O. Đăng nhập nhanh demo (G5-23) | 3 | 0 |
@@ -415,4 +419,4 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | V. `rollout_undo` (G5-27, G5-28) | 9 | 0 |
 | W. Post-mortem làm memory live (G5-29.1) | 4 | 1 (S119 có phần DB) |
 | X. Blast radius chỉ là thông tin (G5-35) | 2 | 0 |
-| **Tổng** | **123** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |
+| **Tổng** | **125** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |
