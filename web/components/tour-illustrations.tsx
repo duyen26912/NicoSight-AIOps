@@ -131,6 +131,23 @@ function Memory() {
   );
 }
 
+function Audit() {
+  return (
+    <Window>
+      <div className="space-y-1.5">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={cn("flex items-center gap-2 rounded-md border border-border px-2 py-1.5", i === 1 && "border-primary/40 bg-primary/5")}>
+            <span className={cn(line, "w-8")} />
+            <span className={cn(strong, "w-1/4")} />
+            <span className={cn(line, "w-1/3")} />
+            <span className={cn(i === 1 ? accent : soft, "ml-auto w-6")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
 /** Lời chào: từ cảnh báo đi qua agent tới đề xuất được duyệt (cùng ngôn ngữ hình với sơ đồ mẫu: thẻ, nhánh, mốc). */
 function Welcome() {
   const node = "flex h-7 items-center rounded-full border px-3 text-xs font-semibold";
@@ -168,6 +185,7 @@ const ART: Record<TourArt, () => ReactNode> = {
   approvals: Approvals,
   agent: Agent,
   memory: Memory,
+  audit: Audit,
 };
 
 export function TourArtwork({ art, className }: { art: TourArt; className?: string }) {

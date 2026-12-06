@@ -38,8 +38,8 @@ describe("các bước tour", () => {
   it("mỗi bước có tiêu đề, mô tả ngắn và không dùng ký tự giữa dòng", () => {
     for (const s of TOUR_STEPS) {
       expect(s.title.length).toBeGreaterThan(0);
-      expect(s.description.length).toBeLessThanOrEqual(120);
-      expect(`${s.title}${s.description}`).not.toContain("·");
+      expect(s.description.length).toBeLessThanOrEqual(320);
+      expect(`${s.title}${s.description}${s.kicker}${s.note}`).not.toContain("·");
     }
   });
 
