@@ -43,16 +43,18 @@ config:
         http: { endpoint: "${env:MY_POD_IP}:4318" }
   connectors:
     span_metrics:
+      # G6-15/G6-16: 15s/20s between 10s and 30s (a dial timeout of ~20s showed as p99 23.5s by interpolation),
+      # 60s so p99 is not capped at 30s. Same list for service_graph below.
       histogram:
         explicit:
-          buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s, 30s]
+          buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s, 15s, 20s, 30s, 60s]
       dimensions:
         - name: rpc.method
         - name: http.response.status_code
       exemplars: { enabled: false }
       metrics_flush_interval: 15s
     service_graph:
-      latency_histogram_buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s, 30s]
+      latency_histogram_buckets: [5ms, 10ms, 25ms, 50ms, 100ms, 250ms, 500ms, 1s, 2.5s, 5s, 10s, 15s, 20s, 30s, 60s]
       # SDKs export in ~5s batches: client/server halves of a call arrive seconds
       # apart, so a short TTL drops the pair and the edge is lost.
       store:
