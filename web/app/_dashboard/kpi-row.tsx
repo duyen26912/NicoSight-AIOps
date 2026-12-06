@@ -63,7 +63,7 @@ function ChangeBadge({ data }: { data: Compared }) {
   const base = "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-sm leading-none font-semibold tabular-nums @max-[13.5rem]:px-1.5";
   if (data.pct === null && !data.isNew) {
     return (
-      <span className={cn(base, "bg-muted text-muted-foreground")} title="Chưa đủ dữ liệu để so với kỳ trước">
+      <span className={cn(base, "bg-muted text-muted-foreground")} title="Chưa đủ dữ liệu để so với kỳ trước (kỳ trước có quá ít mẫu)">
         <span aria-hidden>—</span>
         <span className="sr-only">chưa so được với kỳ trước</span>
       </span>
@@ -148,7 +148,7 @@ function TotalCard({
               <XAxis dataKey="label" ticks={total.ticks} interval={0} tickLine={false} axisLine={false} tickMargin={6} height={24} padding={{ left: 16, right: 20 }} />
               <YAxis domain={[0, yTicks[4]]} ticks={yTicks} interval={0} tickLine={false} axisLine={false} tickMargin={6} width={32} />
               <ChartTooltip content={<ChartTooltipContent indicator="dot" />} />
-              <Area isAnimationActive={false} dataKey="count" type="monotone" stroke="var(--color-count)" strokeWidth={2.5} fill={`url(#${fill})`} activeDot={{ r: 5 }} />
+              <Area isAnimationActive={false} dataKey="count" type="linear" stroke="var(--color-count)" strokeWidth={2.5} fill={`url(#${fill})`} activeDot={{ r: 5 }} />
             </AreaChart>
           </ChartContainer>
         ) : (

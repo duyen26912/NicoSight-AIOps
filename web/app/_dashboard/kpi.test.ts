@@ -51,6 +51,15 @@ describe("open incidents at the start of the period", () => {
     expect(k.critical).toEqual({ value: 2, prev: 1, pct: 100, isNew: false });
     expect(computeKpis(list, REF, Infinity).open).toEqual({ value: 3, prev: null, pct: null, isNew: false });
   });
+
+  it("MTTR: kỳ trước ít hơn 3 mẫu thì không so sánh, đủ mẫu thì có %", () => {
+    const solved = (open: number, mins: number) => inc({ opened_at: iso(open), resolved_at: iso(open + mins * 60_000) });
+    const cur = [solved(REF - 2 * D, 10), solved(REF - 3 * D, 20), solved(REF - 4 * D, 30)];
+    const few = computeKpis([...cur, solved(REF - 9 * D, 0.01)], REF, 7 * D).mttr;
+    expect([few.pct, few.prev, few.value]).toEqual([null, null, 20 * 60_000]);
+    const enough = computeKpis([...cur, solved(REF - 9 * D, 10), solved(REF - 10 * D, 10), solved(REF - 11 * D, 10)], REF, 7 * D).mttr;
+    expect([enough.prev, enough.pct]).toEqual([10 * 60_000, 100]);
+  });
 });
 
 describe("computeTotalTrend", () => {

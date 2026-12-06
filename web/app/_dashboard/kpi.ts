@@ -58,6 +58,10 @@ export interface Kpis {
   mttd: Compared;
 }
 
+/** Kỳ trước ít hơn số mẫu này thì trung bình quá nhiễu: không so sánh (huy hiệu "—"), chỉ hiện số tuyệt đối. */
+export const MIN_PREV_SAMPLES = 3;
+const prevIfEnough = (prev: number | null, n: number) => (n >= MIN_PREV_SAMPLES ? prev : null);
+
 /** `span` = độ dài kỳ so sánh (Infinity = toàn bộ, khi đó không có kỳ trước). */
 export function computeKpis(incidents: Incident[], ref: number, span: number): Kpis {
   const finite = Number.isFinite(span);
@@ -68,8 +72,8 @@ export function computeKpis(incidents: Incident[], ref: number, span: number): K
   return {
     critical: compared(critical(open), before ? critical(before) : null),
     open: compared(open.length, before ? before.length : null),
-    mttr: compared(t.mttrMs, t.prevMttrMs),
-    mttd: compared(t.mttdMs, t.prevMttdMs),
+    mttr: compared(t.mttrMs, prevIfEnough(t.prevMttrMs, t.prevResolvedN)),
+    mttd: compared(t.mttdMs, prevIfEnough(t.prevMttdMs, t.prevDiagnosedN)),
   };
 }
 
