@@ -4,7 +4,7 @@ import { actionSentence, FAULT_TYPE_LABEL, kubectlCommand } from "@/components/i
 import { mocks } from "@/lib/mocks";
 import type { IncidentDetail, Proposal } from "@/lib/types";
 
-import { durationLabel, FAULT_PLAIN, incidentProgress, OUTCOME_LABEL, RESOLVED_BY_HUMAN_LABEL, recoveries, reviewStep, type ProgressStepKey } from "./progress";
+import { durationLabel, FAULT_PLAIN, incidentProgress, recoveries, reviewStep, type ProgressStepKey } from "./progress";
 
 const clone = (d: IncidentDetail): IncidentDetail => JSON.parse(JSON.stringify(d));
 const pending = () => clone(mocks.incidentById["inc-7f3a9c21d0"]);
@@ -79,7 +79,6 @@ describe("incidentProgress", () => {
     const pr = incidentProgress(pending());
     expect(pr.steps.find((s) => s.key === "propose")).toMatchObject({ state: "done", ai: null });
     expect(pr.override).toBe(false);
-    expect(pr.outcomeLabel).toBe(OUTCOME_LABEL.active);
   });
 
   it("G6-15: AI no_action, SRE tự đề xuất rồi chạy xong → override + badge riêng", () => {
@@ -103,7 +102,7 @@ describe("incidentProgress", () => {
     expect(ai(d, "propose")).toBe("AI: không có thao tác an toàn · chuyển cho team platform / network");
     expect(note(d, "propose")).toBe("→ sre1 tự đề xuất: Khởi động lại productcatalogservice");
     expect(pr.outcome).toBe("resolved");
-    expect(pr.outcomeLabel).toBe(RESOLVED_BY_HUMAN_LABEL);
+    expect(pr.override).toBe(true); // badge 1 "Đã xử lý" + badge 2 "SRE làm thay AI"
     expect(pr.focus).toBeNull();
   });
 
@@ -113,7 +112,7 @@ describe("incidentProgress", () => {
     expect(states(d).propose).toBe("override");
     expect(ai(d, "propose")).toBe("AI gợi ý: Khởi động lại paymentservice");
     expect(note(d, "propose")).toBe("→ sre1 tự đề xuất: Đổi paymentservice từ 1 lên 3 replica");
-    expect(incidentProgress(d).outcomeLabel).toBe(OUTCOME_LABEL.active);
+    expect(incidentProgress(d).override).toBe(true);
   });
 
   it("G6-15: SRE tự tạo đúng thao tác AI gợi ý → vẫn xanh, chỉ ghi người tạo", () => {
@@ -124,13 +123,14 @@ describe("incidentProgress", () => {
     expect(incidentProgress(d).override).toBe(false);
   });
 
-  it("G6-15: alert tự hết trước khi chạy đề xuất của SRE → badge Đã xử lý thường", () => {
+  it("G6-15: alert tự hết trước khi chạy đề xuất của SRE → vẫn có badge SRE làm thay AI (SRE đã đề xuất thay AI)", () => {
     const d = noAction();
     d.proposals = [{ ...pending().proposals[0], incident_id: d.id, created_by: "sre1", status: "expired" }];
     d.status = "resolved";
     const pr = incidentProgress(d);
     expect(states(d).propose).toBe("override");
-    expect(pr.outcomeLabel).toBe(OUTCOME_LABEL.resolved);
+    expect(pr.outcome).toBe("resolved");
+    expect(pr.override).toBe(true);
   });
 
   it("đang thực thi", () => {
@@ -146,7 +146,6 @@ describe("incidentProgress", () => {
     expect(states(resolved()).review).toBe("current"); // fixture: SRE đã lưu, in_review
     expect(pr.focus).toBeNull();
     expect(pr.outcome).toBe("resolved");
-    expect(pr.outcomeLabel).toBe(OUTCOME_LABEL.resolved);
   });
 
   it("bị từ chối: Duyệt đỏ, kèm lý do", () => {

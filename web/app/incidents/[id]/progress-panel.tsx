@@ -49,6 +49,7 @@ import {
   FAULT_PLAIN,
   humanOverride,
   incidentProgress,
+  OUTCOME_LABEL,
   recoveries,
   STATE_LABEL,
   type IncidentProgress,
@@ -93,7 +94,17 @@ function OutcomeBadge({ outcome, label }: { outcome: ProgressOutcome; label: str
   );
 }
 
-function AgentHeader({ outcome, label, sub }: { outcome: ProgressOutcome; label: string; sub: string }) {
+/** Badge thứ hai (G6-15): SRE đã tự đề xuất thay AI. Cùng màu với nhãn bước "SRE làm thay AI". */
+function OverrideBadge() {
+  return (
+    <span className="inline-flex h-6 shrink-0 items-center gap-1.5 rounded-full border border-warning/30 bg-warning/10 px-2.5 text-xs font-semibold whitespace-nowrap text-warning">
+      <UserRoundIcon className="size-3.5" aria-hidden />
+      {STATE_LABEL.override}
+    </span>
+  );
+}
+
+function AgentHeader({ outcome, override, sub }: { outcome: ProgressOutcome; override: boolean; sub: string }) {
   return (
     <div className="flex items-start gap-3">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
@@ -103,7 +114,10 @@ function AgentHeader({ outcome, label, sub }: { outcome: ProgressOutcome; label:
         <p className="text-lg leading-tight font-semibold">NicoSight</p>
         <p className="text-sm text-muted-foreground">{sub}</p>
       </div>
-      <OutcomeBadge outcome={outcome} label={label} />
+      <div className="flex shrink-0 flex-col items-end gap-1">
+        <OutcomeBadge outcome={outcome} label={OUTCOME_LABEL[outcome]} />
+        {override ? <OverrideBadge /> : null}
+      </div>
     </div>
   );
 }
@@ -289,7 +303,7 @@ function ProgressCard({
       <h2 id="progress-heading" className="sr-only">
         Tiến trình xử lý incident
       </h2>
-      <AgentHeader outcome={progress.outcome} label={progress.outcomeLabel} sub={sub} />
+      <AgentHeader outcome={progress.outcome} override={progress.override} sub={sub} />
       <ol className="mt-4">
         {progress.steps.map((s, i) => (
           <StepRow
