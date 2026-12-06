@@ -220,8 +220,3 @@ lúc đọc.
 Các ảnh chưa phủ **#132 đến #159** (20:00:31 đến 20:12:xx), gồm lượt tiêm lỗi đầu tiên của đợt tối và 2 lượt duyệt bị
 chặn lúc 20:03. Các số liệu về phần này ở bảng trên lấy từ lần đọc API, chưa có ảnh đi kèm.
 
-### 6.6 Việc còn thiếu
-
-- Access log thô của ngày 06/12 (nếu G6-1 còn file output `kubectl logs` lượt 14:15, đính kèm bản đã ẩn IP). Đây là
-  phần duy nhất còn thiếu so với yêu cầu trong ClickUp task giao G6-1, vì audit log đã đọc được ở §6.5.
-- Giờ bắt đầu và kết thúc phiên theo từng người pilot, để gắn log với P1 đến P10.
