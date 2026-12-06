@@ -97,6 +97,8 @@ def openai_chat(
     extra: dict[str, Any] = {}
     if json_mode:
         extra["response_format"] = {"type": "json_object"}
+    if s.llm_reasoning_effort:
+        extra["reasoning_effort"] = s.llm_reasoning_effort
     if tools:
         extra["tools"] = tools
         if tool_choice is not None:

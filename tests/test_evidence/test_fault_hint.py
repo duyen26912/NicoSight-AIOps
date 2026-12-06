@@ -1,7 +1,8 @@
 """G4-11: gợi ý loại lỗi thống kê (`src/evidence/fault_hint.py`).
 
 Độ mạnh của nhóm = `log(tỉ lệ)` lớn nhất của các tín hiệu tăng đạt `raised()`; luật theo thứ tự disk → socket →
-latency trội (delay, chỉ replay) → mem → cpu → net (delay). Chuỗi giả, không đọc case thật.
+latency trội (delay, chỉ replay) → mem → cpu → net (delay); luật bổ sung 06/12 (chỉ replay) ở cuối file. Chuỗi giả,
+không đọc case thật.
 """
 
 from __future__ import annotations
@@ -13,11 +14,13 @@ from src.datasources.base import MetricSeries, Sample
 from src.evidence.deviation import Deviation, deviations, level, raised
 from src.evidence.fault_hint import (
     DEFAULT,
+    HINT_V2,
     SIGNAL_GROUP,
     HintParams,
     fault_hint,
     group_strengths,
     hint_evidence,
+    shape_features,
 )
 from src.evidence.ledger import EvidenceLedger
 
@@ -215,3 +218,59 @@ def test_hint_uses_alert_time():
     other = EvidenceLedger()
     hint_evidence(series, {"svc": CUT - timedelta(seconds=150)}, other, P)
     assert other.all()[0].ref["strengths"] != expected
+
+
+# ---------------- luật bổ sung 06/12 `HINT_V2` (không bật mặc định; đặc trưng chuỗi gốc, chỉ replay) ----------------
+def test_default_has_no_v2_rules():
+    # Dev không đạt tiêu chí ghi trước (JOURNAL 06/12) → DEFAULT không bật luật nào của HINT_V2
+    assert DEFAULT.mem_strong_min is None and DEFAULT.lat_frac_min is None and DEFAULT.socket_weak_ratio is None
+    assert fault_hint({}, DEFAULT, {"lat_frac": 1.0})[0] is None
+
+
+def test_shape_features_socket_and_latency_persistence():
+    # nền nhiễu ±50 % → z < 3 (chưa `raised()`), nhưng sau mốc mọi điểm vượt p95 nền
+    series = [_ms("socket", 10.0, 1.8, jitter=0.5), _ms("latency_p99_seconds", 0.02, 1.6, jitter=0.5), _ms("cpu", 2.0, 4.0)]
+    f = shape_features(series, CUT)["svc"]
+    assert math.isclose(f["socket_ratio"], 1.8) and math.isclose(f["socket_delta"], 8.0)
+    assert f["lat_frac"] == 1.0
+    assert "socket" not in group_strengths(series, CUT)["svc"] and "net" not in group_strengths(series, CUT)["svc"]
+
+
+def test_weak_socket_rule_replaces_cpu():
+    shape = {"socket_ratio": 1.6, "socket_delta": 7.0}
+    assert fault_hint({"cpu": L(15.0)}, HINT_V2, shape)[0] == "socket"
+    # tăng tương đối mà ít socket tuyệt đối (lỗi cpu thật: ×1.47 nhưng +1.9) → cpu
+    assert fault_hint({"cpu": L(15.0)}, HINT_V2, {"socket_ratio": 1.47, "socket_delta": 1.9})[0] == "cpu"
+    # mem đủ mạnh vẫn đứng trước; HintParams tự dựng không bật luật
+    assert fault_hint({"cpu": L(15.0), "mem": L(4.0)}, HINT_V2, shape)[0] == "mem"
+    assert fault_hint({"cpu": L(15.0)}, P, shape)[0] == "cpu"
+
+
+def test_persistent_latency_rules():
+    steady = {"lat_frac": 0.9}
+    assert fault_hint({}, HINT_V2, steady)[0] == "delay"  # trước đây None
+    assert fault_hint({}, HINT_V2, {"lat_frac": 0.5})[0] is None
+    assert fault_hint({"mem": L(1.3)}, HINT_V2, steady)[0] == "delay"  # RAM tăng rất yếu → lỗi mạng
+    assert fault_hint({"cpu": L(8.0)}, HINT_V2, steady)[0] == "cpu"  # cpu thật (≥ ×1.5) giữ nguyên
+    assert fault_hint({"cpu": L(1.3), "socket": L(3.0)}, HINT_V2, steady)[0] == "socket"
+    assert fault_hint({}, P, steady)[0] is None
+
+
+def test_strong_mem_before_net_dominance():
+    # memory leak ×11 kéo CPU ×9.3 và latency ×90: trước đây luật latency trội trả delay
+    strengths = {"net": L(90.0), "mem": L(11.0), "cpu": L(9.3)}
+    assert fault_hint(strengths, HINT_V2)[0] == "mem"
+    assert fault_hint(strengths)[0] == "delay"  # DEFAULT giữ hành vi cũ
+    # mem chỉ ×4 (dưới ×7) → luật latency trội như cũ
+    assert fault_hint({"net": L(90.0), "mem": L(4.0), "cpu": L(3.0)}, HINT_V2)[0] == "delay"
+
+
+def test_new_rules_off_for_live_signals():
+    # latency tăng nhẹ mà bền, tài nguyên phẳng: replay (`cpu`) → delay; live (`cpu_cores`) → không rõ như trước
+    lat = _ms("latency_p99_seconds", 0.02, 1.6, jitter=0.5)
+    for sig, want in (("cpu", "delay"), ("cpu_cores", None)):
+        ledger = EvidenceLedger()
+        hint_evidence([lat, _ms(sig, 2.0, 1.0)], {"svc": CUT}, ledger, HINT_V2)
+        (e,) = ledger.all()
+        assert e.ref["fault"] == want, sig
+        assert ("latency vượt nền 100% thời gian sau mốc" in e.text) == (want == "delay")

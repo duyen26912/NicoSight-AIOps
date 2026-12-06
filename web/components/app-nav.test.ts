@@ -11,8 +11,8 @@ describe("NAV_GROUPS", () => {
     expect(NAV_GROUPS.map((g) => g.items.map((i) => i.href))).toEqual([
       ["/dashboard"],
       ["/incidents", APPROVALS_HREF, "/agent", "/memory"],
-      ["/audit", "/finops", "/eval"],
-      ["/chaos"],
+      ["/audit", "/finops"],
+      ["/chaos", "/eval"],
     ]);
     expect(new Set(NAV.map((n) => n.href)).size).toBe(NAV.length);
   });

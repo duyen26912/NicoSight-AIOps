@@ -31,7 +31,7 @@ import metrics  # noqa: E402
 import splits  # noqa: E402
 
 from src.datasources.replay import ReplayDataSource  # noqa: E402
-from src.evidence.fault_hint import HintParams, fault_hint, group_strengths  # noqa: E402
+from src.evidence.fault_hint import DEFAULT, HINT_V2, HintParams, fault_hint, group_strengths, shape_features  # noqa: E402
 
 SPLIT = "train"
 SELECT_ON = "re2-ss"
@@ -47,6 +47,7 @@ class Case:
     dataset: str
     fault: str
     strengths: dict[str, float]
+    shape: dict[str, float] = field(default_factory=dict)  # `shape_features` của service gốc (luật bổ sung 06/12)
 
 
 @dataclass
@@ -61,6 +62,8 @@ class FitResult:
     best: HintParams
     best_score: Score
     argmax_score: Score
+    default_score: Score  # DEFAULT đang dùng (gồm luật latency trội, ngoài lưới)
+    v2_score: Score  # HINT_V2 (luật bổ sung 06/12, không bật)
     stop: bool  # True → không hơn argmax đủ `STOP_MARGIN` case trên RE2-SS: khuyên argmax
 
 
@@ -78,18 +81,31 @@ def root_strengths(case_dir: Path, answer: dict) -> dict[str, float]:
     return merged
 
 
+def root_shape(case_dir: Path, answer: dict) -> dict[str, float]:
+    """`shape_features` của service gốc tại alert_time; nhiều service cùng tên chuẩn hóa → lấy max từng khóa."""
+    ds = ReplayDataSource.load(case_dir)
+    root = metrics._service_of(answer["service"])
+    series = [ms for ms in ds.metrics(ds.window()) + ds.resources(ds.window()) if metrics._service_of(ms.service) == root]
+    merged: dict[str, float] = {}
+    for feats in shape_features(series, ds.alert_time).values():
+        for k, v in feats.items():
+            merged[k] = max(merged.get(k, v), v)
+    return merged
+
+
 def load_cases(splits_path: Path = splits.SPLITS, answers_dir: Path = splits.ANSWERS,
                blind: Path = splits.BLIND) -> list[Case]:
     case_ids = splits.load_split(SPLIT, splits_path)
     answers = splits.load_answers(answers_dir, case_ids=case_ids)
-    return [Case(a["dataset"], a["fault"], root_strengths(splits.case_dir(a, blind), a))
+    return [Case(a["dataset"], a["fault"], root_strengths(splits.case_dir(a, blind), a),
+                 root_shape(splits.case_dir(a, blind), a))
             for a in (answers[c] for c in case_ids)]
 
 
 def evaluate(cases: list[Case], params: HintParams) -> Score:
     score = Score()
     for c in cases:
-        hint, _ = fault_hint(c.strengths, params)
+        hint, _ = fault_hint(c.strengths, params, c.shape)
         target = metrics.indicator_for(c.fault, c.dataset)
         ok = hint is not None and target is not None and metrics.indicator_for(hint, c.dataset) == target
         score.total[c.dataset] += 1
@@ -106,7 +122,7 @@ def fit(cases: list[Case]) -> FitResult:
                                                    ps[0].mem_over_cpu, ps[0].disk_min))  # disk_min cuối: phân xử (0.4, 1.1) / (1.1, 0.4) cùng tổng
     argmax_score = evaluate(cases, ARGMAX)
     stop = best_score.correct[SELECT_ON] - argmax_score.correct[SELECT_ON] < STOP_MARGIN
-    return FitResult(best, best_score, argmax_score, stop)
+    return FitResult(best, best_score, argmax_score, evaluate(cases, DEFAULT), evaluate(cases, HINT_V2), stop)
 
 
 def _acc(score: Score, ds: str) -> str:
@@ -125,17 +141,21 @@ def render(result: FitResult) -> str:
         "|---|" + "---|" * len(REPORT_DATASETS),
         "| tốt nhất | " + " | ".join(_acc(result.best_score, d) for d in REPORT_DATASETS) + " |",
         "| argmax | " + " | ".join(_acc(result.argmax_score, d) for d in REPORT_DATASETS) + " |",
+        "| DEFAULT (đang dùng) | " + " | ".join(_acc(result.default_score, d) for d in REPORT_DATASETS) + " |",
+        "| HINT_V2 (không bật) | " + " | ".join(_acc(result.v2_score, d) for d in REPORT_DATASETS) + " |",
         "",
         f"Theo loại lỗi trên {SELECT_ON}:",
         "",
-        "| fault | tốt nhất | argmax |",
-        "|---|---|---|",
+        "| fault | tốt nhất | argmax | DEFAULT | HINT_V2 |",
+        "|---|---|---|---|---|",
     ]
     faults = sorted({f for (d, f) in result.best_score.by_fault if d == SELECT_ON})
     for f in faults:
         bc, bn = result.best_score.by_fault[(SELECT_ON, f)]
         ac, an = result.argmax_score.by_fault[(SELECT_ON, f)]
-        lines.append(f"| {f} | {bc}/{bn} | {ac}/{an} |")
+        dc, dn = result.default_score.by_fault[(SELECT_ON, f)]
+        vc, vn = result.v2_score.by_fault[(SELECT_ON, f)]
+        lines.append(f"| {f} | {bc}/{bn} | {ac}/{an} | {dc}/{dn} | {vc}/{vn} |")
     margin = result.best_score.correct[SELECT_ON] - result.argmax_score.correct[SELECT_ON]
     lines.append("")
     if result.stop:

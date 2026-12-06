@@ -24,10 +24,14 @@ nhưng S79–S99 đã thuộc nhóm N, O, P, Q, R nên nhóm S bắt đầu từ
 
 - **Dòng 7 (mất lịch sử Jaeger)**: `jaeger_url` trong `src/config.py` chỉ là địa chỉ đọc; không có chỗ nào trong `src/`
   lưu trace. Trace chỉ được đọc lúc chẩn đoán, nên sau restart Jaeger không dựng lại được dữ liệu cũ. Đây là giới hạn hạ tầng.
+  Thử trên testing 06/12 (G6-4, R4 trong [docs/g3/04_reliability_recovery_report.md](g3/04_reliability_recovery_report.md)): Jaeger scale 0 giữa lúc chẩn đoán → `uncertain` /
+  `insufficient_sources` sau 86,7 s.
 - **Dòng 8 (pod restart)**: `src/main.py::lifespan` chỉ khởi tạo cấu hình, listener sự kiện và detector; không có chỗ
   nào quét incident `diagnosing`. `grep -n "diagnosing" src/main.py` không có kết quả. Lối ra duy nhất là watchdog trong
   `IncidentService.start_diagnosis` (cần người / API gọi lại `POST /incidents/{id}/diagnose`). Không có DB thì
   `IncidentService` không có repository nên mất toàn bộ state.
+  Thử trên testing 06/12 (G6-4, R6 trong [docs/g3/04_reliability_recovery_report.md](g3/04_reliability_recovery_report.md)): xoá pod lúc đang chẩn đoán → incident ở lại `diagnosing`,
+  chạy lại ngay → 409, được nhận sau ≈ 360 s kể từ lúc bắt đầu chẩn đoán.
 - **Dòng 10 (Postgres)**: `grep -rn "OperationalError\|PoolTimeout" src` không có kết quả (chỉ
   `psycopg.Error` ở listener `src/services/events.py`). Khi DB sập, `Database.transaction` ném lỗi lên caller (không có handler
   riêng ở `src/api/errors.py`, chỉ có `HTTPException`).
@@ -35,6 +39,9 @@ nhưng S79–S99 đã thuộc nhóm N, O, P, Q, R nên nhóm S bắt đầu từ
   `set_diagnosis_status` (ghi DB), nên nếu DB vẫn sập thì thread kết thúc với lỗi và incident ở lại `diagnosing` tới khi
   có lần chẩn đoán mới vượt watchdog 360 s. Chưa có test mô phỏng DB sập cho đường này (cần Postgres thật hoặc
   repository giả ném lỗi), nên kết luận này có thể sai.
+  Thử trên testing 06/12 (G6-4, R3 trong [docs/g3/04_reliability_recovery_report.md](g3/04_reliability_recovery_report.md)), DB sập khi không có chẩn đoán đang chạy: pod không restart,
+  API trả 500 thô sau `PoolTimeout` 15 s, webhook không trả lời và alert gửi lúc đó không được lưu; DB lên lại thì
+  backend tự nối lại sau 3,7 s. Đường pipeline khi DB sập giữa lúc chẩn đoán vẫn chưa thử.
 - **Dòng 11 (restart)**: `BoundedMemorySaver` kế thừa `InMemorySaver`, không ghi đĩa / DB.
 - **Dòng 1–3, 5**: ca "Jaeger lỗi + LLM dẫn đủ metrics và logs" cho kết quả `medium` / `awaiting_approval`, không phải
   `uncertain`: xuống cấp có kiểm soát theo luật ≥ 2 nguồn của `evidence/grounding.py`; đề xuất chỉ ở trạng thái `draft`, người duyệt vẫn quyết.

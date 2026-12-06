@@ -129,6 +129,152 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **05/12 — Thí nghiệm RAG × `react` (kiểm chứng giả thuyết sau G5-46), tiêu chí ghi TRƯỚC khi chạy:**
+  - Giả thuyết (nhóm): incident Train RE2-SS (hệ thống khác) / RE1-OB (chỉ metrics) mà RAG trả về kéo loại lỗi của
+    `react` (Dev `3db42b9`: `react + RAG` 0.600 ± 0, `single + RAG` 0.733 ± 0, reference agent 0.567).
+  - Thí nghiệm (Dev 30 case, `develop` `8acb839`, `gpt-6-luna`, không đổi prompt / code `src/`):
+    1. Phân tích citation, không gọi LLM: agent có theo loại lỗi đa số của incident được trích không, đa số đó đúng
+       bao nhiêu. Cần 1 lượt `react + RAG` mới (file `.rca.jsonl` của G5-46 đã mất khi dọn worktree).
+    2. Chất lượng truy hồi trên Dev, không gọi LLM: truy vấn dấu hiệu của service gốc thật (trần trên của RAG) → loại
+       lỗi đa số top-3 thẻ Train có đúng không; tách kho đầy / chỉ RE1-OB.
+    3. `react` không RAG ×2 (`compare.py --no-rag`).
+    4. `react` với kho lọc ×2 mỗi bản: (a) chỉ runbook (bỏ 215 thẻ Train), (b) runbook + RE1-OB (bỏ RE2-SS). Kho lọc là
+       bản sao database `aiops` trong Postgres local, không sửa `src/`.
+  - **Tiêu chí (chênh ≥ 2 case = 0.067 mới tính là khác, vì `react` dao động ±1 case giữa các lượt):**
+    - Giả thuyết **đúng** nếu (3) cao hơn `react + RAG` ≥ 0.067. Nguyên nhân là RE2-SS nếu (4b) ≈ (3) và (4b) > `react
+      + RAG`; là thẻ Train nói chung nếu (4a) ≈ (3) mà (4b) ≈ `react + RAG`.
+    - Giả thuyết **sai** nếu (3) ≤ `react + RAG` + 0.033: hại nằm ở vòng ReAct, không ở dữ liệu RAG.
+    - Chọn cấu hình freeze: bản cao nhất trong {`single + RAG`, `react` + biến thể RAG tốt nhất}; hoà thì chọn bản
+      rẻ / nhanh hơn. Thí nghiệm trên Dev là chỉnh cấu hình (được phép); số báo cáo vẫn là lượt Test duy nhất.
+  - **Kết quả (06/12, `eval/results/rag-ablation/`): giả thuyết SAI.** AC@1 service + fault của `react`:
+
+    | Biến thể | Các lượt | Trung bình |
+    |---|---|---|
+    | RAG đầy đủ (G5-46 ×3 + lượt mới) | 0.600, 0.600, 0.600, 0.700 | 0.625 |
+    | không RAG | 0.600, 0.567 | 0.583 |
+    | chỉ runbook (bỏ 215 thẻ Train) | 0.533, 0.567 | 0.550 |
+    | runbook + RE1-OB (bỏ RE2-SS) | 0.500, 0.600 | 0.550 |
+    | đối chứng: `single + RAG` (G5-46) | 0.733 ×3 | 0.733 |
+
+    - Không biến thể nào hơn RAG đầy đủ ≥ 0.067; mọi biến thể `react` nằm trong 0.50–0.70 (dao động giữa lượt tới
+      ±0.1, rộng hơn ước lượng ±1 case lúc đặt tiêu chí). Phần `react` thua `single` nằm ở vòng ReAct, không ở RAG.
+    - (2) Truy hồi trên Dev với truy vấn của service gốc thật: loại lỗi đa số top-3 thẻ Train đúng 9/30 (30%) cả kho
+      đầy lẫn kho chỉ RE1-OB (đoán mò ~17%); RE1 không có lỗi socket. Thẻ Train mang tín hiệu loại lỗi yếu, nhưng
+      bỏ đi cũng không giúp `react`.
+    - (1) `react` chỉ theo loại lỗi đa số của thẻ được trích 52% (lượt mới) / 44% (RE1-OB ×2), không "neo" vào RAG;
+      `single` theo 15/15 nhưng chỉ trích thẻ ở 5/30 case và đa số đó đúng 73%.
+    - Đã xảy ra: file `.rca.jsonl` của 3 lượt `react` G5-46 (gitignored) bị xoá khi dọn worktree bằng
+      `git worktree remove --force`; số liệu (predictions + summary) còn nguyên. Không dùng `--force` khi còn kết quả.
+    - Kho lọc tạm: database `aiops_rbonly`, `aiops_obonly` trong Postgres local (devbox), không đụng `aiops`.
+- **06/12 — Thí nghiệm độ ổn định / mức suy luận (sau thí nghiệm RAG), tiêu chí ghi TRƯỚC khi chạy:**
+  - Bối cảnh: `react` dao động ±0.1 giữa lượt; agent RCA gọi `gpt-6-luna` với `reasoning_effort` mặc định (đo 06/12:
+    có suy luận, ~40 token / câu ngắn; `none` = 0). Self-consistency (F11) **chưa có trong code**: `DiagnoseConfig.runs`
+    chỉ ghi metadata.
+  - 5. Self-consistency mô phỏng, không gọi LLM: Borda trên các lượt độc lập đã có cùng 30 case (`single` ×3,
+       `react + RAG` ×4), so AC@1 service + fault với từng lượt lẻ.
+  - 6. `reasoning_effort=high` (cờ mới `LLM_REASONING_EFFORT`, mặc định rỗng = giữ hành vi hiện tại): `single` ×2,
+       `react` ×2, RAG đầy đủ.
+  - **Tiêu chí:** một thay đổi đáng giữ nếu trung bình service + fault cao hơn bản gốc cùng investigator ≥ 0.067
+    (`single` 0.733, `react` 0.625) và không làm AC@1 service giảm; chi phí / thời gian vẫn trong trần PRD (median ≤
+    0.10 USD, p90 < 3 phút). Borda mà chỉ ngang trung bình từng lượt thì F11 chỉ giảm dao động, không tăng độ đúng.
+  - **Kết quả (06/12, `eval/results/effort-high/`, Borda tính offline):**
+
+    | Dev, service + fault | mặc định | `reasoning_effort=high` | Borda 3 lượt (mặc định) |
+    |---|---|---|---|
+    | `single` + RAG | 0.733 ×3 | 0.733, 0.733 | 0.733 |
+    | `react` + RAG | 0.600, 0.600, 0.600, 0.700 (TB 0.625) | 0.667, 0.733 (TB 0.700) | 0.633 (cả 4 tổ hợp) |
+    | cost / case, thời gian p50 (`single` / `react`) | 0.001 USD, 16 s / 0.0036 USD, 42 s | 0.002 USD, 23 s / 0.006 USD, 65–72 s (p90 92–105 s) | ×3 chi phí |
+
+    - Self-consistency (5): **không tăng độ đúng**, chỉ khử dao động (`react` mọi tổ hợp = 0.633). Đồng thuận có ích
+      cho confidence: `react` 3/3 trùng → đúng 15/21, 2/3 → 4/9. Lỗi của `single` là sai có hệ thống (7 case 3/3 cùng
+      sai), lấy thêm mẫu không sửa được.
+    - `reasoning_effort=high` (6): `single` không đổi (0.733, đắt ×2); `react` +0.075 (đạt ngưỡng +0.067, service vẫn
+      1.000) nhưng chỉ chạm mức của `single`, đắt ×1.7 và chậm (p90 ~100 s replay, sát mục tiêu live p90 < 3 phút).
+    - Theo tiêu chí chọn freeze (bản cao nhất, hoà thì rẻ / nhanh hơn): **`single + RAG`, `reasoning_effort` mặc định**
+      (0.733 ổn định 5/5 lượt). Chưa đổi mặc định trong code: chờ nhóm quyết. Cờ `LLM_REASONING_EFFORT` thêm cho thí
+      nghiệm (mặc định rỗng, hành vi cũ).
+- **06/12 — Sửa `react` theo gợi ý loại lỗi thống kê (G4-11), tiêu chí ghi TRƯỚC khi chạy:**
+  - Nguyên nhân (phân tích chỉ đọc trên Dev, `eval/results/rag-ablation` + `compare/`): gợi ý thống kê (G4-11) cho
+    service gốc thật đúng 22/30; `single` theo gợi ý 89/89 lần đúng service (điểm service + fault của `single` = điểm
+    của gợi ý); `react` lệch gợi ý 43/201 lần, chỉ 4 lần lệch mà đúng. Gốc: commit `208d4f1` (26/11, G4-11) chỉ thêm
+    quy tắc "giữ gợi ý" vào `prompts/rca_mvp.md` (single); `prompts/rca_react.md` không có, còn mô tả `socket` là "CPU /
+    memory ít đổi", ngược với dữ liệu stress (CPU tăng ở mọi lỗi stress, đã ghi trong `src/evidence/fault_hint.py`).
+  - **Lưu ý tính hợp lệ:** hướng sửa được tìm ra nhờ phân tích Dev, nên số Dev của hai biến thể dưới đây lạc quan;
+    nội dung sửa không rút từ Dev (A dùng nguyên văn quy tắc G4-11 đã commit 26/11, căn cứ Train; B là luật code,
+    không tham số). Số quyết định vẫn là lượt Test duy nhất.
+  - Biến thể (cờ, mặc định tắt; `react + RAG`, `reasoning_effort` mặc định, ×2 mỗi bản):
+    - A `DIAGNOSE_REACT_HINT_RULE`: chèn `prompts/rca_fault_hint_rule.md` (nguyên văn quy tắc G4-11 của prompt single)
+      vào đầu mục "Tách loại lỗi" của `rca_react.md`.
+    - B `DIAGNOSE_FAULT_HINT_GUARD`: code đặt `fault_type` = gợi ý thống kê của service gốc khi có, sau khi LLM kết luận.
+  - **Tiêu chí:** biến thể đáng giữ nếu trung bình service + fault ≥ 0.700 (`react` gốc 0.625 + 0.067) và AC@1
+    service không giảm. Thay `single` làm mặc định chỉ khi ≥ 0.733 **và** có lợi ích khác (live có tool / sổ thay đổi
+    mà replay không có). Nếu A ≈ B thì ưu tiên A (giữ khả năng LLM bỏ gợi ý khi có OOM / pod restart ở live).
+  - **Kết quả (06/12, `eval/results/react-hint-fix/`): cả hai đạt tiêu chí, A ≈ B → chọn A.**
+
+    | Dev, `react + RAG` | service | service + fault | cost p50 / case, thời gian p50 |
+    |---|---|---|---|
+    | gốc (4 lượt) | 0.967 TB | 0.625 TB (0.600 ×3, 0.700) | 0.0036 USD, 42 s |
+    | A: quy tắc G4-11 trong prompt | 0.967, 1.000 | **0.700, 0.733 (TB 0.717)** | 0.003 USD, 38 s |
+    | B: code ép theo gợi ý | 1.000, 0.967 | 0.733, 0.700 (TB 0.717) | 0.004 USD, 45–48 s |
+    | đối chứng `single + RAG` (5 lượt) | 1.000 | 0.733 | 0.001 USD, 16 s |
+
+    - Với A, `react` theo gợi ý 59/59 lần đúng service (trước sửa 79%): đúng một đoạn prompt thiếu là nguyên nhân.
+      A và B cùng chạm trần của gợi ý thống kê (22/30); phần còn lệch giữa các lượt là AC@1 service (29–30/30).
+    - Theo tiêu chí: giữ A; **không thay `single` làm mặc định trên cơ sở số Dev** (0.717 < 0.733, đắt ×3, chậm ×2).
+      `react` + A hợp với hybrid kiểm chéo / live (có sổ thay đổi, log, trace theo service). Cờ A / B mặc định tắt;
+      bật A thành mặc định cho `react` là quyết định của nhóm.
+- **06/12 — Cải thiện gợi ý loại lỗi thống kê (`fault_hint`, sau G4-11) để vượt trần 0.733, tiêu chí ghi TRƯỚC khi làm:**
+  - Vì sao: `single` (và `react` + A) theo gợi ý 100% lần đúng service, AC@1 service 30/30 → điểm service + fault của
+    agent = độ đúng của gợi ý (22/30 Dev). Lỗi còn lại nằm ở gợi ý, không ở LLM.
+  - Hiện trạng trên **Train** (`DEFAULT`, service gốc thật, mức indicator): RE1-OB 98/125, RE2-SS 67/90. Nhầm chính
+    (RE2-SS): socket 5/15 (9 → cpu, 1 → không rõ), mem 9/15 (6 → cpu), disk 9/15 (5 → cpu, 1 → mem); RE1-OB: disk
+    15/25 (10 → cpu), loss 11/25 (10 → không rõ). Ở các case nhầm sang cpu chỉ CPU (+ latency) đạt `raised()`: vector
+    độ mạnh giống hệt lỗi cpu thật → **chỉnh ngưỡng hiện có không tách được**, cần đặc trưng mới từ chuỗi gốc.
+  - Quy trình: tìm đặc trưng + fit **chỉ trên Train** (không đọc đáp án / dữ liệu Dev, Test). Dev chạm một lần: chấm
+    offline (không LLM) gợi ý của cấu hình đã chốt trên service gốc thật; đạt thì chạy `single + RAG` ×2 trên Dev để
+    xác nhận. Loại lỗi yếu trên Dev (disk, loss, mem) đã biết từ report G4-11; không chọn tham số theo Dev.
+  - **Tiêu chí giữ (Train):** RE2-SS ≥ 72/90 (+5); RE1-OB ≥ 98/125; không loại lỗi nào tụt quá 1 case trên mỗi tập;
+    mỗi ngưỡng mới nằm trong vùng phẳng (lệch ±1 bước quét không đổi kết quả Train quá 1 case); hành vi live không
+    đổi (đặc trưng mới chỉ dùng tín hiệu replay hoặc có test khẳng định); luật đọc được, dòng lý do giải thích được.
+  - **Tiêu chí Dev:** offline gợi ý ≥ 23/30 (hiện 22) → chạy `single + RAG` ×2; giữ nếu TB service + fault ≥ 0.767 và
+    AC@1 service không giảm. Không đạt Train hoặc Dev offline → giữ `DEFAULT`, ghi kết quả âm, không chỉnh tiếp trên Dev.
+  - Lưu ý: Dev 30 case, +1 case = 3.3 điểm %; vượt 0.733 vài case chưa có ý nghĩa thống kê, số quyết định là Test.
+  - **Kết quả (06/12): Train đạt, Dev KHÔNG đạt → `DEFAULT` giữ nguyên, bộ luật mới để tùy chọn `HINT_V2` (không bật).**
+    - Đặc trưng (3 subagent song song, chỉ Train; script `data/explore/`, không vào git): socket tăng theo đợt (TB sau
+      mốc / median nền ≥ 1.4 và +≥ 4 socket) → socket; latency vượt p95 nền ≥ 70 % thời gian sau mốc → delay (khi không
+      nhóm nào tăng, hoặc CPU / RAM < ×1.5); memory ≥ ×7 và ≥ 0.9 × CPU → mem trước luật latency trội. Chỉ replay.
+      Disk: không tìm được đặc trưng tách khỏi cpu trên Train (diskio / memory của case trượt nằm trong vùng cpu thật).
+      Phát hiện phụ: replay gộp chuỗi `x` và `x-db` (vd. `orders_mem` / `orders-db_mem`) thành một chuỗi xen kẽ → z
+      thấp giả; không sửa ở đây (Dev / Test là Online Boutique, không có container `-db`).
+    - Train (`eval/bench/fit_fault_hint.py`, dòng HINT_V2): RE1-OB 98 → **115/125** (loss 11 → 25, mem 22 → 25),
+      RE2-SS 67 → **77/90** (socket 5 → 14, delay 14 → 15); không loại nào tụt; mọi ngưỡng giữa vùng phẳng.
+    - Dev offline (một lần, `data/dev_hint_offline.py`): 22 → 23/30 (một case mem sửa đúng, không case nào hỏng;
+      disk 2/5, loss 2/5 không đổi — luật loss cứu hết RE1-OB nhưng không giúp RE2-OB).
+    - Dev LLM (`eval/results/hint-v2/`, code = commit này với HINT_V2 làm DEFAULT lúc chạy, cột git `unknown` do
+      devbox): `single + RAG` **0.733, 0.733** (service 0.967 ×2); `react + RAG + A` 0.733, 0.700 (như trước sửa).
+      Case mem được sửa (2/2) nhưng `re2-ob-0058` (đúng 3/3 trước đó) thành Uncertain 2/2: luật latency bền đổi gợi ý
+      của một nghi phạm KHÔNG phải gốc (None → delay), LLM thấy nhiều service cùng gợi ý delay và trả "insufficient
+      sources". Rủi ro này đã biết từ Train (26–31 % service không phải gốc đạt `lat_frac ≥ 0.7`) nhưng không đo được
+      bằng proxy chỉ chấm service gốc.
+    - Theo tiêu chí: TB 0.733 < 0.767 → không bật. Không chỉnh tiếp dựa trên Dev (đã xem Dev một lần offline + 4 lượt
+      LLM). Bài học: proxy "gợi ý trên service gốc thật" bỏ sót tác động lên nghi phạm khác; lần sau cần thêm proxy
+      "số nghi phạm không phải gốc đổi gợi ý" trên Train trước khi chạm Dev.
+- **06/12 — Chốt cấu hình chẩn đoán trước agent freeze (Hiếu quyết định): `react` + RAG + A; khai báo trước lượt Test:**
+  - Cấu hình: `DIAGNOSE_INVESTIGATOR=react` (như cũ), RAG bật (35 runbook + 215 incident Train), `DIAGNOSE_REACT_HINT_RULE`
+    **bật mặc định** (A), `DIAGNOSE_FAULT_HINT_GUARD` tắt (B), gợi ý thống kê `DEFAULT` (`HINT_V2` tắt),
+    `LLM_REASONING_EFFORT` rỗng (mặc định model), `gpt-6-luna`, `max_iterations` 12. PRD v2.36 (8.2).
+  - Vì sao react chứ không single (cùng trần gợi ý thống kê, Dev 0.717 vs 0.733 = nửa case, trong nhiễu): khớp kiến
+    trúc PRD §8 (agent ReAct, tool chỉ đọc, checklist), có tool live (sổ thay đổi, log, trace theo service) mà replay
+    không đo được; cost 0.003 USD / case, p90 ~56 s, xa trần. Đánh đổi đã biết: AC@1 service dao động (29–30/30) nên
+    có thể thua reference agent (30/30 Dev) ở tiêu chí đồng chính thứ nhất; react dao động giữa các lượt hơn single.
+  - **Khai báo trước cho lượt Test (~10/12, k3s-docker, một lần):** cấu hình CHÍNH = `react + RAG + A` (cấu hình trên,
+    `run_bench.py --method agent`); cấu hình PHỤ = `single + RAG` (`DIAGNOSE_INVESTIGATOR=single`, cùng code), báo kèm
+    cạnh nhau; baseline `baro`, `baro-rcaeval`, `mmbaro`, `reference-agent`. Kết luận "agent hơn baseline" dựa trên
+    cấu hình chính; số của cấu hình phụ không được thay cho số chính sau khi đã thấy kết quả. Mỗi cấu hình chạy đúng
+    một lần trên Test chính + Generalization; không chỉnh gì sau Test (nếu sửa bug: báo cả hai số, ghi lý do).
+  - Đo lại độ dao động trên code chốt (chỉ đo, không chỉnh; `eval/results/freeze-react-A/`, ×2): service + fault
+    0.700, 0.733; AC@1 service 0.967, 1.000; grounding 1.000; 0.003 USD / case. Gộp với 2 lượt A ngày 05/12: 4 lượt
+    0.700, 0.733, 0.700, 0.733 (TB 0.717), service 29–30/30.
 - **05/12 — G5-46, đo trước freeze (phần còn thiếu của G5-16): Dev ×3 `react` vs `single` trên code hiện tại, Track B:**
   - Vì sao: G5-16 đóng sau Chặng 1 (eval chat); lượt Dev cuối là G4-11 (30/11, `single`, kho RAG trống). Từ đó agent đổi
     nhiều (G5-26, G5-30, G5-35, G5-37) mà chưa đo lại cấu hình mặc định; `safety.md` thiếu S122–S123.

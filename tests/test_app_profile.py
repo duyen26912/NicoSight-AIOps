@@ -109,7 +109,7 @@ def test_generic_prompt_has_no_online_boutique_names(use_profile, name):
     assert "ứng dụng microservice (namespace `shop`). " in out
     assert "{{" not in out.replace("{{tools}}", "").replace("{{protocol}}", "").replace(
         "{{max_iterations}}", "").replace("{{max_calls_per_round}}", "").replace("{{changes_rule}}", "").replace(
-        "{{memory_rule}}", "")
+        "{{memory_rule}}", "").replace("{{fault_hint_rule}}", "")
     rules = load_prompt("rca_changes_rule.md") + load_prompt("rca_memory_rule.md")  # G5-26.2, G5-29.1
     leaked = sorted(s for s in OB_SERVICES if s in out + rules)
     assert leaked == [], leaked

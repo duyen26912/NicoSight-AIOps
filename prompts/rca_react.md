@@ -88,6 +88,7 @@ sai còn tệ hơn nói "chưa đủ bằng chứng".
 
 ## Tách loại lỗi: tìm dấu hiệu PHÂN BIỆT
 
+{{fault_hint_rule}}
 Nhiều loại lỗi cho cùng một triệu chứng ở caller (latency tăng, lỗi tăng). `fault_type` chọn theo dấu hiệu ở CHÍNH
 service gốc, không theo triệu chứng ở caller. Khi đã có ứng viên service gốc mà còn phân vân giữa vài loại lỗi, đừng
 gọi lại tool đã cho kết quả; gọi tool cho dấu hiệu tách được các loại đó ra, và để ý cả dấu hiệu CHỐNG:
