@@ -11,7 +11,7 @@
 | Tiêu chí | Kết quả |
 |---|---|
 | ≥ 5 người dùng thật có feedback form | **Đạt**: 10 phản hồi, trong đó 6 người thuộc nhóm mục tiêu (§2) |
-| Log sử dụng | audit log ngày 06/12 đọc trực tiếp từ production, 82 bản ghi từ 08:53 đến 20:43, hash chain nguyên vẹn (§6.5); access log chỉ còn số liệu tóm tắt đến 14:16; không gắn được từng người do dùng chung 3 tài khoản |
+| Log sử dụng | audit log ngày 06/12 đọc trực tiếp từ production, 82 bản ghi từ 08:53 đến 20:43, hash chain nguyên vẹn (§6.5); access log backend đến 14:17; cả hai có bản ẩn danh trong repo ([assets/06-pilot-logs/](assets/06-pilot-logs/)); không gắn được từng người do dùng chung 3 tài khoản |
 | Phỏng vấn người dùng | **video**: [YouTube](https://www.youtube.com/watch?v=KsQ5uebRTng) |
 | Danh sách cải tiến đã làm từ feedback | 5 mục đã làm (§5, #1–#4 và #6); 4 mục còn lại chưa làm |
 | Họ tên, email không commit | **Đạt** (file này chỉ dùng mã P1–P10) |
@@ -103,8 +103,9 @@ Mục chưa làm (ghi riêng theo yêu cầu): #5, #7, #8, #9.
 
 Nguồn: [01_production_deployment_report.md §4](01_production_deployment_report.md) (access log backend `v2.8.0`,
 24 giờ trước 14:16 ngày 06/12, đọc bằng `kubectl logs`) và [04_reliability_recovery_report.md §2](04_reliability_recovery_report.md)
-(audit log và timeline incident). Đây là **số liệu tóm tắt** do G6-1 đọc; file log thô không còn trên cluster vì
-các lần deploy sau thay pod (xem §6.4). Giờ trong bảng là giờ Việt Nam (UTC+7), cùng múi giờ với giờ nộp form.
+(audit log và timeline incident). Số liệu do G6-1 đọc; access log không còn trên cluster vì các lần deploy sau thay
+pod, nhưng output của lượt kiểm 14:15 vẫn được lưu lại. Bản ẩn danh của access log này và của bảng `audit_log` cả ngày
+06/12 nằm ở [assets/06-pilot-logs/](assets/06-pilot-logs/) (G6-8). Giờ trong bảng là giờ Việt Nam (UTC+7), cùng múi giờ với giờ nộp form.
 
 ### 6.1 Hoạt động ghi nhận trong ngày 06/12
 
@@ -161,8 +162,10 @@ nên bảng này chỉ so khoảng log có sẵn với giờ nộp, không gắn
 - **Access log chỉ phủ đến 14:16**, trước giờ nộp form của P5 đến P10 (14:45 đến 20:39). Audit log (§6.5) phủ đến 20:43 nên có hoạt động quanh các giờ này, nhưng không gắn được với người nào.
 - **Chat ít:** chỉ 2 lượt `POST /chat/stream` trong 24 giờ, trong khi F5 (Trợ lý AI) có 10 điểm. Cần nói rõ rằng điểm F5
   không dựa trên mức dùng tương ứng ở log này.
-- **Access log thô không còn:** lấy từ pod `v2.8.0`; các lần deploy `v2.9.0` đến `v2.10.1` thay pod mới. Audit log
-  trong Postgres vẫn còn (bất biến, append-only) và đã được đọc lại ở §6.5. Audit log không ghi chat, poll hay
+- **Access log không còn trên cluster:** lấy từ pod `v2.8.0`; các lần deploy `v2.9.0` đến `v2.10.1` thay pod mới.
+  Output `kubectl logs` của lượt kiểm 14:15 vẫn còn, bản ẩn danh (bỏ probe và poll phiên) ở
+  [assets/06-pilot-logs/](assets/06-pilot-logs/). Audit log trong Postgres vẫn còn (bất biến, append-only), đã được
+  đọc lại ở §6.5 và xuất ra CSV cùng thư mục. Audit log không ghi chat, poll hay
   các request `GET` thông thường.
 - **Phỏng vấn:** có video (link ở §1). Phần định tính trong §3 và §4 lấy từ feedback form.
 
