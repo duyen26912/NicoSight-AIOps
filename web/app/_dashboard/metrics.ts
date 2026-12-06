@@ -19,10 +19,13 @@ export interface Timing {
   mttrMs: number | null;
   prevMttrMs: number | null;
   resolvedN: number;
+  /** Số mẫu của kỳ trước, để biết có đủ tin cậy để so sánh không. */
+  prevResolvedN: number;
   /** MTTD-AI = trung bình (rca_completed đầu tiên − opened_at) của incident mở trong kỳ đã được chẩn đoán. */
   mttdMs: number | null;
   prevMttdMs: number | null;
   diagnosedN: number;
+  prevDiagnosedN: number;
 }
 
 function resolveDurations(incidents: Incident[], from: number, to: number): number[] {
@@ -49,13 +52,17 @@ export function computeTiming(incidents: Incident[], ref: number, span: number):
   const res = resolveDurations(incidents, from, end);
   const dia = diagnoseDurations(incidents, from, end);
   const finite = Number.isFinite(span);
+  const prevRes = finite ? resolveDurations(incidents, from - span, from) : [];
+  const prevDia = finite ? diagnoseDurations(incidents, from - span, from) : [];
   return {
     mttrMs: mean(res),
-    prevMttrMs: finite ? mean(resolveDurations(incidents, from - span, from)) : null,
+    prevMttrMs: finite ? mean(prevRes) : null,
     resolvedN: res.length,
+    prevResolvedN: prevRes.length,
     mttdMs: mean(dia),
-    prevMttdMs: finite ? mean(diagnoseDurations(incidents, from - span, from)) : null,
+    prevMttdMs: finite ? mean(prevDia) : null,
     diagnosedN: dia.length,
+    prevDiagnosedN: prevDia.length,
   };
 }
 

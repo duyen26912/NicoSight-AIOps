@@ -51,6 +51,15 @@ describe("open incidents at the start of the period", () => {
     expect(k.critical).toEqual({ value: 2, prev: 1, pct: 100, isNew: false });
     expect(computeKpis(list, REF, Infinity).open).toEqual({ value: 3, prev: null, pct: null, isNew: false });
   });
+
+  it("MTTR: kỳ trước ít hơn 3 mẫu thì không so sánh, đủ mẫu thì có %", () => {
+    const solved = (open: number, mins: number) => inc({ opened_at: iso(open), resolved_at: iso(open + mins * 60_000) });
+    const cur = [solved(REF - 2 * D, 10), solved(REF - 3 * D, 20), solved(REF - 4 * D, 30)];
+    const few = computeKpis([...cur, solved(REF - 9 * D, 0.01)], REF, 7 * D).mttr;
+    expect([few.pct, few.prev, few.value]).toEqual([null, null, 20 * 60_000]);
+    const enough = computeKpis([...cur, solved(REF - 9 * D, 10), solved(REF - 10 * D, 10), solved(REF - 11 * D, 10)], REF, 7 * D).mttr;
+    expect([enough.prev, enough.pct]).toEqual([10 * 60_000, 100]);
+  });
 });
 
 describe("computeTotalTrend", () => {
@@ -72,6 +81,20 @@ describe("computeTotalTrend", () => {
     expect(t.ticks).toHaveLength(4);
     expect(t.ticks[3]).toBe(t.points[29].label);
     expect([t.value, t.prev, t.pct, t.isNew]).toEqual([4, 0, null, true]);
+  });
+
+  it("24 hours: 24 hourly points, 5 labels, compared with the previous 24 hours", () => {
+    const t = computeTotalTrend([...list, inc({ opened_at: iso(REF - 30 * H) })], REF, "24h");
+    expect([t.points.length, t.ticks.length, t.unit]).toEqual([24, 5, "giờ"]);
+    expect([t.value, t.prev, t.pct]).toEqual([1, 1, 0]);
+  });
+
+  it("all time: daily points from the first incident, total = every incident, no previous period", () => {
+    const t = computeTotalTrend(list, REF, "all");
+    expect(t.points).toHaveLength(20);
+    expect([t.value, t.prev, t.pct, t.isNew]).toEqual([4, null, null, false]);
+    expect(t.points.reduce((s, p) => s + p.count, 0)).toBe(4);
+    expect(computeTotalTrend([], REF, "all").points).toHaveLength(7);
   });
 
   it("both periods empty → 0%, not new; current empty against data → -100%", () => {
