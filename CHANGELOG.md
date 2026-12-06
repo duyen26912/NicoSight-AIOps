@@ -4,6 +4,21 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.10.0] – 06/12/2026
+
+### Thêm
+
+- Tour hướng dẫn khi đăng nhập lần đầu: lời chào và từng bước theo các mục sidebar (Tổng quan, Incident, Phê duyệt, Trợ lý AI, Kho tri thức, Nhật ký audit), có hình minh hoạ; xem lại ở trang Cài đặt, mục Hướng dẫn làm quen (G5-39, [#234](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/234)).
+- Tổng quan: thẻ Tổng Incidents có thêm kỳ 24 giờ (theo giờ) và Toàn bộ (G6-6, [#238](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/238)).
+
+### Thay đổi
+
+- Tổng quan: thẻ Tổng Incidents theo bộ lọc kỳ ở đầu trang, bỏ ô chọn kỳ riêng trong thẻ (G6-6, [#238](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/238)).
+
+### Sửa lỗi
+
+- Tổng quan: thẻ MTTR không hiện % so với kỳ trước khi kỳ trước quá ít mẫu (trước đây có thể ra hàng nghìn %); biểu đồ Tổng Incidents không còn cong xuống dưới 0 (G6-6, [#238](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/238)).
+
 ## [v2.9.1] – 06/12/2026
 
 ### Sửa lỗi
