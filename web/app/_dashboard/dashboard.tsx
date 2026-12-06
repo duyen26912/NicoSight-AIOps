@@ -62,11 +62,9 @@ export function Dashboard() {
   // Kỳ riêng của biểu đồ: theo ô thời gian góc phải khi ô đó đổi, nhưng tab trên biểu đồ chỉ đổi biểu đồ.
   const [chartRange, setChartRange] = useState<RangeKey>("7d");
   // Kỳ riêng của thẻ Tổng Incidents (7 ngày / 30 ngày), theo ô góc phải khi ô đó chọn đúng một trong hai kỳ này.
-  const [totalRange, setTotalRange] = useState<TotalRange>("7d");
   const setRange = (r: RangeKey) => {
     setRangeState(r);
     setChartRange(r);
-    if (r === "7d" || r === "30d") setTotalRange(r);
   };
   const now = updatedAt?.getTime() ?? 0;
   const stats = useMemo(() => (data ? computeDashboard(data, range, now) : null), [data, range, now]);
@@ -74,6 +72,8 @@ export function Dashboard() {
     () => (data ? (chartRange === range && stats ? stats.chart : computeDashboard(data, chartRange, now).chart) : []),
     [data, chartRange, range, stats, now],
   );
+  // Thẻ Tổng Incidents theo bộ lọc ở header (24 giờ / 7 ngày / 30 ngày / Toàn bộ).
+  const totalRange: TotalRange = range;
   const total = useMemo(() => (data ? computeTotalTrend(data, stats!.ref, totalRange) : null), [data, stats, totalRange]);
   const kpis = useMemo(() => (data ? computeKpis(data, stats!.ref, RANGE_MS[range]) : null), [data, stats, range]);
   const rangeLabel = RANGE_LABEL[range];
@@ -137,7 +137,6 @@ export function Dashboard() {
       <KpiSection
         total={total}
         totalRange={totalRange}
-        onTotalRangeChange={setTotalRange}
         kpis={kpis}
         period={range === "all" ? null : RANGE_SHORT[range]}
         loading={loading}
