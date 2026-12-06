@@ -252,7 +252,7 @@ function TourOverlay({ stage, setStage, onClose }: { stage: number; setStage: (n
               <h2 id={titleId} className="mt-3 text-2xl font-bold text-balance">
                 {step.title}
               </h2>
-              <p id={descId} className="mx-auto mt-2 max-w-md text-sm text-pretty text-muted-foreground">
+              <p id={descId} className="mx-auto mt-2 max-w-lg text-sm text-balance text-muted-foreground">
                 {step.description}
               </p>
             </div>

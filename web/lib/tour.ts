@@ -18,7 +18,7 @@ export const TOUR_WELCOME: TourStep = {
   href: null,
   title: "Cách làm việc trên NicoSight",
   description:
-    "NicoSight gom cảnh báo, tự tìm nguyên nhân gốc và đề xuất cách khắc phục để bạn duyệt. Mất khoảng một phút để xem các màn chính.",
+    "NicoSight gom cảnh báo, tự tìm nguyên nhân gốc và đề xuất cách khắc phục để bạn duyệt. Xem nhanh các màn chính trong một phút.",
   art: "welcome",
 };
 
