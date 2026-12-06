@@ -136,7 +136,7 @@ function NavGroups({ counts, search, onNavigate }: { counts: Counts; search: URL
     const active = isNavActive(item.href, pathname, search);
     const count = item.badge ? counts[item.badge] : null;
     return (
-      <SidebarMenuItem key={item.href} className={RAIL_ITEM}>
+      <SidebarMenuItem key={item.href} className={RAIL_ITEM} data-tour={item.href}>
         <SidebarMenuButton
           isActive={active}
           tooltip={item.label}
