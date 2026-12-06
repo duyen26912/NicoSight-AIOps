@@ -21,6 +21,7 @@
       "alert_id": null
     }
   ],
+  "review_status": "changes_requested",
   "alerts": [],
   "rca": null,
   "proposals": []

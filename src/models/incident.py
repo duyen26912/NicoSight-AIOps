@@ -18,6 +18,9 @@ alert đến từ đâu.
 - G5-21: `commander` là Incident Commander (IC), 0 hoặc 1 người, chỉ role SRE. Nhận / chuyển qua
   `POST /incidents/{id}/commander` (`src/hitl/commander.py`); chỉ IC được gửi duyệt đề xuất, SRE gửi duyệt đầu
   tiên khi chưa có IC thì tự thành IC. Luật ở `src/hitl/policy.py`.
+- G6-9: `review_status` (review post-mortem sau sự cố, `models/postmortem.py`) là trục riêng, chỉ có ở response
+  `GET /incidents` và `GET /incidents/{id}` (`IncidentListItem`, `IncidentDetail`), tính lúc đọc. Nó KHÔNG nằm trên
+  `Incident` để không bị ghi vào jsonb `incidents.data` (`IncidentRepository` dump `Incident`).
 """
 
 from datetime import UTC, datetime
@@ -26,6 +29,7 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field, model_validator
 
+from src.models.postmortem import ReviewStatus
 from src.models.proposal import Proposal
 from src.models.rca import Confidence, RCAResult
 
@@ -89,7 +93,7 @@ class Alert(BaseModel):
 
 class TimelineEvent(BaseModel):
     at: datetime = Field(default_factory=utcnow)
-    kind: str = Field(..., description="alert_firing | alert_resolved | alert_acknowledged | incident_opened | incident_resolved | diagnosis_started | rca_completed | diagnosis_finished | proposal_submitted | proposal_approved | proposal_rejected | execution_finished | commander_assigned | commander_transferred")
+    kind: str = Field(..., description="alert_firing | alert_resolved | alert_acknowledged | incident_opened | incident_resolved | diagnosis_started | rca_completed | diagnosis_finished | proposal_submitted | proposal_approved | proposal_rejected | execution_finished | commander_assigned | commander_transferred | postmortem_saved | review_closed | review_returned | review_reopened")
     message: str
     alert_id: str | None = None
 
@@ -117,7 +121,16 @@ class Incident(BaseModel):
         return self.status not in CLOSED_STATUSES
 
 
-class IncidentDetail(Incident):
+class IncidentListItem(Incident):
+    """GET /incidents: incident kèm trạng thái review post-mortem (G6-9), tính lúc đọc, không lưu."""
+
+    review_status: ReviewStatus | None = Field(
+        default=None,
+        description="not_ended | pending | in_review | changes_requested | closed (G6-9); null khi không tính được",
+    )
+
+
+class IncidentDetail(IncidentListItem):
     """GET /incidents/{id}: incident kèm alert đã gom, kết quả chẩn đoán và các đề xuất."""
 
     alerts: list[Alert] = Field(default_factory=list)

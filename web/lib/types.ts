@@ -14,7 +14,10 @@ export type ErrorCode =
   | "NOT_FOUND" | "INVALID_STATE" | "CHAOS_ALREADY_RUNNING"
   | "PROPOSAL_EXPIRED" | "CHAOS_COOLDOWN" | "VALIDATION_ERROR" | "NOT_IMPLEMENTED"
   | "ALREADY_RETRACTED" | "KNOWLEDGE_LEAK" | "KNOWLEDGE_UNAVAILABLE"
-  | "INCIDENT_NOT_ENDED" | "POSTMORTEM_CONFLICT";
+  | "INCIDENT_NOT_ENDED" | "POSTMORTEM_CONFLICT"
+  // G6-9: review post-mortem sau sự cố
+  | "POSTMORTEM_CLOSED" | "INCIDENT_NOT_RESOLVED" | "POSTMORTEM_NOT_SAVED" | "REVIEW_CONFLICT"
+  | "INVALID_REVIEW_TRANSITION";
 
 // ---------- auth ----------
 export type Role = "sre" | "lead";
@@ -102,8 +105,13 @@ export interface CommanderRequest {
   reason?: string | null;
 }
 
+/** Phần tử của GET /incidents (G6-9): kèm trạng thái review post-mortem, backend tính lúc đọc. */
+export interface IncidentListItem extends Incident {
+  review_status: ReviewStatus | null;
+}
+
 /** GET /incidents/{id}. */
-export interface IncidentDetail extends Incident {
+export interface IncidentDetail extends IncidentListItem {
   alerts: Alert[];
   rca: RCAResult | null;
   proposals: Proposal[];
@@ -318,6 +326,26 @@ export interface AuditLog {
 // Các phần là Markdown có chữ lấy từ alert bên ngoài: render KHÔNG cho HTML thô.
 export type PostMortemStatus = "draft" | "saved";
 
+// G6-9 (PRD v2.37): review sau sự cố, trục riêng với IncidentStatus. Đóng rồi thì PUT → 409 POSTMORTEM_CLOSED.
+export type ReviewStatus = "not_ended" | "pending" | "in_review" | "changes_requested" | "closed";
+export type ReviewAction = "close" | "return" | "reopen";
+
+export interface PostMortemReview {
+  seq: number;
+  action: ReviewAction;
+  revision: number; // revision mới nhất lúc review
+  reason: string | null; // bắt buộc với return / reopen
+  actor: string;
+  at: string;
+}
+
+/** POST /incidents/{id}/postmortem/review (chỉ Team Lead). */
+export interface ReviewRequest {
+  action: ReviewAction;
+  revision: number; // revision đang xem; lệch → 409 REVIEW_CONFLICT
+  reason?: string | null; // 1–2000 ký tự, bắt buộc với return / reopen
+}
+
 export interface PostMortemSections {
   timeline: string;
   root_cause: string;
@@ -351,6 +379,8 @@ export interface PostMortem {
   saved_by: string | null;
   saved_at: string | null;
   memory: PostMortemMemory | null; // draft: gợi ý từ RCA; saved: như SRE lưu (null = không dùng làm kinh nghiệm)
+  review_status: ReviewStatus | null; // G6-9; luôn có ở GET / PUT / review
+  reviews: PostMortemReview[]; // cũ trước
 }
 
 // ---------- FinOps (G5-02, src/models/finops.py) ----------
