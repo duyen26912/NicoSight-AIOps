@@ -1,9 +1,8 @@
 // Menu chính của dashboard — dùng chung cho sidebar (theo nhóm) và tìm kiếm ở top bar.
-// Tổng quan đứng riêng · Vận hành (luồng xử lý incident, trợ lý) · Quản trị (audit, chi phí) · Thử nghiệm (chaos, đánh giá).
+// Tổng quan đứng riêng · Vận hành (luồng xử lý incident, trợ lý) · Quản trị (audit, chi phí) · Thử nghiệm (chaos; Đánh giá tạm ẩn).
 import {
   BotIcon,
   BrainIcon,
-  ChartColumnIcon,
   CircleDollarSignIcon,
   ClipboardCheckIcon,
   FlaskConicalIcon,
@@ -55,7 +54,9 @@ export const NAV_GROUPS: NavGroup[] = [
     label: NAV_VI.groupLab,
     items: [
       { href: "/chaos", label: NAV_VI.chaos, icon: FlaskConicalIcon },
-      { href: "/eval", label: NAV_VI.evaluation, icon: ChartColumnIcon }, // G5-45: benchmark RCAEval, live, safety
+      // Tạm ẩn mục Đánh giá (06/12); trang /eval vẫn mở được bằng link. Hiện lại: bỏ comment dòng dưới,
+      // thêm lại ChartColumnIcon vào import và "/eval" vào app-nav.test.ts.
+      // { href: "/eval", label: NAV_VI.evaluation, icon: ChartColumnIcon }, // G5-45: benchmark RCAEval, live, safety
     ],
   },
 ];
