@@ -7,6 +7,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 ### Thêm
 
 - Tài liệu Gate 3: mục lục `docs/g3/README.md` gồm deliverables, kết quả chính và Production URL ([#228](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/228)).
+- Tài liệu Gate 3: `docs/g3/03_safety_guardrails_validation.md` kiểm lại Track B trên commit hiện tại, chứng minh 0 action chạy khi Team Lead chưa duyệt và 0 action thiếu audit log, đối chiếu audit log, ghi phần chưa kiểm chứng (G6-3).
 
 ### Thay đổi
 
