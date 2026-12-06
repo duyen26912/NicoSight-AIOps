@@ -72,7 +72,7 @@ class _Plan:
 
 
 def _fault_hint_rule() -> str:
-    """Thí nghiệm 06/12 (`DIAGNOSE_REACT_HINT_RULE`): quy tắc dùng gợi ý thống kê của prompt single (G4-11)."""
+    """`DIAGNOSE_REACT_HINT_RULE` (mặc định bật từ 06/12): quy tắc dùng gợi ý thống kê của prompt single (G4-11)."""
     from src.config import get_settings
 
     if not get_settings().diagnose_react_hint_rule:

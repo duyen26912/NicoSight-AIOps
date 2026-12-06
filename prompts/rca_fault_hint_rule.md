@@ -1,4 +1,4 @@
-<!-- G4-11, dùng chung: prompt react chèn khi DIAGNOSE_REACT_HINT_RULE bật (thí nghiệm 06/12). Bản gốc trong rca_mvp.md. -->
+<!-- G4-11, dùng chung: prompt react chèn khi DIAGNOSE_REACT_HINT_RULE bật (mặc định bật từ 06/12). Bản gốc trong rca_mvp.md. -->
 Cách chọn `fault_type` cho service đã chọn làm `root_cause`:
 - Dòng `Gợi ý thống kê loại lỗi cho <service>` là kết quả một luật thống kê đã cân CPU, memory, disk I/O, socket
   và mạng của service so với nền. Nếu service đã chọn có gợi ý (khác "không rõ"), `fault_type` = gợi ý, trừ khi
