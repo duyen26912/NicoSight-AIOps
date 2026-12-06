@@ -4,14 +4,13 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.9.1] – 06/12/2026
+
+### Sửa lỗi
+
+- Lịch sử phiên bản: mục v2.9.0 bỏ các dòng về tài liệu Gate 3.
+
 ## [v2.9.0] – 06/12/2026
-
-### Thêm
-
-- Tài liệu Gate 3: mục lục `docs/g3/README.md` gồm deliverables, kết quả chính và Production URL ([#228](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/228)).
-- Tài liệu Gate 3: `docs/g3/03_safety_guardrails_validation.md` kiểm lại Track B trên commit hiện tại, chứng minh 0 action chạy khi Team Lead chưa duyệt và 0 action thiếu audit log, đối chiếu audit log, ghi phần chưa kiểm chứng (G6-3, [#229](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/229)).
-- Tài liệu Gate 3: `docs/g3/04_reliability_recovery_report.md` đo độ ổn định production (chỉ đọc) và thử phục hồi trên testing: pod backend chết, mất Postgres, mất Jaeger, LLM không kết nối được, restart giữa lúc chẩn đoán, `rollout undo`; ghi rủi ro còn lại. Script `scripts/reliability_probe.py` chạy lại các phép thử (G6-4, [#232](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/232)).
-- Tài liệu Gate 3: `docs/g3/01_production_deployment_report.md` kiểm production (HTTPS, health, database, service phụ thuộc, smoke test các luồng qua log) và hướng dẫn truy cập cho người dùng pilot; README có Production URL (G6-1, [#231](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/231)).
 
 ### Thay đổi
 
