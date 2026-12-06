@@ -71,6 +71,32 @@ class _Plan:
     final_text: str | None
 
 
+def _fault_hint_rule() -> str:
+    """`DIAGNOSE_REACT_HINT_RULE` (mặc định bật từ 06/12): quy tắc dùng gợi ý thống kê của prompt single (G4-11)."""
+    from src.config import get_settings
+
+    if not get_settings().diagnose_react_hint_rule:
+        return ""
+    lines = load_prompt("rca_fault_hint_rule.md").splitlines()
+    return "\n".join(line for line in lines if not line.startswith("<!--")).strip() + "\n"
+
+
+def apply_fault_hint_guard(run, ledger):
+    """Thí nghiệm 06/12 (`DIAGNOSE_FAULT_HINT_GUARD`): `fault_type` = gợi ý thống kê (G4-11) của service gốc nếu có.
+    Tắt (mặc định) → trả nguyên `run`."""
+    from src.config import get_settings
+
+    if not get_settings().diagnose_fault_hint_guard or not run.root_cause:
+        return run
+    hints = [e.ref.get("fault") for e in ledger.all()
+             if e.service == run.root_cause and isinstance(e.ref, dict) and e.ref.get("tool") == "fault_hint"]
+    hint = next((h for h in hints if h), None)
+    if hint is None or hint == run.fault_type:
+        return run
+    logger.info("ReAct: fault_type %s → %s theo gợi ý thống kê (%s)", run.fault_type, hint, run.root_cause)
+    return run.model_copy(update={"fault_type": hint})
+
+
 def render_system_prompt(protocol: Protocol, max_iterations: int, max_calls_per_round: int, ds: Any = None,
                          memory: bool = False) -> str:
     """`ds`: datasource của lần chẩn đoán; tool / luật cần khả năng tùy chọn (`changes`, G5-26.2) chỉ hiện khi `ds` có.
@@ -78,7 +104,7 @@ def render_system_prompt(protocol: Protocol, max_iterations: int, max_calls_per_
     không tra memory live nên prompt giữ nguyên như trước G5-26.2."""
     proto = load_prompt(f"rca_react_protocol_{protocol}.md")
     values = {"tools": render_tool_catalog(ds), "protocol": proto, "max_iterations": str(max_iterations),
-              "max_calls_per_round": str(max_calls_per_round)}
+              "max_calls_per_round": str(max_calls_per_round), "fault_hint_rule": _fault_hint_rule()}
     out = render_memory_rule(render_changes_rule(render_app_context(load_prompt("rca_react.md")), has_changes(ds)),
                              memory)
     for _ in range(2):  # protocol chứa placeholder của chính nó
@@ -288,7 +314,7 @@ def make_react_investigator(
             if accept:
                 if missing:
                     logger.info("ReAct: nhận kết luận dù checklist chưa đạt (%s): %s", forced or "hết lượt", missing)
-                return done(run)
+                return done(apply_fault_hint_guard(run, ctx.ledger))
             feedback += 1
             messages += [
                 {"role": "assistant", "content": reply.content},

@@ -14,6 +14,9 @@ Luật theo thứ tự (`mem_over_cpu` fit bằng `eval/bench/fit_fault_hint.py`
    nguyên: lỗi mạng hoặc chờ I/O, không phải cạn CPU / RAM; chỉ replay, xem chú thích DEFAULT);
 4. mem > 0 và mem ≥ `mem_over_cpu` × cpu → mem (memory leak kéo CPU lên: không để CPU lấn);
 5. cpu > 0 → cpu; 6. net (latency / tỉ lệ lỗi) > 0 → delay (delay / loss cùng indicator latency); 7. không → None.
+Bổ sung 06/12, chỉ trong `HINT_V2` (không bật; chỉ replay, đặc trưng chuỗi gốc `shape_features`, xem chú thích DEFAULT): mem rất mạnh trước luật 3;
+latency vượt nền bền + CPU / RAM rất yếu → delay trước luật 4; socket tăng theo đợt → socket trước luật 5; latency vượt
+nền bền → delay thay cho None ở luật 7.
 `argmax=True`: nhóm mạnh nhất thắng, không luật (phương án dự phòng).
 
 Chỉ là gợi ý cho LLM: dòng ledger ghi rõ "chỉ là gợi ý, kiểm với bằng chứng khác".
@@ -24,9 +27,10 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, replace
 from datetime import datetime
-from statistics import fmean
+from statistics import fmean, median
 
 from src.datasources.base import MetricSeries
+from src.evidence.baro import MIN_NORMAL
 from src.evidence.deviation import deviations, raised
 from src.evidence.ledger import EvidenceLedger
 
@@ -68,6 +72,13 @@ class HintParams:
     socket_min: float
     argmax: bool = False
     net_over_res: float | None = None  # None = tắt luật latency trội (mặc định cho HintParams tự dựng / live)
+    # Luật sau G5 (06/12, fit chỉ trên Train, xem chú thích DEFAULT). None = tắt; chỉ bật ở replay như `net_over_res`.
+    mem_strong_min: float | None = None  # mem ≥ ngưỡng (thang log) và ≥ `mem_strong_over_cpu` × cpu → mem, trước luật latency trội
+    mem_strong_over_cpu: float = 0.9
+    lat_frac_min: float | None = None  # tỉ lệ mẫu latency sau mốc > p95 nền, đủ → delay khi tài nguyên không tăng / tăng rất yếu
+    weak_res_max: float = 0.4  # "rất yếu": max(cpu, mem) < ngưỡng (log, ≈ ×1.5)
+    socket_weak_ratio: float | None = None  # socket tăng theo đợt (chưa qua `raised()`): tỉ lệ TB sau / median nền …
+    socket_weak_delta: float = 4.0  # … và thêm ít nhất chừng này socket → socket (thay vì cpu)
 
 
 # Fit trên đề mù Train (eval/bench/fit_fault_hint.py, chạy trên server ở 65ba953; chọn theo re2-ss, mức indicator):
@@ -94,7 +105,30 @@ class HintParams:
 #   Biên 1.5 đặt giữa vùng phẳng 1.2–1.6 (cùng kết quả Train) để không bám mép một case. Kèm sàn `NET_DOMINANCE_MIN`.
 # KHÔNG chép đè DEFAULT bằng "cấu hình tốt nhất" của fit_fault_hint.py: lưới của nó (0.4 / 0.7 / 1.1) không có disk_min 1.0,
 # socket_min 0.8 và không đặt net_over_res (luật tắt), nên chép đè sẽ âm thầm bỏ các luật trên.
+#
+# Bộ luật bổ sung 06/12 `HINT_V2` (sau G5-46; tìm đặc trưng và quét ngưỡng CHỈ trên Train, tiêu chí ghi trước trong JOURNAL). Ở các case
+# Train trượt, chỉ CPU (+ latency) đạt `raised()` nên vector độ mạnh giống hệt lỗi cpu thật: cần đặc trưng từ chuỗi gốc
+# (`shape_features`), không chỉnh được bằng ngưỡng cũ. Mỗi giá trị đặt giữa vùng phẳng khi quét trên Train:
+# - socket_weak_ratio = 1.4, socket_weak_delta = 4: stress socket làm số socket tăng theo đợt (TB sau mốc ×1.57–×2.25,
+#   +7–+12) nhưng nền dao động mạnh nên z < 3. Cần cả hai điều kiện: lỗi cpu thật có tỉ lệ tới ×1.47 nhưng chỉ +1.9.
+#   Phẳng: tỉ lệ 1.3–1.57 (với +4), độ tăng 2–6.5 (với ×1.4). Đặt sau luật mem: chỉ đổi case vốn ra cpu.
+# - lat_frac_min = 0.7: loss (tc netem) làm latency tăng nhẹ (×1.05–×1.6) nhưng BỀN suốt cửa sổ (0.85–1.00 số mẫu sau
+#   mốc vượt p95 nền), trong khi z < 3 vì nền nhiễu → gợi ý cũ trả "không rõ" hoặc cpu / mem rất yếu. Phẳng 0.5–0.85.
+#   Không đặc hiệu cho service gốc (latency lan theo chuỗi gọi): chỉ dùng để đoán loại lỗi của nghi phạm, không xếp hạng.
+# - weak_res_max = 0.4 (×1.5): lỗi cpu / mem thật trên Train có độ mạnh ≥ 1.9 (×7); phẳng 0.3–1.0.
+# - mem_strong_min = log 7, mem_strong_over_cpu = 0.9: memory leak ×11 kéo CPU ×9 và latency ×90, luật latency trội bắn
+#   trước → delay sai. Phẳng ×5–×9 và 0.8–1.0. Ở live luật latency trội đã tắt nên luật này không đổi gì.
+# KẾT QUẢ (JOURNAL 06/12): Train RE1-OB 98 → 115/125, RE2-SS 67 → 77/90, không loại lỗi nào tụt; Dev offline 22 → 23/30
+# nhưng `single + RAG` ×2 trên Dev vẫn 0.733 (dưới mốc 0.767 ghi trước): luật latency bền không đặc hiệu cho service gốc
+# (Train: 26–31 % service không phải gốc cũng đạt), thêm gợi ý `delay` cho nghi phạm khác → một case thành Uncertain.
+# Theo tiêu chí, DEFAULT giữ nguyên; bộ luật này để tùy chọn (`HINT_V2`), không bật.
 DEFAULT = HintParams(mem_over_cpu=0.3, disk_min=1.0, socket_min=0.8, net_over_res=1.5)
+HINT_V2 = HintParams(mem_over_cpu=0.3, disk_min=1.0, socket_min=0.8, net_over_res=1.5,
+                     mem_strong_min=math.log(7.0), mem_strong_over_cpu=0.9, lat_frac_min=0.7, weak_res_max=0.4,
+                     socket_weak_ratio=1.4, socket_weak_delta=4.0)
+# Live: tắt mọi luật chỉ kiểm được trên replay Train.
+LIVE_OFF = {"net_over_res": None, "mem_strong_min": None, "lat_frac_min": None, "socket_weak_ratio": None}
+LAT_FRAC_Q = 0.95
 
 
 def group_strengths(series: list[MetricSeries], cut: datetime) -> dict[str, dict[str, float]]:
@@ -123,6 +157,38 @@ def group_strengths(series: list[MetricSeries], cut: datetime) -> dict[str, dict
     return out
 
 
+def shape_features(series: list[MetricSeries], cut: datetime) -> dict[str, dict[str, float]]:
+    """{service: đặc trưng chuỗi gốc} cho các luật bổ sung 06/12 — không qua `raised()`:
+
+    - `socket_ratio`, `socket_delta`: TB sau mốc / median nền và TB sau mốc − median nền của chuỗi `socket` (nhiều
+      chuỗi cùng service: lấy chuỗi có TB sau mốc lớn nhất);
+    - `lat_frac`: tỉ lệ mẫu `latency_p99_seconds` sau mốc vượt phân vị `LAT_FRAC_Q` của nền (lớn nhất nếu nhiều chuỗi).
+    """
+    out: dict[str, dict[str, float]] = {}
+    best_sock: dict[str, float] = {}
+    for ms in series:
+        if ms.signal not in ("socket", "latency_p99_seconds"):
+            continue
+        samples = sorted(ms.samples, key=lambda s: s.ts)
+        before = [s.value for s in samples if s.ts < cut]
+        after = [s.value for s in samples if s.ts >= cut]
+        if len(before) < MIN_NORMAL or not after:
+            continue
+        feats = out.setdefault(ms.service, {})
+        if ms.signal == "socket":
+            after_mean, base = fmean(after), median(before)
+            if base <= 1e-9 or after_mean <= best_sock.get(ms.service, -math.inf):
+                continue
+            best_sock[ms.service] = after_mean
+            feats["socket_ratio"], feats["socket_delta"] = after_mean / base, after_mean - base
+        else:
+            ordered = sorted(before)
+            thr = ordered[int(LAT_FRAC_Q * (len(ordered) - 1))]
+            frac = sum(v > thr for v in after) / len(after)
+            feats["lat_frac"] = max(feats.get("lat_frac", 0.0), frac)
+    return {svc: f for svc, f in out.items() if f}
+
+
 def _reason(strengths: dict[str, float]) -> str:
     if not strengths:
         return "không nhóm tín hiệu nào tăng rõ"
@@ -130,8 +196,13 @@ def _reason(strengths: dict[str, float]) -> str:
     return ", ".join(f"{g} ×{math.exp(v):.3g}" for g, v in ordered)
 
 
-def fault_hint(strengths: dict[str, float], params: HintParams = DEFAULT) -> tuple[str | None, str]:
-    """(`cpu` | `mem` | `disk` | `socket` | `delay` | None, lý do liệt kê độ mạnh các nhóm dạng ×hệ số)."""
+def fault_hint(strengths: dict[str, float], params: HintParams = DEFAULT,
+               shape: dict[str, float] | None = None) -> tuple[str | None, str]:
+    """(`cpu` | `mem` | `disk` | `socket` | `delay` | None, lý do liệt kê độ mạnh các nhóm dạng ×hệ số).
+
+    `shape` = `shape_features` của service (None / thiếu khóa → các luật bổ sung 06/12 không bắn).
+    """
+    shape = shape or {}
     reason = _reason(strengths)
     if params.argmax:
         if not strengths:
@@ -148,14 +219,27 @@ def fault_hint(strengths: dict[str, float], params: HintParams = DEFAULT) -> tup
         return "disk", reason
     if socket >= params.socket_min:
         return "socket", reason
+    if params.mem_strong_min is not None and mem >= params.mem_strong_min and mem >= params.mem_strong_over_cpu * cpu:
+        return "mem", f"{reason}; memory tăng rất mạnh, ngang CPU: memory leak kéo CPU / latency theo"
     if params.net_over_res is not None and net >= NET_DOMINANCE_MIN and net >= params.net_over_res * max(cpu, mem):
         return "delay", f"{reason}; latency trội hẳn CPU / RAM: lỗi mạng hoặc chờ I/O, không phải cạn tài nguyên"
+    lat_frac = shape.get("lat_frac", 0.0)
+    lat_steady = params.lat_frac_min is not None and lat_frac >= params.lat_frac_min
+    persist = f"latency vượt nền {lat_frac:.0%} thời gian sau mốc"
+    if lat_steady and (cpu > 0 or mem > 0) and max(cpu, mem) < params.weak_res_max and disk == 0 and socket == 0:
+        return "delay", f"{reason}; CPU / RAM tăng rất yếu, {persist}: lỗi mạng (delay / loss)"
     if mem > 0 and mem >= params.mem_over_cpu * cpu:
         return "mem", reason
+    s_ratio, s_delta = shape.get("socket_ratio"), shape.get("socket_delta", 0.0)
+    if (params.socket_weak_ratio is not None and s_ratio is not None and s_ratio >= params.socket_weak_ratio
+            and s_delta >= params.socket_weak_delta):
+        return "socket", f"{reason}; socket TB sau mốc ×{s_ratio:.3g} (+{s_delta:.3g}) so với nền, tăng theo đợt"
     if cpu > 0:
         return "cpu", reason
     if net > 0:
         return "delay", reason
+    if lat_steady:
+        return "delay", f"{reason}; {persist}: lỗi mạng (delay / loss)"
     return None, reason
 
 
@@ -171,9 +255,10 @@ def hint_evidence(series: list[MetricSeries], cuts: dict[str, datetime], ledger:
         if not own:
             continue
         strengths = group_strengths(own, cuts[svc]).get(svc, {})
+        shape = shape_features(own, cuts[svc]).get(svc, {})
         signals = {ms.signal for ms in own}
         replay = bool(signals & REPLAY_SIGNALS) and not signals & LIVE_SIGNALS
-        fault, reason = fault_hint(strengths, params if replay else replace(params, net_over_res=None))
+        fault, reason = fault_hint(strengths, params if replay else replace(params, **LIVE_OFF), shape)
         ledger.add(
             "metrics",
             f"Gợi ý thống kê loại lỗi cho {svc}: {fault or 'không rõ'} ({reason}) — chỉ là gợi ý, kiểm với bằng chứng khác",

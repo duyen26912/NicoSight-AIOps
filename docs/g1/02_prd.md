@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.35 | Ngày cập nhật | 05/12/2026 |
+| Phiên bản | v2.36 | Ngày cập nhật | 06/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -690,6 +690,7 @@ flowchart TD
 - Dừng khi LLM kết luận **và** checklist code đạt (root cause có evidence từ ≥ 2 nguồn, path ∈ topology, đủ 5 nghi phạm đã xét), hoặc chạm `max_iterations` (12) / ngân sách (`budget_usd` 1 USD) / 70% `timeout_s` (150 s) → ép kết luận với cái đang có.
 - Bước 5–6 (Verifier, confidence theo luật, kiểm path, chặn ngân sách) vẫn bằng code, áp như nhau cho mọi investigator.
 - Đường lùi: `DIAGNOSE_INVESTIGATOR=single` hoặc `max_iterations = 0` = code thu evidence + 1 lời gọi LLM.
+- (v2.36) Cấu hình chốt trước agent freeze (06/12): `react` + RAG + quy tắc gợi ý loại lỗi thống kê của prompt single (G4-11) chèn vào prompt react (`DIAGNOSE_REACT_HINT_RULE`, mặc định bật). Lý do: thiếu quy tắc này react lệch gợi ý thống kê 21% lần và gần như luôn sai (Dev service + fault 0.625); có quy tắc 0.700–0.733, ngang `single`. Lượt Test chạy cấu hình này làm chính và `single` + RAG làm phụ, cả hai khai báo trước (JOURNAL 06/12).
 - Chọn react theo so sánh 30 case Dev ngày 27/11 (`gpt-6-luna`, có RAG): AC@1 service 0.933 vs 0.900, service + fault 0.433 vs 0.367, grounding 1.0 cả hai, chi phí median 0,003 USD, thời gian p90 58 s. Chênh lệch chưa có ý nghĩa thống kê (n = 30), react đạt tiêu chí đã đặt trước ("≥ bản 1 lần gọi, không kém grounding, đạt chi phí / thời gian"). Chi tiết: `eval/results/report.md`, JOURNAL.
 
 Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều tra.
@@ -1164,4 +1165,5 @@ gantt
 | 05/12/2026 | 2.33 | API (8.3): thêm `GET /changelog` để drawer “Có gì mới” mở được từ sidebar và Cài đặt hiển thị lịch sử phiên bản và đánh dấu bản đang chạy. Ticket G5-38 | Khuất Duy Hiếu |
 | 05/12/2026 | 2.34 | API (8.3): quy ước mức độ SEV0–SEV3 và bảng rule → mức. Rule của nhóm chia lại theo ảnh hưởng tới người dùng: `critical` (SEV0) chỉ còn frontend 5xx / error budget; ServiceErrorRateHigh, ContainerOOMKilled, latency frontend / checkout từ `critical` xuống `error` (SEV1), PodNotReady từ `warning` lên `error`; còn lại giữ nguyên. Không đổi enum / API, Slack vẫn gửi từ `warning`. Prompt RCA in alert kèm mã SEV thay giá trị API (`error` dễ bị LLM đọc như alert về lỗi). Lý do: trước đó rule chỉ dùng `critical` và `warning`, SEV1 không bao giờ xuất hiện và SEV0 lẫn lỗi người dùng thấy với lỗi một service nội bộ. Hồi quy agent trên recording Dev b1 trước agent freeze (JOURNAL). Ticket G5-37 | Khuất Duy Hiếu |
 | 05/12/2026 | 2.35 | API (8.3): thêm `GET /eval/summary` cho trang "Đánh giá" của dashboard: số Track A lấy từ lần chạy đủ split mới nhất (cùng nguồn với bảng trong `eval/results/report.md`), Track B / C chép tay từ report có ghi nguồn. Lý do: chứng minh agent hơn baseline mạnh nhất bằng số tin được (CI 95%, McNemar), không phải chép tay số vào UI. Ticket [G5-45](https://app.clickup.com/t/z8rp3fqq7q) | Khuất Duy Hiếu |
+| 06/12/2026 | 2.36 | 8.2: chốt cấu hình chẩn đoán trước agent freeze: `react` + RAG + quy tắc gợi ý loại lỗi thống kê trong prompt react (`DIAGNOSE_REACT_HINT_RULE` mặc định bật). Lượt Test: cấu hình này là chính, `single` + RAG là phụ, khai báo trước. Lý do: các thí nghiệm Dev 05–06/12 (RAG, self-consistency, mức suy luận, sửa react, gợi ý thống kê mới) trong JOURNAL | Khuất Duy Hiếu |
 
