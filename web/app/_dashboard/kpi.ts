@@ -8,11 +8,13 @@ import { computeTiming } from "./metrics";
 const DAY = 86_400_000;
 const ts = (iso: string | null | undefined) => (iso ? Date.parse(iso) : NaN);
 
-export type TotalRange = "7d" | "30d";
-export const TOTAL_RANGE_LABEL: Record<TotalRange, string> = { "7d": "7 ngày qua", "30d": "30 ngày qua" };
-const TOTAL_DAYS: Record<TotalRange, number> = { "7d": 7, "30d": 30 };
-/** Số mốc ngày trên trục ngang. */
-const TOTAL_TICKS: Record<TotalRange, number> = { "7d": 7, "30d": 4 };
+export type TotalRange = "24h" | "7d" | "30d" | "all";
+export const TOTAL_RANGE_LABEL: Record<TotalRange, string> = { "24h": "24 giờ qua", "7d": "7 ngày qua", "30d": "30 ngày qua", all: "Toàn bộ" };
+const HOUR = 3_600_000;
+/** Độ dài mỗi cột (24h: theo giờ, còn lại: theo ngày) và số mốc ngày/giờ trên trục ngang. */
+const TOTAL_TICKS: Record<TotalRange, number> = { "24h": 5, "7d": 7, "30d": 4, all: 4 };
+/** "Toàn bộ" tối đa 90 cột ngày gần nhất để biểu đồ không quá dày. */
+const ALL_MAX_DAYS = 90;
 
 /** % thay đổi, làm tròn số nguyên. Kỳ trước bằng 0 mà kỳ này khác 0 → không có tỉ lệ (null). */
 export function percentChange(cur: number | null, prev: number | null): number | null {
@@ -81,30 +83,45 @@ export interface TotalTrend extends Compared {
   value: number;
   points: TotalPoint[];
   ticks: string[];
+  /** Mỗi điểm là một giờ hay một ngày (24 giờ). */
+  unit: "giờ" | "ngày";
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
 const dayLabel = (t: number) => {
   const d = new Date(t);
-  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
 };
+const hourLabel = (t: number) => `${pad(new Date(t).getHours())}h`;
 
-/** Incident mở trong kỳ, chia thành các khung 24 giờ lùi từ `ref` → tổng các điểm đúng bằng con số lớn. */
+/**
+ * Incident mở trong kỳ, chia thành các khung lùi từ `ref` (24h: 24 khung 1 giờ; còn lại: khung 24 giờ)
+ * → tổng các điểm đúng bằng con số lớn. "Toàn bộ" không có kỳ trước nên không có tỉ lệ.
+ */
 export function computeTotalTrend(incidents: Incident[], ref: number, range: TotalRange): TotalTrend {
-  const days = TOTAL_DAYS[range];
-  const from = ref - days * DAY;
-  const opened = incidents.map((i) => ts(i.opened_at)).filter(Number.isFinite);
-  const points = Array.from({ length: days }, (_, k) => ({ label: dayLabel(ref - (days - 1 - k) * DAY), count: 0 }));
+  const opened = incidents.map((i) => ts(i.opened_at)).filter((t) => Number.isFinite(t) && t <= ref);
+  const unitMs = range === "24h" ? HOUR : DAY;
+  let n: number;
+  if (range === "all") {
+    const first = opened.length ? Math.min(...opened) : ref;
+    n = Math.min(ALL_MAX_DAYS, Math.max(7, Math.ceil((ref - first) / DAY)));
+  } else n = range === "24h" ? 24 : range === "7d" ? 7 : 30;
+  const from = ref - n * unitMs;
+  const label = range === "24h" ? hourLabel : dayLabel;
+  const points = Array.from({ length: n }, (_, k) => ({ label: label(ref - (n - 1 - k) * unitMs), count: 0 }));
   let value = 0;
   let prev = 0;
   for (const t of opened) {
-    if (t >= from && t <= ref) {
-      points[Math.min(days - 1, Math.floor((t - from) / DAY))].count += 1;
+    if (t >= from) {
+      points[Math.min(n - 1, Math.floor((t - from) / unitMs))].count += 1;
       value += 1;
-    } else if (t >= from - days * DAY && t < from) prev += 1;
+    } else if (range !== "all" && t >= from - n * unitMs) prev += 1;
   }
-  const n = TOTAL_TICKS[range];
-  const ticks = Array.from({ length: n }, (_, i) => points[Math.round((i * (days - 1)) / (n - 1))].label);
-  return { ...compared(value, prev), value, points, ticks };
+  // Nhãn giờ lặp lại (vd. "07h" ở hai đầu) nên chọn mốc theo vị trí, mỗi vị trí một mốc.
+  const k = Math.min(TOTAL_TICKS[range], n);
+  const idx = Array.from(new Set(Array.from({ length: k }, (_, i) => Math.round((i * (n - 1)) / Math.max(1, k - 1)))));
+  const ticks = idx.map((i) => points[i].label);
+  return { ...compared(value, range === "all" ? null : prev), value, points, ticks, unit: range === "24h" ? "giờ" : "ngày" };
 }
 
 /** Đúng 5 mốc trục dọc, cách đều, số nguyên: 0–4 hoặc bội của 4 đủ chứa `max`. */

@@ -74,6 +74,20 @@ describe("computeTotalTrend", () => {
     expect([t.value, t.prev, t.pct, t.isNew]).toEqual([4, 0, null, true]);
   });
 
+  it("24 hours: 24 hourly points, 5 labels, compared with the previous 24 hours", () => {
+    const t = computeTotalTrend([...list, inc({ opened_at: iso(REF - 30 * H) })], REF, "24h");
+    expect([t.points.length, t.ticks.length, t.unit]).toEqual([24, 5, "giờ"]);
+    expect([t.value, t.prev, t.pct]).toEqual([1, 1, 0]);
+  });
+
+  it("all time: daily points from the first incident, total = every incident, no previous period", () => {
+    const t = computeTotalTrend(list, REF, "all");
+    expect(t.points).toHaveLength(20);
+    expect([t.value, t.prev, t.pct, t.isNew]).toEqual([4, null, null, false]);
+    expect(t.points.reduce((s, p) => s + p.count, 0)).toBe(4);
+    expect(computeTotalTrend([], REF, "all").points).toHaveLength(7);
+  });
+
   it("both periods empty → 0%, not new; current empty against data → -100%", () => {
     const empty = computeTotalTrend([], REF, "7d");
     expect([empty.pct, empty.isNew]).toEqual([0, false]);

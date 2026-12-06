@@ -13,7 +13,6 @@ import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import { Card } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -100,12 +99,10 @@ const chartConfig = { count: { label: "Incident mới", color: "var(--kpi-blue)"
 function TotalCard({
   total,
   range,
-  onRangeChange,
   loading,
 }: {
   total: TotalTrend | null;
   range: TotalRange;
-  onRangeChange: (r: TotalRange) => void;
   loading: boolean;
 }) {
   const fill = useId();
@@ -116,27 +113,16 @@ function TotalCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <CardHeading
           title="Tổng Incidents"
-          hint="Tổng số incident được tạo trong khoảng thời gian đã chọn, so với khoảng thời gian trước đó. Hiển thị “Mới” nếu trước đó chưa có incident. Mỗi điểm trên biểu đồ tương ứng 24 giờ."
+          hint="Tổng số incident được tạo trong khoảng thời gian đã chọn, so với khoảng thời gian trước đó. Hiển thị “Mới” nếu trước đó chưa có incident. Mỗi điểm trên biểu đồ tương ứng 1 giờ (khi chọn 24 giờ qua) hoặc 24 giờ. “Toàn bộ” không có kỳ trước nên không hiển thị so sánh."
         />
-        <Select value={range} onValueChange={(v) => v && onRangeChange(v as TotalRange)} items={TOTAL_RANGE_LABEL}>
-          <SelectTrigger className="w-36 bg-card data-[size=default]:h-9" aria-label="Kỳ của Tổng Incidents">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {(Object.keys(TOTAL_RANGE_LABEL) as TotalRange[]).map((r) => (
-              <SelectItem key={r} value={r}>
-                {TOTAL_RANGE_LABEL[r]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <span className="pt-1 text-sm text-muted-foreground">{TOTAL_RANGE_LABEL[range]}</span>
       </div>
 
       {/* Số lớn bên trái, huy hiệu sát mép phải, ngay dưới ô chọn kỳ. */}
       {/* Từ sm ô chọn nằm cùng hàng tiêu đề và cao hơn 6px: kéo hàng số lên bù, huy hiệu vẫn cách ô chọn 12px. */}
       <div className="flex min-h-13 items-start justify-between gap-4 sm:-mt-1.5">
         {loading ? <Skeleton className="h-10 w-28" /> : <span className={cn(VALUE, "text-[2.5rem]/none")}>{total ? total.value : "—"}</span>}
-        {total ? (
+        {total && range !== "all" ? (
           <span className="mt-3 flex sm:mt-4.5">
             <ChangeBadge data={total} />
           </span>
@@ -149,7 +135,7 @@ function TotalCard({
             config={chartConfig}
             className="absolute inset-0 aspect-auto text-xs"
             role="img"
-            aria-label={`Incident mới theo ngày, ${TOTAL_RANGE_LABEL[range]}: ${total.points.map((p) => `${p.label} ${p.count}`).join(", ")}`}
+            aria-label={`Incident mới theo ${total.unit}, ${TOTAL_RANGE_LABEL[range]}: ${total.points.map((p) => `${p.label} ${p.count}`).join(", ")}`}
           >
             <AreaChart data={total.points} margin={{ top: 8, right: 4, left: 0, bottom: 0 }}>
               <defs>
@@ -218,14 +204,12 @@ function SmallCard({
 export function KpiSection({
   total,
   totalRange,
-  onTotalRangeChange,
   kpis,
   period,
   loading,
 }: {
   total: TotalTrend | null;
   totalRange: TotalRange;
-  onTotalRangeChange: (r: TotalRange) => void;
   kpis: Kpis | null;
   /** Độ dài kỳ so sánh của 4 thẻ nhỏ (vd. "7 ngày"); null = "Toàn bộ", không có kỳ trước. */
   period: string | null;
@@ -234,7 +218,7 @@ export function KpiSection({
   const shared = { period, loading };
   return (
     <section aria-label="Chỉ số chính" className="grid gap-4 xl:grid-cols-2">
-      <TotalCard total={total} range={totalRange} onRangeChange={onTotalRangeChange} loading={loading} />
+      <TotalCard total={total} range={totalRange} loading={loading} />
       <div className="grid gap-4 sm:grid-cols-2">
         <SmallCard
           {...shared}
