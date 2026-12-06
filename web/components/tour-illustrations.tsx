@@ -148,53 +148,69 @@ function Audit() {
   );
 }
 
-/** Lời chào: sơ đồ nhánh từ một cảnh báo qua chẩn đoán, đề xuất, phê duyệt tới mốc khắc phục (cùng ngôn ngữ hình với các bước sau). */
+/** Lời chào: cụm máy chủ, cửa sổ dashboard có biểu đồ, thẻ cảnh báo và chip AI (phẳng, vẽ bằng token màu). */
 function Welcome() {
-  const pill = (y: number, label: string, tone: "success" | "primary" | "warning") => {
-    const cls = {
-      success: "fill-success/10 stroke-success/40 [&+text]:fill-success",
-      primary: "fill-primary stroke-primary [&+text]:fill-primary-foreground",
-      warning: "fill-warning/10 stroke-warning/40 [&+text]:fill-warning",
-    }[tone];
-    return (
-      <g key={label}>
-        <rect x={236} y={y - 17} width={112} height={34} rx={17} strokeWidth={1.5} className={cls} />
-        <text x={292} y={y + 4.5} textAnchor="middle" fontSize={13} fontWeight={600} className="font-sans">
-          {label}
-        </text>
-      </g>
-    );
-  };
+  const card = "fill-card stroke-border";
   return (
-    <svg viewBox="0 0 520 200" role="presentation" className="mx-auto h-auto w-full max-w-lg">
-      {/* nhánh */}
-      <g fill="none" strokeWidth={2} strokeLinecap="round" className="stroke-primary/35">
-        <path d="M146 100 C 196 100 186 44 236 44" />
-        <path d="M146 100 C 196 100 186 156 236 156" />
+    <svg viewBox="0 0 480 176" role="presentation" className="mx-auto h-auto w-full max-w-md">
+      <ellipse cx={240} cy={152} rx={170} ry={14} className="fill-primary/10" />
+      <ellipse cx={240} cy={152} rx={120} ry={9} className="fill-primary/10" />
+      {/* đám mây */}
+      <g className="fill-primary/25">
+        <circle cx={78} cy={64} r={16} />
+        <circle cx={100} cy={54} r={21} />
+        <circle cx={124} cy={66} r={15} />
+        <rect x={62} y={64} width={78} height={17} rx={8.5} />
       </g>
-      <path d="M146 100 H 236" strokeWidth={2.5} strokeLinecap="round" className="stroke-primary" />
-      <path d="M348 100 H 438" strokeWidth={2.5} strokeLinecap="round" className="stroke-primary" />
+      {/* cụm máy chủ */}
+      {[22, 50, 78].map((y) => (
+        <g key={y}>
+          <rect x={300} y={y} width={96} height={24} rx={7} strokeWidth={1.5} className={card} />
+          <circle cx={376} cy={y + 12} r={3} className="fill-success" />
+          <circle cx={365} cy={y + 12} r={3} className="fill-primary" />
+          <rect x={311} y={y + 9} width={34} height={6} rx={3} className="fill-muted-foreground/30" />
+        </g>
+      ))}
+      {/* cửa sổ dashboard */}
+      <rect x={134} y={44} width={214} height={96} rx={12} strokeWidth={1.5} className={card} />
+      <path d="M134 56 a12 12 0 0 1 12 -12 h190 a12 12 0 0 1 12 12 v10 h-214 z" className="fill-muted/70" />
+      <circle cx={148} cy={55} r={2.5} className="fill-muted-foreground/40" />
+      <circle cx={158} cy={55} r={2.5} className="fill-muted-foreground/40" />
+      <circle cx={168} cy={55} r={2.5} className="fill-muted-foreground/40" />
+      <g className="fill-primary/30">
+        <rect x={148} y={78} width={36} height={6} rx={3} />
+        <rect x={148} y={91} width={28} height={6} rx={3} />
+        <rect x={148} y={104} width={32} height={6} rx={3} />
+      </g>
+      <polyline points="200,112 224,92 244,102 270,80 296,90 330,70" fill="none" strokeWidth={3} strokeLinecap="round" strokeLinejoin="round" className="stroke-primary" />
+      <g className="fill-primary/25">
+        <rect x={290} y={112} width={8} height={14} rx={2} />
+        <rect x={304} y={104} width={8} height={22} rx={2} />
+        <rect x={318} y={96} width={8} height={30} rx={2} />
+      </g>
       {/* thẻ cảnh báo */}
-      <rect x={22} y={52} width={124} height={96} rx={14} strokeWidth={1.5} className="fill-card stroke-border" />
-      <circle cx={48} cy={80} r={11} className="fill-critical" />
-      <rect x={68} y={72} width={60} height={7} rx={3.5} className="fill-foreground/55" />
-      <rect x={68} y={85} width={38} height={6} rx={3} className="fill-muted-foreground/25" />
-      <rect x={36} y={106} width={94} height={7} rx={3.5} className="fill-muted-foreground/30" />
-      <rect x={36} y={121} width={70} height={7} rx={3.5} className="fill-muted-foreground/30" />
-      <text x={84} y={172} textAnchor="middle" fontSize={12} fontWeight={500} className="fill-muted-foreground font-sans">
-        Cảnh báo
-      </text>
-      {/* ba bước */}
-      {pill(44, "Chẩn đoán", "success")}
-      {pill(100, "Đề xuất", "primary")}
-      {pill(156, "Phê duyệt", "warning")}
-      {/* mốc khắc phục */}
-      <path d="M452 84 V50" strokeWidth={2.5} strokeLinecap="round" className="stroke-muted-foreground/60" />
-      <path d="M452 50 L486 60 L452 72 Z" className="fill-primary" />
-      <circle cx={452} cy={100} r={16} className="fill-primary/20" />
-      <circle cx={452} cy={100} r={8} className="fill-primary" />
-      <text x={452} y={140} textAnchor="middle" fontSize={12} fontWeight={500} className="fill-muted-foreground font-sans">
-        Khắc phục
+      <g style={{ filter: "drop-shadow(0 4px 8px rgb(0 0 0 / 0.12))" }}>
+        <rect x={100} y={108} width={132} height={40} rx={10} strokeWidth={1.5} className={card} />
+      </g>
+      <path d="M124 119 l11 19 h-22 z" strokeWidth={3} strokeLinejoin="round" className="fill-critical stroke-critical" />
+      <rect x={122.5} y={125} width={3} height={6} rx={1.5} className="fill-card" />
+      <circle cx={124} cy={134.5} r={1.6} className="fill-card" />
+      <rect x={146} y={120} width={70} height={7} rx={3.5} className="fill-foreground/55" />
+      <rect x={146} y={133} width={48} height={6} rx={3} className="fill-muted-foreground/30" />
+      {/* chip AI */}
+      <g style={{ filter: "drop-shadow(0 4px 8px rgb(0 0 0 / 0.12))" }}>
+        <rect x={336} y={80} width={54} height={54} rx={14} strokeWidth={1.5} className="fill-card stroke-primary/40" />
+      </g>
+      <g strokeWidth={2} strokeLinecap="round" className="stroke-primary">
+        {[348, 363, 378].map((x) => (
+          <g key={x}>
+            <path d={`M${x} 80 v-5`} />
+            <path d={`M${x} 134 v5`} />
+          </g>
+        ))}
+      </g>
+      <text x={363} y={113} textAnchor="middle" fontSize={20} fontWeight={800} className="fill-primary font-sans">
+        AI
       </text>
     </svg>
   );

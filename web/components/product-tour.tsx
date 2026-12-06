@@ -5,7 +5,7 @@
 // - Bàn phím: Esc đóng, mũi tên trái / phải chuyển bước, Tab xoay vòng trong card (focus trap), trả focus về chỗ cũ khi đóng.
 // - Mục sidebar được tìm bằng thuộc tính data-tour="<href>" (app-sidebar.tsx). Sidebar thu gọn vẫn làm nổi ô icon.
 //   Không thấy mục (mobile: sidebar là menu trượt đang đóng) thì card nằm giữa màn hình, không có vùng sáng.
-import { ArrowRightIcon, XIcon } from "lucide-react";
+import { ArrowRightIcon, BellRingIcon, CrosshairIcon, SparklesIcon, XIcon, ZapIcon } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -32,6 +32,12 @@ interface TourContextValue {
 
 const TourContext = createContext<TourContextValue>({ start: () => {} });
 export const useProductTour = () => useContext(TourContext);
+
+const WELCOME_FEATURES = [
+  { icon: BellRingIcon, label: "Gom cảnh báo thông minh" },
+  { icon: CrosshairIcon, label: "Chẩn đoán nguyên nhân gốc" },
+  { icon: ZapIcon, label: "Đề xuất và duyệt khắc phục" },
+];
 
 const AUTO_OPEN_DELAY_MS = 800;
 const CARD_WIDTH = 384; // 24rem
@@ -227,31 +233,45 @@ function TourOverlay({ stage, setStage, onClose }: { stage: number; setStage: (n
         aria-describedby={descId}
         className={cn(
           "absolute rounded-2xl bg-popover p-5 text-popover-foreground shadow-2xl ring-1 ring-foreground/10 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95",
-          welcome ? "top-1/2 left-1/2 w-[min(92vw,40rem)] -translate-x-1/2 -translate-y-1/2 p-8" : "w-[min(92vw,24rem)]",
+          welcome ? "top-1/2 left-1/2 max-h-[94vh] w-[min(92vw,34rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto p-6" : "w-[min(92vw,24rem)]",
           !welcome && !anchored && "top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2",
         )}
         style={cardStyle}
       >
         {welcome ? (
           <>
-            <Button variant="ghost" size="icon-sm" className="absolute top-3 right-3 text-muted-foreground" onClick={onClose} aria-label="Đóng hướng dẫn">
+            <Button variant="ghost" size="icon-sm" className="absolute top-3 right-3 z-10 text-muted-foreground" onClick={onClose} aria-label="Đóng hướng dẫn">
               <XIcon aria-hidden />
             </Button>
-            <TourArtwork art={step.art} className="bg-linear-to-b from-primary/5 to-transparent" />
-            <div className="mt-6 text-center">
-              <p className="text-sm font-medium text-muted-foreground">Làm quen nhanh · ~1 phút</p>
-              <h2 id={titleId} className="mt-1 text-xl font-bold text-balance">
+            <TourArtwork art={step.art} className="bg-linear-to-br from-primary/10 via-primary/5 to-transparent pt-6 pb-2" />
+            <div className="mt-5 text-center">
+              <p className="mx-auto inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-sm font-medium text-primary">
+                <SparklesIcon className="size-3.5" aria-hidden />
+                Làm quen nhanh · ~1 phút
+              </p>
+              <h2 id={titleId} className="mt-3 text-2xl font-bold text-balance">
                 {step.title}
               </h2>
               <p id={descId} className="mx-auto mt-2 max-w-md text-sm text-pretty text-muted-foreground">
                 {step.description}
               </p>
             </div>
-            <div className="mt-7 flex items-center justify-center gap-3">
-              <Button ref={primaryRef} size="lg" className="h-10 px-8 text-sm" onClick={goNext}>
+            <ul className="mt-5 grid grid-cols-3 divide-x divide-border">
+              {WELCOME_FEATURES.map(({ icon: Icon, label }) => (
+                <li key={label} className="flex flex-col items-center gap-2 px-2 text-center">
+                  <span className="flex size-10 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden>
+                    <Icon className="size-5" />
+                  </span>
+                  <span className="text-xs text-pretty text-foreground">{label}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-6 flex items-center justify-center gap-3">
+              <Button ref={primaryRef} size="lg" className="h-10 px-6 text-sm font-semibold" onClick={goNext}>
                 Bắt đầu khám phá
+                <ArrowRightIcon data-icon="inline-end" aria-hidden />
               </Button>
-              <Button variant="link" size="sm" className="text-muted-foreground" onClick={onClose}>
+              <Button variant="outline" size="lg" className="h-10 px-6 text-sm" onClick={onClose}>
                 Bỏ qua
               </Button>
             </div>
