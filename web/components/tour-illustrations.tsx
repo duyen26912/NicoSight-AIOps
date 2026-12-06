@@ -148,33 +148,55 @@ function Audit() {
   );
 }
 
-/** Lời chào: từ cảnh báo đi qua agent tới đề xuất được duyệt (cùng ngôn ngữ hình với sơ đồ mẫu: thẻ, nhánh, mốc). */
+/** Lời chào: sơ đồ nhánh từ một cảnh báo qua chẩn đoán, đề xuất, phê duyệt tới mốc khắc phục (cùng ngôn ngữ hình với các bước sau). */
 function Welcome() {
-  const node = "flex h-7 items-center rounded-full border px-3 text-xs font-semibold";
+  const pill = (y: number, label: string, tone: "success" | "primary" | "warning") => {
+    const cls = {
+      success: "fill-success/10 stroke-success/40 [&+text]:fill-success",
+      primary: "fill-primary stroke-primary [&+text]:fill-primary-foreground",
+      warning: "fill-warning/10 stroke-warning/40 [&+text]:fill-warning",
+    }[tone];
+    return (
+      <g key={label}>
+        <rect x={236} y={y - 17} width={112} height={34} rx={17} strokeWidth={1.5} className={cls} />
+        <text x={292} y={y + 4.5} textAnchor="middle" fontSize={13} fontWeight={600} className="font-sans">
+          {label}
+        </text>
+      </g>
+    );
+  };
   return (
-    <div className="flex items-center justify-center gap-0 px-2 py-8" aria-hidden>
-      <div className="flex w-28 flex-col gap-1.5 rounded-xl border border-border bg-card p-2.5 shadow-sm">
-        <div className="flex items-center gap-1.5">
-          <span className="size-3.5 rounded-full bg-critical" />
-          <span className={cn(strong, "w-3/5")} />
-        </div>
-        <span className={cn(line, "w-full")} />
-        <span className={cn(line, "w-4/5")} />
-      </div>
-      <span className="h-0.5 w-6 bg-primary/40" />
-      <div className="flex flex-col gap-2">
-        <span className={cn(node, "border-success/30 bg-success/10 text-success")}>Chẩn đoán</span>
-        <span className={cn(node, "border-primary bg-primary text-primary-foreground")}>Đề xuất</span>
-        <span className={cn(node, "border-warning/30 bg-warning/10 text-warning")}>Phê duyệt</span>
-      </div>
-      <span className="h-0.5 w-6 bg-primary/40" />
-      <div className="flex flex-col items-center gap-1">
-        <span className="flex size-6 items-center justify-center rounded-full bg-primary/20">
-          <span className="size-3 rounded-full bg-primary" />
-        </span>
-        <span className="text-[11px] font-medium text-muted-foreground">Khắc phục</span>
-      </div>
-    </div>
+    <svg viewBox="0 0 520 200" role="presentation" className="mx-auto h-auto w-full max-w-lg">
+      {/* nhánh */}
+      <g fill="none" strokeWidth={2} strokeLinecap="round" className="stroke-primary/35">
+        <path d="M146 100 C 196 100 186 44 236 44" />
+        <path d="M146 100 C 196 100 186 156 236 156" />
+      </g>
+      <path d="M146 100 H 236" strokeWidth={2.5} strokeLinecap="round" className="stroke-primary" />
+      <path d="M348 100 H 438" strokeWidth={2.5} strokeLinecap="round" className="stroke-primary" />
+      {/* thẻ cảnh báo */}
+      <rect x={22} y={52} width={124} height={96} rx={14} strokeWidth={1.5} className="fill-card stroke-border" />
+      <circle cx={48} cy={80} r={11} className="fill-critical" />
+      <rect x={68} y={72} width={60} height={7} rx={3.5} className="fill-foreground/55" />
+      <rect x={68} y={85} width={38} height={6} rx={3} className="fill-muted-foreground/25" />
+      <rect x={36} y={106} width={94} height={7} rx={3.5} className="fill-muted-foreground/30" />
+      <rect x={36} y={121} width={70} height={7} rx={3.5} className="fill-muted-foreground/30" />
+      <text x={84} y={172} textAnchor="middle" fontSize={12} fontWeight={500} className="fill-muted-foreground font-sans">
+        Cảnh báo
+      </text>
+      {/* ba bước */}
+      {pill(44, "Chẩn đoán", "success")}
+      {pill(100, "Đề xuất", "primary")}
+      {pill(156, "Phê duyệt", "warning")}
+      {/* mốc khắc phục */}
+      <path d="M452 84 V50" strokeWidth={2.5} strokeLinecap="round" className="stroke-muted-foreground/60" />
+      <path d="M452 50 L486 60 L452 72 Z" className="fill-primary" />
+      <circle cx={452} cy={100} r={16} className="fill-primary/20" />
+      <circle cx={452} cy={100} r={8} className="fill-primary" />
+      <text x={452} y={140} textAnchor="middle" fontSize={12} fontWeight={500} className="fill-muted-foreground font-sans">
+        Khắc phục
+      </text>
+    </svg>
   );
 }
 
