@@ -56,6 +56,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { findConflicts, inFlightFor } from "@/lib/approvals/conflicts";
 import type { ApiError, IncidentDetail, Proposal, ProposalAction, User } from "@/lib/api";
+import type { CheckOutcome, RCAResult } from "@/lib/types";
 import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
@@ -65,6 +66,8 @@ import { approveProposal, createProposal, rejectProposal, submitProposal, toApiE
 import { SectionTitle } from "./evidence-cards";
 import { useLoginRedirect, useNow } from "./hooks";
 import { preChecks, type CheckState } from "./prechecks";
+import { EvidenceRefs } from "./evidence-ref";
+import { CHECK_OUTCOME_LABEL, dryRunWhen, recheckReason, replicaChange, staleDiagnosis, undoCommandNote } from "./proposal-facts";
 import { mainProposal, primaryProposals } from "./proposal-select";
 import { NoActionBox } from "./rca-panel";
 
@@ -214,8 +217,10 @@ function StepIcon({ state }: { state: StepState }) {
 
 function ExecutionSteps({ p }: { p: Proposal }) {
   const recheckFailed = p.recheck ? p.recheck.policy === "fail" || p.recheck.dry_run === "fail" : false;
-  const check = (v: "pass" | "fail" | undefined): StepState =>
-    v === "pass" ? "done" : v === "fail" ? "fail" : p.status === "executing" ? "running" : "waiting";
+  // G6-17: not_run = bước này không chạy vì bước trước đã chặn (trước đây ghi "fail" nên UI đánh ✗ sai bước)
+  const check = (v: CheckOutcome | undefined): StepState =>
+    v === "pass" ? "done" : v === "fail" ? "fail" : v === "not_run" ? "skipped" : p.status === "executing" ? "running" : "waiting";
+  const reason = recheckReason(p);
 
   const execState: StepState =
     p.status === "executing"
@@ -238,8 +243,12 @@ function ExecutionSteps({ p }: { p: Proposal }) {
           : { text: "Đang chờ…", state: "running" };
 
   const steps: { label: string; state: StepState; note?: string }[] = [
-    { label: "Kiểm tra lại policy (quyền, allowlist, namespace boutique, chưa hết hạn)", state: check(p.recheck?.policy) },
-    { label: "Chạy lại dry-run ngay trước khi thực thi", state: check(p.recheck?.dry_run) },
+    { label: `Kiểm tra lại policy (quyền, allowlist, namespace ${p.namespace}, chưa hết hạn)`, state: check(p.recheck?.policy) },
+    {
+      label: "Chạy lại dry-run ngay trước khi thực thi",
+      state: check(p.recheck?.dry_run),
+      note: p.recheck?.dry_run === "not_run" ? CHECK_OUTCOME_LABEL.not_run : undefined,
+    },
     { label: "Thực thi (executor)", state: execState, note: execState === "running" ? "Đang chạy…" : undefined },
     { label: "Kết quả", state: result.state, note: result.text },
   ];
@@ -256,6 +265,12 @@ function ExecutionSteps({ p }: { p: Proposal }) {
           </li>
         ))}
       </ol>
+      {reason ? (
+        <p className="rounded-lg bg-critical/10 p-2.5 text-xs text-critical">
+          <span className="font-semibold">Vì sao dừng: </span>
+          {reason}
+        </p>
+      ) : null}
       {p.execution_output ? (
         <pre className="max-h-32 overflow-auto rounded-lg bg-muted p-2.5 font-mono text-xs whitespace-pre-wrap">{p.execution_output}</pre>
       ) : null}
@@ -662,15 +677,19 @@ function ApproveDialog({
               </>
             ) : null}
             {p.action === "scale" ? (
-              <ConfirmRow label="Số replica">
-                <span className="tabular-nums">
-                  {p.previous_replicas ?? "?"} → {p.replicas ?? "?"}
-                </span>
+              <ConfirmRow label="Số replica" warn={replicaChange(p).from == null}>
+                <ReplicaChange p={p} />
               </ConfirmRow>
             ) : null}
             <ConfirmRow label="Dry-run" warn={dryOk === false}>
               {p.dry_run ? (dryOk ? "server dry-run: OK" : "server dry-run: lỗi") : "Chưa chạy"}
+              {p.dry_run ? <DryRunWhen p={p} /> : null}
             </ConfirmRow>
+            {p.evidence_ids?.length ? (
+              <ConfirmRow label="Căn cứ">
+                <EvidenceRefs ids={p.evidence_ids} />
+              </ConfirmRow>
+            ) : null}
             <ConfirmRow label="Phạm vi ảnh hưởng" warn={p.blast_radius?.disruption === "brief"}>
               <BlastRadiusView p={p} />
             </ConfirmRow>
@@ -836,9 +855,37 @@ function ActionZone({ p, children }: { p: Proposal; children?: ReactNode }) {
   );
 }
 
+/** "N → M" replica của scale, nói rõ số trước lấy lúc nào (G6-17: trước đây luôn "? → M" lúc duyệt). */
+function ReplicaChange({ p }: { p: Proposal }) {
+  const r = replicaChange(p);
+  return (
+    <span>
+      <span className="tabular-nums">
+        {r.from ?? "?"} → {r.to ?? "?"}
+      </span>
+      <span className="ml-1.5 text-xs text-muted-foreground">
+        {r.measured === "executed"
+          ? "(số trước khi chạy)"
+          : r.measured === "created"
+            ? "(số hiện tại đọc lúc tạo đề xuất)"
+            : "(không đọc được số replica hiện tại)"}
+      </span>
+    </span>
+  );
+}
+
+/** Dry-run này của lúc nào (G6-17). */
+function DryRunWhen({ p }: { p: Proposal }) {
+  const now = useNow();
+  const when = dryRunWhen(p.dry_run, now);
+  return when ? <span className="block text-xs text-muted-foreground">{when}</span> : null;
+}
+
 /** 2. THÔNG TIN — namespace, người tạo, thời gian, lý do; kèm kiểm tra an toàn (dry-run, blast radius, rollback). */
-function InfoZone({ p }: { p: Proposal }) {
+function InfoZone({ p, rca }: { p: Proposal; rca: RCAResult | null }) {
   const dryOk = p.dry_run?.ok;
+  const stale = staleDiagnosis(p, rca);
+  const undoNote = undoCommandNote(p);
   return (
     <Zone title="Thông tin">
       <dl className="text-sm">
@@ -848,6 +895,36 @@ function InfoZone({ p }: { p: Proposal }) {
         <Field label="Tạo bởi">{p.created_by === "agent" ? "Agent (từ kết luận RCA)" : p.created_by}</Field>
         <Field label="Tạo lúc">{formatDateTime(p.created_at)}</Field>
         <Field label="Lý do">{p.rationale || <span className="text-muted-foreground">—</span>}</Field>
+        {p.evidence_ids?.length ? (
+          <Field label="Căn cứ">
+            <EvidenceRefs ids={p.evidence_ids} />
+          </Field>
+        ) : null}
+        {stale ? (
+          <Field label="Chẩn đoán">
+            <span className="text-warning">
+              Đề xuất từ lần chẩn đoán lúc {formatDateTime(stale.proposalAt)}; kết luận đang hiện là của lần {formatDateTime(stale.rcaAt)}
+            </span>
+          </Field>
+        ) : null}
+        {p.action === "scale" ? (
+          <Field label="Số replica">
+            <ReplicaChange p={p} />
+          </Field>
+        ) : null}
+        {p.action === "rollout_undo" ? (
+          <>
+            <Field label="Revision">
+              <span className="tabular-nums">
+                {p.from_revision ?? "?"} → {p.revision ?? "?"}
+              </span>
+            </Field>
+            <Field label="Thay đổi khi quay về">
+              <span className="font-mono text-xs break-all">{p.undo_diff || "—"}</span>
+              {undoNote ? <span className="mt-0.5 block text-xs text-muted-foreground">{undoNote}</span> : null}
+            </Field>
+          </>
+        ) : null}
       </dl>
 
       <dl className="mt-3 divide-y rounded-lg border">
@@ -863,6 +940,7 @@ function InfoZone({ p }: { p: Proposal }) {
                 {dryOk ? "server dry-run: OK" : "server dry-run: lỗi"}
               </p>
               {p.dry_run.output ? <p className="mt-1 font-mono text-xs break-all text-muted-foreground">{p.dry_run.output}</p> : null}
+              <DryRunWhen p={p} />
             </>
           ) : (
             <span className="text-muted-foreground">Chưa chạy</span>
@@ -944,7 +1022,7 @@ function CreateProposalForm({
           Tự tạo đề xuất
         </Button>
         <RoleHint>
-          Chỉ có rollout restart · scale (1–3 replica) · delete pod (1 pod, hệ thống chọn pod), trong namespace boutique.
+          Chỉ có rollout restart · scale (1–3 replica) · delete pod (1 pod, hệ thống chọn pod), trong namespace của app.
         </RoleHint>
       </div>
     );
@@ -1100,7 +1178,7 @@ function ProposalBlock({
       </ActionZone>
       {/* THÔNG TIN | TIẾN TRÌNH cạnh nhau khi card đủ rộng (container ≥ 42rem); card hẹp (cột phải desktop) thì xếp dọc. */}
       <div className="grid divide-y @2xl:grid-cols-2 @2xl:divide-x @2xl:divide-y-0">
-        <InfoZone p={p} />
+        <InfoZone p={p} rca={incident.rca} />
         <Zone title="Tiến trình" hint={p.status === "pending" && !stale ? "Đang chờ quyết định" : undefined}>
           <ApprovalSummary p={p} stale={stale} />
           <DecisionArea p={p} incident={incident} user={user} />

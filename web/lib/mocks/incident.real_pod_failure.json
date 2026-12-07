@@ -605,12 +605,17 @@
       "created_by": "sre1",
       "rationale": "",
       "previous_replicas": null,
+      "current_replicas": null,
+      "evidence_ids": [],
+      "diagnosed_at": null,
       "from_revision": null,
       "revision": null,
       "undo_diff": "",
       "dry_run": {
         "ok": true,
-        "output": "deployment.apps/recommendationservice restarted (server dry run)"
+        "output": "deployment.apps/recommendationservice restarted (server dry run)",
+        "at": null,
+        "phase": null
       },
       "rollback": "Không cần hoàn tác: restart không đổi spec của recommendationservice. Theo dõi rollout tối đa 3 phút; pod mới không ready thì chuyển cho người xử lý (escalate).",
       "blast_radius": {
@@ -624,7 +629,8 @@
         "disruption_basis": "rollingUpdate maxSurge=1, maxUnavailable=0: pod mới Ready rồi pod cũ mới tắt (giả định readinessProbe phản ánh đúng; request đang chạy trên pod cũ có thể bị cắt nếu app không tắt êm)",
         "estimate_seconds": 12,
         "estimate_basis": "lần rollout gần nhất của recommendationservice (revision 4, 1 mẫu, đọc từ K8s)",
-        "estimate_samples": 1
+        "estimate_samples": 1,
+        "computed_at": null
       },
       "requester": "sre1",
       "approver": "lead1",
@@ -632,7 +638,8 @@
       "reject_reason": null,
       "recheck": {
         "policy": "pass",
-        "dry_run": "pass"
+        "dry_run": "pass",
+        "reason": null
       },
       "execution_output": "restart recommendationservice: rollout xong, 1/1 replica available",
       "error": null,

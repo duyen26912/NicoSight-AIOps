@@ -8,6 +8,7 @@
 import { ClipboardCheckIcon, FileClockIcon, PencilIcon, RefreshCwIcon, SaveIcon, TriangleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { DateTime } from "@/components/date-time";
 import { ReviewStatusBadge } from "@/components/incident-badges";
 import { MarkdownLite } from "@/components/markdown-lite";
 import { EmptyState } from "@/components/states/empty-state";
@@ -16,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { type ApiError } from "@/lib/api";
-import { formatDateTime } from "@/components/incident-display";
 import { useAuth } from "@/lib/auth";
 import type { IncidentDetail, PostMortem, PostMortemMemory, PostMortemSections, ReviewAction } from "@/lib/types";
 
@@ -50,10 +50,18 @@ function StatusLine({ pm }: { pm: PostMortem }) {
       {pm.status === "saved" && pm.saved_by ? (
         <span>
           Sửa lần cuối bởi <span className="font-medium text-foreground">{pm.saved_by}</span>
-          {pm.saved_at ? `, ${formatDateTime(pm.saved_at)}` : ""}
+          {pm.saved_at ? (
+            <>
+              , <DateTime iso={pm.saved_at} />
+            </>
+          ) : (
+            ""
+          )}
         </span>
       ) : (
-        <span>Tự sinh lúc {formatDateTime(pm.generated_at)}, chưa ai lưu</span>
+        <span>
+          Tự sinh lúc <DateTime iso={pm.generated_at} />, chưa ai lưu
+        </span>
       )}
       <span className="tabular-nums">Phiên bản {pm.revision}</span>
     </div>

@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import {
   alertCountLabel,
   countdown,
+  dateTimeTitle,
   describeAction,
   formatShortDateTime,
   isActiveProposal,
@@ -90,5 +91,17 @@ describe("isActiveProposal", () => {
     for (const s of ["executed", "rejected", "expired", "rolled_back", "escalated"] as const) {
       expect(isActiveProposal(p(s))).toBe(false);
     }
+  });
+});
+
+describe("dateTimeTitle (G6-17)", () => {
+  it("ghi rõ giờ UTC kèm năm và múi giờ trình duyệt", () => {
+    const t = dateTimeTitle("2026-12-06T15:18:10.039Z")!;
+    expect(t).toContain("2026-12-06 15:18:10 UTC");
+    expect(t).toMatch(/giờ trình duyệt \(UTC[+-]\d{2}:\d{2}\)/);
+  });
+  it("thiếu / sai giờ → không có tooltip", () => {
+    expect(dateTimeTitle(null)).toBeUndefined();
+    expect(dateTimeTitle("x")).toBeUndefined();
   });
 });

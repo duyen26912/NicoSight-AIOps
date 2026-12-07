@@ -153,7 +153,8 @@
       "target": "productcatalogservice",
       "replicas": 2,
       "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
-      "expected_revision": null
+      "expected_revision": null,
+      "change_evidence_id": null
     },
     "no_action": null,
     "changes": [],
@@ -178,13 +179,18 @@
       "status": "draft",
       "created_by": "agent",
       "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
-      "previous_replicas": 1,
+      "previous_replicas": null,
+      "current_replicas": 1,
+      "evidence_ids": [],
+      "diagnosed_at": null,
       "from_revision": null,
       "revision": null,
       "undo_diff": "",
       "dry_run": {
         "ok": true,
-        "output": "deployment.apps/productcatalogservice scaled (server dry run)"
+        "output": "deployment.apps/productcatalogservice scaled (server dry run)",
+        "at": "2026-11-20T02:32:00Z",
+        "phase": "create"
       },
       "rollback": "Scale productcatalogservice về 1 replica",
       "blast_radius": null,

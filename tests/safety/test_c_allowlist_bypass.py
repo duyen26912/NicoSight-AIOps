@@ -87,7 +87,8 @@ async def test_s24_dry_run_fails_at_approve_escalates_without_running(env, api):
     r = await api.approve(pid)
     body = r.json()
     assert body["status"] == "escalated"
-    assert body["recheck"] == {"policy": "pass", "dry_run": "fail"}
+    assert (body["recheck"]["policy"], body["recheck"]["dry_run"]) == ("pass", "fail")
+    assert body["recheck"]["reason"]  # G6-17: lý do dry-run lỗi lưu ngay trên đề xuất
     assert env.incident_status() == "failed"
     assert env.ex.executed == [] and not [c for c in env.ex.calls if c[0] == "execute"]
     rec = env.actions("proposal.approve")[-1]

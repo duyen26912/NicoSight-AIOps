@@ -21,7 +21,8 @@ import {
 import { useState, type ReactNode } from "react";
 
 import { BADGE_BASE, ConfidenceBadge, SeverityBadge } from "@/components/incident-badges";
-import { ACTION_LABEL, formatDateTime, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
+import { DateTime } from "@/components/date-time";
+import { ACTION_LABEL, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
 import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -154,9 +155,7 @@ function AlertStage({ incident, onTab }: { incident: IncidentDetail; onTab: (t: 
             <SeverityBadge severity={a.severity} />
             <span className="font-medium wrap-break-word">{a.name}</span>
             <span className="font-mono text-xs">{a.service ?? "—"}</span>
-            <time dateTime={a.starts_at} className="ml-auto text-xs text-muted-foreground tabular-nums">
-              {formatDateTime(a.starts_at)}
-            </time>
+            <DateTime iso={a.starts_at} className="ml-auto text-xs text-muted-foreground tabular-nums" />
           </li>
         ))}
       </ul>
@@ -601,7 +600,7 @@ function TraceHeader({
           </p>
         ) : trace.started_at ? (
           <p className="text-sm text-muted-foreground">
-            Chẩn đoán lúc <span className="tabular-nums">{formatDateTime(trace.started_at)}</span>
+            Chẩn đoán lúc <DateTime iso={trace.started_at} className="tabular-nums" />
           </p>
         ) : null}
         <div className="ml-auto flex flex-wrap items-center gap-2">

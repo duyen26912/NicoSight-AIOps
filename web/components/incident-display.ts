@@ -299,6 +299,26 @@ export function formatDateTime(iso: string | null | undefined): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${formatClock(d)}`;
 }
 
+/** "UTC+07:00" của múi giờ trình duyệt tại thời điểm `d`. */
+export function utcOffsetLabel(d: Date): string {
+  const off = -d.getTimezoneOffset();
+  const sign = off < 0 ? "-" : "+";
+  const a = Math.abs(off);
+  return `UTC${sign}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
+}
+
+/**
+ * Tooltip cho giờ hiển thị bởi `formatDateTime` (G6-17): giờ trên trang là giờ trình duyệt, còn text bằng chứng / log
+ * / Prometheus thường ghi UTC → ghi rõ cả hai và năm. Không đổi định dạng của `formatDateTime`.
+ */
+export function dateTimeTitle(iso: string | null | undefined): string | undefined {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return undefined;
+  const utc = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC`;
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${formatClock(d)} giờ trình duyệt (${utcOffsetLabel(d)}) · ${utc}`;
+}
+
 
 /** "20 Th11, 09:30" giờ địa phương, không có giây — dòng mô tả header chi tiết incident. */
 export function formatShortDateTime(iso: string | null | undefined): string {

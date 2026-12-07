@@ -262,11 +262,17 @@ export interface Recovery {
   now: string;
   /** Đã về gần nền (≤ 1,5 × nền) chưa. */
   backToBaseline: boolean;
+  /** G6-17: căn cứ của "về mức nền" — nền (median 30' trước alert), lúc đỉnh, lúc đo giá trị cuối, chuỗi gốc (link). */
+  baseline: string;
+  peakAt: string | null;
+  nowAt: string | null;
+  series: ImpactSeries;
 }
 
 /**
- * Tín hiệu người dùng thấy (lỗi, rồi latency) của service đầu vào: đỉnh sau alert → hiện tại. Chỉ khi đỉnh thật sự lệch
- * khỏi nền (≥ 1,5 ×); thiếu nền / thiếu điểm thì không hiện (không đoán).
+ * Tín hiệu người dùng thấy (lỗi, rồi latency) của service đầu vào: đỉnh sau alert → điểm cuối cửa sổ (/context; incident
+ * đã đóng thì là resolved_at + 5', không phải "bây giờ"). Chỉ khi đỉnh thật sự lệch khỏi nền (≥ 1,5 ×); thiếu nền /
+ * thiếu điểm thì không hiện (không đoán).
  */
 export function recoveries(ctx: IncidentContext | null | undefined): Recovery[] {
   if (!ctx) return [];
@@ -275,9 +281,10 @@ export function recoveries(ctx: IncidentContext | null | undefined): Recovery[] 
   for (const signal of ["error_ratio", "latency_p99_seconds"] as const) {
     const s: ImpactSeries | undefined = ctx.impact.find((x) => x.signal === signal && x.baseline !== null && x.current !== null);
     if (!s || s.baseline === null || s.current === null) continue;
-    const after = s.points.filter(([t]) => !Number.isFinite(alertMs) || Date.parse(t) >= alertMs).map(([, v]) => v);
+    const after = s.points.filter(([t]) => !Number.isFinite(alertMs) || Date.parse(t) >= alertMs);
     if (!after.length) continue;
-    const peak = Math.max(...after);
+    const peakPoint = after.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const peak = peakPoint[1];
     const floor = Math.max(s.baseline, signal === "error_ratio" ? 0.001 : 0.01);
     if (peak < floor * 1.5) continue;
     out.push({
@@ -285,6 +292,10 @@ export function recoveries(ctx: IncidentContext | null | undefined): Recovery[] 
       peak: formatSignal(signal, peak),
       now: formatSignal(signal, s.current),
       backToBaseline: s.current <= floor * 1.5,
+      baseline: formatSignal(signal, s.baseline),
+      peakAt: peakPoint[0],
+      nowAt: s.points.at(-1)?.[0] ?? null,
+      series: s,
     });
   }
   return out;

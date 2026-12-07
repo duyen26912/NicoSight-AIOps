@@ -37,10 +37,12 @@ import { useState, type ReactNode, type Ref } from "react";
 import { AskBar } from "@/components/ask-bar";
 import { ReviewStatusBadge, SeverityBadge } from "@/components/incident-badges";
 import { CommandBox } from "@/components/command-box";
+import { DateTime } from "@/components/date-time";
 import {
   ALERT_SOURCE_LABEL,
   actionSentence,
   countdown,
+  dateTimeTitle,
   describeAction,
   formatDateTime,
   kubectlCommand,
@@ -50,7 +52,7 @@ import { errorMessage } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiError } from "@/lib/api";
-import type { IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
+import type { CheckOutcome, IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { BlastRadiusView } from "./blast-radius";
@@ -58,6 +60,7 @@ import type { DetailTab } from "./detail-view";
 import { EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { firstRun, uncertainLean } from "./evidence-refs";
 import { useNow } from "./hooks";
+import { dryRunWhen, recheckReason, replicaChange, staleDiagnosis } from "./proposal-facts";
 import { chatChips } from "./overview";
 import { reviewStatusOf } from "./postmortem";
 import {
@@ -76,6 +79,9 @@ import {
   type ProgressStepState,
 } from "./progress";
 import { ActionError, ProposalButtons, useProposalAction } from "./proposal-panel";
+import { tidyNumbers } from "./readable";
+import { ImpactLinks } from "./source-links";
+import { formatDuration } from "./trace";
 import { NoActionBox } from "./rca-panel";
 
 const CARD = "rounded-2xl border bg-card p-5 shadow-sm";
@@ -124,11 +130,11 @@ function OverrideBadge() {
 
 function AgentHeader({ outcome, override, sub }: { outcome: ProgressOutcome; override: boolean; sub: string }) {
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex flex-wrap items-start gap-3">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
         <SparklesIcon className="size-5" aria-hidden />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-24">
         <p className="text-lg leading-tight font-semibold">NicoSight</p>
         <p className="text-sm text-muted-foreground">{sub}</p>
       </div>
@@ -228,8 +234,8 @@ function StepRow({
   const t = clock(s.at);
   const body = (
     <>
-      <div className="flex h-6 items-center gap-3">
-        <span className={cn("text-[15px] font-semibold whitespace-nowrap", LABEL_CLASS[s.state])}>{s.label}</span>
+      <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className={cn("text-[15px] font-semibold", LABEL_CLASS[s.state])}>{s.label}</span>
         <span className="sr-only">: {STATE_LABEL[s.state]}</span>
         {s.state === "override" ? (
           <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-warning" aria-hidden>
@@ -237,7 +243,7 @@ function StepRow({
           </span>
         ) : null}
         {t ? (
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums" title={formatDateTime(s.at)}>
+          <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(s.at)}>
             {t}
           </span>
         ) : null}
@@ -508,7 +514,9 @@ function RunIcon({ state }: { state: RunStepState }) {
 
 /** Các bước sau khi duyệt, cùng nguồn với card Đề xuất (recheck, status, execution_output). */
 function runSteps(p: Proposal): { label: string; state: RunStepState }[] {
-  const check = (v: "pass" | "fail" | undefined): RunStepState => (v === "pass" ? "done" : v === "fail" ? "fail" : p.status === "executing" ? "running" : "waiting");
+  // G6-17: not_run = không chạy vì bước trước đã chặn (trước đây ghi "fail" → ✗ sai bước)
+  const check = (v: CheckOutcome | undefined): RunStepState =>
+    v === "pass" ? "done" : v === "fail" ? "fail" : v === "not_run" ? "skipped" : p.status === "executing" ? "running" : "waiting";
   const recheckFailed = p.recheck ? p.recheck.policy === "fail" || p.recheck.dry_run === "fail" : false;
   const exec: RunStepState =
     p.status === "executing" ? (p.recheck ? "running" : "waiting") : p.status === "executed" ? "done" : recheckFailed ? "skipped" : "fail";
@@ -563,6 +571,12 @@ function RunBox({ p }: { p: Proposal }) {
       {ok ? (
         <p className="mt-2 text-xs text-muted-foreground">Chỉ xác nhận pod đã Ready; triệu chứng đã hết hay chưa xem ở dòng trước → sau.</p>
       ) : null}
+      {recheckReason(p) ? (
+        <p className="mt-3 rounded-lg bg-critical/10 p-2.5 text-xs text-critical">
+          <span className="font-semibold">Vì sao dừng: </span>
+          {recheckReason(p)}
+        </p>
+      ) : null}
       {p.error ? <p className="mt-3 rounded-lg bg-critical/10 p-2.5 font-mono text-xs break-all text-critical">{p.error}</p> : null}
     </div>
   );
@@ -579,21 +593,50 @@ function RecoveryRows({ ctx, ctxError }: { ctx: IncidentContext | null; ctxError
       </p>
     );
   }
-  if (!rows.length) return null;
+  if (!rows.length || !ctx) return null;
+  // G6-17: căn cứ của "về mức nền" (nền, ngưỡng, lúc đỉnh, lúc đo) + link Prometheus / Grafana đúng PromQL và cửa sổ.
   return (
     <ul className="space-y-2">
       {rows.map((r) => (
-        <li key={r.label} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm">
-          <span className="text-muted-foreground">{r.label}</span>
-          <span className="font-semibold tabular-nums">
-            {r.peak} → <span className={r.backToBaseline ? "text-success" : undefined}>{r.now}</span>
-            {r.backToBaseline ? <span className="ml-2 text-xs font-medium text-success">về mức nền</span> : null}
-          </span>
+        <li key={r.label} className="rounded-xl border px-4 py-2.5 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              {r.label}
+              <span title={RECOVERY_ENTRY_HINT} className="inline-flex cursor-help" aria-label={RECOVERY_ENTRY_HINT}>
+                <CircleHelpIcon className="size-3.5" aria-hidden />
+              </span>
+              <ImpactLinks series={r.series} range={{ start: ctx.window_start, end: ctx.window_end }} />
+            </span>
+            <span className="font-semibold tabular-nums">
+              {r.peak} → <span className={r.backToBaseline ? "text-success" : undefined}>{r.now}</span>
+              {r.backToBaseline ? <span className="ml-2 text-xs font-medium text-success">về mức nền</span> : null}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+            nền {r.baseline} (median 30&apos; trước alert)
+            {r.peakAt ? (
+              <>
+                {" "}
+                · đỉnh lúc <DateTime iso={r.peakAt} />
+              </>
+            ) : null}
+            {r.nowAt ? (
+              <>
+                {" "}
+                · đo lúc <DateTime iso={r.nowAt} />
+              </>
+            ) : null}{" "}
+            · ngưỡng ≤ 1,5 × nền
+          </p>
         </li>
       ))}
     </ul>
   );
 }
+
+const RECOVERY_ENTRY_HINT =
+  "Service đầu vào (người dùng gọi trực tiếp): dòng này đo ảnh hưởng người dùng thấy, không phải service gây lỗi. " +
+  "Giá trị sau là điểm cuối cửa sổ đọc Prometheus (incident đã đóng: 5 phút sau khi resolved), không phải bây giờ.";
 
 function Banner({ tone, icon: Icon, children }: { tone: "success" | "critical" | "info"; icon: typeof CheckIcon; children: ReactNode }) {
   const cls = {
@@ -776,7 +819,7 @@ function DetectDetail({ incident, onTab }: { incident: IncidentDetail; onTab: On
       <ul className="divide-y rounded-xl border">
         {alerts.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
-            <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={formatDateTime(a.starts_at)}>
+            <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(a.starts_at)}>
               {clock(a.starts_at)}
             </span>
             <span className="font-medium">{a.name}</span>
@@ -785,12 +828,12 @@ function DetectDetail({ incident, onTab }: { incident: IncidentDetail; onTab: On
               <span className="text-xs text-muted-foreground">{ALERT_SOURCE_LABEL[a.source] ?? a.source}</span>
               <SeverityBadge severity={a.severity} />
               {a.status === "resolved" ? (
-                <span className="text-xs text-success" title={a.ends_at ? formatDateTime(a.ends_at) : undefined}>
+                <span className="text-xs text-success" title={dateTimeTitle(a.ends_at)}>
                   đã hết{a.ends_at ? ` lúc ${clock(a.ends_at)}` : ""}
                 </span>
               ) : null}
             </span>
-            {a.summary ? <p className="basis-full pl-15 text-xs wrap-break-word text-muted-foreground">{a.summary}</p> : null}
+            {a.summary ? <p className="basis-full pl-15 text-xs wrap-break-word text-muted-foreground">{tidyNumbers(a.summary)}</p> : null}
           </li>
         ))}
         {!alerts.length ? <li className="px-4 py-2.5 text-sm text-muted-foreground">Chưa tải được danh sách alert.</li> : null}
@@ -807,7 +850,8 @@ function DetectDetail({ incident, onTab }: { incident: IncidentDetail; onTab: On
 function DiagnoseDetail({ incident, onTab }: { incident: IncidentDetail; onTab: OnTab }) {
   const rca = incident.rca;
   if (!rca) return <Diagnosing incident={incident} />;
-  const took = rca.elapsed_s ? `${Math.round(rca.elapsed_s)} s` : durationLabel(rca.started_at, rca.finished_at);
+  // "754 s" khó đọc → "12 phút 34 s" (G6-17).
+  const took = rca.elapsed_s ? formatDuration(rca.elapsed_s * 1000) : durationLabel(rca.started_at, rca.finished_at);
   return (
     <>
       <RootCause incident={incident} />
@@ -860,6 +904,39 @@ function DryRunOutput({ ok, output }: { ok: boolean; output: string }) {
   );
 }
 
+// ---------------- G6-17: số liệu của đề xuất kèm thời điểm / nguồn (proposal-facts.ts) ----------------
+function DryRunWhenFact({ p }: { p: Proposal }) {
+  const now = useNow(30_000);
+  const when = dryRunWhen(p.dry_run, now);
+  return when ? <span className="block text-xs text-muted-foreground">{when}</span> : null;
+}
+
+function ReplicaFact({ p }: { p: Proposal }) {
+  const r = replicaChange(p);
+  return (
+    <span>
+      <span className="tabular-nums">
+        {r.from ?? "?"} → {r.to ?? "?"}
+      </span>
+      <span className="ml-1.5 text-xs text-muted-foreground">
+        {r.measured === "executed" ? "(trước khi chạy)" : r.measured === "created" ? "(đọc lúc tạo đề xuất)" : "(không đọc được số hiện tại)"}
+      </span>
+    </span>
+  );
+}
+
+function StaleDiagnosisFact({ incident, p }: { incident: IncidentDetail; p: Proposal }) {
+  const stale = staleDiagnosis(p, incident.rca);
+  if (!stale) return null;
+  return (
+    <Fact label="Chẩn đoán">
+      <span className="text-warning">
+        Đề xuất từ lần chẩn đoán lúc {formatDateTime(stale.proposalAt)}, khác kết luận đang hiện ({formatDateTime(stale.rcaAt)})
+      </span>
+    </Fact>
+  );
+}
+
 function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: IncidentDetail; p: Proposal | null; onProposalChange: (p: Proposal) => void; onTab: OnTab }) {
   if (!p) {
     return (
@@ -888,7 +965,27 @@ function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
           ) : (
             <span className="text-muted-foreground">Chưa chạy</span>
           )}
+          <DryRunWhenFact p={p} />
         </Fact>
+        {p.action === "scale" ? (
+          <Fact label="Số replica">
+            <ReplicaFact p={p} />
+          </Fact>
+        ) : null}
+        {p.action === "rollout_undo" ? (
+          <Fact label="Quay về">
+            <span className="tabular-nums">
+              revision {p.from_revision ?? "?"} → {p.revision ?? "?"}
+            </span>
+            {p.undo_diff ? <span className="block font-mono text-xs break-all text-muted-foreground">{p.undo_diff}</span> : null}
+          </Fact>
+        ) : null}
+        {p.evidence_ids?.length ? (
+          <Fact label="Căn cứ">
+            <EvidenceRefs ids={p.evidence_ids} />
+          </Fact>
+        ) : null}
+        <StaleDiagnosisFact incident={incident} p={p} />
         {/* Output thật của API server: luôn hiện khi Lỗi (người duyệt phải thấy vì sao), Đạt thì thu gọn. */}
         {p.dry_run?.output ? <DryRunOutput ok={p.dry_run.ok} output={p.dry_run.output} /> : null}
         <Fact label="Phạm vi ảnh hưởng">
@@ -918,6 +1015,11 @@ function ApproveDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
         <Fact label="Nếu duyệt">
           <BlastRadiusView p={p} detailed />
         </Fact>
+        {p.action === "scale" ? (
+          <Fact label="Số replica">
+            <ReplicaFact p={p} />
+          </Fact>
+        ) : null}
         {p.comment ? <Fact label="Ghi chú">{p.comment}</Fact> : null}
         {p.reject_reason ? <Fact label="Lý do từ chối">{p.reject_reason}</Fact> : null}
         {p.status === "pending" ? (
@@ -979,7 +1081,7 @@ function ReviewDetail({ incident, step, onTab }: { incident: IncidentDetail; ste
         <ul className="divide-y rounded-xl border">
           {events.map((e, i) => (
             <li key={`${e.at}-${i}`} className="flex gap-3 px-4 py-2.5 text-sm">
-              <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={formatDateTime(e.at)}>
+              <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(e.at)}>
                 {clock(e.at)}
               </span>
               <span className="min-w-0 wrap-break-word">{e.message}</span>
@@ -1032,7 +1134,7 @@ function StageCard({
           {isHome ? (
             <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{homeLabel}</span>
           ) : null}
-          {step.at ? <span className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums">{formatDateTime(step.at)}</span> : null}
+          {step.at ? <DateTime iso={step.at} className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums" /> : null}
         </h2>
         {!isHome ? (
           <Button variant="ghost" size="sm" onClick={onBack}>

@@ -33,7 +33,7 @@ import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExtern
 
 import { askMotion } from "@/components/ask-bar";
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { alertCountLabel, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
+import { alertCountLabel, dateTimeTitle, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorBanner, errorMessage, ErrorState } from "@/components/states/error-state";
@@ -62,6 +62,7 @@ import { PostMortemPanel } from "./postmortem-panel";
 import { ProgressOverview, QuickAsk } from "./progress-panel";
 import { ProposalSection } from "./proposal-panel";
 import { RcaAnalysis } from "./rca-panel";
+import { incidentWindowStart } from "./readable";
 import { SuspectsPanel } from "./suspects-panel";
 import { TracePanel } from "./trace-panel";
 
@@ -167,7 +168,7 @@ function Header({
           <p className="min-w-0 truncate text-sm text-muted-foreground">
             {summary ? <span className="font-medium text-foreground">{summary}</span> : null}
             {summary ? " · " : null}
-            <span title="Thời điểm phát hiện">{formatShortDateTime(incident.opened_at)}</span>
+            <span title={`Thời điểm phát hiện: ${dateTimeTitle(incident.opened_at) ?? "—"}`}>{formatShortDateTime(incident.opened_at)}</span>
             {" · "}
             {alertCountLabel(incident.alert_ids.length)}
           </p>
@@ -310,7 +311,12 @@ function DetailTabs({
           <AlertsTable alerts={incident.alerts} />
         </TabsContent>
         <TabsContent value="evidence" className={panel}>
-          <EvidenceGrid evidence={evidence} ruledOut={incident.rca?.ruled_out ?? []} changes={incident.rca?.changes ?? []} />
+          <EvidenceGrid
+            evidence={evidence}
+            ruledOut={incident.rca?.ruled_out ?? []}
+            changes={incident.rca?.changes ?? []}
+            windowStart={incidentWindowStart(incident, ctx)}
+          />
         </TabsContent>
         <TabsContent value="sources" className={panel}>
           <CitationsPanel incident={incident} />

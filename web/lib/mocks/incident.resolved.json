@@ -146,12 +146,17 @@
       "created_by": "agent",
       "rationale": "Đảm bảo pod mới khởi động sạch",
       "previous_replicas": null,
+      "current_replicas": null,
+      "evidence_ids": [],
+      "diagnosed_at": null,
       "from_revision": null,
       "revision": null,
       "undo_diff": "",
       "dry_run": {
         "ok": true,
-        "output": "deployment.apps/cartservice restarted (server dry run)"
+        "output": "deployment.apps/cartservice restarted (server dry run)",
+        "at": "2026-11-20T01:06:00Z",
+        "phase": "recheck"
       },
       "rollback": "Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
       "blast_radius": null,
@@ -161,7 +166,8 @@
       "reject_reason": null,
       "recheck": {
         "policy": "pass",
-        "dry_run": "pass"
+        "dry_run": "pass",
+        "reason": null
       },
       "execution_output": "deployment \"cartservice\" successfully rolled out",
       "error": null,

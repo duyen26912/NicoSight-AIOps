@@ -10,6 +10,7 @@ import type { RCAResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { resolveEvidenceRef, splitEvidenceText } from "./evidence-refs";
+import { tidyNumbers } from "./readable";
 
 interface EvidenceNav {
   rca: RCAResult | null;
@@ -44,7 +45,7 @@ export function EvidenceRef({ id, missing = "strike" }: { id: string; missing?: 
       </span>
     );
   }
-  const title = target.kind === "evidence" ? target.evidence.text : `Thay đổi: ${target.change.text}`;
+  const title = target.kind === "evidence" ? tidyNumbers(target.evidence.text) : `Thay đổi: ${target.change.text}`;
   if (!nav) return <span className={cn(CHIP, "bg-muted text-foreground")} title={title}>{id}</span>;
   return (
     <button

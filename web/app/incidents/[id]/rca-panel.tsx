@@ -7,11 +7,11 @@ import { CircleHelpIcon, ExternalLinkIcon, LoaderCircleIcon, ShieldAlertIcon, Sp
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { DateTime } from "@/components/date-time";
 import { ConfidenceBadge } from "@/components/incident-badges";
 import {
   EVIDENCE_SOURCE_LABEL,
   FAULT_TYPE_LABEL,
-  formatDateTime,
   NO_ACTION_REASON_LABEL,
   UNCERTAIN_REASON_LABEL,
 } from "@/components/incident-display";
@@ -21,6 +21,7 @@ import type { IncidentDetail, IncidentStatus, RCAResult } from "@/lib/types";
 import { PropagationPath, SectionTitle } from "./evidence-cards";
 import { EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { firstRun, MODE_LABEL, uncertainLean } from "./evidence-refs";
+import { formatDuration } from "./trace";
 
 // ---------------- Tab Phân tích AI ----------------
 
@@ -62,7 +63,7 @@ function DiagnosisInfo({ rca }: { rca: RCAResult }) {
         </Meta>
         <Meta label="Thời gian, chi phí">
           <span className="tabular-nums">
-            {rca.elapsed_s.toFixed(1)} s · ${rca.cost_usd.toFixed(3)}
+            {formatDuration(rca.elapsed_s * 1000)} · ${rca.cost_usd.toFixed(3)}
           </span>
         </Meta>
         {usage.length ? (
@@ -74,7 +75,15 @@ function DiagnosisInfo({ rca }: { rca: RCAResult }) {
         {/* Chưa có finished_at thì nói rõ là giờ bắt đầu, không lặng lẽ thay. */}
         <Meta label={rca.finished_at ? "Chẩn đoán xong lúc" : "Bắt đầu chẩn đoán"}>
           <span className="tabular-nums">
-            {rca.finished_at ? formatDateTime(rca.finished_at) : rca.started_at ? `${formatDateTime(rca.started_at)} (chưa ghi lúc xong)` : "—"}
+            {rca.finished_at ? (
+              <DateTime iso={rca.finished_at} />
+            ) : rca.started_at ? (
+              <>
+                <DateTime iso={rca.started_at} /> (chưa ghi lúc xong)
+              </>
+            ) : (
+              "—"
+            )}
           </span>
         </Meta>
         <Meta label="Số lần chạy">

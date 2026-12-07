@@ -161,6 +161,9 @@ class Recommendation(BaseModel):
     expected_revision: int | None = Field(
         default=None, description="Chỉ rollout_undo, CODE điền (không phải LLM): revision của thay đổi được trích; "
         "Deployment không còn ở revision này thì đề xuất không gửi duyệt được (G5-28)")
+    change_evidence_id: str | None = Field(
+        default=None, description="Chỉ rollout_undo, CODE điền (G6-17): ID thay đổi c-N làm căn cứ, để người duyệt "
+        "thấy undo này hoàn tác thay đổi nào")
 
     @model_validator(mode="after")
     def _replicas_match_action(self) -> Recommendation:

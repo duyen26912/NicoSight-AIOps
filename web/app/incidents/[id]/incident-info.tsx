@@ -8,8 +8,9 @@ import { InfoIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { CopyIdButton } from "@/components/copy-id-button";
+import { DateTime } from "@/components/date-time";
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { ALERT_SOURCE_LABEL, alertCountLabel, formatDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
+import { ALERT_SOURCE_LABEL, alertCountLabel, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -65,7 +66,7 @@ export function IncidentInfoCard({ incident, className }: { incident: IncidentDe
         </Row>
         {incident.resolved_at ? (
           <Row label="Xử lý xong">
-            <span className="tabular-nums">{formatDateTime(incident.resolved_at)}</span>
+            <DateTime iso={incident.resolved_at} className="tabular-nums" />
           </Row>
         ) : null}
         <Row label="Service nghi vấn">

@@ -213,6 +213,14 @@ describe("recoveries", () => {
   it("không có bối cảnh → rỗng", () => {
     expect(recoveries(null)).toEqual([]);
   });
+
+  it("G6-17: incident thật — nền, lúc đỉnh, lúc đo giá trị cuối, chuỗi gốc để dựng link", () => {
+    const [r] = recoveries(mocks.contextById["inc-016e3985a6"]);
+    expect(r).toMatchObject({ label: "Latency p99 · frontend", peak: "24.1 s", now: "46 ms", backToBaseline: true, baseline: "44 ms" });
+    expect(r.peakAt).toMatch(/^2026-12-06T15:/);
+    expect(r.nowAt).toBe("2026-12-06T15:29:45Z");
+    expect(r.series.query).toContain("aiops:service_latency_p99_seconds");
+  });
 });
 
 describe("durationLabel", () => {

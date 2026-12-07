@@ -140,7 +140,9 @@ def incident_pending() -> IncidentDetail:
     proposal = Proposal(
         id="p_1a2b3c4d", incident_id=inc_id, action="rollout_restart", target="paymentservice", status="pending",
         created_by="agent", rationale="Restart giải phóng bộ nhớ, đưa payment về trạng thái phục vụ trong lúc tìm nguyên nhân rò rỉ",
-        dry_run=DryRunResult(ok=True, output="deployment.apps/paymentservice restarted (server dry run)"),
+        dry_run=DryRunResult(ok=True, output="deployment.apps/paymentservice restarted (server dry run)",
+                             at=t(1.8), phase="create"),
+        evidence_ids=["m-1", "l-1", "t-1", "c-1"], diagnosed_at=t(1.8),  # G6-17: căn cứ + lần chẩn đoán
         rollback="Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
         blast_radius=BlastRadius(
             services=["checkoutservice", "frontend"], services_basis="topology live (trace) + 1 cạnh tĩnh của app profile",
@@ -148,6 +150,7 @@ def incident_pending() -> IncidentDetail:
             disruption_basis="rollingUpdate maxSurge=1, maxUnavailable=0: pod mới Ready rồi pod cũ mới tắt (giả định "
                              "readinessProbe phản ánh đúng; request đang chạy trên pod cũ có thể bị cắt nếu app không tắt êm)",
             estimate_seconds=38, estimate_basis="median 3 lần restart paymentservice trước qua HITL", estimate_samples=3,
+            computed_at=t(2.5),  # G6-17: tính lại lúc gửi duyệt
         ),
         requester="sre1", created_at=t(1.8), submitted_at=t(2.5), expires_at=t(17.5),
     )
@@ -201,9 +204,10 @@ def incident_draft() -> IncidentDetail:
     )
     proposal = Proposal(
         id="p_5e6f7a8b", incident_id=inc_id, action="scale", target="productcatalogservice", replicas=2,
-        previous_replicas=1, status="draft", created_by="agent",
+        current_replicas=1, status="draft", created_by="agent",  # G6-17: đọc lúc tạo; previous_replicas ghi lúc chạy
         rationale="Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
-        dry_run=DryRunResult(ok=True, output="deployment.apps/productcatalogservice scaled (server dry run)"),
+        dry_run=DryRunResult(ok=True, output="deployment.apps/productcatalogservice scaled (server dry run)",
+                             at=t(32), phase="create"),
         rollback="Scale productcatalogservice về 1 replica", created_at=t(32),
     )
     alerts = [alert("4", "ServiceLatencyHigh", "frontend", "warning", "latency", 30, inc_id)]
@@ -302,7 +306,8 @@ def incident_resolved() -> IncidentDetail:
     proposal = Proposal(
         id="p_9c0d1e2f", incident_id=inc_id, action="rollout_restart", target="cartservice", status="executed",
         created_by="agent", rationale="Đảm bảo pod mới khởi động sạch",
-        dry_run=DryRunResult(ok=True, output="deployment.apps/cartservice restarted (server dry run)"),
+        dry_run=DryRunResult(ok=True, output="deployment.apps/cartservice restarted (server dry run)",
+                             at=t(-54), phase="recheck"),
         rollback="Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
         requester="sre2", approver="lead1", comment="OK", recheck=Recheck(policy="pass", dry_run="pass"),
         execution_output='deployment "cartservice" successfully rolled out',

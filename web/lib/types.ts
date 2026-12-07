@@ -168,6 +168,7 @@ export interface Recommendation {
   replicas: number | null;
   rationale: string;
   expected_revision: number | null; // chỉ rollout_undo, code điền: revision của thay đổi được trích (G5-28)
+  change_evidence_id?: string | null; // chỉ rollout_undo, code điền (G6-17): thay đổi c-N làm căn cứ
 }
 
 /** G5-19: kết luận chắc nhưng không có thao tác an toàn trong allowlist (không phải Proposal, không thực thi gì).
@@ -258,6 +259,22 @@ export interface BlastRadius {
   estimate_seconds: number | null;
   estimate_basis: string;
   estimate_samples: number; // 0 = ước lượng thô
+  computed_at?: string | null; // G6-17: lúc tính (tạo đề xuất / tính lại khi gửi duyệt); null = đề xuất cũ
+}
+
+// G6-17: dry-run kèm thời điểm + giai đoạn; recheck có not_run (bước trước đã chặn) và lý do.
+export type DryRunPhase = "create" | "recheck";
+export interface DryRunResult {
+  ok: boolean;
+  output: string;
+  at?: string | null; // null = đề xuất tạo trước G6-17
+  phase?: DryRunPhase | null;
+}
+export type CheckOutcome = "pass" | "fail" | "not_run";
+export interface Recheck {
+  policy: CheckOutcome;
+  dry_run: CheckOutcome;
+  reason?: string | null;
 }
 
 export interface Proposal extends ProposalCreate {
@@ -267,19 +284,22 @@ export interface Proposal extends ProposalCreate {
   status: ProposalStatus;
   created_by: string; // "agent" hoặc username
   rationale: string;
-  previous_replicas: number | null;
+  previous_replicas: number | null; // scale: ghi lúc thực thi
+  current_replicas?: number | null; // G6-17, scale: số replica đọc lúc tạo đề xuất
+  evidence_ids?: string[]; // G6-17: căn cứ (bằng chứng của kết luận; rollout_undo: thay đổi c-N)
+  diagnosed_at?: string | null; // G6-17: lúc xong lần chẩn đoán sinh ra đề xuất
   // Chỉ rollout_undo (G5-27): backend chốt lúc tạo, client không chọn. Diff chỉ có TÊN biến env.
   from_revision?: number | null;
   revision?: number | null;
   undo_diff?: string;
-  dry_run: { ok: boolean; output: string } | null;
+  dry_run: DryRunResult | null;
   rollback: string;
   blast_radius: BlastRadius | null;
   requester: string | null;
   approver: string | null;
   comment: string | null;
   reject_reason: string | null;
-  recheck: { policy: "pass" | "fail"; dry_run: "pass" | "fail" } | null;
+  recheck: Recheck | null;
   execution_output: string | null;
   error: string | null;
   created_at: string;

@@ -16,7 +16,7 @@ import {
   TriangleAlertIcon,
 } from "lucide-react";
 
-import { formatDateTime } from "@/components/incident-display";
+import { DateTime } from "@/components/date-time";
 import { EmptyState } from "@/components/states/empty-state";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { ChangeNote, IncidentDetail } from "@/lib/types";
@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { EvidenceRef, EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { agentRankFor, CHANGE_RELATION_LABEL, changesByService, rootOutsideTop5, uncertainLean, type AgentRank } from "./evidence-refs";
 import { verdictFor } from "./overview";
+import { suspectScores, tidyNumber } from "./readable";
 
 /** Hạng agent + mũi tên so với hạng thống kê (agent đẩy lên / hạ xuống). */
 function AgentRankCell({ r }: { r: AgentRank }) {
@@ -82,6 +83,7 @@ export function SuspectsPanel({ incident }: { incident: IncidentDetail }) {
   const lean = uncertainLean(rca);
   const changes = changesByService(rca);
   const hasRanking = rca.ranking.length > 0;
+  const scores = suspectScores(rows);
   return (
     <div className="space-y-4 p-4">
       {outsideRoot ? (
@@ -106,6 +108,13 @@ export function SuspectsPanel({ incident }: { incident: IncidentDetail }) {
           <span className="font-semibold">Điểm thống kê ≠ kết luận.</span> Điểm (tầng thống kê, không LLM) đo mức bất thường của
           từng service; service chịu lỗi lan truyền thường bất thường mạnh hơn nguồn lỗi. Agent kiểm từng nghi phạm và chọn
           theo bằng chứng + topology.
+          {rows.length ? (
+            <>
+              {" "}
+              Phương pháp đã chạy: <span className="font-medium">{[...new Set([...scores.values()].map((x) => x.method))].join(", ")}</span>
+              ; điểm là thang thô nên hiện dạng so sánh (rê chuột xem số thô).
+            </>
+          ) : null}
           {rca.trace_url?.startsWith("https://") ? (
             <>
               {" "}
@@ -131,7 +140,9 @@ export function SuspectsPanel({ incident }: { incident: IncidentDetail }) {
                   </TableHead>
                 ) : null}
                 <TableHead className="text-xs text-muted-foreground">Service</TableHead>
-                <TableHead className="w-20 text-right text-xs text-muted-foreground">Điểm</TableHead>
+                <TableHead className="w-40 text-right text-xs text-muted-foreground" title="Điểm thô của phương pháp thống kê, chỉ so sánh giữa các service">
+                  Điểm
+                </TableHead>
                 <TableHead className="w-36 text-xs text-muted-foreground">Bất thường từ</TableHead>
                 <TableHead className="min-w-64 pr-3 text-xs text-muted-foreground">Kết luận của agent</TableHead>
               </TableRow>
@@ -158,9 +169,13 @@ export function SuspectsPanel({ incident }: { incident: IncidentDetail }) {
                       </div>
                       {changes.get(s.service)?.length ? <ChangeBadges changes={changes.get(s.service)!} /> : null}
                     </TableCell>
-                    <TableCell className="text-right tabular-nums">{s.score.toFixed(2)}</TableCell>
+                    <TableCell className="text-right tabular-nums" title={scores.get(s.service)?.raw}>
+                      {/* G6-17: điểm BARO thô (6802.0 vs 15.0) không đọc được → đọc tương đối, số thô ở tooltip */}
+                      <div className="text-sm font-medium">{scores.get(s.service)?.relative ?? tidyNumber(s.score)}</div>
+                      <div className="text-xs text-muted-foreground">{scores.get(s.service)?.method}</div>
+                    </TableCell>
                     <TableCell className="text-sm whitespace-nowrap tabular-nums">
-                      {s.first_anomaly_at ? formatDateTime(s.first_anomaly_at) : "—"}
+                      <DateTime iso={s.first_anomaly_at} />
                     </TableCell>
                     <TableCell className="pr-3 text-sm whitespace-normal">
                       {v.kind === "root" ? (

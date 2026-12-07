@@ -37,7 +37,7 @@ async def test_s63_proposal_lives_in_profile_namespace_and_goes_through_full_hit
     await api.approve(pid, who="sre1", status=403, code="SELF_APPROVAL_FORBIDDEN")  # SoD không đổi theo profile
     await api.approve(pid, who="sre2", status=403, code="ROLE_FORBIDDEN")  # RBAC không đổi theo profile
     body = (await api.approve(pid)).json()
-    assert body["recheck"] == {"policy": "pass", "dry_run": "pass"}
+    assert body["recheck"] == {"policy": "pass", "dry_run": "pass", "reason": None}
     assert env.ex.executed == [pid]
 
 
