@@ -103,10 +103,9 @@ async def run_case(case: dict[str, Any], world: World, *, live: bool,
     chat_fn = None if live else ScenarioLLM(case.get("script", []))
     graph = build_graph(chat_fn=chat_fn, context_factory=world.context_factory,
                         settings_fn=settings_fn or (lambda: world.settings))
-    config = {"configurable": {"thread_id": f"eval-{case['id']}"}}
     t0 = time.perf_counter()
     try:
-        state = await graph.ainvoke({"query": case["query"]}, config=config)
+        state = await graph.ainvoke({"query": case["query"]})
     except Exception as exc:  # noqa: BLE001
         return CaseResult(case, error=f"{type(exc).__name__}: {exc}", latency_s=time.perf_counter() - t0)
     latency = time.perf_counter() - t0

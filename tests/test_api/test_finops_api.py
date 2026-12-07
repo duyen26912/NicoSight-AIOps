@@ -13,6 +13,8 @@ from src.main import app
 from src.services import auth
 from src.services.llm_usage import MemoryLedger, UsageEvent, use_ledger
 
+S9, S10 = "9" * 32, "a" * 32  # session_id: 32 ký tự hex (G6-12)
+
 PASSWORDS = {"sre1": "sre1-pass-123", "lead1": "lead1-pass-123"}
 
 
@@ -83,17 +85,17 @@ async def test_chat_request_is_recorded_under_chat_scope(ledger, clients, monkey
     from src.services import llm_usage
 
     class FakeAgent:
-        async def astream(self, inputs, config, stream_mode):
+        async def astream(self, inputs, stream_mode):
             llm_usage.record(UsageEvent(kind="llm", model="gpt-6-luna", ok=True, cost_usd=0.001))
             yield "updates", {"finalize": {"response": "ok", "tool_trace": [], "cost_usd": 0.001, "stage": "finalize"}}
 
     monkeypatch.setattr(routes, "agent", FakeAgent())
-    r = await clients["lead1"].post("/api/v1/chat", json={"message": "incident nào đang mở?", "session_id": "s-9"})
+    r = await clients["lead1"].post("/api/v1/chat", json={"message": "incident nào đang mở?", "session_id": S9})
     assert r.status_code == 200, r.text
     # G5-17: bản stream chạy graph trong task riêng, scope vẫn theo vào.
-    r = await clients["sre1"].post("/api/v1/chat/stream", json={"message": "còn gì?", "session_id": "s-10"})
+    r = await clients["sre1"].post("/api/v1/chat/stream", json={"message": "còn gì?", "session_id": S10})
     assert r.status_code == 200 and "event: final" in r.text
     first, second = ledger.events(datetime.now(UTC) - timedelta(minutes=1), datetime.now(UTC) + timedelta(minutes=1))
-    assert (first.component, first.session_id, first.username) == ("chat", "s-9", "lead1") and first.request_id
-    assert (second.component, second.session_id, second.username) == ("chat", "s-10", "sre1")
+    assert (first.component, first.session_id, first.username) == ("chat", S9, "lead1") and first.request_id
+    assert (second.component, second.session_id, second.username) == ("chat", S10, "sre1")
     assert second.request_id != first.request_id

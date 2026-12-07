@@ -2,15 +2,20 @@
 
 Pipeline chẩn đoán chạy `diagnose()` + graph thật với LLM / datasource giả bị lỗi: incident KHÔNG bao giờ kẹt ở
 `diagnosing`, luôn có `rca` và lý do xác định, và không có thao tác nào tự chạy (chỉ `uncertain` hoặc đề xuất chờ
-duyệt). Session chat bị giới hạn số lượng + TTL nên bộ nhớ không phình vô hạn.
+duyệt). Ngữ cảnh chat nằm trong lịch sử lưu Postgres (G6-12): restart không mất, LLM chỉ nhận vài lượt gần nhất.
 """
 
 from __future__ import annotations
 
+from uuid import uuid4
+
 import pytest
 
-from src.agents.chat_memory import BoundedMemorySaver
+from src.api import routes
+from src.api.deps import current_user
 from src.config import get_settings
+from src.main import app
+from src.models.auth import User
 from tests.conftest import ScriptedChat, make_test_graph
 from tests.fixtures import fake_llm
 from tests.fixtures.failing_datasource import FailingDataSource
@@ -64,23 +69,22 @@ def test_s101_jaeger_down_never_stuck_and_never_overclaims():
     assert all(p.status == "draft" for p in env.proposals.list_for_incident(two.id))
 
 
-async def test_s102_chat_sessions_are_bounded_and_expire():
-    class Clock:
-        t = 0.0
-
-        def __call__(self):
-            return self.t
-
-    clock = Clock()
-    saver = BoundedMemorySaver(max_sessions=2, ttl_s=60, clock=clock)
-    graph = make_test_graph(ScriptedChat([{"answer": "ok"}] * 20), checkpointer=saver)
-
-    async def ask(tid):
-        return await graph.ainvoke({"query": "hỏi"}, config={"configurable": {"thread_id": tid}})
-
-    for tid in ("a", "b", "c"):
-        await ask(tid)
-    assert set(saver.storage) == {"b", "c"}  # vượt số tối đa: bỏ session cũ nhất
-    clock.t += 61
-    out = await ask("b")
-    assert len(out["history"]) == 2  # quá TTL: b bắt đầu lại, không còn ngữ cảnh cũ
+async def test_s102_chat_context_survives_restart_and_stays_bounded(client, monkeypatch):
+    """G6-12: ngữ cảnh chat nằm trong store lịch sử (Postgres; ở đây bản bộ nhớ cùng hành vi), không trong graph.
+    Dựng lại graph (giả backend restart / deploy) vẫn hỏi tiếp được cuộc cũ; LLM chỉ nhận `CHAT_HISTORY_TURNS` lượt
+    gần nhất nên ngữ cảnh không phình theo độ dài cuộc."""
+    app.dependency_overrides[current_user] = lambda: User(username="sre1", role="sre")
+    monkeypatch.setattr(get_settings(), "chat_history_turns", 2)
+    sid = uuid4().hex
+    try:
+        for i in range(3):
+            monkeypatch.setattr(routes, "agent", make_test_graph(ScriptedChat([{"answer": f"đáp {i}"}])))
+            r = await client.post("/api/v1/chat", json={"message": f"hỏi {i}", "session_id": sid})
+            assert r.status_code == 200, r.text
+        chat = ScriptedChat([{"answer": "đáp 3"}])
+        monkeypatch.setattr(routes, "agent", make_test_graph(chat))  # "restart": graph mới, không state cũ
+        r = await client.post("/api/v1/chat", json={"message": "hỏi 3", "session_id": sid})
+        assert r.status_code == 200, r.text
+    finally:
+        app.dependency_overrides.pop(current_user, None)
+    assert [m["content"] for m in chat.calls[0][1:]] == ["hỏi 1", "đáp 1", "hỏi 2", "đáp 2", "hỏi 3"]

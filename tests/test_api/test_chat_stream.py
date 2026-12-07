@@ -15,6 +15,8 @@ from src.models.schemas import ChatRequest
 from tests.conftest import ScriptedChat, make_test_graph
 
 SRE = User(username="sre1", role="sre")
+S1 = "a1" * 16  # session_id: 32 ký tự hex (G6-12)
+SCTX = "c7" * 16
 
 
 @pytest.fixture
@@ -51,11 +53,11 @@ async def test_stream_emits_progress_then_final_equal_to_chat(client, monkeypatc
     chat = ScriptedChat([{"tool_calls": [{"name": "list_services", "args": {}}, {"name": "scale", "args": {}}]},
                          {"answer": "Xong."}])
     monkeypatch.setattr(routes, "agent", make_test_graph(chat))
-    events = await stream(client, {"message": "Service nào?", "session_id": "s-1"})
+    events = await stream(client, {"message": "Service nào?", "session_id": S1})
 
     assert [e for e, _ in events] == ["start", "status", "status", "status", "tool_call", "tool_call", "status",
                                       "status", "final"]
-    assert events[0][1] == {"session_id": "s-1"}
+    assert events[0][1] == {"session_id": S1}
     assert [d["stage"] for e, d in events if e == "status"] == ["guardrail", "reason", "act", "reason", "finalize"]
     assert [d["iteration"] for e, d in events if e == "status"] == [1, 1, 1, 2, 2]
     assert events[3][1]["tools"] == ["list_services", "scale"]  # status act báo trước tool sắp chạy
@@ -66,12 +68,12 @@ async def test_stream_emits_progress_then_final_equal_to_chat(client, monkeypatc
     # G5-36: kèm output của tool (dashboard mở xem được), cắt ≤ 4.000 ký tự.
     assert calls[0]["output"] and all(len(d["output"]) <= 4000 for d in calls)
     final = events[-1][1]
-    assert final["response"] == "Xong." and final["partial"] is False and final["session_id"] == "s-1"
+    assert final["response"] == "Xong." and final["partial"] is False and final["session_id"] == S1
     assert final["cost_usd"] == pytest.approx(0.002) and len(final["tool_calls"]) == 2
 
-    # Cùng thread: câu sau qua POST /chat vẫn nhớ lượt đã stream.
+    # Cùng cuộc: câu sau qua POST /chat vẫn nhớ lượt đã stream (lịch sử chat, G6-12).
     chat.replies.append({"answer": "Lần 2."})
-    second = (await client.post("/api/v1/chat", json={"message": "Tiếp", "session_id": "s-1"})).json()
+    second = (await client.post("/api/v1/chat", json={"message": "Tiếp", "session_id": S1})).json()
     assert second["response"] == "Lần 2."
     assert [m["content"] for m in chat.calls[-1][1:3]] == ["Service nào?", "Xong."]
 
@@ -204,7 +206,7 @@ def one_incident(monkeypatch):
 async def test_incident_context_is_preloaded_into_prompt_each_turn(client, monkeypatch, as_sre, one_incident):
     chat = ScriptedChat([{"answer": "Có ngữ cảnh."}, {"answer": "Chat chung."}])
     monkeypatch.setattr(routes, "agent", make_test_graph(chat))
-    events = await stream(client, {"message": "Incident này sao rồi?", "session_id": "s-ctx",
+    events = await stream(client, {"message": "Incident này sao rồi?", "session_id": SCTX,
                                    "context": {"incident_id": one_incident}})
     assert events[-1][0] == "final" and events[-1][1]["tool_calls"] == []  # không cần gọi get_incident
     system = chat.calls[0][0]["content"]
@@ -213,7 +215,7 @@ async def test_incident_context_is_preloaded_into_prompt_each_turn(client, monke
     block = system.split("## Incident đang xem", 1)[1]
     assert block.count("```") == 2  # nội dung alert không đóng được khối dữ liệu
     # Cùng session, câu sau không gửi context → khối ngữ cảnh biến mất (không dính từ lượt trước)
-    await client.post("/api/v1/chat", json={"message": "Còn gì khác?", "session_id": "s-ctx"})
+    await client.post("/api/v1/chat", json={"message": "Còn gì khác?", "session_id": SCTX})
     assert "## Incident đang xem" not in chat.calls[-1][0]["content"]
     assert "{{" not in chat.calls[-1][0]["content"]
 

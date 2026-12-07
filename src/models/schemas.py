@@ -6,6 +6,7 @@ một Pydantic schema ở đây; sai schema → exception tường minh, không 
 silent fallback.
 """
 
+from datetime import datetime
 from typing import Literal
 from uuid import uuid4
 
@@ -20,11 +21,17 @@ class ChatIncidentRef(BaseModel):
     incident_id: str = Field(..., pattern=r"^inc-[a-z0-9]{1,40}$")
 
 
+# G6-12: id cuộc chat = uuid4().hex, khớp CHECK của bảng chat_sessions (migration 013).
+CHAT_SESSION_ID_PATTERN = r"^[a-f0-9]{32}$"
+
+
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=5000, description="Tin nhắn từ user")
     session_id: str = Field(
         default_factory=lambda: uuid4().hex,
-        description="Thread ID cho checkpointer (HITL multi-turn). Bỏ trống → mỗi request một thread mới",
+        pattern=CHAT_SESSION_ID_PATTERN,
+        description="Id cuộc chat (32 ký tự hex). Gửi lại để hỏi tiếp cuộc cũ (backend đọc lịch sử trong Postgres); "
+                    "bỏ trống → cuộc mới. Cuộc của người khác / đã xoá → 404 (G6-12)",
     )
     context: ChatIncidentRef | None = Field(
         default=None, description="Chat cạnh trang incident (G5-22): incident không tồn tại → 404 trước khi stream")
@@ -74,6 +81,37 @@ class ChatStreamError(BaseModel):
     message: str
 
 # `tool_call`: một `ChatToolCall` ngay khi tool chạy xong. `final`: `ChatResponse` đầy đủ như POST /chat, event cuối.
+
+
+# ---- Lịch sử chat lâu dài (G6-12): GET / DELETE /chat/sessions, chỉ cuộc của chính người gọi. ----
+class ChatSessionSummary(BaseModel):
+    """Một cuộc chat trong danh sách (`GET /chat/sessions`), mới cập nhật nhất trước."""
+
+    id: str
+    title: str = Field(..., description="Câu hỏi đầu, cắt 60 ký tự")
+    incident_id: str | None = Field(default=None, description="Incident của câu hỏi đầu (chat cạnh trang incident)")
+    created_at: datetime
+    updated_at: datetime
+    turns: int = Field(..., ge=0, description="Số lượt hỏi / đáp")
+
+
+class ChatTurn(BaseModel):
+    """Một lượt hỏi / đáp đã lưu. `answer` là bản đã qua guardrail output (đã che)."""
+
+    seq: int = Field(..., ge=1)
+    question: str
+    answer: str
+    tool_calls: list[ChatToolCall] = Field(default_factory=list)
+    partial: bool = False
+    cost_usd: float = Field(default=0.0, ge=0)
+    at: datetime
+
+
+class ChatSessionDetail(BaseModel):
+    """`GET /chat/sessions/{id}`: cuộc chat + các lượt theo thứ tự."""
+
+    session: ChatSessionSummary
+    turns: list[ChatTurn] = Field(default_factory=list)
 
 
 class AgentDecision(BaseModel):

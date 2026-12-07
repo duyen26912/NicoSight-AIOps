@@ -14,8 +14,9 @@ native tool calling khi bật reasoning), prompt ở `prompts/chat_agent.md`, to
 - Chỉ đọc: tool ghi không tồn tại; tên trông như thao tác ghi bị allowlist từ chối, `human_review` ghi nhận lần bị
   chặn (không có interrupt / resume: chat không duyệt được gì). Thay đổi hệ thống chỉ qua `src/hitl/`.
 - Mỗi câu hỏi: tối đa `AGENT_MAX_ITERATIONS` vòng tool, trần `CHAT_BUDGET_USD` (kiểm trước mỗi lời gọi LLM), timeout
-  ở route. Checkpointer `BoundedMemorySaver` (chat_memory.py: tối đa `CHAT_MAX_SESSIONS` session, TTL
-  `CHAT_SESSION_TTL_MINUTES`) theo `thread_id` = `session_id` giữ `history` cho câu hỏi tiếp theo.
+  ở route.
+- Không checkpointer (G6-12): graph không giữ gì giữa các câu hỏi. Route đọc `CHAT_HISTORY_TURNS` lượt gần nhất của
+  cuộc từ Postgres (`src/services/chat_history.py`) đưa vào input `history`, và ghi lượt mới sau `final`.
 
 `build_graph()` nhận `chat_fn` / `context_factory` để test chạy bằng LLM giả + datasource giả.
 """
@@ -28,7 +29,6 @@ from uuid import uuid4
 
 from langgraph.graph import END, StateGraph
 
-from src.agents.chat_memory import BoundedMemorySaver
 from src.agents.chat_state import AgentState
 from src.agents.guardrails import GuardrailViolation, guardrails
 from src.agents.llm_client import ChatFn
@@ -56,7 +56,7 @@ async def guardrail_check_node(state: AgentState) -> dict:
 
 
 def make_entry_node(rt: ChatRuntime):
-    """Đặt lại trường của MỘT câu hỏi (checkpointer giữ state theo thread); `history` giữ nguyên."""
+    """Đặt các trường của MỘT câu hỏi; `history` lấy từ input (route nạp từ lịch sử chat lưu trong Postgres)."""
 
     async def entry_node(state: AgentState) -> dict:
         return {
@@ -107,7 +107,6 @@ def build_graph(
     context_factory: Callable[[], ChatContext] | None = None,
     settings_fn: Callable[[], Settings] = get_settings,
     max_iterations: int | None = None,
-    checkpointer=None,
 ):
     rt = ChatRuntime(chat_fn=chat_fn, context_factory=context_factory, settings_fn=settings_fn,
                      max_iterations=max_iterations)
@@ -130,7 +129,7 @@ def build_graph(
     graph.add_conditional_edges("assess", route_after_assess, ["reason", "finalize_with_partial"])
     graph.add_edge("finalize", END)
     graph.add_edge("finalize_with_partial", END)
-    return graph.compile(checkpointer=checkpointer if checkpointer is not None else BoundedMemorySaver.from_settings())
+    return graph.compile()
 
 
 agent = build_graph()

@@ -1,4 +1,4 @@
-"""G5-06: agent chat chỉ đọc — vòng tool, hết vòng, trần chi phí, thao tác ghi bị chặn, guardrail, nhớ ngữ cảnh.
+"""G5-06: agent chat chỉ đọc — vòng tool, hết vòng, trần chi phí, thao tác ghi bị chặn, guardrail, ngữ cảnh qua input.
 
 LLM giả (`ScriptedChat`) + datasource giả: graph chạy thật, không gọi OpenAI hay cluster.
 """
@@ -12,8 +12,6 @@ from src.agents.nodes.runtime import NO_LLM_ANSWER, RESULT_HEADER, parse_reply
 from tests.conftest import AlwaysToolChat, ScriptedChat, make_test_graph
 from tests.fixtures.fake_datasource import ROOT_CAUSE, FakeDataSource
 
-CONFIG = {"configurable": {"thread_id": "t1"}}
-
 
 def tool(name, **args):
     return {"thought": "cần dữ kiện", "tool_calls": [{"name": name, "args": args}]}
@@ -23,8 +21,8 @@ def answer(text):
     return {"answer": text}
 
 
-async def ask(graph, q, config=CONFIG):
-    return await graph.ainvoke({"query": q}, config=config)
+async def ask(graph, q, history=None):
+    return await graph.ainvoke({"query": q} | ({"history": history} if history is not None else {}))
 
 
 async def test_tool_loop_reads_real_tool_and_answers():
@@ -109,16 +107,27 @@ async def test_output_leak_is_blocked():
     assert "bị chặn" in out["response"] and "sk-" not in out["response"]
 
 
-async def test_history_is_kept_per_session_and_reset_per_turn():
+async def test_history_comes_from_input_and_graph_keeps_nothing():
+    """G6-12: graph không checkpointer; `history` (route nạp từ Postgres) tới LLM ngay sau system prompt."""
     chat = ScriptedChat([tool("list_services"), answer("A"), answer("B")])
     graph = make_test_graph(chat)
-    await ask(graph, "Câu 1")
-    out = await ask(graph, "Câu 2")
-    assert out["tool_trace"] == [] and out["iteration_count"] == 0  # trường của lượt được đặt lại
-    msgs = chat.calls[2]
-    assert [m["content"] for m in msgs[1:4]] == ["Câu 1", "A", "Câu 2"]
-    other = await ask(make_test_graph(ScriptedChat([answer("C")])), "Câu 3", {"configurable": {"thread_id": "t2"}})
+    first = await ask(graph, "Câu 1")
+    assert [m["content"] for m in first["history"]] == ["Câu 1", "A"]
+    out = await ask(graph, "Câu 2", history=first["history"])
+    assert out["tool_trace"] == [] and out["iteration_count"] == 0  # trường của lượt được đặt mới
+    assert [m["content"] for m in chat.calls[2][1:4]] == ["Câu 1", "A", "Câu 2"]
+    assert [m["content"] for m in out["history"]] == ["Câu 1", "A", "Câu 2", "B"]
+    fresh = ScriptedChat([answer("C")])
+    other = await ask(make_test_graph(fresh), "Câu 3")  # không truyền history: graph không nhớ lượt trước
+    assert [m["content"] for m in fresh.calls[0][1:]] == ["Câu 3"]
     assert [m["content"] for m in other["history"]] == ["Câu 3", "C"]
+
+
+async def test_history_sent_to_llm_is_capped_by_chat_history_turns():
+    chat = ScriptedChat([answer("ok")])
+    history = [{"role": r, "content": f"{r}{i}"} for i in range(5) for r in ("user", "assistant")]
+    await ask(make_test_graph(chat, chat_history_turns=2), "Câu mới", history=history)
+    assert [m["content"] for m in chat.calls[0][1:]] == ["user3", "assistant3", "user4", "assistant4", "Câu mới"]
 
 
 async def test_no_api_key_answers_honestly_without_tools():
