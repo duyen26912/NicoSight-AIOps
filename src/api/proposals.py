@@ -1,4 +1,4 @@
-"""Đề xuất: tạo, xem, submit, approve, reject (MVP-06; executor MVP-07).
+"""Đề xuất: tạo, xem, liệt kê (trang Phê duyệt), submit, approve, reject (MVP-06; executor MVP-07).
 
 Quyết định (allowlist, RBAC, SoD, hết hạn, dry-run) nằm ở `src/hitl/` — route chỉ lấy user rồi gọi
 `ProposalService`. Service tự ghi audit cho mọi kết quả (kể cả bị chặn). Lỗi xảy ra TRƯỚC service
@@ -17,7 +17,7 @@ Lỗi (dạng `{"error": {"code", "message"}}`, xem `api/errors.py`):
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from starlette.concurrency import run_in_threadpool
 
 from src.api.audited import audited_route
@@ -62,6 +62,17 @@ async def create_proposal(
         return await run_in_threadpool(svc.create, incident_id, body, user.username, user.role)
     except ProposalError as e:
         raise _api_error(e) from e
+
+
+@router.get("/proposals", response_model=list[Proposal], responses=error_responses(401, 422))
+def list_proposals(
+    limit: int = Query(default=500, ge=1, le=1000, description="Tối đa bao nhiêu đề xuất, gửi gần nhất trước"),
+    user: User = Depends(current_user),
+    svc: ProposalService = Depends(get_proposal_service),
+) -> list[Proposal]:
+    """Đề xuất đã (từng) gửi duyệt, mọi trạng thái trừ bản nháp, gửi gần nhất trước (trang Phê duyệt). Đọc thẳng kho
+    đề xuất, không suy từ audit; không ghi audit (route đọc)."""
+    return svc.list_submitted(limit)
 
 
 @router.get("/proposals/{proposal_id}", response_model=Proposal, responses=error_responses(401, 404))

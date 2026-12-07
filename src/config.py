@@ -145,6 +145,9 @@ class Settings(BaseSettings):
     # Watcher Deployment / ReplicaSet của namespace app (SA rca-reader, chỉ đọc). Chỉ chạy khi DATASOURCE_MODE=live.
     change_watch_enabled: bool = True
     change_watch_interval_seconds: int = Field(default=30, ge=5, le=600)
+    # Luồng nền chuyển đề xuất quá hạn duyệt sang expired (hitl/expiry_sweeper.py) để trang Phê duyệt và badge sidebar
+    # đúng realtime cả khi không ai mở incident. 0 = tắt (hết hạn vẫn tính lười ở mọi lần đọc / thao tác đề xuất).
+    proposal_expiry_sweep_seconds: float = Field(default=5.0, ge=0, le=300)
 
     # Mock PagerDuty: routing key (32 ký tự) được chấp nhận, phân cách bằng dấu phẩy.
     # Rỗng = chấp nhận mọi routing key đúng định dạng.

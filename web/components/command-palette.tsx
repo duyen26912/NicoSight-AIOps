@@ -95,7 +95,7 @@ export function CommandPalette({ incidents }: { incidents: Incident[] | null }) 
 
   const found = dataEntries(incidents ?? [], query);
   const pages: Command[] = [
-    ...pageEntries().filter((p) => matches(query, p.label, p.keywords)),
+    ...pageEntries(user?.role).filter((p) => matches(query, p.label, p.keywords)),
     ...found.incidents,
     ...found.services,
   ].map((p) => ({ id: p.id, label: p.label, hint: p.hint, icon: pageIcon(p.id, p.href), run: () => router.push(p.href) }));

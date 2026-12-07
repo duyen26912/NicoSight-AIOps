@@ -129,6 +129,14 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **07/12 — PRD v2.40: trang Phê duyệt đọc thẳng kho đề xuất, hết hạn quét nền, menu chỉ cho Team Lead:**
+  - Trang suy mã đề xuất từ 1000 bản ghi audit mới nhất: mỗi lần mở incident ghi `incident.view`, audit đủ dày thì đề
+    xuất cũ (kể cả đang chờ duyệt) biến mất khỏi danh sách; mỗi lượt còn gọi `GET /proposals/{id}` cho từng đề xuất.
+    Thêm `GET /proposals` (route đọc, không audit), mỗi lượt 2 request.
+  - Hết hạn 15 phút chỉ tính lười lúc có người đọc / thao tác đề xuất, nên badge Phê duyệt và incident
+    `awaiting_approval` treo sau hạn. Thêm luồng nền gọi `expire_due` mỗi 5 giây (`PROPOSAL_EXPIRY_SWEEP_SECONDS`,
+    test đặt 0); luật hết hạn không đổi, sự kiện WebSocket phát như mọi lần đổi trạng thái.
+  - Menu Phê duyệt (sidebar + tìm kiếm) chỉ hiện cho Team Lead; chỉ ẩn ở giao diện, quyền backend giữ nguyên.
 - **07/12 — PRD v2.39: không phải incident nào cũng cần post-mortem (F8):**
   - Vấn đề: incident đã kết thúc nào cũng vào `pending` ("Chờ post-mortem"), chỉ ra được bằng SRE viết + Team Lead
     đóng, không có đường đóng thẳng. Production 156/156 incident nợ post-mortem; incident `failed` / `rejected` /

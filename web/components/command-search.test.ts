@@ -21,8 +21,16 @@ const incident = (id: string, services: string[], opened: string, summary?: stri
 });
 
 describe("pageEntries", () => {
-  it("covers every real page plus the approvals shortcut, without duplicates", () => {
-    const pages = pageEntries();
+  it("SRE không thấy Phê duyệt; chưa biết vai trò thì ẩn mục giới hạn vai trò", () => {
+    for (const role of ["sre", null] as const) {
+      const hrefs = pageEntries(role).map((p) => p.href);
+      expect(hrefs).not.toContain(APPROVALS_HREF);
+      expect(hrefs).toEqual(NAV.filter((n) => n.href !== APPROVALS_HREF).map((n) => n.href));
+    }
+  });
+
+  it("Team Lead: covers every real page plus the approvals shortcut, without duplicates", () => {
+    const pages = pageEntries("lead");
     expect(pages.map((p) => p.href)).toEqual(NAV.map((n) => n.href));
     expect(pages.map((p) => p.href)).toContain(APPROVALS_HREF);
     expect(pages.slice(0, 3).map((p) => p.href)).toEqual(["/dashboard", "/incidents", APPROVALS_HREF]);

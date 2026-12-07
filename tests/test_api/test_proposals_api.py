@@ -203,3 +203,41 @@ async def test_audit_endpoint_reports_tampering(env, clients):
 async def test_audit_needs_login(env, clients):
     r = await clients["anon"].get("/api/v1/audit")
     assert r.status_code == 401
+
+
+# ---------------- trang Phê duyệt: GET /proposals ----------------
+async def test_list_proposals_reads_store_not_audit(env, clients):
+    """Đề xuất đã gửi duyệt, mọi trạng thái trừ nháp, gửi gần nhất trước; SRE và Team Lead đều đọc được; route đọc
+    không ghi audit; không phụ thuộc audit (xoá audit đi vẫn ra đủ)."""
+    draft = (await clients["sre1"].post(f"/api/v1/incidents/{env.incident_id}/proposals",
+                                        json={"action": "scale", "target": "paymentservice", "replicas": 2})).json()["id"]
+    first = await pending(env, clients)
+    await clients["lead1"].post(f"/api/v1/proposals/{first}/reject", json={"reason": "Chưa đủ bằng chứng"})
+    second = await pending(env, clients)
+    expected = [(second, "pending"), (first, "rejected")]
+    audit_before = len(env.audit.records())
+    for who in ("sre1", "lead1"):
+        r = await clients[who].get("/api/v1/proposals")
+        assert r.status_code == 200
+        assert [(p["id"], p["status"]) for p in r.json()] == expected
+    assert len(env.audit.records()) == audit_before  # route đọc không ghi audit
+    assert draft not in {p["id"] for p in r.json()}
+    assert (await clients["lead1"].get("/api/v1/proposals?limit=1")).json()[0]["id"] == second
+    assert (await clients["anon"].get("/api/v1/proposals")).status_code == 401
+    assert (await clients["lead1"].get("/api/v1/proposals?limit=0")).status_code == 422
+    env.audit._records.clear()  # trước đây trang Phê duyệt suy đề xuất từ 1000 bản ghi audit cuối: giờ không cần
+    r = await clients["lead1"].get("/api/v1/proposals")
+    assert [(p["id"], p["status"]) for p in r.json()] == expected
+
+
+async def test_list_proposals_expires_due(env, clients):
+    """Đọc danh sách chạy luật hết hạn: đề xuất quá 15 phút ra `expired` ngay, không cần ai mở incident."""
+    from datetime import timedelta
+
+    pid = await pending(env, clients)
+    real = env.svc._clock
+    env.svc._clock = lambda: real() + timedelta(minutes=16)
+    body = (await clients["lead1"].get("/api/v1/proposals")).json()
+    assert [(p["id"], p["status"]) for p in body] == [(pid, "expired")]
+    assert env.incidents.get_incident(env.incident_id).status == "expired"
+    assert [r.action for r in env.audit.records()][-1] == "proposal.expire"
