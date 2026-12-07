@@ -11,8 +11,8 @@ const list = mocks.incidents as IncidentListItem[];
 const ids = (f: Partial<Filters>) => applyFilters(list, { ...NONE, ...f }).map((i) => i.id);
 
 describe("lọc theo review post-mortem", () => {
-  it("chỉ 4 trạng thái của incident đã kết thúc; bộ lọc trạng thái incident giữ nguyên", () => {
-    expect(REVIEW_ORDER).toEqual(["pending", "in_review", "changes_requested", "closed"]);
+  it("chỉ 5 trạng thái của incident đã kết thúc; bộ lọc trạng thái incident giữ nguyên", () => {
+    expect(REVIEW_ORDER).toEqual(["pending", "not_required", "in_review", "changes_requested", "closed"]);
     expect(STATUS_ORDER).toHaveLength(9);
   });
 

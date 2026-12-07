@@ -41,12 +41,12 @@ import { ReviewBox } from "./postmortem-review";
 
 const NOT_ENDED_TEXT = "Chưa có post-mortem: incident chưa kết thúc.";
 
-/** Nhãn Bản nháp / Đã lưu + review (Chờ review / Cần sửa / Đã đóng) + người sửa cuối + giờ lưu. */
+/** Nhãn Bản nháp / Đã lưu + review (Đã ghi / Cần sửa / Đã duyệt) + người sửa cuối + giờ lưu. */
 function StatusLine({ pm }: { pm: PostMortem }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
       <Badge variant={pm.status === "saved" ? "secondary" : "outline"}>{pm.status === "saved" ? "Đã lưu" : "Bản nháp"}</Badge>
-      {pm.review_status !== "pending" ? <ReviewStatusBadge status={pm.review_status} /> : null}
+      {pm.review_status !== "pending" && pm.review_status !== "not_required" ? <ReviewStatusBadge status={pm.review_status} /> : null}
       {pm.status === "saved" && pm.saved_by ? (
         <span>
           Sửa lần cuối bởi <span className="font-medium text-foreground">{pm.saved_by}</span>
@@ -340,7 +340,7 @@ export function PostMortemPanel({ incident, onRefresh }: { incident: IncidentDet
       {!isSre ? (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ClipboardCheckIcon className="size-3.5" aria-hidden />
-          Chỉ SRE được sửa post-mortem; Team Lead review (đóng / trả lại / mở lại).
+          Chỉ SRE được sửa post-mortem; Team Lead review (duyệt & đóng / trả lại / mở lại / đóng không cần post-mortem).
         </p>
       ) : null}
 
@@ -350,7 +350,7 @@ export function PostMortemPanel({ incident, onRefresh }: { incident: IncidentDet
         </p>
       ) : null}
 
-      <ReviewBox pm={pm} incidentStatus={incident.status} role={user?.role} disabled={loading || editing} onSubmit={submitReview} />
+      <ReviewBox pm={pm} role={user?.role} disabled={loading || editing} onSubmit={submitReview} />
 
       {saveError ? (
         <p role="alert" className="rounded-lg border border-critical/30 bg-critical/10 px-3 py-2 text-sm text-critical">

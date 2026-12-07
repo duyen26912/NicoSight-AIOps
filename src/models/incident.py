@@ -98,7 +98,7 @@ class Alert(BaseModel):
 
 class TimelineEvent(BaseModel):
     at: datetime = Field(default_factory=utcnow)
-    kind: str = Field(..., description="alert_firing | alert_resolved | alert_acknowledged | incident_opened | incident_resolved | diagnosis_started | rca_completed | diagnosis_finished | proposal_submitted | proposal_approved | proposal_rejected | execution_finished | commander_assigned | commander_transferred | postmortem_saved | review_closed | review_returned | review_reopened")
+    kind: str = Field(..., description="alert_firing | alert_resolved | alert_acknowledged | incident_opened | incident_resolved | diagnosis_started | rca_completed | diagnosis_finished | proposal_submitted | proposal_approved | proposal_rejected | execution_finished | commander_assigned | commander_transferred | postmortem_saved | review_closed | review_returned | review_reopened | review_waived | review_required")
     message: str
     alert_id: str | None = None
 
@@ -131,7 +131,8 @@ class IncidentListItem(Incident):
 
     review_status: ReviewStatus | None = Field(
         default=None,
-        description="not_ended | pending | in_review | changes_requested | closed (G6-9); null khi không tính được",
+        description="not_ended | pending | not_required | in_review | changes_requested | closed (G6-9, v2.39); "
+                    "null khi không tính được",
     )
 
 

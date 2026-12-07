@@ -61,6 +61,7 @@ export const REVIEW_STATUS_LABEL: Record<ReviewStatus, string> = REVIEW_STATUS_V
 export const REVIEW_STATUS_CLASS: Record<ReviewStatus, string> = {
   not_ended: TONE.neutral,
   pending: TONE.neutral,
+  not_required: TONE.neutral,
   in_review: TONE.info,
   changes_requested: TONE.warning,
   closed: TONE.success,

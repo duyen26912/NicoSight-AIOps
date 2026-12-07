@@ -22,6 +22,7 @@ import {
   memoryServiceError,
   overLimitKeys,
   REVIEW_REASON_MAX,
+  postmortemRequirement,
   reviewButtons,
   reviewReasonError,
   reviewStatusOf,
@@ -158,7 +159,7 @@ describe("dòng Hoạt động", () => {
 });
 
 // ---------------- G6-10: review sau sự cố ----------------
-const rv = (seq: number, action: PostMortemReview["action"], revision: number): PostMortemReview => ({
+const rv = (seq: number, action: PostMortemReview["action"], revision: number | null): PostMortemReview => ({
   seq, action, revision, reason: action === "close" ? null : "lý do", actor: "lead1", at: `2026-11-20T0${seq}:00:00Z`,
 });
 
@@ -174,29 +175,59 @@ describe("deriveReviewStatus (cùng luật backend derive_review_status)", () =>
     [1, [rv(1, "return", 1)], "changes_requested"],
     [2, [rv(1, "return", 1)], "in_review"],
     [2, [rv(1, "close", 2)], "closed"],
+    [1, [rv(1, "waive", null)], "in_review"], // SRE vẫn tự viết sau khi Lead đóng sớm
   ] as const)("revision %i, reviews %j → %s", (latest, reviews, expected) => {
     expect(deriveReviewStatus("resolved", latest, reviews)).toBe(expected);
+  });
+
+  it("v2.39: không bắt buộc → not_required; Lead waive / require khi chưa có revision", () => {
+    expect(deriveReviewStatus("resolved", 0, [], false)).toBe("not_required");
+    expect(deriveReviewStatus("resolved", 0, [rv(1, "waive", null)])).toBe("not_required");
+    expect(deriveReviewStatus("resolved", 0, [rv(1, "require", null)], false)).toBe("pending");
+    expect(deriveReviewStatus("resolved", 0, [rv(1, "require", null), rv(2, "waive", null)], false)).toBe("not_required");
+    expect(deriveReviewStatus("awaiting_approval", 0, [], false)).toBe("not_ended");
+  });
+});
+
+describe("postmortemRequirement (cùng luật backend postmortem_requirement)", () => {
+  const opened = "2026-11-20T01:00:00Z";
+  const inc = (over: Partial<Parameters<typeof postmortemRequirement>[0]> = {}) => ({
+    status: "resolved" as const, severity: "critical" as const, opened_at: opened,
+    resolved_at: "2026-11-20T01:04:00Z", timeline: [], ...over,
+  });
+
+  it("SEV0 / SEV1 tự hết dưới 15 phút, SEV2 dài: không bắt buộc", () => {
+    expect(postmortemRequirement(inc())).toBeNull();
+    expect(postmortemRequirement(inc({ severity: "error", resolved_at: "2026-11-20T01:14:59Z" }))).toBeNull();
+    expect(postmortemRequirement(inc({ severity: "warning", resolved_at: "2026-11-20T03:00:00Z" }))).toBeNull();
+  });
+
+  it("SEV0 / SEV1 ≥ 15 phút, có HITL, hoặc kết thúc không êm: bắt buộc", () => {
+    expect(postmortemRequirement(inc({ resolved_at: "2026-11-20T01:15:00Z" }))).toContain("SEV0 kéo dài 15 phút");
+    expect(postmortemRequirement(inc({ severity: "info", timeline: [{ at: opened, kind: "proposal_submitted", message: "", alert_id: null }] })))
+      .toContain("HITL");
+    for (const status of ["failed", "rejected", "expired"] as const) {
+      expect(postmortemRequirement(inc({ status, severity: "warning", resolved_at: null }))).toContain(status);
+    }
   });
 });
 
 describe("nút review và lý do", () => {
   const pm = (review_status: PostMortem["review_status"], reviews: PostMortemReview[] = []) => ({ ...mocks.postmortem.saved, review_status, reviews });
 
-  it("chỉ Team Lead thấy nút; đóng / trả lại khi chờ review, mở lại khi đã đóng", () => {
-    expect(reviewButtons(pm("in_review"), "resolved", "lead")).toEqual({ close: true, closeBlocked: null, return: true, reopen: false });
-    expect(reviewButtons(pm("closed"), "resolved", "lead")).toEqual({ close: false, closeBlocked: null, return: false, reopen: true });
-    for (const status of ["pending", "changes_requested", "not_ended"] as const) {
-      expect(reviewButtons(pm(status), "resolved", "lead")).toEqual({ close: false, closeBlocked: null, return: false, reopen: false });
-    }
-    for (const status of ["in_review", "closed"] as const) {
-      expect(Object.values(reviewButtons(pm(status), "resolved", "sre")).some(Boolean)).toBe(false);
-    }
-  });
+  const none = { close: false, return: false, reopen: false, waive: false, require: false };
 
-  it("incident không resolved (failed / expired…): trả lại được, Đóng bị khoá kèm lý do", () => {
-    const b = reviewButtons(pm("in_review"), "failed", "lead");
-    expect(b.return).toBe(true);
-    expect(b.closeBlocked).toContain("resolved");
+  it("chỉ Team Lead thấy nút; đóng / trả lại khi chờ review, mở lại khi đã đóng; đóng sớm / yêu cầu khi chưa có bản", () => {
+    expect(reviewButtons(pm("in_review"), "lead")).toEqual({ ...none, close: true, return: true });
+    expect(reviewButtons(pm("closed"), "lead")).toEqual({ ...none, reopen: true });
+    expect(reviewButtons(pm("pending"), "lead")).toEqual({ ...none, waive: true });
+    expect(reviewButtons(pm("not_required"), "lead")).toEqual({ ...none, require: true });
+    for (const status of ["changes_requested", "not_ended"] as const) {
+      expect(reviewButtons(pm(status), "lead")).toEqual(none);
+    }
+    for (const status of ["in_review", "closed", "pending", "not_required"] as const) {
+      expect(Object.values(reviewButtons(pm(status), "sre")).some(Boolean)).toBe(false);
+    }
   });
 
   it("lần review cuối, theo loại thao tác", () => {
@@ -263,11 +294,30 @@ describe("mock review: đóng / trả lại / mở lại", () => {
     expect(code(() => review(ENDED, "return", cur.revision, "   "))).toBe("422 VALIDATION_ERROR");
     expect(code(() => review(ENDED, "reopen", cur.revision, "x".repeat(REVIEW_REASON_MAX + 1)))).toBe("422 VALIDATION_ERROR");
     expect(code(() => review("inc-khong-co", "close", 1))).toBe("404 NOT_FOUND");
-    expect(code(() => review(EXPIRED, "close", 2))).toBe("409 INCIDENT_NOT_RESOLVED");
+    expect(code(() => review(EXPIRED, "close", 2))).toBe("409 INVALID_REVIEW_TRANSITION"); // v2.39: hết chặn theo status, chờ SRE sửa
+    expect(code(() => review(EXPIRED, "waive", 2, "x"))).toBe("409 INVALID_REVIEW_TRANSITION"); // đã có bản: dùng Duyệt & đóng
     expect(code(() => review(EXPIRED, "return", 2, "lần 2"))).toBe("409 INVALID_REVIEW_TRANSITION");
     expect(code(() => review(ENDED, "reopen", cur.revision, "x"))).toBe("409 INVALID_REVIEW_TRANSITION"); // đang chờ review
     expect(code(() => review(ENDED, "close", cur.revision - 1))).toBe("409 REVIEW_CONFLICT");
     expect(mockGetPostMortem(ENDED).review_status).toBe("in_review"); // không đổi gì
+  });
+
+  it("v2.39: đóng sớm incident cần post-mortem, yêu cầu viết cho incident không cần", () => {
+    const LONG_SEV0 = "inc-a1c0de0006"; // SEV0 kéo dài 25 phút: cần
+    const SHORT_SEV0 = "inc-a1c0de0001"; // SEV0 3 phút, không HITL: không cần
+    setMockActor(lead);
+    expect(mockGetPostMortem(LONG_SEV0)).toMatchObject({ review_status: "pending", required_reason: expect.stringContaining("SEV0 kéo dài 25 phút") });
+    expect(mockGetPostMortem(SHORT_SEV0)).toMatchObject({ review_status: "not_required", required_reason: null });
+    expect(code(() => review(LONG_SEV0, "waive", 0))).toBe("422 VALIDATION_ERROR");
+    expect(code(() => review(SHORT_SEV0, "waive", 0, "x"))).toBe("409 INVALID_REVIEW_TRANSITION");
+    const waived = review(LONG_SEV0, "waive", 0, "Đã rõ nguyên nhân");
+    expect(waived).toMatchObject({ review_status: "not_required", status: "draft" });
+    expect(waived.reviews.at(-1)).toMatchObject({ action: "waive", revision: null, actor: "lead1" });
+    expect(review(SHORT_SEV0, "require", 0, "Lặp lại nhiều lần").review_status).toBe("pending");
+    expect(kinds(LONG_SEV0).at(-1)).toBe("review_waived");
+    expect(kinds(SHORT_SEV0).at(-1)).toBe("review_required");
+    setMockActor(sre);
+    expect(code(() => review(SHORT_SEV0, "waive", 0, "x"))).toBe("403 ROLE_FORBIDDEN");
   });
 
   it("gõ /409 trong lý do mô phỏng SRE vừa lưu: 409 REVIEW_CONFLICT, revision tăng", () => {

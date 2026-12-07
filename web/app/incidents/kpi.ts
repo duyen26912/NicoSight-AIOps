@@ -22,9 +22,11 @@ export function computeKpis(incidents: (Incident & { review_status?: ReviewStatu
     services,
     resolvedToday: incidents.filter((i) => i.status === "resolved" && isToday(i.resolved_at, now)).length,
     failed: incidents.filter((i) => i.status === "failed").length,
-    /** "Chờ post-mortem": SRE chưa lưu (pending) + bị Team Lead trả lại (changes_requested). */
+    /** "Cần post-mortem" (v2.39): luật / Team Lead bắt buộc mà SRE chưa lưu (pending) + bị trả lại (changes_requested). */
     postmortemDue: review("pending") + changesRequested,
     changesRequested,
+    /** Incident đã kết thúc không cần post-mortem (luật mặc định hoặc Team Lead đóng sớm). */
+    notRequired: review("not_required"),
     /** "Chờ review": SRE đã lưu, chờ Team Lead đóng / trả lại. */
     inReview: review("in_review"),
   };

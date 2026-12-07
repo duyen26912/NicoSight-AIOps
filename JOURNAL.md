@@ -129,6 +129,18 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **07/12 — PRD v2.39: không phải incident nào cũng cần post-mortem (F8):**
+  - Vấn đề: incident đã kết thúc nào cũng vào `pending` ("Chờ post-mortem"), chỉ ra được bằng SRE viết + Team Lead
+    đóng, không có đường đóng thẳng. Production 156/156 incident nợ post-mortem; incident `failed` / `rejected` /
+    `expired` còn không đóng được (`close` đòi `resolved`).
+  - Đo trước khi chọn luật (chỉ đọc Postgres hai server): luật đầu tiên "tự resolved, không HITL, nhẹ hơn SEV1 thì không
+    cần" chỉ cho 13% không cần ở production (21/156) vì 117/156 incident là SEV0 tự hết dưới 5 phút. Chốt luật cần
+    post-mortem = HITL, hoặc kết thúc không êm, hoặc SEV0 / SEV1 kéo dài ≥ 15 phút: production 9/156 cần (94% không
+    cần), testing 12/79 (85%, testing có nhiều lần thử HITL).
+  - Team Lead luôn đóng sớm được (`waive`, kể cả incident luật bắt buộc) hoặc yêu cầu viết (`require`), bắt buộc lý do,
+    lưu như một dòng review `revision` NULL (migration 014, chỉ thêm). `review_status` vẫn không lưu, thêm
+    `not_required`. Bỏ chặn `close` theo `resolved`. Web: danh sách chỉ hiện badge khi đã có bản (Đã ghi / Cần sửa /
+    Đã duyệt), thẻ "Cần post-mortem", lọc "Không cần post-mortem".
 - **07/12 — G6-17 phần 2, 7 (B, I, H): kết quả Verifier lưu có cấu trúc, trace đọc được, chat neo cửa sổ incident:**
   - B: `RCAResult.verification` (id giữ / bỏ kèm lý do missing / out_of_window và phạm vi kết luận / ruled_out, nguồn
     được tính, cạnh path bị bác, `rule_reason`), điền ở finalize; chỉ lưu thêm, không đổi quyết định (test RCA giống

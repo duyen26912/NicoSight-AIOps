@@ -1,4 +1,4 @@
-// 6 thẻ thống kê đầu màn danh sách incident (MVP-11 v1_2; G6-10 thêm "Chờ post-mortem" + "Chờ review"). Mọi số tính
+// 6 thẻ thống kê đầu màn danh sách incident (MVP-11 v1_2; G6-10 thêm "Chờ post-mortem" + "Chờ review"; v2.39: "Cần post-mortem"). Mọi số tính
 // từ GET /incidents đã tải sẵn (kpi.ts), không gọi thêm API và không có số ước lượng (uptime / SLA / AC@1 không có
 // trong backend nên không hiện). Giao diện dùng StatCard chung (cùng Tổng quan / Chaos).
 import { ActivityIcon, CircleCheckIcon, EyeIcon, FileClockIcon, FilePenLineIcon, LayersIcon } from "lucide-react";
@@ -46,13 +46,17 @@ export function KpiCards({ incidents, loading = incidents === null }: { incident
         footnote={k ? (k.failed ? `${k.failed} incident thất bại cần xem lại` : "Không có incident thất bại") : undefined}
       />
       <StatCard
-        label="Chờ post-mortem"
+        label="Cần post-mortem"
         icon={FilePenLineIcon}
         tone="neutral"
         loading={loading && !k}
         value={k?.postmortemDue ?? "—"}
         footnote={
-          k ? (k.changesRequested ? `${k.changesRequested} bị trả lại, cần sửa` : k.postmortemDue ? "SRE chưa lưu post-mortem" : "Không có post-mortem nào còn nợ") : undefined
+          k
+            ? k.changesRequested
+              ? `${k.changesRequested} bị trả lại, cần sửa`
+              : `${k.notRequired} incident đã kết thúc không cần post-mortem`
+            : undefined
         }
       />
       <StatCard

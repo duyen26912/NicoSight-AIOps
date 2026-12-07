@@ -43,13 +43,15 @@ export const PROPOSAL_STATUS_VI: Record<ProposalStatus, string> = {
   escalated: "Chuyển cấp trên",
 };
 
-/** Trạng thái review post-mortem sau sự cố (G6-9, src/models/postmortem.py): trục riêng, không thay trạng thái incident. */
+/** Trạng thái review post-mortem sau sự cố (G6-9, src/models/postmortem.py): trục riêng, không thay trạng thái incident.
+ * v2.39: nhãn nói về bản post-mortem (đã ghi / cần sửa / đã duyệt), danh sách chỉ hiện badge khi đã có bản ghi. */
 export const REVIEW_STATUS_VI: Record<ReviewStatus, string> = {
   not_ended: "Chưa kết thúc",
-  pending: "Chờ post-mortem",
-  in_review: "Chờ review",
-  changes_requested: "Cần sửa",
-  closed: "Đã đóng",
+  pending: "Cần post-mortem",
+  not_required: "Không cần post-mortem",
+  in_review: "Đã ghi post-mortem",
+  changes_requested: "Post-mortem cần sửa",
+  closed: "Post-mortem đã duyệt",
 };
 
 /**

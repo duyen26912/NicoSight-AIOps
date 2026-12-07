@@ -18,6 +18,9 @@
   bằng `derive_review_status` (hàm thuần) từ trạng thái incident + revision mới nhất + lần review cuối. Vai trò kiểm
   ở đây (không chỉ ở route); mọi kết quả có audit `postmortem.review`. Đóng rồi thì `save` bị chặn
   (409 `POSTMORTEM_CLOSED`). Lưu / review ghi mốc timeline (`postmortem_saved`, `review_*`) và phát `incident.updated`.
+- Không phải incident nào cũng cần post-mortem (PRD v2.39): `postmortem_requirement` (hàm thuần trên incident) quyết
+  định mặc định `pending` hay `not_required`; Team Lead `waive` (đóng không cần post-mortem) / `require` (yêu cầu
+  viết) khi chưa có revision, lưu như một dòng review có `revision` NULL (migration 014).
 """
 
 from __future__ import annotations
@@ -27,12 +30,12 @@ import re
 import threading
 from collections.abc import Callable, Iterable
 from contextlib import nullcontext
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from psycopg.types.json import Jsonb
 
 from src.models.audit import ACTION_INCIDENT_VIEW, AuditRecord, concerns_incident
-from src.models.incident import Incident, IncidentDetail
+from src.models.incident import Incident, IncidentDetail, sev_label
 from src.models.postmortem import (
     ENDED_STATUSES,
     PostMortem,
@@ -273,27 +276,56 @@ def memory_leaks(sections: PostMortemSections, memory: PostMortemMemory | None) 
 
 
 # ---------------- review sau sự cố (G6-9) ----------------
-# Trạng thái review phải có để làm từng thao tác (ngoài ra: đóng cần incident `resolved` và đã có revision).
-REVIEW_FROM: dict[str, ReviewStatus] = {"close": "in_review", "return": "in_review", "reopen": "closed"}
-REVIEW_TIMELINE_KIND = {"close": "review_closed", "return": "review_returned", "reopen": "review_reopened"}
-REVIEW_VERB_VI = {"close": "đóng", "return": "trả lại", "reopen": "mở lại"}
+# Trạng thái review phải có để làm từng thao tác. `waive` / `require` chỉ khi chưa có revision (pending / not_required).
+REVIEW_FROM: dict[str, ReviewStatus] = {"close": "in_review", "return": "in_review", "reopen": "closed",
+                                        "waive": "pending", "require": "not_required"}
+REVIEW_TIMELINE_KIND = {"close": "review_closed", "return": "review_returned", "reopen": "review_reopened",
+                        "waive": "review_waived", "require": "review_required"}
+REVIEW_VERB_VI = {"close": "đóng", "return": "trả lại", "reopen": "mở lại", "waive": "đóng không cần post-mortem",
+                  "require": "yêu cầu post-mortem"}
 REVIEW_STATUS_VI: dict[str, str] = {
     "not_ended": "incident chưa kết thúc",
     "pending": "chờ SRE viết post-mortem",
+    "not_required": "không cần post-mortem",
     "in_review": "chờ Team Lead review",
     "changes_requested": "đã trả lại, chờ SRE sửa",
     "closed": "đã đóng",
 }
 
 
+# PRD v2.39: incident cần post-mortem khi một trong các điều kiện dưới đây đúng; còn lại mặc định `not_required`.
+POSTMORTEM_SEVERITIES = frozenset({"critical", "error"})  # SEV0, SEV1
+POSTMORTEM_MIN_DURATION = timedelta(minutes=15)
+
+
+def postmortem_requirement(inc: Incident) -> str | None:
+    """Hàm thuần: lý do incident (đã kết thúc) cần post-mortem, None = không bắt buộc. Có người ra quyết định thay đổi
+    hệ thống (HITL) hoặc kết thúc không êm thì luôn cần; incident tự hết chỉ cần khi nặng (SEV0 / SEV1) VÀ kéo dài,
+    vì alert nặng tự hết sau vài phút (đa số incident thật) không có gì để rút kinh nghiệm."""
+    if inc.status in ENDED_STATUSES - {"resolved"}:
+        return f"Incident kết thúc ở trạng thái {inc.status} ({STATUS_VI[inc.status]})"
+    if any(e.kind == "proposal_submitted" for e in inc.timeline):
+        return "Có đề xuất khắc phục đã gửi Team Lead duyệt (HITL)"
+    if inc.severity in POSTMORTEM_SEVERITIES and inc.resolved_at is not None:
+        duration = inc.resolved_at - inc.opened_at
+        if duration >= POSTMORTEM_MIN_DURATION:
+            minutes = int(duration.total_seconds() // 60)
+            return f"{sev_label(inc.severity)} kéo dài {minutes} phút (≥ {POSTMORTEM_MIN_DURATION.seconds // 60} phút)"
+    return None
+
+
 def derive_review_status(incident_status: str, latest_revision: int, last_action: str | None = None,
-                         last_action_revision: int | None = None) -> ReviewStatus:
-    """Hàm thuần: `review_status` từ trạng thái incident, revision mới nhất (0 = chưa lưu) và lần review cuối
-    (`action`, `revision` lúc review; None = chưa review)."""
+                         last_action_revision: int | None = None, *, required: bool = True) -> ReviewStatus:
+    """Hàm thuần: `review_status` từ trạng thái incident, revision mới nhất (0 = chưa lưu), lần review cuối
+    (`action`, `revision` lúc review; None = chưa review) và luật có bắt buộc post-mortem không (`required`)."""
     if incident_status not in ENDED_STATUSES:
         return "not_ended"
     if latest_revision <= 0:
-        return "pending"
+        if last_action == "waive":
+            return "not_required"
+        if last_action == "require":
+            return "pending"
+        return "pending" if required else "not_required"
     if last_action == "close":
         return "closed"
     if last_action == "return" and latest_revision <= (last_action_revision or 0):
@@ -301,10 +333,10 @@ def derive_review_status(incident_status: str, latest_revision: int, last_action
     return "in_review"  # chưa review, review cuối là mở lại, hoặc trả lại nhưng SRE đã lưu revision mới hơn
 
 
-def _status_of(incident_status: str, latest_revision: int, reviews: list[PostMortemReview]) -> ReviewStatus:
+def _status_of(inc: Incident, latest_revision: int, reviews: list[PostMortemReview]) -> ReviewStatus:
     last = reviews[-1] if reviews else None
-    return derive_review_status(incident_status, latest_revision, last.action if last else None,
-                                last.revision if last else None)
+    return derive_review_status(inc.status, latest_revision, last.action if last else None,
+                                last.revision if last else None, required=postmortem_requirement(inc) is not None)
 
 
 # ---------------- lưu ----------------
@@ -364,8 +396,8 @@ class PostMortemService:
             with self.database.transaction() as conn:
                 latest, reviews = self._latest(conn, incident_id), self._reviews(conn, incident_id)
         pm = latest or self.draft(inc)
-        pm.review_status = _status_of(inc.status, latest.revision if latest else 0, reviews)
-        pm.reviews = reviews
+        pm.review_status = _status_of(inc, latest.revision if latest else 0, reviews)
+        pm.reviews, pm.required_reason = reviews, postmortem_requirement(inc)
         return pm
 
     def review_statuses(self, incidents: Iterable[Incident]) -> dict[str, ReviewStatus]:
@@ -391,7 +423,8 @@ class PostMortemService:
                     (ended,),
                 ).fetchall()
             facts = {r[0]: (r[1], r[2], r[3]) for r in rows}
-        return {i.id: derive_review_status(i.status, *facts.get(i.id, (0, None, None))) for i in incs}
+        return {i.id: derive_review_status(i.status, *facts.get(i.id, (0, None, None)),
+                                           required=postmortem_requirement(i) is not None) for i in incs}
 
     def saved(self, incident_id: str) -> PostMortem | None:
         """Revision SRE đã lưu gần nhất, None nếu chưa lưu. Không dựng bản nháp (không đọc audit): cho chat tra nhiều
@@ -421,7 +454,7 @@ class PostMortemService:
                 latest = self._latest(conn, incident_id)
                 current = latest.revision if latest else 0
                 reviews = self._reviews(conn, incident_id)
-                if _status_of(inc.status, current, reviews) == "closed":
+                if _status_of(inc, current, reviews) == "closed":
                     raise PostMortemError(409, "POSTMORTEM_CLOSED",
                                           "Post-mortem đã được Team Lead đóng review; muốn sửa thì Team Lead mở lại")
                 if body.base_revision != current:
@@ -454,29 +487,28 @@ class PostMortemService:
             }, role=role)
             self.incidents.add_timeline(incident_id, "postmortem_saved",
                                         f"{actor} lưu post-mortem revision {pm.revision}")
-        pm.review_status = _status_of(inc.status, pm.revision, reviews)
-        pm.reviews = reviews
+        pm.review_status = _status_of(inc, pm.revision, reviews)
+        pm.reviews, pm.required_reason = reviews, postmortem_requirement(inc)
         return pm
 
     # ---- review sau sự cố (G6-9) ----
     def review(self, incident_id: str, req: ReviewRequest, actor: str, role: str | None) -> PostMortem:
-        """Chỉ Team Lead: đóng / trả lại / mở lại. Lỗi: 403 ROLE_FORBIDDEN, 404, 409 INCIDENT_NOT_RESOLVED (đóng khi
-        incident không `resolved`) / POSTMORTEM_NOT_SAVED (đóng khi chưa có revision) / INVALID_REVIEW_TRANSITION /
-        REVIEW_CONFLICT (`revision` khác revision mới nhất). Mọi kết quả có audit `postmortem.review`."""
+        """Chỉ Team Lead: đóng / trả lại / mở lại; v2.39: `waive` (đóng không cần post-mortem) / `require` (yêu cầu viết)
+        khi chưa có revision. Lỗi: 403 ROLE_FORBIDDEN, 404, 409 INCIDENT_NOT_ENDED / POSTMORTEM_NOT_SAVED (đóng khi
+        chưa có revision) / INVALID_REVIEW_TRANSITION / REVIEW_CONFLICT (`revision` khác revision mới nhất). Mọi kết
+        quả có audit `postmortem.review`. v2.39 bỏ 409 INCIDENT_NOT_RESOLVED: incident failed / rejected / expired luôn
+        cần post-mortem nên phải đóng được."""
         tx, mem = self._write_tx()
         with tx as conn, mem:
             try:
                 if role != "lead":
                     raise PostMortemError(403, "ROLE_FORBIDDEN", "Chỉ Team Lead được review post-mortem")
-                inc = self._incident(incident_id)
+                inc = self._ended_incident(incident_id)
                 latest = self._latest(conn, incident_id)
                 current = latest.revision if latest else 0
                 reviews = self._reviews(conn, incident_id)
-                status = _status_of(inc.status, current, reviews)
+                status = _status_of(inc, current, reviews)
                 verb = REVIEW_VERB_VI[req.action]
-                if req.action == "close" and inc.status != "resolved":
-                    raise PostMortemError(409, "INCIDENT_NOT_RESOLVED",
-                                          f"Incident đang ở trạng thái {inc.status}, chỉ đóng review khi đã resolved")
                 if req.action == "close" and latest is None:
                     raise PostMortemError(409, "POSTMORTEM_NOT_SAVED",
                                           "Chưa có post-mortem nào được SRE lưu, chưa đóng review được")
@@ -487,7 +519,8 @@ class PostMortemService:
                     raise PostMortemError(409, "REVIEW_CONFLICT",
                                           f"Post-mortem đã có revision {current} (đang xem {req.revision}); "
                                           "tải lại rồi review")
-                rv = PostMortemReview(seq=len(reviews) + 1, action=req.action, revision=current, reason=req.reason,
+                rv = PostMortemReview(seq=len(reviews) + 1, action=req.action,
+                                      revision=current if current > 0 else None, reason=req.reason,
                                       actor=actor, at=self._clock())
                 self._append_review(conn, incident_id, rv)
             except PostMortemError as e:
@@ -497,7 +530,7 @@ class PostMortemService:
                 e.audited = True
                 raise
             reviews.append(rv)
-            new_status = _status_of(inc.status, current, reviews)
+            new_status = _status_of(inc, current, reviews)
             self.audit.append(actor, ACTION_REVIEW, incident_id, "ok", {
                 "incident_id": incident_id,
                 "action": rv.action,
@@ -506,13 +539,14 @@ class PostMortemService:
                 "reason": rv.reason,
                 "review_status": new_status,
             }, role=role)
-            message = f"{actor} {verb} review post-mortem (revision {rv.revision})"
+            message = (f"{actor} {verb} review post-mortem (revision {rv.revision})" if rv.revision
+                       else f"{actor} {verb}")
             if rv.reason:
                 message += f": {' '.join(rv.reason.split())[:200]}"
             self.incidents.add_timeline(incident_id, REVIEW_TIMELINE_KIND[rv.action], message)
-        assert latest is not None  # trả lại / đóng cần in_review, mở lại cần closed: đều đã có revision
-        latest.review_status, latest.reviews = new_status, reviews
-        return latest
+        pm = latest or self.draft(inc)  # waive / require: chưa có revision, trả bản nháp như GET
+        pm.review_status, pm.reviews, pm.required_reason = new_status, reviews, postmortem_requirement(inc)
+        return pm
 
     # ---- kho: conn None = bộ nhớ (người gọi giữ memory.lock) ----
     def _latest(self, conn, incident_id: str) -> PostMortem | None:

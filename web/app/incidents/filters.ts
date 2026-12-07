@@ -38,7 +38,7 @@ export type CommanderFilter = keyof typeof COMMANDER_FILTERS;
 
 /** G6-10: lọc theo review post-mortem (`?review=`), chỉ các trạng thái của incident đã kết thúc. Trục riêng với `status`. */
 export type ReviewFilter = Exclude<ReviewStatus, "not_ended">;
-export const REVIEW_ORDER: ReviewFilter[] = ["pending", "in_review", "changes_requested", "closed"];
+export const REVIEW_ORDER: ReviewFilter[] = ["pending", "not_required", "in_review", "changes_requested", "closed"];
 
 export interface Filters {
   q: string;

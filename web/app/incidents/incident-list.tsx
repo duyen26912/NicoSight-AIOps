@@ -2,7 +2,8 @@
 
 // Màn danh sách incident (MVP-11): thẻ thống kê + bộ lọc (wireframe §2.3, giữ trên URL) + bảng incident
 // mới nhất trước, tự làm mới mỗi 3 giây. Badge / nhãn / định dạng giờ dùng chung (components/incident-*).
-// G6-10: incident đã kết thúc có thêm badge review post-mortem dưới trạng thái (Chờ post-mortem / Chờ review / …).
+// G6-10: incident đã kết thúc có thêm badge review post-mortem dưới trạng thái. v2.39: chỉ khi đã có bản post-mortem
+// (Đã ghi / Cần sửa / Đã duyệt); incident cần nhưng chưa viết thì xem ở thẻ "Cần post-mortem" và bộ lọc Post-mortem.
 import { CloudOffIcon, RefreshCwIcon, SearchXIcon, ShieldCheckIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -21,13 +22,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { MetaLine, UpdateStatus } from "@/components/update-status";
 import { useAuth } from "@/lib/auth";
-import type { Incident, IncidentListItem } from "@/lib/types";
+import type { Incident, IncidentListItem, ReviewStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { FILTER_GRID, FilterBar, IncidentSearch } from "./filter-bar";
 import { applyFilters, hasActiveFilters, serviceOptions, useFilters } from "./filters";
 import { KpiCards } from "./kpi-cards";
 import { useIncidents } from "./use-incidents";
+
+/** v2.39: badge review ở danh sách chỉ khi đã có bản post-mortem. */
+const LIST_REVIEW_BADGES: ReadonlySet<ReviewStatus> = new Set(["in_review", "changes_requested", "closed"]);
 
 const COLUMNS = 8;
 /** Số incident mỗi trang. */
@@ -211,7 +215,7 @@ function IncidentRow({ inc, onOpen }: { inc: IncidentListItem; onOpen: () => voi
       <TableCell>
         <div className="flex flex-col items-start gap-1">
           <StatusBadge status={inc.status} needsHuman={needsHumanAction(inc)} />
-          <ReviewStatusBadge status={inc.review_status} />
+          {inc.review_status && LIST_REVIEW_BADGES.has(inc.review_status) ? <ReviewStatusBadge status={inc.review_status} /> : null}
         </div>
       </TableCell>
       <TableCell className="whitespace-nowrap">

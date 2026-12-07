@@ -19,5 +19,6 @@
     "remediation": "effective"
   },
   "review_status": "in_review",
+  "required_reason": null,
   "reviews": []
 }
