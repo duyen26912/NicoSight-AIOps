@@ -263,6 +263,13 @@ class ProposalService:
         self.expire_due()
         return self.store.get(proposal_id)
 
+    def list_submitted(self, limit: int = 500) -> list[Proposal]:
+        """Trang Phê duyệt: đề xuất đã (từng) gửi duyệt, gửi gần nhất trước. Bản nháp không tính. Chạy `expire_due`
+        trước nên đề xuất quá hạn đọc ra đúng là `expired` (và phát sự kiện)."""
+        self.expire_due()
+        items = [p for p in self.store.all() if p.submitted_at is not None]
+        return sorted(items, key=lambda p: p.submitted_at, reverse=True)[: max(0, limit)]
+
     def list_for_incident(self, incident_id: str) -> list[Proposal]:
         self.expire_due()
         items = [p for p in self.store.all() if p.incident_id == incident_id]

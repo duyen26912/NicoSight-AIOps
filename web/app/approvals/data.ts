@@ -1,24 +1,7 @@
 // Dữ liệu trang Phê duyệt (G5-41): phần thuần, có unit test. Chỉ dùng trường API có thật.
-// Backend không có API liệt kê đề xuất: mã đề xuất lấy từ GET /audit, nội dung từ GET /proposals/{id} (approvals-api.ts).
+// Đề xuất lấy từ GET /proposals, incident từ GET /incidents (approvals-api.ts).
 import { fold } from "@/components/command-search";
-import type { AuditRecord, BlastRadius, Incident, Proposal, ProposalStatus, Severity } from "@/lib/types";
-
-// ---------- mã đề xuất từ audit ----------
-
-/** Bản ghi audit cho thấy một đề xuất đã (hoặc từng) được gửi duyệt. Bản nháp (proposal.create) không tính. */
-const SUBMITTED_ACTIONS = new Set(["proposal.submit", "proposal.approve", "proposal.reject", "proposal.expire", "executor.run"]);
-
-/** Mã đề xuất → id bản ghi audit mới nhất của nó. Số này đổi = đề xuất có sự kiện mới, cần đọc lại. */
-export function proposalRefs(records: readonly AuditRecord[]): Map<string, number> {
-  const known = new Set<string>();
-  const latest = new Map<string, number>();
-  for (const r of records) {
-    if (!r.target?.startsWith("p_")) continue;
-    latest.set(r.target, Math.max(r.id, latest.get(r.target) ?? 0));
-    if (SUBMITTED_ACTIONS.has(r.action)) known.add(r.target);
-  }
-  return new Map([...latest].filter(([id]) => known.has(id)));
-}
+import type { BlastRadius, Incident, Proposal, ProposalStatus, Severity } from "@/lib/types";
 
 // ---------- tab và trạng thái ----------
 

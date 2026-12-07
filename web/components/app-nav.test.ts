@@ -1,7 +1,7 @@
 // Menu sidebar (G5-40): nhóm, mục Phê duyệt và cách sáng mục đang mở.
 import { describe, expect, it } from "vitest";
 
-import { APPROVALS_HREF, isNavActive, NAV, NAV_GROUPS } from "./app-nav";
+import { APPROVALS_HREF, isNavActive, NAV, NAV_GROUPS, visibleFor } from "./app-nav";
 
 const q = (s: string) => new URLSearchParams(s);
 
@@ -31,5 +31,15 @@ describe("isNavActive", () => {
     expect(isNavActive("/incidents", "/incidents", null)).toBe(true);
     expect(isNavActive(APPROVALS_HREF, "/incidents", null)).toBe(false);
     expect(isNavActive("/audit", "/auditx", q(""))).toBe(false);
+  });
+});
+
+describe("visibleFor", () => {
+  const approvals = NAV.find((n) => n.href === APPROVALS_HREF)!;
+  it("Phê duyệt chỉ Team Lead thấy; mục khác mọi vai trò", () => {
+    expect(visibleFor(approvals, "lead")).toBe(true);
+    expect(visibleFor(approvals, "sre")).toBe(false);
+    expect(visibleFor(approvals, null)).toBe(false);
+    expect(NAV.filter((n) => n.href !== APPROVALS_HREF).every((n) => visibleFor(n, "sre"))).toBe(true);
   });
 });

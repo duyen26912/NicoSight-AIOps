@@ -26,6 +26,7 @@ import { MetaLine, UpdateStatus } from "@/components/update-status";
 import { blastSummary } from "@/lib/blast";
 import { cn } from "@/lib/utils";
 
+import { PROPOSALS_LIMIT } from "./approvals-api";
 import { DecisionBadge, ImpactBadge } from "./badges";
 import {
   applyFilters,
@@ -96,13 +97,10 @@ export function ApprovalList() {
         />
       ) : null}
 
-      {data && (data.failed > 0 || data.truncated) ? (
+      {data?.truncated ? (
         <p role="status" className="flex items-start gap-2 text-sm text-warning">
           <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
-          <span>
-            {data.failed > 0 ? `Không tải được ${data.failed} đề xuất, danh sách có thể thiếu. ` : null}
-            {data.truncated ? "Danh sách dựng từ 1000 bản ghi audit mới nhất, đề xuất cũ hơn không hiện ở đây." : null}
-          </span>
+          <span>Chỉ hiện {PROPOSALS_LIMIT.toLocaleString("vi-VN")} đề xuất gửi gần nhất, đề xuất cũ hơn không có ở đây.</span>
         </p>
       ) : null}
 

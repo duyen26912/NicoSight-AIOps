@@ -1,8 +1,8 @@
 // Phần thuần của Global Search (Command Palette): danh sách trang, kết quả sự cố / dịch vụ và cách lọc theo từ khoá.
 // Chỉ đọc dữ liệu đã có ở client (menu + GET /incidents mà khung ứng dụng đang poll), không gọi thêm API.
-import { APPROVALS_HREF, NAV } from "@/components/app-nav";
+import { APPROVALS_HREF, NAV, visibleFor } from "@/components/app-nav";
 import { incidentSummary } from "@/components/incident-display";
-import type { Incident } from "@/lib/types";
+import type { Incident, Role } from "@/lib/types";
 
 export interface PageEntry {
   id: string;
@@ -31,9 +31,9 @@ const PAGE_KEYWORDS: Record<string, string> = {
   "/settings": "settings cai dat giao dien",
 };
 
-/** Mọi trang có thật trong menu (kể cả "Phê duyệt"), theo thứ tự sidebar. */
-export function pageEntries(): PageEntry[] {
-  return NAV.map((n) => ({
+/** Mọi trang có thật trong menu mà vai trò này thấy (vd. "Phê duyệt" chỉ Team Lead), theo thứ tự sidebar. */
+export function pageEntries(role: Role | null | undefined): PageEntry[] {
+  return NAV.filter((n) => visibleFor(n, role)).map((n) => ({
     id: n.href === APPROVALS_HREF ? "page:approvals" : `page:${n.href}`,
     label: n.label,
     href: n.href,

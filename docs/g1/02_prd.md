@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.39 | Ngày cập nhật | 07/12/2026 |
+| Phiên bản | v2.40 | Ngày cập nhật | 07/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -753,6 +753,7 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `GET` · `PUT /incidents/{id}/postmortem` | SRE (PUT), cả hai (GET) | Lấy post-mortem tự sinh (4 phần Markdown); SRE sửa trước khi lưu, mỗi lần lưu là một revision, có audit |
 | `POST /incidents/{id}/postmortem/review` | Team Lead | (v2.37, [F8](#f8)) Review sau sự cố: đóng / trả lại / mở lại post-mortem; trả lại và mở lại bắt buộc lý do; có audit `postmortem.review` cả khi bị chặn |
 | `POST /incidents/{id}/proposals` | SRE | Tự tạo đề xuất từ allowlist; trả dry-run, rollback, blast radius |
+| `GET /proposals?limit=500` | SRE, Team Lead | (v2.40) Trang Phê duyệt: đề xuất đã (từng) gửi duyệt, mọi trạng thái trừ `draft`, gửi gần nhất trước (`limit` 1–1.000); chạy luật hết hạn trước khi trả; route đọc, không ghi audit |
 | `POST /proposals/{id}/submit` | SRE là IC | Gửi duyệt, người gọi trở thành requester; chưa có IC thì người gọi tự thành IC |
 | `POST /proposals/{id}/approve` · `/reject` | Team Lead | Duyệt (kiểm tra lại rồi thực thi) hoặc từ chối kèm lý do |
 | `GET /audit` | SRE, Team Lead | Audit log chỉ đọc, kèm kết quả kiểm tra hash chain; `?incident_id=` chỉ lấy bản ghi của một incident (ai đã xem, gửi duyệt, duyệt, thực thi) |
@@ -1192,4 +1193,5 @@ gantt
 | 06/12/2026 | 2.37 | F8, API (8.3): thêm trạng thái review sau sự cố `review_status` (trục riêng, tính lúc đọc) và `POST /incidents/{id}/postmortem/review` để Team Lead đóng / trả lại / mở lại post-mortem; đóng thì khóa post-mortem (`PUT` → 409 `POSTMORTEM_CLOSED`); `GET /incidents` và `GET /incidents/{id}` trả thêm `review_status`; migration 012 `postmortem_reviews` (chỉ thêm). Lý do: `status` chỉ mô tả vận hành, incident thành `resolved` khi alert hết hoặc đề xuất đã chạy, còn việc của người sau đó (viết post-mortem, Team Lead review rồi đóng) chưa có gì theo dõi. Không thêm giá trị vào `status` vì nó đang dùng cho gom alert, WebSocket, Slack, MTTR, Track C. Ticket [G6-9](https://app.clickup.com/t/z8rp3fqwcj) (backend), G6-10 (frontend) | Đỗ Minh Hoàng |
 | 07/12/2026 | 2.38 | E.8, API (8.3): lịch sử trợ lý AI lưu lâu dài trong Postgres (bảng `chat_sessions` / `chat_turns`, migration 013), gắn với tài khoản; ngữ cảnh LLM đọc từ đó (6 lượt gần nhất) thay checkpointer trong RAM; `session_id` của người khác / cuộc đã xoá → 404; thêm `GET /chat/sessions`, `GET` / `DELETE /chat/sessions/{id}`; `session_id` phải là 32 ký tự hex. Bỏ `CHAT_MAX_SESSIONS`, `CHAT_SESSION_TTL_MINUTES`. Lý do: ngữ cảnh mất khi restart / deploy mà không báo, lịch sử chỉ ở localStorage trình duyệt, và ai có `session_id` của người khác thì nối tiếp được cuộc đó. Không dùng `PostgresSaver` của langgraph (JOURNAL 07/12). Ticket [G6-12](https://app.clickup.com/t/z8rp3fqwhb) (backend), G6-13 (frontend) | Đỗ Minh Hoàng |
 | 07/12/2026 | 2.39 | F8, API (8.3): không phải incident nào cũng cần post-mortem. Luật cần: HITL (đề xuất đã gửi duyệt), kết thúc `failed` / `rejected` / `expired`, hoặc SEV0 / SEV1 kéo dài ≥ 15 phút; còn lại `review_status = not_required`. Team Lead `waive` (đóng sớm, không cần post-mortem, kể cả incident bắt buộc) / `require` (yêu cầu viết) khi chưa có revision, bắt buộc lý do (migration 014: `postmortem_reviews.revision` NULL cho hai thao tác này). Bỏ `409 INCIDENT_NOT_RESOLVED` (incident failed / rejected / expired không đóng được). Danh sách chỉ hiện badge khi đã có post-mortem. Lý do: 156/156 incident production hiện "Chờ post-mortem", đa số là alert SEV0 tự hết dưới 5 phút; luật mới: 9/156 cần. | Khuất Duy Hiếu |
+| 07/12/2026 | 2.40 | API (8.3), F4 / F7: thêm `GET /proposals` cho trang Phê duyệt (trước đây trang suy mã đề xuất từ 1.000 bản ghi audit mới nhất rồi gọi `GET /proposals/{id}` từng cái: audit nhiều `incident.view` thì đề xuất cũ, kể cả đang chờ duyệt, rơi khỏi danh sách). Backend quét đề xuất quá hạn mỗi 5 giây (`PROPOSAL_EXPIRY_SWEEP_SECONDS`, 0 = tắt): hết hạn 15 phút được ghi `expired` + audit + sự kiện WebSocket ngay cả khi không ai mở incident (trước đây chỉ tính lười lúc có người đọc), nên badge Phê duyệt và tab Chờ phê duyệt đúng realtime. Menu Phê duyệt chỉ hiện cho Team Lead (SRE vẫn mở được bằng link; backend không đổi quyền). | Khuất Duy Hiếu |
 

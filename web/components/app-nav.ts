@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { NAV_VI } from "@/lib/i18n";
+import type { Role } from "@/lib/types";
 
 /** Trang Phê duyệt (mục Phê duyệt, G5-41). */
 export const APPROVALS_HREF = "/approvals";
@@ -24,6 +25,8 @@ export interface NavItem {
   icon: LucideIcon;
   /** openIncidents: số incident đang mở (đỏ); awaitingApproval: số incident chờ duyệt đề xuất. */
   badge?: "openIncidents" | "awaitingApproval";
+  /** Chỉ các vai trò này thấy mục (sidebar + tìm kiếm); bỏ trống = mọi vai trò. Không phải kiểm quyền: backend vẫn kiểm. */
+  roles?: readonly Role[];
 }
 
 export interface NavGroup {
@@ -38,7 +41,8 @@ export const NAV_GROUPS: NavGroup[] = [
     label: NAV_VI.groupOperations,
     items: [
       { href: "/incidents", label: NAV_VI.incidents, icon: TriangleAlertIcon, badge: "openIncidents" },
-      { href: APPROVALS_HREF, label: NAV_VI.approvals, icon: ClipboardCheckIcon, badge: "awaitingApproval" },
+      // Chỉ Team Lead duyệt; SRE theo dõi đề xuất của mình ở trang incident nên không cần mục này.
+      { href: APPROVALS_HREF, label: NAV_VI.approvals, icon: ClipboardCheckIcon, badge: "awaitingApproval", roles: ["lead"] },
       { href: "/agent", label: NAV_VI.agent, icon: BotIcon },
       { href: "/memory", label: NAV_VI.memory, icon: BrainIcon },
     ],
@@ -60,6 +64,10 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+/** Mục hiện cho vai trò này. Chưa biết vai trò (đang tải phiên) → ẩn mục giới hạn vai trò. */
+export const visibleFor = (item: NavItem, role: Role | null | undefined): boolean =>
+  !item.roles || (!!role && item.roles.includes(role));
 
 /** Cài đặt: mở từ menu Tài khoản ở cuối sidebar (không nằm trong nhóm menu). */
 export const SETTINGS_NAV: NavItem = { href: "/settings", label: NAV_VI.settings, icon: SettingsIcon };

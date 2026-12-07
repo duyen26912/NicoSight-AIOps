@@ -1,11 +1,9 @@
-// Trang Phê duyệt (G5-41): gom mã đề xuất từ audit, chia tab, tác động, bộ lọc kết hợp.
+// Trang Phê duyệt (G5-41): chia tab, tác động, bộ lọc kết hợp.
 import { describe, expect, it } from "vitest";
 
-import type { AuditRecord, BlastRadius, Incident, Proposal } from "@/lib/types";
+import type { BlastRadius, Incident, Proposal } from "@/lib/types";
 
-import { applyFilters, approvalRows, countByTab, EMPTY_FILTERS, impactOf, proposalRefs, tabOf } from "./data";
-
-const record = (id: number, action: string, target: string | null) => ({ id, action, target }) as AuditRecord;
+import { applyFilters, approvalRows, countByTab, EMPTY_FILTERS, impactOf, tabOf } from "./data";
 
 const blast = (disruption: BlastRadius["disruption"], services: string[] = []) => ({ disruption, services }) as BlastRadius;
 
@@ -23,19 +21,6 @@ const proposal = (id: string, over: Partial<Proposal> = {}) =>
   }) as Proposal;
 
 const incident = { id: "inc-1", severity: "critical", services: ["checkoutservice"] } as unknown as Incident;
-
-describe("proposalRefs", () => {
-  it("chỉ lấy đề xuất đã gửi duyệt, kèm id bản ghi mới nhất của nó", () => {
-    const refs = proposalRefs([
-      record(5, "proposal.approve", "p_a"),
-      record(4, "proposal.submit", "p_a"),
-      record(3, "proposal.create", "p_draft"),
-      record(2, "incident.view", "inc-1"),
-      record(1, "auth.login", null),
-    ]);
-    expect([...refs]).toEqual([["p_a", 5]]);
-  });
-});
 
 describe("tabOf", () => {
   it("duyệt rồi (kể cả chạy lỗi) vào Đã phê duyệt; nháp và hết hạn không thuộc tab nào", () => {
