@@ -31,7 +31,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
-import { askMotion } from "@/components/ask-bar";
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, dateTimeTitle, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
@@ -588,6 +587,10 @@ export function IncidentDetailView({ id }: { id: string }) {
               ctxError={context.error}
               onProposalChange={onProposalChange}
               onTab={openTab}
+              quickAskHidden={chatOpen}
+              quickAsk={
+                <QuickAsk onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} chatButtonRef={chatButtonRef} />
+              }
             />
           ) : (
             <DetailTabs
@@ -602,18 +605,8 @@ export function IncidentDetailView({ id }: { id: string }) {
             />
           )}
 
-          {/* Ô hỏi nhanh dính đáy màn hình (chế độ NicoSight): nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ
-              trong tầm nhìn khi cuộn. Chế độ này không có nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat).
-              Khung chat đang mở thì hạ xuống và mờ đi, ô cùng kiểu trong khung bật lên (G5-36); vẫn dựng để giữ chữ đang
-              gõ, `inert` để không Tab vào được. Hạ 2rem (= lề dưới của trang) để không kéo dài trang. */}
-          {view === "nico" ? (
-            <div
-              inert={chatOpen}
-              className={cn("sticky bottom-4 z-20 mx-auto mt-auto w-full md:w-3/4", askMotion(!chatOpen, "translate-y-8"))}
-            >
-              <QuickAsk incident={data} onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} chatButtonRef={chatButtonRef} />
-            </div>
-          ) : null}
+          {/* Ô hỏi nhanh (chế độ NicoSight) nằm trong ProgressOverview, thẳng cột nội dung bên phải. Chế độ này không có
+              nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat); khung chat mở thì ô hạ xuống (G5-36). */}
         </main>
 
         {view === "tech" ? (
@@ -634,14 +627,20 @@ export function IncidentDetailView({ id }: { id: string }) {
           // contains: bỏ qua Escape từ hộp thoại render qua portal (xác nhận xoá lịch sử).
           onKeyDown={(e) => e.key === "Escape" && e.currentTarget.contains(e.target as Node) && closeChat()}
           className={cn(
-            "border-l bg-card",
+            "bg-card",
             docked
               ? cn(
-                  "sticky top-(--app-header-height) h-[calc(100dvh-var(--app-header-height))] w-[clamp(22rem,33.33vw,30rem)] shrink-0 self-start overflow-hidden",
-                  chatOpen ? "flex" : "hidden",
+                  // Ghim cột phải: trượt như drawer. Bề rộng chạy 0 ↔ cột chat (nội dung chính co / giãn theo), khung chat
+                  // giữ nguyên bề rộng và bám mép phải (justify-end), phần thừa bị cắt → mép trái trượt vào / ra.
+                  // Không dùng display:none để chuyển động (và ô hỏi bật lên trong khung) chạy được.
+                  "sticky top-(--app-header-height) flex h-[calc(100dvh-var(--app-header-height))] shrink-0 justify-end self-start overflow-clip",
+                  "[--incident-chat-width:clamp(22rem,33.33vw,30rem)] duration-200 ease-out motion-reduce:transition-none",
+                  chatOpen
+                    ? "visible w-(--incident-chat-width) transition-[width]"
+                    : "invisible w-0 transition-[width,visibility]",
                 )
               : cn(
-                  "fixed top-0 right-0 z-40 flex h-dvh w-full shadow-2xl duration-200 sm:w-112",
+                  "fixed top-0 right-0 z-40 flex h-dvh w-full border-l shadow-2xl duration-200 sm:w-112",
                   chatExpanded ? "lg:w-[66.66vw]" : "lg:w-[33.33vw]",
                   chatOpen ? "visible translate-x-0 transition-[translate,width]" : "invisible translate-x-full transition-[translate,visibility,width]",
                 ),
@@ -658,7 +657,7 @@ export function IncidentDetailView({ id }: { id: string }) {
               onToggleExpand={docked ? undefined : () => setChatExpanded((v) => !v)}
               question={chatQuestion}
               open={chatOpen}
-              className="w-full"
+              className={docked ? "w-(--incident-chat-width) shrink-0 border-l" : "w-full"}
             />
           ) : null}
         </div>

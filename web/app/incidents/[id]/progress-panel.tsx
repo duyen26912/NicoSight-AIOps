@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
-import { AskBar } from "@/components/ask-bar";
+import { AskBar, askMotion } from "@/components/ask-bar";
 import { ReviewStatusBadge, SeverityBadge } from "@/components/incident-badges";
 import { CommandBox } from "@/components/command-box";
 import { DateTime } from "@/components/date-time";
@@ -61,7 +61,6 @@ import { EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { firstRun, uncertainLean } from "./evidence-refs";
 import { useNow } from "./hooks";
 import { dryRunWhen, recheckReason, replicaChange, staleDiagnosis } from "./proposal-facts";
-import { chatChips } from "./overview";
 import { reviewStatusOf } from "./postmortem";
 import {
   durationLabel,
@@ -1151,18 +1150,16 @@ function StageCard({
 // ---------------- ô hỏi nhanh ----------------
 
 /**
- * Câu hỏi gửi vào khung Trợ lý AI (cùng phiên chat của incident); chip gợi ý theo trạng thái (`chatChips`). Trang đặt
- * khối này dính đáy màn hình ở chế độ NicoSight; nút "Khung chat" thay cho nút nổi "Hỏi trợ lý AI" ở chế độ đó.
+ * Câu hỏi gửi vào khung Trợ lý AI (cùng phiên chat của incident); không chip gợi ý ở ô nhập (07/12, gợi ý chỉ còn ở
+ * màn trống của khung chat). Nằm dính đáy cột nội dung ở chế độ NicoSight; nút "Khung chat" thay cho nút nổi "Hỏi trợ lý AI" ở chế độ đó.
  * Giao diện là `AskBar`, dùng chung với ô nhập của khung chat (G5-36).
  */
 export function QuickAsk({
-  incident,
   onAsk,
   onOpenChat,
   chatOpen,
   chatButtonRef,
 }: {
-  incident: IncidentDetail;
   onAsk: (q: string) => void;
   onOpenChat: () => void;
   chatOpen: boolean;
@@ -1178,7 +1175,6 @@ export function QuickAsk({
         onAsk(text);
         setQ("");
       }}
-      chips={chatChips(incident).slice(0, 3)}
       chatOpen={chatOpen}
       onToggleChat={onOpenChat}
       chatButtonRef={chatButtonRef}
@@ -1192,6 +1188,8 @@ export function ProgressOverview({
   ctxError = null,
   onProposalChange,
   onTab,
+  quickAsk,
+  quickAskHidden = false,
 }: {
   incident: IncidentDetail;
   ctx: IncidentContext | null;
@@ -1199,6 +1197,10 @@ export function ProgressOverview({
   ctxError?: ApiError | null;
   onProposalChange: (p: Proposal) => void;
   onTab: OnTab;
+  /** Ô hỏi nhanh (QuickAsk) do trang truyền vào: đặt dính đáy, thẳng cột nội dung bên phải. */
+  quickAsk?: ReactNode;
+  /** Khung chat đang mở: ô hạ xuống, mờ đi, `inert` (vẫn dựng để giữ chữ đang gõ). */
+  quickAskHidden?: boolean;
 }) {
   const progress = incidentProgress(incident);
   const state = `${progress.steps.map((s) => s.state).join(",")}|${progress.proposal?.status ?? "-"}`;
@@ -1211,7 +1213,7 @@ export function ProgressOverview({
   const viewing = picked && picked.at === state ? picked.key : home;
   const select = (k: ProgressStepKey) => setPicked(k === home ? null : { key: k, at: state });
   return (
-    <div className="@container space-y-4">
+    <div className="@container flex flex-1 flex-col gap-4">
       <div className="grid items-start gap-4 @[44rem]:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] @[44rem]:gap-6">
         <ProgressCard incident={incident} progress={progress} selected={viewing} onSelect={select} />
         <StageCard
@@ -1226,6 +1228,16 @@ export function ProgressOverview({
           onBack={() => setPicked(null)}
         />
       </div>
+      {/* Ô hỏi nhanh dính đáy màn hình, nằm trong cột nội dung bên phải (lùi đúng 22rem cột tiến trình + 1.5rem khe);
+          hẹp (một cột) thì rộng hết. Nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ trong tầm nhìn. */}
+      {quickAsk ? (
+        <div
+          inert={quickAskHidden}
+          className={cn("sticky bottom-4 z-20 mt-auto @[44rem]:ml-[23.5rem]", askMotion(!quickAskHidden, "translate-y-8"))}
+        >
+          {quickAsk}
+        </div>
+      ) : null}
     </div>
   );
 }

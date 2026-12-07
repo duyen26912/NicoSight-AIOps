@@ -4,7 +4,7 @@
 // NicoSight, `QuickAsk`), ô nhập của khung chat bên phải trang incident và trang Trợ lý AI (`/agent`), để các ô giống hệt
 // nhau. Trang incident: mở khung chat thì ô ngoài hạ xuống, ô trong khung bắn lên (`askMotion`). Enter để gửi,
 // Shift+Enter để xuống dòng. Nút "Khung chat" chỉ có khi truyền `onToggleChat`; chip hiện khi ô hỏi trống.
-import { MessagesSquareIcon, SendIcon, SparklesIcon, SquareIcon } from "lucide-react";
+import { ArrowUpIcon, MessagesSquareIcon, SparklesIcon, SquareIcon } from "lucide-react";
 import type { Ref } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -51,9 +51,9 @@ export function AskBar({
   label?: string;
   placeholder?: string;
   autoFocus?: boolean;
-  /** Agent đang trả lời: nút "Hỏi" thành "Dừng" (chỉ khi có `onStop`). */
+  /** Agent đang trả lời: nút gửi thành nút dừng (chỉ khi có `onStop`). */
   running?: boolean;
-  /** Đang gửi: khoá nút "Hỏi". */
+  /** Đang gửi: khoá nút gửi. */
   busy?: boolean;
   onStop?: () => void;
   /** Nút "Khung chat" (chỉ trang incident): ngoài trang thì mở, trong khung thì đóng. */
@@ -110,23 +110,14 @@ export function AskBar({
             className={cn(INPUT_LAYOUT, "resize-none overflow-x-hidden bg-transparent whitespace-pre-wrap wrap-anywhere outline-none")}
           />
         </div>
-        {running && onStop ? (
-          <Button type="button" variant="outline" size="sm" onClick={onStop}>
-            <SquareIcon aria-hidden />
-            Dừng
-          </Button>
-        ) : (
-          <Button type="submit" size="sm" disabled={busy || !value.trim()}>
-            <SendIcon aria-hidden />
-            Hỏi
-          </Button>
-        )}
+        {/* Nút phụ trước, nút gửi luôn ở cuối ô (07/12). "Khung chat" chỉ có ở ô hỏi nhanh ngoài trang. */}
         {onToggleChat ? (
           <Button
             ref={chatButtonRef}
             type="button"
-            variant="outline"
+            variant="ghost"
             size="sm"
+            className="h-9 text-muted-foreground hover:text-foreground"
             onClick={onToggleChat}
             aria-expanded={chatOpen}
             title={chatOpen ? "Đóng khung chat" : "Mở khung chat (lịch sử hỏi đáp)"}
@@ -135,6 +126,34 @@ export function AskBar({
             <span className="hidden @sm:inline">Khung chat</span>
           </Button>
         ) : null}
+        {running && onStop ? (
+          <Button
+            type="button"
+            size="icon-lg"
+            variant="outline"
+            className="shrink-0 rounded-full"
+            onClick={onStop}
+            aria-label="Dừng trả lời"
+            title="Dừng trả lời"
+          >
+            <SquareIcon className="size-3.5 fill-current" aria-hidden />
+          </Button>
+        ) : (
+          // Nút gửi tròn, chỉ icon: ô trống thì xám (không phải màu chủ đạo nhạt trông như lỗi), có chữ thì màu chủ đạo.
+          <Button
+            type="submit"
+            size="icon-lg"
+            className={cn(
+              "shrink-0 rounded-full transition-colors disabled:opacity-100",
+              value.trim() && !busy ? "" : "bg-muted text-muted-foreground",
+            )}
+            disabled={busy || !value.trim()}
+            aria-label="Gửi câu hỏi (Enter)"
+            title="Gửi (Enter) · xuống dòng: Shift+Enter"
+          >
+            <ArrowUpIcon className="size-4.5" aria-hidden />
+          </Button>
+        )}
       </form>
       {!hasInput && chips.length ? (
         <div className="mt-2 flex flex-wrap gap-1.5 pl-11">

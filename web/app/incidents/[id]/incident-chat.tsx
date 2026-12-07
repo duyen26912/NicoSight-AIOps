@@ -380,12 +380,9 @@ export function IncidentChat({
           value={input}
           onChange={setInput}
           onSubmit={ask}
-          chips={chips.slice(0, 3)}
           running={!!live}
           busy={sending}
           onStop={stop}
-          chatOpen
-          onToggleChat={() => onClose?.()}
           inputRef={inputRef}
           className={askMotion(open && shown, "translate-y-[calc(100%_+_1rem)]")}
         />
