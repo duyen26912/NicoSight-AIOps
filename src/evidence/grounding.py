@@ -3,7 +3,9 @@
 Kiểm tra một `RunResult` so với `EvidenceLedger` và `ServiceGraph`:
 
 - evidence_ids có trong sổ (grounded) hay bịa (dropped);
-- evidence grounded phủ ≥ 2 nguồn tín hiệu (metrics / logs / traces);
+- evidence grounded phủ ≥ 2 nguồn tín hiệu (metrics / logs / traces), chỉ tính quan sát thật (`signal_source`, G6-17:
+  không tính alert, điểm xếp hạng thống kê, gợi ý loại lỗi, quan sát bình thường);
+- ID evidence của `ruled_out` cũng phải có trong sổ (G6-17): ID không có thật bị bỏ khỏi lý do loại trừ;
 - mỗi cạnh của propagation path có trong topology (theo chiều lỗi lan: callee → caller,
   tức cạnh gọi `caller → callee` phải tồn tại);
 - evidence nói về root cause có thời điểm nằm trong cửa sổ;
@@ -23,13 +25,18 @@ from dataclasses import dataclass, field
 from src.datasources.base import TimeWindow
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.topology import ServiceGraph
-from src.models.rca import SIGNAL_SOURCES, Confidence, RunResult, UncertainReason
+from src.models.rca import Confidence, RunResult, UncertainReason, signal_source
 
 
 @dataclass
 class GroundingReport:
     grounded_ids: list[str] = field(default_factory=list)
-    dropped_ids: list[str] = field(default_factory=list)  # ID không có trong sổ (bịa)
+    dropped_ids: list[str] = field(default_factory=list)  # ID không có trong sổ (bịa) hoặc ngoài cửa sổ
+    # G6-17: lý do bỏ từng ID (của kết luận lẫn ruled_out): "missing" = không có trong sổ, "out_of_window" = có thật
+    # nhưng thời điểm nằm ngoài cửa sổ của incident.
+    dropped_reasons: dict[str, str] = field(default_factory=dict)
+    ruled_out_grounded_ids: list[str] = field(default_factory=list)  # ID của ruled_out có trong sổ (thứ tự trích)
+    ruled_out_dropped_ids: list[str] = field(default_factory=list)
     sources: set[str] = field(default_factory=set)  # nguồn tín hiệu của evidence grounded
     path_valid: bool = False
     bad_edges: list[tuple[str, str]] = field(default_factory=list)
@@ -63,17 +70,29 @@ def check_grounding(
     `retrieved`: ID mọi tài liệu RAG mà lượt chạy đã tra được (`RetrievalLog.ids`). None = lượt chạy không tra
     (RAG tắt / không có kho): mọi `references` đều bị bỏ.
     """
-    found, missing = ledger.resolve(run.evidence_ids)
-    if window is not None:  # evidence có thời điểm ngoài cửa sổ không tính
-        found = [e for e in found if e.observed_at is None or window.start <= e.observed_at <= window.end]
+    reasons: dict[str, str] = {}
+
+    def resolve(ids: list[str]) -> tuple[list, list[str]]:
+        found, missing = ledger.resolve(ids)
+        reasons.update(dict.fromkeys(missing, "missing"))
+        if window is not None:  # evidence có thời điểm ngoài cửa sổ không tính
+            late = [e.id for e in found if e.observed_at is not None and not window.start <= e.observed_at <= window.end]
+            reasons.update(dict.fromkeys(late, "out_of_window"))
+            found = [e for e in found if e.id not in late]
+        kept = {e.id for e in found}
+        return found, [i for i in dict.fromkeys(ids) if i not in kept]
+
+    found, dropped = resolve(run.evidence_ids)
+    ruled_found, ruled_dropped = resolve([i for r in run.ruled_out for i in r.evidence_ids])
     report = GroundingReport(
-        grounded_ids=[e.id for e in found],
-        dropped_ids=missing + [i for i in run.evidence_ids if i not in missing and i not in {e.id for e in found}],
+        grounded_ids=[e.id for e in found], dropped_ids=dropped, dropped_reasons=reasons,
+        ruled_out_grounded_ids=[e.id for e in ruled_found], ruled_out_dropped_ids=ruled_dropped,
     )
     # Chỉ tính nguồn của evidence nói về root cause / service trên đường lan truyền: không cho
     # "đủ 2 nguồn" bằng cách trích quan sát về một service không liên quan.
     involved = set(run.propagation_path) | ({run.root_cause} if run.root_cause else set())
-    report.sources = {e.source for e in found if e.service is None or e.service in involved} & SIGNAL_SOURCES
+    report.sources = {s for e in found if (e.service is None or e.service in involved)
+                      and (s := signal_source(e.source, e.ref))}
     report.cited_refs, report.dropped_refs = check_citations(run.references, retrieved)
     path = run.propagation_path
     if run.root_cause is None or not path:

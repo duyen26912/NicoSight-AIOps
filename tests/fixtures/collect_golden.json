@@ -34,7 +34,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -46,7 +47,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -58,7 +60,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -70,7 +73,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -106,7 +110,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -142,7 +147,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -154,7 +160,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -166,7 +173,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -178,7 +186,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -415,7 +424,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -427,7 +437,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -439,7 +450,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -451,7 +463,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -487,7 +500,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -523,7 +537,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -535,7 +550,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -547,7 +563,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -559,7 +576,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -623,7 +641,8 @@
     "text": "frontend: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -633,7 +652,8 @@
     "text": "currencyservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -643,7 +663,8 @@
     "text": "productcatalogservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -858,7 +879,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -870,7 +892,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -882,7 +905,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -894,7 +918,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -930,7 +955,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -966,7 +992,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -978,7 +1005,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -990,7 +1018,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1002,7 +1031,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1066,7 +1096,8 @@
     "text": "frontend: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1076,7 +1107,8 @@
     "text": "currencyservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1086,7 +1118,8 @@
     "text": "productcatalogservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1301,7 +1334,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1313,7 +1347,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1325,7 +1360,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1337,7 +1373,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1373,7 +1410,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1409,7 +1447,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1421,7 +1460,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1433,7 +1473,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1445,7 +1486,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1457,7 +1499,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1469,7 +1512,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "memory_limit_ratio",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1481,7 +1525,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1493,7 +1538,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "memory_limit_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1505,7 +1551,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1517,7 +1564,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "memory_limit_ratio",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1529,7 +1577,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1564,7 +1613,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1576,7 +1626,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "memory_limit_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1638,7 +1689,8 @@
     "observed_at": null,
     "ref": {
      "tool": "k8s.pods",
-     "pod": "checkoutservice-xyz"
+     "pod": "checkoutservice-xyz",
+     "normal": true
     }
    },
    {
@@ -1676,7 +1728,8 @@
     "observed_at": null,
     "ref": {
      "tool": "k8s.pods",
-     "pod": "frontend-xyz"
+     "pod": "frontend-xyz",
+     "normal": true
     }
    },
    {
@@ -1686,7 +1739,8 @@
     "text": "frontend: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1697,7 +1751,8 @@
     "observed_at": null,
     "ref": {
      "tool": "k8s.pods",
-     "pod": "currencyservice-xyz"
+     "pod": "currencyservice-xyz",
+     "normal": true
     }
    },
    {
@@ -1707,7 +1762,8 @@
     "text": "currencyservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1718,7 +1774,8 @@
     "observed_at": null,
     "ref": {
      "tool": "k8s.pods",
-     "pod": "productcatalogservice-xyz"
+     "pod": "productcatalogservice-xyz",
+     "normal": true
     }
    },
    {
@@ -1728,7 +1785,8 @@
     "text": "productcatalogservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {

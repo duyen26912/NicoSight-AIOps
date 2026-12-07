@@ -377,7 +377,9 @@ def _series_evidence(series: list[MetricSeries], split: dict[str, datetime], led
             f"đỉnh {fmt(peak.value)} lúc {peak.ts:%H:%M:%S}{tag}",
             service=ms.service,
             observed_at=peak.ts,
-            ref=_with_query({"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()}, ms.query),
+            # G6-17: metric không bất thường loại trừ giả thuyết, không ủng hộ root cause (signal_source)
+            ref=_with_query({"tool": tool, "signal": ms.signal, "split_at": cut.isoformat()}
+                            | ({} if anomalous else {"normal": True}), ms.query),
         )
 
 
@@ -503,12 +505,15 @@ def _pod_evidence(pods, svc: str, ledger: EvidenceSink, window: TimeWindow) -> N
             events.append(p.started_at)
         if not events:
             bits.append("không có pod mới / restart / container kết thúc trong cửa sổ")
+        ref: dict = {"tool": "k8s.pods", "pod": p.pod}
+        if not events and p.ready and not p.waiting_reason:
+            ref["normal"] = True  # G6-17: pod khoẻ, không sự kiện → không tính vào luật ≥ 2 nguồn (signal_source)
         ledger.add(
             "logs",
             f"Pod {p.pod}: " + ", ".join(bits),
             service=svc,
             observed_at=min(events) if events else None,
-            ref={"tool": "k8s.pods", "pod": p.pod},
+            ref=ref,
         )
 
 
@@ -532,7 +537,7 @@ def _log_evidence(lines: list[LogLine], svc: str, ledger: EvidenceSink, window: 
     previous = [ln for ln in lines if ln.previous]
     if not errors:
         ledger.add("logs", f"{svc}: không thấy dòng log lỗi trong {len(lines)} dòng gần nhất", service=svc,
-                   ref={"tool": "k8s.logs"})
+                   ref={"tool": "k8s.logs", "normal": True})  # G6-17: không tính vào luật ≥ 2 nguồn
         return
     samples: list[str] = []
     for ln in reversed(errors):

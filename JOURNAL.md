@@ -129,6 +129,25 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **07/12 — G6-17 phần A, luật "≥ 2 nguồn" chỉ đếm quan sát thật; Verifier kiểm cả ID của `ruled_out` (đổi agent,
+  trước freeze 09/12):**
+  - Vấn đề (rà trang incident trên `inc-016e3985a6`): Verifier tính cả alert (`read_alerts` ghi nguồn `metrics`), dòng
+    "Tầng thống kê xếp hạng" và câu phủ định ("không thấy dòng log lỗi", pod không có sự kiện, metric không bất thường)
+    vào 2 nguồn, nên alert + 1 dòng log đã đủ "medium"; trích dòng xếp hạng để có "nguồn metrics" là lập luận vòng tròn.
+    ID trong `ruled_out` không được kiểm và evidence của chúng không được lưu: incident thật trích `m-7`…`t-3` để loại
+    nghi phạm nhưng `rca.evidence` chỉ giữ 5 mục, lý do loại trừ không kiểm lại được. Summary ghi "evidence không có
+    thật" cho cả ID có thật nhưng ngoài cửa sổ.
+  - Làm: `signal_source()` (`src/models/rca.py`) không tính `ref.tool` ∈ {alert, rank_suspects, fault_hint} và evidence
+    `ref.normal` (collect gắn cờ cho pod khoẻ không sự kiện, log không có dòng lỗi, metric không `[bất thường]`; câu chữ
+    evidence không đổi, golden `collect_golden.json` chỉ thêm 58 cờ). Verifier resolve cả `ruled_out[].evidence_ids`:
+    ID có thật được lưu vào `rca.evidence`, ID bịa / ngoài cửa sổ bị bỏ khỏi `rca.ruled_out` (giữ nguyên trong
+    `runs[0]`), lý do bỏ tách `missing` / `out_of_window`. Checklist ReAct báo luật mới và ID bịa ở `ruled_out`; prompt
+    `rca_mvp.md`, `rca_react.md` thêm 2 câu về luật (không nêu service / loại lỗi).
+  - Giữ: validator của `RCAResult` vẫn kiểm lỏng theo `source` để RCA cũ trong DB nạp lại được. `grounding_rate` (eval)
+    vẫn đo trên ID của kết luận chính.
+  - Rủi ro: kết luận dựa vào alert / xếp hạng / quan sát bình thường thành uncertain → `root_cause` = None → mất điểm
+    service + fault. Dev regression chạy lại sau (Hiếu quyết định 07/12: chưa chạy), so với `g6-14-dev`
+    (service + fault 0.700, AC@1 0.967, grounding 1.000).
 - **07/12 — G6-12, lịch sử chat trợ lý AI lưu lâu dài trong Postgres, gắn với người hỏi (PRD v2.38, chốt 06/12):**
   - Vấn đề: ngữ cảnh chat nằm trong RAM (`BoundedMemorySaver`, `thread_id` = `session_id` client gửi), mất khi backend
     restart (mỗi lần deploy), khi bỏ quá 120 phút hoặc vượt 500 session, mà không báo gì. Lịch sử hiển thị chỉ ở

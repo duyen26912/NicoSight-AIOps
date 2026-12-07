@@ -155,7 +155,7 @@ def checklist_status(ctx: InvestigationContext, run: RunResult) -> tuple[list[st
     hiện điều kiện nào đạt / chưa mà không phải đọc câu chữ gửi LLM. Danh sách `missing` giữ nguyên như trước."""
     missing: list[str] = []
     status: dict[str, Any] = {"root_cause": run.root_cause, "sources": [], "sources_ok": False, "dropped_ids": [],
-                              "path_valid": False, "bad_edges": []}
+                              "path_valid": False, "bad_edges": [], "ruled_out_dropped_ids": []}
     if run.root_cause is None:
         missing.append("chưa có root_cause (nếu thật sự không đủ bằng chứng, giữ null và giải thích trong summary)")
     else:
@@ -166,13 +166,20 @@ def checklist_status(ctx: InvestigationContext, run: RunResult) -> tuple[list[st
         if len(rep.sources) < 2:
             missing.append(f"root cause {run.root_cause} cần evidence (đã trích, có trong sổ) từ ≥ 2 nguồn "
                            f"metrics/logs/traces về root cause hoặc service trên path; hiện có: "
-                           f"{', '.join(sorted(rep.sources)) or 'không có'}")
+                           f"{', '.join(sorted(rep.sources)) or 'không có'} (không tính alert, điểm xếp hạng thống "
+                           f"kê, gợi ý loại lỗi, và quan sát bình thường như không thấy log lỗi / pod không có sự "
+                           f"kiện / metric không [bất thường])")
         if rep.dropped_ids:
             missing.append(f"ID không có trong sổ hoặc ngoài cửa sổ: {', '.join(rep.dropped_ids[:8])}")
         if not rep.path_valid:
             bad = ", ".join(f"{c}→{s}" for c, s in rep.bad_edges)
             missing.append(f"propagation_path không khớp topology ({bad})" if bad else
                            "propagation_path trống hoặc root cause không có trong topology / không có evidence riêng")
+    # G6-17: ID của ruled_out cũng qua Verifier; ID không có thật bị bỏ khỏi lý do loại trừ.
+    ruled_bad = [i for i in dict.fromkeys(i for r in run.ruled_out for i in r.evidence_ids) if i not in ctx.ledger]
+    status["ruled_out_dropped_ids"] = ruled_bad[:8]
+    if ruled_bad:
+        missing.append(f"ID trong ruled_out không có trong sổ: {', '.join(ruled_bad[:8])}")
     cited = {e.service for e in ctx.ledger.resolve(run.evidence_ids)[0]}
     cited |= {e.service for r in run.ruled_out for e in ctx.ledger.resolve(r.evidence_ids)[0]}
     considered = cited | {r.service for r in run.ruled_out} | set(run.propagation_path)

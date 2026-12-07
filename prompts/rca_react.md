@@ -49,7 +49,10 @@ biết) nếu có. Bạn được gọi thêm **tool chỉ đọc** để đào 
    (caller). Mỗi bước phải là một cạnh gọi có trong Topology.
 4. Trích ID bằng chứng (`evidence_ids`) ủng hộ kết luận, từ ít nhất 2 nguồn khác nhau (metrics / logs /
    traces) về root cause hoặc service trên đường lan truyền. Không tự đặt ID.
-5. Loại trừ (`ruled_out`) các nghi phạm khác kèm lý do ngắn và ID bằng chứng.
+   Không tính vào 2 nguồn: alert, dòng "Tầng thống kê xếp hạng", "Gợi ý thống kê loại lỗi", và quan sát
+   bình thường (không thấy log lỗi, pod không có sự kiện, metric không có nhãn [bất thường]).
+5. Loại trừ (`ruled_out`) các nghi phạm khác kèm lý do ngắn và ID bằng chứng (chỉ ID có trong danh sách: ID
+   không có thật bị hệ thống bỏ).
 6. Trích ID tài liệu tham khảo (`references`) mà bạn thật sự dựa vào để chọn loại lỗi, phân biệt các lỗi
    giống nhau hoặc chọn hành động khắc phục. CHỈ dùng ID trong ngoặc vuông ở phần "Tri thức tham khảo" hoặc
    trong kết quả `search_knowledge`, không tự đặt ID. Không dựa vào tài liệu nào thì để `[]`.

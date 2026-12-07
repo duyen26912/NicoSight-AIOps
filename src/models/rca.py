@@ -33,6 +33,25 @@ EvidenceSource = Literal["metrics", "logs", "traces", "topology", "changes"]
 # không tính: "vừa có thay đổi" là manh mối, không phải dấu hiệu service đang hỏng.
 SIGNAL_SOURCES: frozenset[str] = frozenset({"metrics", "logs", "traces"})
 
+# G6-17: evidence mang nguồn metrics nhưng không phải quan sát độc lập của agent, nên không tính vào luật ≥ 2 nguồn:
+# - `alert`: chính alert đã mở incident (điều cần giải thích, không phải bằng chứng cho lời giải thích);
+# - `rank_suspects`: điểm của tầng thống kê (trích nó để có "nguồn metrics" là lập luận vòng tròn);
+# - `fault_hint`: gợi ý loại lỗi suy ra từ metric, không phải quan sát.
+NON_OBSERVATION_TOOLS: frozenset[str] = frozenset({"alert", "rank_suspects", "fault_hint"})
+
+
+def signal_source(source: str, ref: dict | None) -> str | None:
+    """Nguồn tín hiệu mà một evidence được tính cho luật ≥ 2 nguồn; None = không tính.
+
+    Không tính: nguồn ngoài SIGNAL_SOURCES, tool trong NON_OBSERVATION_TOOLS, và quan sát "bình thường"
+    (`ref.normal`: không thấy log lỗi, pod không có sự kiện, metric không bất thường): chúng loại trừ giả thuyết,
+    không ủng hộ root cause.
+    """
+    ref = ref or {}
+    if source not in SIGNAL_SOURCES or ref.get("tool") in NON_OBSERVATION_TOOLS or ref.get("normal"):
+        return None
+    return source
+
 Confidence = Literal["high", "medium", "uncertain"]
 
 UncertainReason = Literal[
@@ -277,6 +296,8 @@ class RCAResult(BaseModel):
                 raise ValueError("confidence high/medium đòi hỏi root_cause")
             if self.uncertain_reason is not None:
                 raise ValueError("uncertain_reason chỉ dùng khi confidence='uncertain'")
+            # Kiểm lỏng theo `source` (không dùng signal_source): RCAResult cũ trong DB (trước G6-17) phải nạp lại được.
+            # Luật chặt nằm ở Verifier (src/evidence/grounding.py).
             sources = {e.source for e in self.evidence} & SIGNAL_SOURCES
             if len(sources) < 2:
                 raise ValueError("kết luận high/medium cần evidence từ ≥ 2 nguồn (metrics/logs/traces)")

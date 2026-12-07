@@ -117,9 +117,11 @@ def test_decide_fills_default_when_llm_gives_neither():
 def _investigator(**kw):
     async def investigator(ctx: InvestigationContext) -> RunResult:
         log = ctx.ledger.add("logs", "timeout gọi tới service", service=ROOT_CAUSE)
+        met = ctx.ledger.add("metrics", "latency p99 1.2s [bất thường]", service=ROOT_CAUSE,
+                             ref={"tool": "metrics.golden"})
         return RunResult(ranking=[ROOT_CAUSE], root_cause=ROOT_CAUSE, fault_type="delay",
                          propagation_path=[ROOT_CAUSE, "checkoutservice", "frontend"],
-                         evidence_ids=["m-1", log.id], **kw)
+                         evidence_ids=["m-1", met.id, log.id], **kw)
     return investigator
 
 

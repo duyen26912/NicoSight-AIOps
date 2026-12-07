@@ -100,12 +100,13 @@ async def test_diagnose_uses_injected_investigator_and_drops_unknown_ids():
     async def investigator(ctx: InvestigationContext) -> RunResult:
         seen.append(ctx)
         log = ctx.ledger.add("logs", "OOMKilled x3", service=ROOT_CAUSE)
+        met = ctx.ledger.add("metrics", "memory 95% [bất thường]", service=ROOT_CAUSE, ref={"tool": "metrics.resources"})
         return RunResult(
             ranking=[ROOT_CAUSE, "checkoutservice"],
             root_cause=ROOT_CAUSE,
             fault_type="mem",
             propagation_path=[ROOT_CAUSE, "checkoutservice", "frontend"],
-            evidence_ids=["m-1", log.id, "t-99"],  # t-99 bịa
+            evidence_ids=["m-1", met.id, log.id, "t-99"],  # t-99 bịa; m-1 = dòng xếp hạng, không tính nguồn
             cost_usd=0.02,
         )
 
@@ -113,7 +114,8 @@ async def test_diagnose_uses_injected_investigator_and_drops_unknown_ids():
         FakeDataSource(), incident_id="case-1", mode="replay", config=DiagnoseConfig(), investigator=investigator
     )
     assert len(seen) == 1 and len(seen[0].top5) >= 1
-    assert [e.id for e in res.evidence] == ["m-1", "l-1"]
+    ids = [e.id for e in res.evidence]
+    assert ids[0] == "m-1" and ids[-1] == "l-1" and len(ids) == 3 and "t-99" not in ids
     assert res.root_cause == ROOT_CAUSE and res.cost_usd == 0.02
 
 
