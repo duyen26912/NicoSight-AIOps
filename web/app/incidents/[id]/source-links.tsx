@@ -3,7 +3,7 @@
 // Icon link nhỏ sang nguồn dữ liệu (G6-17 phần 5): card Ảnh hưởng, dòng trước → sau của NicoSight, "Bằng chứng mạnh
 // nhất". Link dựng bằng lib/monitoring-links (chỉ dữ liệu thật). Ở danh sách gọn chỉ hiện link trỏ ĐÚNG dữ liệu
 // (deep); link chỉ mở trang chủ công cụ thì bỏ, lý do xem ở drawer bằng chứng.
-import { TerminalIcon } from "lucide-react";
+import { BellIcon, TerminalIcon } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
 
@@ -27,10 +27,13 @@ import { useMonitoringUrls } from "@/lib/monitoring-settings";
 import type { Evidence, ImpactSeries } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-export type ToolName = "prometheus" | "grafana" | "jaeger";
+export type ToolName = "prometheus" | "grafana" | "jaeger" | "alertmanager";
 
-const TOOL: Record<ToolName, { name: string; logo: string }> = {
+// Alertmanager là một phần của dự án Prometheus, không có logo riêng: dùng logo Prometheus + huy hiệu chuông để khác icon
+// Prometheus ngay cạnh.
+const TOOL: Record<ToolName, { name: string; logo: string; badge?: boolean }> = {
   prometheus: { name: "Prometheus", logo: "/brand/tools/prometheus.svg" },
+  alertmanager: { name: "Alertmanager", logo: "/brand/tools/prometheus.svg", badge: true },
   grafana: { name: "Grafana", logo: "/brand/tools/grafana.svg" },
   jaeger: { name: "Jaeger", logo: "/brand/tools/jaeger.svg" },
 };
@@ -49,9 +52,14 @@ export function ToolIconLink({ tool, link, what, extra }: { tool: ToolName; link
       title={title}
       aria-label={`Mở ${t.name} (${what}, tab mới)`}
       onClick={(e) => e.stopPropagation()}
-      className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "shrink-0")}
+      className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "relative shrink-0")}
     >
       <Image src={t.logo} alt="" width={14} height={14} unoptimized className="size-3.5" />
+      {t.badge ? (
+        <span aria-hidden className="absolute right-0 bottom-0 flex size-2.5 items-center justify-center rounded-full bg-card ring-1 ring-border">
+          <BellIcon className="size-[7px] text-foreground" strokeWidth={3} />
+        </span>
+      ) : null}
     </a>
   );
 }

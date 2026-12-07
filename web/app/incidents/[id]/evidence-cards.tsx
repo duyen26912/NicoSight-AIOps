@@ -14,7 +14,6 @@ import {
   CircleSlashIcon,
   ClockIcon,
   DatabaseIcon,
-  ExternalLinkIcon,
   FileSearchIcon,
   FileTextIcon,
   HistoryIcon,
@@ -166,19 +165,7 @@ function AlertLinks({ alert, urls, nowMs }: { alert: Alert; urls: MonitoringUrls
   const graf = alertGrafanaLink(alert, urls, nowMs);
   return (
     <span className="inline-flex items-center justify-center">
-      {am ? (
-        <a
-          href={am.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={(e) => e.stopPropagation()}
-          aria-label={`Xem alert ${alert.name} trên Alertmanager (đã lọc, mở tab mới)`}
-          title={`Alertmanager, lọc ${alertMatcher(alert)}`}
-          className={cn(buttonVariants({ variant: "ghost", size: "icon-xs" }), "text-primary")}
-        >
-          <ExternalLinkIcon aria-hidden />
-        </a>
-      ) : null}
+      {am ? <ToolIconLink tool="alertmanager" link={am} what={`alert đang firing, lọc ${alertMatcher(alert)}`} /> : null}
       <ToolIconLink tool="prometheus" link={prom} what={rule ? "biểu thức của rule đã bắn alert" : `lịch sử firing ALERTS${alertMatcher(alert)}`} />
       {graf.deep ? <ToolIconLink tool="grafana" link={graf} what={`dashboard ${alert.service}`} /> : null}
     </span>

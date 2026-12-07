@@ -12,7 +12,7 @@
 //   API lịch sử. Mở lại cuộc cũ = dùng lại session_id.
 import { HistoryIcon, PlusIcon } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { AskBar } from "@/components/ask-bar";
 import { PageHeader } from "@/components/page-header";
@@ -33,6 +33,7 @@ import {
   type Conversation,
 } from "./chat-history";
 import { AGENT_ICON, Bubble, LiveBubble } from "./chat-ui";
+import { FlyingPrompt, flyStartFrom, type FlyStart } from "./fly-prompt";
 import { HistoryPanel } from "./history-panel";
 import { fromStored, newSessionId, toStored, useChatSession } from "./use-chat-session";
 
@@ -80,6 +81,16 @@ export function AgentChat() {
     if (!text.trim() || sending) return;
     setInput("");
     void sendMessage(text);
+  };
+
+  // Prompt mẫu bay lên vị trí tin người dùng (fly-prompt.tsx).
+  const listRef = useRef<HTMLDivElement>(null);
+  const [fly, setFly] = useState<FlyStart | null>(null);
+  const endFly = useCallback(() => setFly(null), []);
+  const sendSuggestion = (text: string, el: HTMLElement) => {
+    if (sending) return;
+    setFly(flyStartFrom(el, text));
+    send(text);
   };
 
   const reset = () => {
@@ -165,7 +176,7 @@ export function AgentChat() {
 
         {/* Khung chat không bọc card (G5-36): tin và ô hỏi nằm thẳng trên nền trang, rộng tới max-w-5xl. */}
         <div className="flex min-h-0 flex-1 flex-col">
-          <div className="min-h-0 flex-1 overflow-y-auto px-1 py-5 md:px-2" aria-live="polite">
+          <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-1 py-5 md:px-2" aria-live="polite">
             {messages.length === 0 ? (
               <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center gap-5 text-center">
                 <span className="relative size-28" aria-hidden>
@@ -183,7 +194,7 @@ export function AgentChat() {
                     <button
                       key={s}
                       type="button"
-                      onClick={() => send(s)}
+                      onClick={(e) => sendSuggestion(s, e.currentTarget)}
                       className="rounded-xl border bg-card px-3.5 py-2.5 text-left text-sm transition-colors outline-none hover:border-primary/40 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       {s}
@@ -201,6 +212,7 @@ export function AgentChat() {
             )}
             <div ref={endRef} />
           </div>
+          {fly ? <FlyingPrompt start={fly} containerRef={listRef} onDone={endFly} /> : null}
 
           {/* Cùng ô hỏi với trang incident (`AskBar`, G5-36). */}
           {/* Đáy ô hỏi cách đáy màn hình bằng lề trang incident (16 / 24 / 32 px), như ô hỏi chế độ NicoSight. */}
