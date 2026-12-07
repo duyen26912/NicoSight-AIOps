@@ -34,3 +34,12 @@ describe("lọc theo review post-mortem", () => {
     expect(hasActiveFilters({ ...NONE, review: "closed" })).toBe(true);
   });
 });
+
+describe("applyFilters: IC (v2.41)", () => {
+  it("'Chưa có người nhận' chỉ gồm incident còn mở; incident đã xử lý xong không cần IC", () => {
+    const none = applyFilters(list, { ...NONE, ic: "none" });
+    expect(none.length).toBeGreaterThan(0);
+    expect(none.every((i) => !i.commander && i.status !== "resolved")).toBe(true);
+    expect(list.some((i) => !i.commander && i.status === "resolved")).toBe(true);
+  });
+});

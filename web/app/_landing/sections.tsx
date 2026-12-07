@@ -214,7 +214,7 @@ export function LandingFooter() {
           <div>
             <div className="flex items-center gap-2">
               <BrandMark className="size-9" />
-              <span className="font-brand text-xl font-extrabold">Nico Sight</span>
+              <span className="font-brand text-xl font-extrabold">NicoSight</span>
             </div>
             <p className="mt-4 max-w-sm text-sm leading-6 text-[#94A3B8]">
               ITOPS-03: AI Agent giám sát hạ tầng và chẩn đoán sự cố. Nhóm NicoSight, AI20K Build Phase Cohort 5.

@@ -9,6 +9,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 - Không phải incident nào cũng cần post-mortem: chỉ incident có đề xuất gửi duyệt, kết thúc thất bại / bị từ chối / quá hạn, hoặc SEV0 / SEV1 kéo dài từ 15 phút mới cần; còn lại là "Không cần post-mortem". Team Lead đóng sớm không cần post-mortem hoặc yêu cầu viết, bắt buộc lý do. Danh sách incident chỉ hiện badge khi đã có post-mortem (PRD v2.39, migration 014).
 - Menu Phê duyệt chỉ hiện cho Team Lead (sidebar và ô tìm kiếm).
 - Trang incident chỉ hiện thao tác đúng vai trò: SRE gửi duyệt xong thấy "Đã gửi duyệt · chờ Team Lead" kèm hạn thay vì nút Duyệt / Từ chối bấm rồi bị chặn; Team Lead không thấy Gửi duyệt / Tự tạo đề xuất; SRE không phải IC thấy "Chờ IC gửi duyệt" (PRD v2.41). Backend vẫn chặn và ghi audit request sai vai trò.
+- Incident đã xử lý xong không còn nút Nhận xử lý / Giao IC và không còn cảnh báo "Chưa có người nhận"; backend chặn nhận / chuyển IC trên incident đã xử lý xong (409); lọc "Chưa có người nhận" chỉ gồm incident còn mở (PRD v2.41).
 
 ### Sửa lỗi
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 from datetime import datetime, timedelta
 
+from src.models.incident import CLOSED_STATUSES
 from src.models.proposal import (
     ALLOWED_ACTIONS,
     APPROVAL_TTL_MINUTES,
@@ -145,6 +146,13 @@ def check_transfer(actor: str, role: str, commander: str | None, to: str, to_rol
         raise PolicyError(422, "VALIDATION_ERROR", f"{to!r} không phải tài khoản SRE: chỉ SRE làm Incident Commander")
     if to == commander:
         raise PolicyError(409, "INVALID_STATE", f"{to} đang là Incident Commander")
+
+
+def check_commander_open(status: str) -> None:
+    """IC chỉ có nghĩa khi incident còn mở (v2.41): incident đã xử lý xong (`resolved`) không còn đề xuất để gửi duyệt,
+    nên không nhận / chuyển IC nữa. rejected / expired / failed vẫn mở (còn tạo đề xuất mới, xử lý tay) nên vẫn có IC."""
+    if status in CLOSED_STATUSES:
+        raise PolicyError(409, "INVALID_STATE", "Incident đã xử lý xong: không cần nhận / chuyển Incident Commander")
 
 
 def check_submit_commander(actor: str, commander: str | None) -> None:

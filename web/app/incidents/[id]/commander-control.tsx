@@ -26,14 +26,28 @@ import { useAuth } from "@/lib/auth";
 import type { Incident, IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { commanderView } from "./commander";
+import { commanderOpen, commanderView } from "./commander";
 import { setCommander, toApiError } from "./detail-api";
 import { ActionError } from "./proposal-panel";
 
 const MIN_REASON = 3;
 
 /** "IC: sre1" hoặc nhãn cảnh báo "Chưa có người nhận". Dùng cả ở card Thông tin incident. */
-export function CommanderName({ incident, className }: { incident: Pick<Incident, "commander" | "commander_since">; className?: string }) {
+export function CommanderName({
+  incident,
+  className,
+}: {
+  incident: Pick<Incident, "commander" | "commander_since" | "status">;
+  className?: string;
+}) {
+  // v2.41: incident đã xử lý xong mà chưa ai nhận = tự hết, không ai phải làm gì → không cảnh báo.
+  if (!incident.commander && !commanderOpen(incident)) {
+    return (
+      <span className={cn("text-muted-foreground", className)} title="Incident đã xử lý xong trước khi có người nhận; không cần IC">
+        Không có · đã xử lý xong
+      </span>
+    );
+  }
   if (!incident.commander) {
     return (
       <span className={cn("inline-flex items-center gap-1 font-medium text-warning", className)}>

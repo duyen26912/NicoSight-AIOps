@@ -294,7 +294,8 @@ class IncidentService:
         commander: str | None = None,
         unassigned: bool = False,
     ) -> list[Incident]:
-        """`commander`: chỉ incident có IC này; `unassigned`: chỉ incident chưa có IC (G5-21)."""
+        """`commander`: chỉ incident có IC này; `unassigned`: chỉ incident còn mở mà chưa có IC (G5-21; v2.41: incident
+        đã xử lý xong không cần IC nên không tính là "chưa có người nhận")."""
         with self._state():
             incs = [
                 i.model_copy(deep=True)
@@ -303,7 +304,7 @@ class IncidentService:
                 and (service is None or service in i.services or i.root_cause == service)
                 and (severity is None or i.severity == severity)
                 and (commander is None or i.commander == commander)
-                and (not unassigned or i.commander is None)
+                and (not unassigned or (i.commander is None and i.is_open))
             ]
         return sorted(incs, key=lambda i: i.opened_at, reverse=True)
 
