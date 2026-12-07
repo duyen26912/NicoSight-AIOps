@@ -18,6 +18,7 @@
     "fault_type": "pod_failure",
     "remediation": "effective"
   },
-  "review_status": "pending",
+  "review_status": "not_required",
+  "required_reason": null,
   "reviews": []
 }

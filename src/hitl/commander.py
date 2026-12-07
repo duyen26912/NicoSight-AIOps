@@ -52,6 +52,7 @@ class CommanderService:
     def claim(self, incident_id: str, actor: str, role: str | None) -> Incident:
         def check(inc: Incident) -> None:
             policy.check_claim(actor, role or "", inc.commander)
+            policy.check_commander_open(inc.status)
 
         return self._change(
             incident_id, actor, role, "claim", check, actor,
@@ -64,6 +65,7 @@ class CommanderService:
         def check(inc: Incident) -> None:
             previous["from"] = inc.commander
             policy.check_transfer(actor, role or "", inc.commander, to, self.role_of(to), reason)
+            policy.check_commander_open(inc.status)
 
         verb = "giao" if role == "lead" else "chuyển"
         return self._change(

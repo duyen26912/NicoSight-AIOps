@@ -38,7 +38,7 @@ export type CommanderFilter = keyof typeof COMMANDER_FILTERS;
 
 /** G6-10: lọc theo review post-mortem (`?review=`), chỉ các trạng thái của incident đã kết thúc. Trục riêng với `status`. */
 export type ReviewFilter = Exclude<ReviewStatus, "not_ended">;
-export const REVIEW_ORDER: ReviewFilter[] = ["pending", "in_review", "changes_requested", "closed"];
+export const REVIEW_ORDER: ReviewFilter[] = ["pending", "not_required", "in_review", "changes_requested", "closed"];
 
 export interface Filters {
   q: string;
@@ -113,7 +113,7 @@ export function applyFilters<T extends Listed>(incidents: T[], f: Filters, nowMs
     (inc) =>
       matchesQuery(inc, f.q) &&
       (!f.review || inc.review_status === f.review) &&
-      (!f.ic || (f.ic === "none" ? !inc.commander : !!me && inc.commander === me)) &&
+      (!f.ic || (f.ic === "none" ? !inc.commander && inc.status !== "resolved" : !!me && inc.commander === me)) &&
       (!f.status || inc.status === f.status) &&
       (!f.severity || inc.severity === f.severity) &&
       (!f.service || inc.root_cause === f.service || inc.services.includes(f.service)) &&

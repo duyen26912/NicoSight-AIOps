@@ -378,14 +378,15 @@ export interface AuditLog {
 export type PostMortemStatus = "draft" | "saved";
 
 // G6-9 (PRD v2.37): review sau sự cố, trục riêng với IncidentStatus. Đóng rồi thì PUT → 409 POSTMORTEM_CLOSED.
-export type ReviewStatus = "not_ended" | "pending" | "in_review" | "changes_requested" | "closed";
-export type ReviewAction = "close" | "return" | "reopen";
+// PRD v2.39: not_required = không cần post-mortem (luật mặc định hoặc Team Lead `waive`); `require` = Lead yêu cầu viết.
+export type ReviewStatus = "not_ended" | "pending" | "not_required" | "in_review" | "changes_requested" | "closed";
+export type ReviewAction = "close" | "return" | "reopen" | "waive" | "require";
 
 export interface PostMortemReview {
   seq: number;
   action: ReviewAction;
-  revision: number; // revision mới nhất lúc review
-  reason: string | null; // bắt buộc với return / reopen
+  revision: number | null; // revision mới nhất lúc review; null với waive / require (chưa có revision)
+  reason: string | null; // bắt buộc trừ close
   actor: string;
   at: string;
 }
@@ -393,8 +394,8 @@ export interface PostMortemReview {
 /** POST /incidents/{id}/postmortem/review (chỉ Team Lead). */
 export interface ReviewRequest {
   action: ReviewAction;
-  revision: number; // revision đang xem; lệch → 409 REVIEW_CONFLICT
-  reason?: string | null; // 1–2000 ký tự, bắt buộc với return / reopen
+  revision: number; // revision đang xem (0 = chưa lưu: waive / require); lệch → 409 REVIEW_CONFLICT
+  reason?: string | null; // 1–2000 ký tự, bắt buộc trừ close
 }
 
 export interface PostMortemSections {
@@ -432,6 +433,7 @@ export interface PostMortem {
   memory: PostMortemMemory | null; // draft: gợi ý từ RCA; saved: như SRE lưu (null = không dùng làm kinh nghiệm)
   review_status: ReviewStatus | null; // G6-9; luôn có ở GET / PUT / review
   reviews: PostMortemReview[]; // cũ trước
+  required_reason: string | null; // v2.39: vì sao luật bắt buộc post-mortem; null = không bắt buộc
 }
 
 // ---------- FinOps (G5-02, src/models/finops.py) ----------

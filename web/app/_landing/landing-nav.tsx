@@ -20,7 +20,7 @@ export function LandingNav() {
           <a href="#top" className={cn("flex items-center gap-2 rounded-lg", FOCUS)}>
             <BrandMark priority className="size-9" />
             <span className="font-brand text-xl font-extrabold tracking-tight">
-              Nico <span className="text-[#2563EB]">Sight</span>
+              Nico<span className="text-[#2563EB]">Sight</span>
             </span>
           </a>
           <nav aria-label="Trang chào mừng" className="ml-6 hidden items-center gap-1 lg:flex">

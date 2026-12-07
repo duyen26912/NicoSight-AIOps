@@ -261,7 +261,7 @@ describe("bước Post-mortem / Review (G6-10)", () => {
   it("chờ SRE viết: cần SRE, nhưng không thành bước hiện tại / không đổi badge", () => {
     const d = resolved();
     d.review_status = "pending";
-    expect(step(d)).toMatchObject({ state: "attention", note: "Chờ SRE viết và lưu post-mortem" });
+    expect(step(d)).toMatchObject({ state: "attention", note: "Cần post-mortem · chờ SRE viết và lưu" });
     expect(incidentProgress(d).focus).toBeNull();
     expect(incidentProgress(d).outcome).toBe("resolved");
   });
@@ -281,7 +281,11 @@ describe("bước Post-mortem / Review (G6-10)", () => {
     expect(step(d)).toMatchObject({ state: "attention", at: "2026-11-20T02:40:00Z" });
     d.review_status = "closed";
     d.timeline.push(ev("review_closed", "2026-11-20T03:00:00Z"));
-    expect(step(d)).toMatchObject({ state: "done", at: "2026-11-20T03:00:00Z", note: "Team Lead đã đóng review" });
+    expect(step(d)).toMatchObject({ state: "done", at: "2026-11-20T03:00:00Z", note: "Team Lead đã duyệt & đóng post-mortem" });
+    d.review_status = "not_required";
+    expect(step(d)).toMatchObject({ state: "done", note: "Không cần post-mortem" });
+    d.timeline.push(ev("review_waived", "2026-11-20T03:30:00Z"));
+    expect(step(d)).toMatchObject({ state: "done", at: "2026-11-20T03:30:00Z", note: "Team Lead đóng, không cần post-mortem" });
   });
 
   it("incident thất bại vẫn có review; outcome chỉ tính các bước xử lý", () => {

@@ -36,9 +36,9 @@ describe("computeKpis", () => {
     expect(k.open).toBe(0);
   });
 
-  it("mock danh sách: 1 chờ review, 1 bị trả lại", () => {
-    // postmortemDue 3: mock dữ liệu thật inc-016e3985a6 (resolved) và inc-3c4d5e6f70 (failed, xoá pod dừng vì pod đã
-    // bị thay, G6-17) chưa có post-mortem.
-    expect(computeKpis(mocks.incidents)).toMatchObject({ inReview: 1, postmortemDue: 3, changesRequested: 1 });
+  it("mock danh sách: 1 chờ review, 1 bị trả lại, 7 không cần post-mortem", () => {
+    // postmortemDue 4: inc-016e3985a6 (HITL), inc-3c4d5e6f70 (failed), inc-a1c0de0006 (SEV0 kéo dài 25 phút) chưa có
+    // post-mortem + 1 bị trả lại. 7 incident tự hết vài phút, không HITL (v2.39) không cần post-mortem.
+    expect(computeKpis(mocks.incidents)).toMatchObject({ inReview: 1, postmortemDue: 4, changesRequested: 1, notRequired: 7 });
   });
 });

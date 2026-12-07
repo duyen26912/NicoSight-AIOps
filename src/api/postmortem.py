@@ -10,9 +10,10 @@ dùng làm kinh nghiệm cho agent một post-mortem nhắc case RCAEval ngoài 
 409 POSTMORTEM_CLOSED (G6-9: Team Lead đã đóng review, phải mở lại mới sửa được).
 
 Review sau sự cố (G6-9, PRD v2.37): `POST /incidents/{id}/postmortem/review`, chỉ Team Lead (kiểm ở service), audit
-`postmortem.review` cho mọi kết quả. Lỗi: 401 · 403 ROLE_FORBIDDEN · 404 · 409 INCIDENT_NOT_RESOLVED /
-POSTMORTEM_NOT_SAVED / REVIEW_CONFLICT / INVALID_REVIEW_TRANSITION · 422 VALIDATION_ERROR (thiếu lý do khi trả lại /
-mở lại, lý do > 2000 ký tự, trường lạ).
+`postmortem.review` cho mọi kết quả. PRD v2.39 thêm `waive` (đóng không cần post-mortem) / `require` (yêu cầu viết),
+chỉ khi chưa có revision. Lỗi: 401 · 403 ROLE_FORBIDDEN · 404 · 409 INCIDENT_NOT_ENDED / POSTMORTEM_NOT_SAVED /
+REVIEW_CONFLICT / INVALID_REVIEW_TRANSITION · 422 VALIDATION_ERROR (thiếu lý do khi không phải `close`, lý do > 2000
+ký tự, trường lạ).
 """
 
 from __future__ import annotations
@@ -73,7 +74,7 @@ async def review_postmortem(
     user: User = Depends(current_user),
     svc: PostMortemService = Depends(get_postmortem_service),
 ) -> PostMortem:
-    """Chỉ Team Lead: `close` (incident resolved, đã có revision; lý do tùy chọn), `return` / `reopen` (bắt buộc
-    `reason`). `revision` = revision đang xem; lệch bản mới nhất → 409 `REVIEW_CONFLICT`. Trả post-mortem kèm
-    `review_status` mới và lịch sử review."""
+    """Chỉ Team Lead: `close` (đã có revision; lý do tùy chọn), `return` / `reopen` (bắt buộc `reason`); v2.39:
+    `waive` / `require` khi chưa có revision (`revision` = 0, bắt buộc `reason`). `revision` = revision đang xem;
+    lệch bản mới nhất → 409 `REVIEW_CONFLICT`. Trả post-mortem kèm `review_status` mới và lịch sử review."""
     return await _call(svc.review, incident_id, body, user.username, user.role)

@@ -178,6 +178,44 @@ def test_list_filters_by_commander(env):
     assert [i.id for i in incidents.list_incidents(unassigned=True)] == [other]
 
 
+def test_check_commander_open():
+    assert _code(policy.check_commander_open, "resolved") == "INVALID_STATE"
+    # rejected / expired / failed: incident còn mở (tạo đề xuất mới, xử lý tay) nên vẫn nhận / chuyển IC được
+    for status in ("new", "diagnosing", "uncertain", "awaiting_approval", "executing", "rejected", "expired", "failed"):
+        assert _code(policy.check_commander_open, status) is None
+
+
+def _resolve(incidents):
+    incidents.ingest(Alert(source="alertmanager", dedup_key="fp-ic", name="HighErrorRate", service="cartservice",
+                           status="resolved"), action="resolve")
+
+
+def test_resolved_incident_blocks_claim_and_transfer(env):
+    """v2.41: incident đã xử lý xong không cần IC: nhận / giao IC bị chặn (409), có audit, không đổi gì."""
+    incidents, audit, svc, inc_id = env
+    _resolve(incidents)
+    assert incidents.get_incident(inc_id).status == "resolved"
+    with pytest.raises(CommanderError) as e:
+        svc.claim(inc_id, "sre1", "sre")
+    assert (e.value.status, e.value.code) == (409, "INVALID_STATE")
+    with pytest.raises(CommanderError) as e:
+        svc.transfer(inc_id, "lead1", "lead", "sre2", "giao để viết post-mortem")
+    assert (e.value.status, e.value.code) == (409, "INVALID_STATE")
+    assert incidents.get_incident(inc_id).commander is None
+    assert [r.detail["code"] for r in _records(audit, "blocked")] == ["INVALID_STATE", "INVALID_STATE"]
+    # vai trò sai vẫn báo lỗi vai trò trước (không lộ trạng thái cho người không có quyền)
+    with pytest.raises(CommanderError) as e:
+        svc.claim(inc_id, "lead1", "lead")
+    assert e.value.code == "ROLE_FORBIDDEN"
+
+
+def test_unassigned_filter_skips_resolved(env):
+    incidents, _, _, inc_id = env
+    assert [i.id for i in incidents.list_incidents(unassigned=True)] == [inc_id]
+    _resolve(incidents)
+    assert incidents.list_incidents(unassigned=True) == []
+
+
 # ---------------- submit: chỉ IC, tự nhận khi chưa có ----------------
 def _proposals(incidents, audit):
     return ProposalService(

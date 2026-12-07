@@ -68,7 +68,7 @@ def list_incidents(
     postmortems: PostMortemService = Depends(get_postmortem_service),
 ) -> list[IncidentListItem]:
     """Mới nhất trước. `service` khớp service có alert hoặc root cause. `commander=me`: incident mình là IC;
-    `commander=none`: chưa có IC (G5-21). Mỗi incident kèm `review_status` (G6-9)."""
+    `commander=none`: còn mở mà chưa có IC (G5-21, v2.41). Mỗi incident kèm `review_status` (G6-9)."""
     me = user.username if commander == "me" else None
     incs = svc.list_incidents(status, service, severity, commander=me, unassigned=commander == "none")
     reviews = postmortems.review_statuses(incs)

@@ -15,7 +15,7 @@
 //   - G6-15: đề xuất do người tạo khi AI không gợi ý đúng thao tác đó (no_action / uncertain / gợi ý khác / chưa có
 //     gợi ý) → Đề xuất = "override" (hổ phách), ghi cả kết luận của AI lẫn việc người làm; badge "Đã xử lý · SRE tự đề xuất".
 //   - G6-10: bước thứ 6 "Post-mortem / Review" sau khi incident kết thúc, theo `review_status` của backend (G6-9):
-//     pending / changes_requested → cần SRE · in_review → chờ Team Lead · closed → xong. Bước này KHÔNG tính vào
+//     pending / changes_requested → cần SRE · in_review → chờ Team Lead · closed / not_required (v2.39) → xong. Bước này KHÔNG tính vào
 //     `focus` / `outcome` (việc sau sự cố, không đổi badge xử lý và bước hiện tại của luồng chính).
 import { actionSentence } from "@/components/incident-display";
 import type { FaultType, ImpactSeries, IncidentContext, IncidentDetail, Proposal, Recommendation } from "@/lib/types";
@@ -142,7 +142,11 @@ export function reviewStep(incident: IncidentDetail): ProgressStep {
     case "not_ended":
       return step("review", "todo");
     case "pending":
-      return step("review", "attention", null, "Chờ SRE viết và lưu post-mortem");
+      return step("review", "attention", lastAt(incident, "review_required"), "Cần post-mortem · chờ SRE viết và lưu");
+    case "not_required": {
+      const waived = lastAt(incident, "review_waived");
+      return step("review", "done", waived, waived ? "Team Lead đóng, không cần post-mortem" : "Không cần post-mortem");
+    }
     case "in_review": {
       const reopened = lastAt(incident, "review_reopened");
       const at = lastOf(incident, ["postmortem_saved", "review_reopened"]);
@@ -151,7 +155,7 @@ export function reviewStep(incident: IncidentDetail): ProgressStep {
     case "changes_requested":
       return step("review", "attention", lastAt(incident, "review_returned"), "Team Lead trả lại · SRE sửa và lưu lại");
     case "closed":
-      return step("review", "done", lastAt(incident, "review_closed") ?? saved, "Team Lead đã đóng review");
+      return step("review", "done", lastAt(incident, "review_closed") ?? saved, "Team Lead đã duyệt & đóng post-mortem");
     default:
       return step("review", "todo", null, "Chưa có trạng thái review");
   }

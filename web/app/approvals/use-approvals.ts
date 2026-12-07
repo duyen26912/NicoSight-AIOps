@@ -1,7 +1,8 @@
 "use client";
 
-// Hook của trang Phê duyệt (G5-41): cùng cách làm mới với danh sách incident (use-incidents.ts) — sự kiện WebSocket
-// tải lại ngay, polling dự phòng, dừng khi Pause. Chu kỳ dài hơn vì mỗi lượt đọc cả audit.
+// Hook của trang Phê duyệt (G5-41): cùng cách làm mới với danh sách incident (use-incidents.ts) — mọi sự kiện WebSocket
+// (proposal.updated, incident.*; cả hết hạn do luồng quét nền của backend) tải lại ngay, polling dự phòng khi WS rớt,
+// dừng khi Pause. Mỗi lượt chỉ 2 request (GET /proposals + GET /incidents).
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { toApiError } from "@/app/incidents/[id]/detail-api";
@@ -10,7 +11,7 @@ import type { ApiError } from "@/lib/api";
 import { usePolling, usePollInterval } from "@/lib/live-updates";
 import { useIncidentEvents } from "@/lib/use-incident-events";
 
-import { loadApprovals, type ApprovalData, type CachedProposal } from "./approvals-api";
+import { loadApprovals, type ApprovalData } from "./approvals-api";
 
 export const APPROVALS_POLL_MS = 10000;
 
@@ -22,7 +23,6 @@ export function useApprovals() {
   const [loading, setLoading] = useState(true);
   const [fetching, setFetching] = useState(false);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
-  const cache = useRef(new Map<string, CachedProposal>());
   const inFlight = useRef(false);
   const again = useRef(false); // sự kiện tới khi đang tải: tải thêm đúng một lượt sau đó
   const mounted = useRef(false);
@@ -46,7 +46,7 @@ export function useApprovals() {
         do {
           again.current = false;
           try {
-            const next = await loadApprovals(cache.current);
+            const next = await loadApprovals();
             if (!mounted.current) return;
             setData(next);
             setError(null);

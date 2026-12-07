@@ -9,7 +9,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
-import { HELP_URL, isNavActive, NAV_GROUPS, SETTINGS_NAV, type NavItem } from "@/components/app-nav";
+import { HELP_URL, isNavActive, NAV_GROUPS, SETTINGS_NAV, visibleFor, type NavItem } from "@/components/app-nav";
 import { BrandMark } from "@/components/brand-logo";
 import { ChangelogDrawer } from "@/components/changelog-drawer";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -132,6 +132,7 @@ const BADGE_LABEL: Record<NonNullable<NavItem["badge"]>, string> = {
 /** Các nhóm menu. `search` null: chưa đọc được query (lúc prerender) → mục sáng theo đường dẫn. */
 function NavGroups({ counts, search, onNavigate }: { counts: Counts; search: URLSearchParams | null; onNavigate: () => void }) {
   const pathname = usePathname();
+  const { user } = useAuth();
   const navItem = (item: NavItem) => {
     const active = isNavActive(item.href, pathname, search);
     const count = item.badge ? counts[item.badge] : null;
@@ -163,7 +164,7 @@ function NavGroups({ counts, search, onNavigate }: { counts: Counts; search: URL
           </SidebarGroupLabel>
         ) : null}
         <SidebarGroupContent>
-          <SidebarMenu className="gap-1">{group.items.map(navItem)}</SidebarMenu>
+          <SidebarMenu className="gap-1">{group.items.filter((item) => visibleFor(item, user?.role)).map(navItem)}</SidebarMenu>
         </SidebarGroupContent>
       </SidebarGroup>
     </div>

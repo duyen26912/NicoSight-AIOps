@@ -37,9 +37,12 @@ class Env:
                                          incidents=_IncidentServiceGateway(self.incidents), runner=lambda fn: fn())
         self.svc = PostMortemService(self.incidents, self.proposals, self.audit, memory=MemoryStore())
 
-    def incident(self, key: str, resolve: bool = True) -> str:
+    def incident(self, key: str, resolve: bool = True, required: bool = True) -> str:
+        """`required`: có mốc HITL nên luật v2.39 bắt buộc post-mortem; False = tự hết, SEV2: `not_required`."""
         a = dict(source="alertmanager", dedup_key=key, name="HighErrorRate", service="cartservice")
         inc = self.incidents.ingest(Alert(**a)).incident.id
+        if required:
+            self.incidents.add_timeline(inc, "proposal_submitted", "sre1 gửi duyệt đề xuất")
         if resolve:
             self.incidents.ingest(Alert(**a, status="resolved"), action="resolve")
         return inc
@@ -147,7 +150,11 @@ async def test_every_review_error_is_audited_once(env, clients):
         ("anon", inc, close, 401, "UNAUTHENTICATED"),
         ("sre1", inc, close, 403, "ROLE_FORBIDDEN"),
         ("lead1", "inc-khong-co", close, 404, "NOT_FOUND"),
-        ("lead1", running, close, 409, "INCIDENT_NOT_RESOLVED"),
+        ("lead1", running, close, 409, "INCIDENT_NOT_ENDED"),
+        ("lead1", running, {"action": "waive", "revision": 0, "reason": "x"}, 409, "INCIDENT_NOT_ENDED"),
+        ("lead1", other, {"action": "waive", "revision": 1, "reason": "x"}, 409, "INVALID_REVIEW_TRANSITION"),
+        ("lead1", inc, {"action": "require", "revision": 0, "reason": "x"}, 409, "INVALID_REVIEW_TRANSITION"),
+        ("lead1", inc, {"action": "waive", "revision": 0}, 422, "VALIDATION_ERROR"),
         ("lead1", inc, close, 409, "POSTMORTEM_NOT_SAVED"),
         ("lead1", inc, {"action": "return", "revision": 0, "reason": "x"}, 409, "INVALID_REVIEW_TRANSITION"),
         ("lead1", other, close, 409, "REVIEW_CONFLICT"),
@@ -162,3 +169,36 @@ async def test_every_review_error_is_audited_once(env, clients):
     assert (await clients["lead1"].get(pm_url(other))).json()["review_status"] == "in_review"  # không đổi gì
     assert env.audit.verify() is None
 
+
+
+async def test_not_required_waive_and_require(env, clients):
+    """PRD v2.39: incident tự hết, không HITL, SEV2 → `not_required`; Lead yêu cầu viết (`require`) / đóng không cần
+    post-mortem (`waive`, kể cả incident luật bắt buộc); SRE không làm được; SRE vẫn tự lưu được post-mortem."""
+    auto = env.incident("fp-auto", required=False)
+    hitl = env.incident("fp-hitl")
+    assert await review_status(clients, auto) == ("not_required", "not_required")
+    pm = (await clients["lead1"].get(pm_url(hitl))).json()
+    assert pm["review_status"] == "pending" and "HITL" in pm["required_reason"]
+    assert (await clients["lead1"].get(pm_url(auto))).json()["required_reason"] is None
+
+    waive = {"action": "waive", "revision": 0, "reason": "Đã rõ nguyên nhân, không cần rút kinh nghiệm"}
+    await review(clients, env, "sre1", hitl, waive, 403, "ROLE_FORBIDDEN")
+    body = await review(clients, env, "lead1", hitl, waive, 200)
+    assert body["review_status"] == "not_required" and body["status"] == "draft"
+    assert body["reviews"][0] | {"at": None} == {"seq": 1, "action": "waive", "revision": None,
+                                                  "reason": waive["reason"], "actor": "lead1", "at": None}
+    assert await review_status(clients, hitl) == ("not_required", "not_required")
+    await review(clients, env, "lead1", hitl, waive, 409, "INVALID_REVIEW_TRANSITION")  # đã đóng rồi
+
+    require = {"action": "require", "revision": 0, "reason": "Cần ghi lại để rút kinh nghiệm"}
+    assert (await review(clients, env, "lead1", auto, require, 200))["review_status"] == "pending"
+    assert await review_status(clients, auto) == ("pending", "pending")
+    assert (await review(clients, env, "lead1", auto, waive, 200))["review_status"] == "not_required"
+
+    r = await clients["sre1"].put(pm_url(auto), json={"sections": SECTIONS, "base_revision": 0})
+    assert r.status_code == 200 and r.json()["review_status"] == "in_review"  # SRE tự viết dù không bắt buộc
+    assert (await review(clients, env, "lead1", auto, {"action": "close", "revision": 1}, 200))["review_status"] \
+        == "closed"
+    kinds = [e["kind"] for e in (await clients["lead1"].get(f"/api/v1/incidents/{auto}")).json()["timeline"]]
+    assert kinds[-4:] == ["review_required", "review_waived", "postmortem_saved", "review_closed"]
+    assert env.audit.verify() is None

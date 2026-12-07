@@ -21,6 +21,8 @@ os.environ["LANGFUSE_PUBLIC_KEY"] = ""
 os.environ["LANGFUSE_SECRET_KEY"] = ""
 # G5-01: test không được bắn tin vào channel Slack thật đặt trong .env của máy dev.
 os.environ["SLACK_WEBHOOK_URL"] = ""
+# Luồng quét hết hạn đề xuất dùng service thật của tiến trình: tắt để không chen vào test dùng đồng hồ giả.
+os.environ["PROPOSAL_EXPIRY_SWEEP_SECONDS"] = "0"
 
 from src.agents.chat_graph import build_graph
 from src.agents.llm_client import LLMReply

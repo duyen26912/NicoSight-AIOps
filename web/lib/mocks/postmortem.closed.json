@@ -19,6 +19,7 @@
     "remediation": "effective"
   },
   "review_status": "closed",
+  "required_reason": null,
   "reviews": [
     {
       "seq": 1,

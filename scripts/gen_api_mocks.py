@@ -62,7 +62,12 @@ from src.models.rca import (  # noqa: E402
 from src.models.schemas import ChatSessionDetail, ChatSessionSummary, ChatTurn  # noqa: E402
 from src.services.agent_trace import stage_of  # noqa: E402
 from src.services.llm_usage import UsageEvent, summarize  # noqa: E402
-from src.services.postmortem import build_sections, derive_review_status, suggest_memory  # noqa: E402
+from src.services.postmortem import (  # noqa: E402
+    build_sections,
+    derive_review_status,
+    postmortem_requirement,
+    suggest_memory,
+)
 
 MOCK_DIR = ROOT / "web" / "lib" / "mocks"
 T0 = datetime(2026, 11, 20, 2, 0, tzinfo=UTC)  # mốc giả cố định để file sinh ra ổn định
@@ -478,7 +483,8 @@ def postmortems() -> tuple[PostMortem, PostMortem]:
     sections = build_sections(inc, incident_audit().items)
     draft = PostMortem(incident_id=inc.id, status="draft", revision=0, sections=sections,
                        markdown=render_markdown(inc.id, sections), generated_at=t(-49), memory=suggest_memory(inc),
-                       review_status="pending")
+                       review_status=derive_review_status(inc.status, 0, required=postmortem_requirement(inc) is not None),
+                       required_reason=postmortem_requirement(inc))
     edited = PostMortemSections(**{
         **sections.model_dump(),
         "outcome": sections.outcome + "\n\n**Ghi chú của SRE:** cartservice chạy lại bình thường sau restart; "
@@ -725,6 +731,40 @@ def agent_trace_real() -> AgentTrace:
     return get_trace(inc.id, trace_url=inc.rca.trace_url if inc.rca else None, ledger=_Ledger())
 
 
+# PRD v2.39: incident tự hết như ngoài thực tế (đa số là alert nặng tự hết sau vài phút, không HITL) để màn danh sách
+# thấy luật "không phải incident nào cũng cần post-mortem". Chỉ vào danh sách (không có file chi tiết).
+AUTO_RESOLVED = [
+    # id, alertname, service, severity, phút mở so với T0, kéo dài (phút), IC
+    ("inc-a1c0de0001", "PodRestarting", "paymentservice", "critical", -400, 3, None),
+    ("inc-a1c0de0002", "ServiceLatencyP99High", "checkoutservice", "critical", -380, 4, None),
+    ("inc-a1c0de0003", "ContainerCPUThrottled", "paymentservice", "warning", -360, 6, None),
+    ("inc-a1c0de0004", "ServiceTrafficDrop", "checkoutservice", "warning", -340, 2, None),
+    ("inc-a1c0de0005", "ServiceErrorRateHigh", "paymentservice", "error", -320, 2, "sre1"),
+    ("inc-a1c0de0006", "ContainerMemoryNearLimit", "cartservice", "critical", -300, 25, "sre1"),  # SEV0 kéo dài: cần
+    ("inc-a1c0de0007", "ServiceErrorRateHigh", "frontend", "error", -280, 3, None),
+    ("inc-a1c0de0008", "ContainerCPUThrottled", "adservice", "warning", -260, 1, None),
+]
+
+
+def incidents_auto_resolved() -> list[IncidentDetail]:
+    out = []
+    for inc_id, name, service, severity, at, minutes, ic in AUTO_RESOLVED:
+        a = alert(inc_id[-4:], name, service, severity, "errors", at, inc_id, status="resolved")
+        a = a.model_copy(update={"ends_at": t(at + minutes)})
+        out.append(IncidentDetail(
+            id=inc_id, status="resolved", severity=severity, services=[service], alert_ids=[a.id], opened_at=t(at),
+            last_alert_at=t(at), resolved_at=t(at + minutes), commander=ic, commander_since=t(at + 0.5) if ic else None,
+            timeline=[
+                TimelineEvent(at=t(at), kind="incident_opened", message=f"Mở incident từ alertmanager: {name}"),
+                TimelineEvent(at=t(at), kind="alert_firing", message=f"[alertmanager] {name} {service}", alert_id=a.id),
+                TimelineEvent(at=t(at + minutes), kind="alert_resolved", message=name, alert_id=a.id),
+                TimelineEvent(at=t(at + minutes), kind="incident_resolved", message="Mọi alert đã resolved"),
+            ],
+            alerts=[a],
+        ))
+    return out
+
+
 def summary(d: IncidentDetail) -> IncidentListItem:
     return IncidentListItem(**d.model_dump(include=set(IncidentListItem.model_fields)))
 
@@ -741,9 +781,10 @@ def build() -> dict[str, object]:
         "incident.real_pod_failure": incident_real(),  # G6-17: inc-016e3985a6 (dữ liệu thật của testing)
         "incident.pod_gone": incident_pod_gone(),  # G6-17: xoá pod dừng vì pod đã bị thay trước khi duyệt
     }
-    for d in details.values():  # G6-9: incident chưa có post-mortem → not_ended / pending (tính như backend)
+    listed = list(details.values()) + incidents_auto_resolved()  # v2.39: thêm incident tự hết (chỉ trong danh sách)
+    for d in listed:  # G6-9: incident chưa có post-mortem → not_ended / pending / not_required (tính như backend)
         if d.review_status is None:
-            d.review_status = derive_review_status(d.status, 0)
+            d.review_status = derive_review_status(d.status, 0, required=postmortem_requirement(d) is not None)
     dump = lambda m: m.model_dump(mode="json")  # noqa: E731
     out: dict[str, object] = {name: dump(d) for name, d in details.items()}
     # G6-13 / G6-12: contract fixtures for the authenticated chat history endpoints.
@@ -753,7 +794,7 @@ def build() -> dict[str, object]:
                          partial=False, cost_usd=0.001, at=t(21))
     out["chat.sessions"] = [dump(chat_session)]
     out["chat.session.detail"] = dump(ChatSessionDetail(session=chat_session, turns=[chat_turn]))
-    out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
+    out["incidents"] = [dump(summary(d)) for d in sorted(listed, key=lambda d: d.opened_at, reverse=True)]
     out["context.awaiting_approval"] = dump(incident_context_pending())
     out["trace.awaiting_approval"] = dump(agent_trace_pending())  # G5-30: GET /incidents/{id}/trace
     out["context.real_pod_failure"] = dump(incident_context_real())  # G6-17

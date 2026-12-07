@@ -11,8 +11,8 @@ const list = mocks.incidents as IncidentListItem[];
 const ids = (f: Partial<Filters>) => applyFilters(list, { ...NONE, ...f }).map((i) => i.id);
 
 describe("lọc theo review post-mortem", () => {
-  it("chỉ 4 trạng thái của incident đã kết thúc; bộ lọc trạng thái incident giữ nguyên", () => {
-    expect(REVIEW_ORDER).toEqual(["pending", "in_review", "changes_requested", "closed"]);
+  it("chỉ 5 trạng thái của incident đã kết thúc; bộ lọc trạng thái incident giữ nguyên", () => {
+    expect(REVIEW_ORDER).toEqual(["pending", "not_required", "in_review", "changes_requested", "closed"]);
     expect(STATUS_ORDER).toHaveLength(9);
   });
 
@@ -32,5 +32,14 @@ describe("lọc theo review post-mortem", () => {
   it("đang lọc review thì có nút Xoá bộ lọc", () => {
     expect(hasActiveFilters(NONE)).toBe(false);
     expect(hasActiveFilters({ ...NONE, review: "closed" })).toBe(true);
+  });
+});
+
+describe("applyFilters: IC (v2.41)", () => {
+  it("'Chưa có người nhận' chỉ gồm incident còn mở; incident đã xử lý xong không cần IC", () => {
+    const none = applyFilters(list, { ...NONE, ic: "none" });
+    expect(none.length).toBeGreaterThan(0);
+    expect(none.every((i) => !i.commander && i.status !== "resolved")).toBe(true);
+    expect(list.some((i) => !i.commander && i.status === "resolved")).toBe(true);
   });
 });

@@ -110,7 +110,7 @@ Ví dụ trong wireframe là kịch bản demo `payment-memory-leak` (root cause
 - Mỗi đề xuất có thao tác, dry-run (`kubectl --dry-run=server`), rollback và blast radius (P1).
 - Tự tạo đề xuất: MVP chỉ có `rollout restart` và `scale` (1–3 replica) trong `boutique`; P1 thêm `delete pod` (trừ redis-cart).
 - Bấm **Gửi duyệt** → SRE thành requester, đề xuất hết hạn sau 15 phút. Không sửa được đề xuất sau khi gửi.
-- SRE bấm Duyệt → backend chặn, hiện lý do SoD và ghi audit log.
+- Sau khi gửi duyệt, SRE không thấy nút Duyệt / Từ chối mà thấy "Đã gửi duyệt · chờ Team Lead" kèm hạn duyệt (PRD v2.41). Request Duyệt của SRE gọi thẳng API vẫn bị backend chặn, hiện lý do và ghi audit log.
 
 ## 2.6. Phê duyệt và thực thi (Team Lead)
 

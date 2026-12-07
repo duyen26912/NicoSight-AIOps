@@ -156,3 +156,31 @@ def test_runtime_role_cannot_rewrite_reviews(persistence_db, persistence_urls):
     with psycopg.connect(url) as conn, pytest.raises(errors.CheckViolation):  # trả lại bắt buộc có lý do
         conn.execute("INSERT INTO postmortem_reviews (incident_id, seq, action, revision, actor) "
                      "VALUES (%s, 2, 'return', 1, 'lead1')", (inc,))
+
+
+# ---------------- PRD v2.39: đóng sớm / yêu cầu post-mortem (migration 014) ----------------
+def test_waive_and_require_persist_with_null_revision(persistence_db, persistence_urls):
+    svc = service(persistence_db)
+    inc = ended_incident(svc)
+    start = svc.get(inc).review_status
+    first, second = ("waive", "require") if start == "pending" else ("require", "waive")
+    review(svc, inc, first, 0, "Lý do 1")
+    review(svc, inc, second, 0, "Lý do 2")
+    again = service(persistence_db)
+    pm = again.get(inc)
+    assert [(r.action, r.revision) for r in pm.reviews] == [(first, None), (second, None)]
+    assert pm.review_status == start and again.review_statuses([again.incidents.get_incident(inc)]) == {inc: start}
+    assert again.audit.verify() is None
+
+
+@pytest.mark.parametrize("action, revision", [("waive", 1), ("require", 1), ("close", None), ("return", None)])
+def test_db_ties_revision_to_action(persistence_db, persistence_urls, action, revision):
+    """CHECK của migration 014: waive / require không gắn revision, các thao tác khác bắt buộc có."""
+    svc = service(persistence_db)
+    inc = ended_incident(svc)
+    svc.save(inc, PostMortemUpdate(sections=SECTIONS, base_revision=0), "sre1", "sre")
+    with psycopg.connect(persistence_urls["TEST_DATABASE_URL"]) as conn:
+        with pytest.raises(errors.CheckViolation):
+            conn.execute(
+                "INSERT INTO postmortem_reviews (incident_id, seq, action, revision, reason, actor) "
+                "VALUES (%s, 1, %s, %s, 'x', 'lead1')", (inc, action, revision))

@@ -129,6 +129,40 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **08/12 — PRD v2.41: giao diện chỉ hiện thao tác đúng vai trò (UC4, F7):**
+  - Trước đây nút sai vai trò cố ý vẫn hiện (PRD cũ: "SRE bấm Approve thì backend chặn, không chỉ ẩn nút"): SRE gửi
+    duyệt xong vẫn thấy Duyệt / Từ chối, bấm thì mở hộp thoại, nhận 403 và để lại một bản ghi `blocked` trong audit;
+    danh sách "Kiểm tra trước khi duyệt" còn hiện ✗ đỏ "sre1 là SRE". Team Lead thấy Gửi duyệt / Tự tạo đề xuất,
+    SRE không phải IC thấy Gửi duyệt, cũng chỉ để bị chặn.
+  - Nay mỗi vai trò chỉ thấy nút mình được bấm; chỗ còn lại là dòng trạng thái ("Đã gửi duyệt · chờ Team Lead" kèm
+    hạn, "Chờ SRE gửi duyệt", "Chờ sre1 (IC) gửi duyệt"). Luật nằm ở `web/app/incidents/[id]/role-actions.ts`.
+  - Yêu cầu "backend chặn, không chỉ ẩn nút" vẫn giữ: backend không đổi, kiểm bằng `tests/safety/` (gọi thẳng API)
+    và các ca thủ công trong `eval/results/manual_cases.md`, không dựa vào việc bấm nút trên UI.
+  - IC trên incident đã xử lý xong: incident tự hết (phần lớn, "Không cần post-mortem") vẫn hiện cảnh báo "Chưa có người
+    nhận" và nút Giao IC, dù không còn đề xuất nào để gửi duyệt (IC chỉ dùng để quyết định ai gửi duyệt). Chốt: IC chỉ
+    có nghĩa khi incident còn mở; `resolved` chặn nhận / chuyển IC (409, có audit), UI ghi "Không có · đã xử lý xong",
+    lọc "Chưa có người nhận" bỏ incident đã xử lý xong. `rejected` / `expired` / `failed` vẫn mở nên giữ IC. Không gắn
+    IC với việc viết post-mortem: SRE nào cũng viết được, Team Lead review.
+- **07/12 — PRD v2.40: trang Phê duyệt đọc thẳng kho đề xuất, hết hạn quét nền, menu chỉ cho Team Lead:**
+  - Trang suy mã đề xuất từ 1000 bản ghi audit mới nhất: mỗi lần mở incident ghi `incident.view`, audit đủ dày thì đề
+    xuất cũ (kể cả đang chờ duyệt) biến mất khỏi danh sách; mỗi lượt còn gọi `GET /proposals/{id}` cho từng đề xuất.
+    Thêm `GET /proposals` (route đọc, không audit), mỗi lượt 2 request.
+  - Hết hạn 15 phút chỉ tính lười lúc có người đọc / thao tác đề xuất, nên badge Phê duyệt và incident
+    `awaiting_approval` treo sau hạn. Thêm luồng nền gọi `expire_due` mỗi 5 giây (`PROPOSAL_EXPIRY_SWEEP_SECONDS`,
+    test đặt 0); luật hết hạn không đổi, sự kiện WebSocket phát như mọi lần đổi trạng thái.
+  - Menu Phê duyệt (sidebar + tìm kiếm) chỉ hiện cho Team Lead; chỉ ẩn ở giao diện, quyền backend giữ nguyên.
+- **07/12 — PRD v2.39: không phải incident nào cũng cần post-mortem (F8):**
+  - Vấn đề: incident đã kết thúc nào cũng vào `pending` ("Chờ post-mortem"), chỉ ra được bằng SRE viết + Team Lead
+    đóng, không có đường đóng thẳng. Production 156/156 incident nợ post-mortem; incident `failed` / `rejected` /
+    `expired` còn không đóng được (`close` đòi `resolved`).
+  - Đo trước khi chọn luật (chỉ đọc Postgres hai server): luật đầu tiên "tự resolved, không HITL, nhẹ hơn SEV1 thì không
+    cần" chỉ cho 13% không cần ở production (21/156) vì 117/156 incident là SEV0 tự hết dưới 5 phút. Chốt luật cần
+    post-mortem = HITL, hoặc kết thúc không êm, hoặc SEV0 / SEV1 kéo dài ≥ 15 phút: production 9/156 cần (94% không
+    cần), testing 12/79 (85%, testing có nhiều lần thử HITL).
+  - Team Lead luôn đóng sớm được (`waive`, kể cả incident luật bắt buộc) hoặc yêu cầu viết (`require`), bắt buộc lý do,
+    lưu như một dòng review `revision` NULL (migration 014, chỉ thêm). `review_status` vẫn không lưu, thêm
+    `not_required`. Bỏ chặn `close` theo `resolved`. Web: danh sách chỉ hiện badge khi đã có bản (Đã ghi / Cần sửa /
+    Đã duyệt), thẻ "Cần post-mortem", lọc "Không cần post-mortem".
 - **07/12 — G6-17 phần 2, 7 (B, I, H): kết quả Verifier lưu có cấu trúc, trace đọc được, chat neo cửa sổ incident:**
   - B: `RCAResult.verification` (id giữ / bỏ kèm lý do missing / out_of_window và phạm vi kết luận / ruled_out, nguồn
     được tính, cạnh path bị bác, `rule_reason`), điền ở finalize; chỉ lưu thêm, không đổi quyết định (test RCA giống

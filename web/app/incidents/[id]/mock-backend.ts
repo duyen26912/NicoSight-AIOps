@@ -21,7 +21,14 @@ import type {
   User,
 } from "@/lib/types";
 
-import { deriveReviewStatus, isIncidentEnded, memoryServiceError, reviewReasonError, SECTION_LABEL } from "./postmortem";
+import {
+  deriveReviewStatus,
+  isIncidentEnded,
+  memoryServiceError,
+  postmortemRequirement,
+  reviewReasonError,
+  SECTION_LABEL,
+} from "./postmortem";
 
 const TTL_MS = 15 * 60 * 1000;
 const EXECUTION_MS = 4000; // mô phỏng rollout ~ vài giây
@@ -42,6 +49,16 @@ const store = new Map<string, IncidentDetail>();
 for (const inc of mocks.incidents) {
   const detail = mocks.incidentById[inc.id];
   store.set(inc.id, structuredClone(detail ?? { ...inc, alerts: [], rca: null, proposals: [] }));
+}
+// File mock ghi giờ cố định (11/2026) nên đề xuất chờ duyệt hết hạn ngay lần đọc đầu: dời về "vừa gửi 2 phút trước"
+// để mock xem được màn chờ duyệt (đếm ngược, "Đã gửi duyệt · chờ Team Lead").
+for (const inc of store.values()) {
+  for (const p of inc.proposals) {
+    if (p.status !== "pending") continue;
+    const sent = Date.now() - 2 * 60_000;
+    p.submitted_at = new Date(sent).toISOString();
+    p.expires_at = new Date(sent + 15 * 60_000).toISOString();
+  }
 }
 
 let actor: User | null = null;
@@ -196,6 +213,9 @@ function setCommander(inc: IncidentDetail, who: string, kind: string, message: s
   inc.timeline.push({ at: nowIso(), kind, message, alert_id: null });
 }
 
+/** v2.41 (policy.check_commander_open): incident đã xử lý xong không cần IC. */
+const closedError = () => new ApiError(409, "INVALID_STATE", "Incident đã xử lý xong: không cần nhận / chuyển Incident Commander");
+
 export function mockSetCommander(id: string, body: CommanderRequest): Incident {
   const user = requireActor();
   const inc = store.get(id);
@@ -204,6 +224,7 @@ export function mockSetCommander(id: string, body: CommanderRequest): Incident {
     requireRole(user, "sre", "làm Incident Commander");
     if (inc.commander === user.username) throw new ApiError(409, "INVALID_STATE", "Bạn đang là Incident Commander của incident này");
     if (inc.commander) throw new ApiError(409, "COMMANDER_TAKEN", `Incident đã có Incident Commander: ${inc.commander}`);
+    if (inc.status === "resolved") throw closedError();
     setCommander(inc, user.username, "commander_assigned", `${user.username} nhận làm Incident Commander`);
   } else {
     const to = body.to ?? "";
@@ -214,6 +235,7 @@ export function mockSetCommander(id: string, body: CommanderRequest): Incident {
     if (reason.length < 3) throw new ApiError(422, "VALIDATION_ERROR", "Chuyển Incident Commander cần lý do (≥ 3 ký tự)");
     if (!MOCK_SRE.has(to)) throw new ApiError(422, "VALIDATION_ERROR", `${to} không phải tài khoản SRE`);
     if (to === inc.commander) throw new ApiError(409, "INVALID_STATE", `${to} đang là Incident Commander`);
+    if (inc.status === "resolved") throw closedError();
     const verb = user.role === "lead" ? "giao" : "chuyển";
     setCommander(inc, to, "commander_transferred", `${user.username} ${verb} Incident Commander cho ${to}: ${reason}`);
   }
@@ -294,12 +316,17 @@ const reviewLog = new Map(
 );
 
 function reviewStatusFor(inc: IncidentDetail) {
-  return deriveReviewStatus(inc.status, postmortems.get(inc.id)?.revision ?? 0, reviewLog.get(inc.id) ?? []);
+  return deriveReviewStatus(inc.status, postmortems.get(inc.id)?.revision ?? 0, reviewLog.get(inc.id) ?? [], postmortemRequirement(inc) !== null);
 }
 
 /** Bản lưu kèm review_status + reviews hiện tại (như GET / PUT / review của backend). */
 function withReview(inc: IncidentDetail, pm: PostMortem): PostMortem {
-  return { ...clone(pm), review_status: reviewStatusFor(inc), reviews: clone(reviewLog.get(inc.id) ?? []) };
+  return {
+    ...clone(pm),
+    review_status: reviewStatusFor(inc),
+    reviews: clone(reviewLog.get(inc.id) ?? []),
+    required_reason: postmortemRequirement(inc), // v2.39
+  };
 }
 
 function requireEnded(id: string): IncidentDetail {
@@ -322,6 +349,11 @@ export function mockGetPostMortem(id: string): PostMortem {
   const inc = requireEnded(id);
   const pm = postmortems.get(id);
   if (pm) return withReview(inc, pm);
+  return withReview(inc, draftPostMortem(inc));
+}
+
+function draftPostMortem(inc: IncidentDetail): PostMortem {
+  const id = inc.id;
   const rca = inc.rca;
   const service = rca?.confidence !== "uncertain" ? rca?.root_cause ?? null : null;
   const sections = {
@@ -334,7 +366,7 @@ export function mockGetPostMortem(id: string): PostMortem {
     incident_id: id, status: "draft", revision: 0, sections, markdown: postmortemMarkdown(id, sections),
     generated_at: nowIso(), saved_by: null, saved_at: null,
     memory: { use: !!service, service, fault_type: service ? rca?.fault_type ?? null : null, remediation: "unknown" },
-    review_status: "pending", reviews: [], // G6-9
+    review_status: null, reviews: [], required_reason: null, // withReview điền
   };
 }
 
@@ -381,12 +413,24 @@ export function mockSavePostMortem(id: string, body: PostMortemUpdate): PostMort
 }
 
 // ---------- Review sau sự cố (G6-9) ----------
-// Mô phỏng PostMortemService.review: 422 lý do → vai trò → 404 → đóng khi chưa resolved / chưa lưu → sai trạng thái →
+// Mô phỏng PostMortemService.review: 422 lý do → vai trò → 404 → chưa kết thúc / đóng khi chưa lưu → sai trạng thái →
 // revision lệch. Để dựng 409 REVIEW_CONFLICT mà không cần hai người: ghi "/409" trong lý do — mock coi như sre2 vừa lưu
 // revision mới trước khi bạn bấm.
-const REVIEW_FROM = { close: "in_review", return: "in_review", reopen: "closed" } as const;
-const REVIEW_KIND = { close: "review_closed", return: "review_returned", reopen: "review_reopened" } as const;
-const REVIEW_VERB = { close: "đóng", return: "trả lại", reopen: "mở lại" } as const;
+const REVIEW_FROM = { close: "in_review", return: "in_review", reopen: "closed", waive: "pending", require: "not_required" } as const;
+const REVIEW_KIND = {
+  close: "review_closed",
+  return: "review_returned",
+  reopen: "review_reopened",
+  waive: "review_waived",
+  require: "review_required",
+} as const;
+const REVIEW_VERB = {
+  close: "đóng",
+  return: "trả lại",
+  reopen: "mở lại",
+  waive: "đóng không cần post-mortem",
+  require: "yêu cầu post-mortem",
+} as const;
 
 export function mockReviewPostMortem(id: string, body: ReviewRequest): PostMortem {
   const user = requireActor();
@@ -402,8 +446,8 @@ export function mockReviewPostMortem(id: string, body: ReviewRequest): PostMorte
   const current = pm?.revision ?? 0;
   const status = reviewStatusFor(inc);
   const verb = REVIEW_VERB[body.action];
-  if (body.action === "close" && inc.status !== "resolved") {
-    throw new ApiError(409, "INCIDENT_NOT_RESOLVED", `Incident đang ở trạng thái ${inc.status}, chỉ đóng review khi đã resolved`);
+  if (!isIncidentEnded(inc.status)) {
+    throw new ApiError(409, "INCIDENT_NOT_ENDED", `Incident đang ở trạng thái ${inc.status}, chỉ có post-mortem khi đã kết thúc`);
   }
   if (body.action === "close" && !pm) {
     throw new ApiError(409, "POSTMORTEM_NOT_SAVED", "Chưa có post-mortem nào được SRE lưu, chưa đóng review được");
@@ -419,11 +463,13 @@ export function mockReviewPostMortem(id: string, body: ReviewRequest): PostMorte
     throw new ApiError(409, "REVIEW_CONFLICT", `Post-mortem đã có revision ${current} (đang xem ${body.revision}); tải lại rồi review`);
   }
   const log = reviewLog.get(id) ?? [];
-  const rv: PostMortemReview = { seq: log.length + 1, action: body.action, revision: current, reason, actor: user.username, at: nowIso() };
+  const revision = current > 0 ? current : null; // waive / require: chưa có revision (như backend, migration 014)
+  const rv: PostMortemReview = { seq: log.length + 1, action: body.action, revision, reason, actor: user.username, at: nowIso() };
   reviewLog.set(id, [...log, rv]);
-  const message = `${user.username} ${verb} review post-mortem (revision ${current})${reason ? `: ${reason.slice(0, 200)}` : ""}`;
+  const head = revision ? `${user.username} ${verb} review post-mortem (revision ${revision})` : `${user.username} ${verb}`;
+  const message = `${head}${reason ? `: ${reason.slice(0, 200)}` : ""}`;
   inc.timeline.push({ at: rv.at, kind: REVIEW_KIND[body.action], message, alert_id: null });
-  return withReview(inc, pm!);
+  return withReview(inc, pm ?? draftPostMortem(inc));
 }
 
 /** Cùng kho revision với PUT post-mortem, để quay lại Memory thấy thay đổi vừa lưu. */

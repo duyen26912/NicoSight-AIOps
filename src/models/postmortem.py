@@ -13,8 +13,14 @@
   post-mortem, Team Lead đóng / trả lại / mở lại qua `POST /incidents/{id}/postmortem/review`). Không lưu ở đâu cả:
   tính lúc đọc từ trạng thái incident, revision mới nhất và lần review cuối (`services/postmortem.py`). Đóng rồi thì
   khóa post-mortem (`PUT` → 409 `POSTMORTEM_CLOSED`) tới khi Team Lead mở lại.
+- PRD v2.39: không phải incident nào cũng cần post-mortem. Incident cần khi có HITL (đề xuất đã gửi duyệt), kết thúc ở
+  failed / rejected / expired, hoặc SEV0 / SEV1 kéo dài ≥ 15 phút (`services/postmortem.py::postmortem_requirement`);
+  còn lại là `not_required`. Khi chưa có revision, Team Lead đóng không cần post-mortem (`waive`, kể cả incident luật
+  bắt buộc) hoặc yêu cầu viết (`require`), cả hai bắt buộc lý do. SRE vẫn lưu được post-mortem cho incident không bắt
+  buộc (→ `in_review`).
 
-      not_ended → pending → (SRE lưu) in_review → (Lead đóng) closed
+      not_ended → pending ⇄ not_required   (luật mặc định; Lead `waive`: pending → not_required, `require`: ngược lại)
+      pending / not_required → (SRE lưu) in_review → (Lead đóng) closed
                                 in_review → (Lead trả lại) changes_requested → (SRE lưu revision mới) in_review
                                 closed → (Lead mở lại, có lý do) in_review
 """
@@ -29,8 +35,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from src.models.rca import FaultType
 
 PostMortemStatus = Literal["draft", "saved"]
-ReviewStatus = Literal["not_ended", "pending", "in_review", "changes_requested", "closed"]
-ReviewAction = Literal["close", "return", "reopen"]
+ReviewStatus = Literal["not_ended", "pending", "not_required", "in_review", "changes_requested", "closed"]
+ReviewAction = Literal["close", "return", "reopen", "waive", "require"]
 MAX_REVIEW_REASON_CHARS = 2000
 ENDED_STATUSES: frozenset[str] = frozenset({"resolved", "failed", "rejected", "expired"})
 MAX_SECTION_CHARS = 20_000
@@ -97,8 +103,9 @@ class PostMortemReview(BaseModel):
 
     seq: int = Field(..., ge=1, description="Thứ tự review của incident, bắt đầu từ 1")
     action: ReviewAction
-    revision: int = Field(..., ge=1, description="Revision mới nhất lúc review (revision Lead đã xem)")
-    reason: str | None = Field(None, description="Bắt buộc khi trả lại / mở lại; tùy chọn khi đóng")
+    revision: int | None = Field(..., ge=1, description="Revision mới nhất lúc review (revision Lead đã xem); null với "
+                                                       "`waive` / `require` (chưa có revision nào)")
+    reason: str | None = Field(None, description="Bắt buộc trừ khi đóng")
     actor: str
     at: datetime
 
@@ -111,7 +118,7 @@ class ReviewRequest(BaseModel):
     action: ReviewAction
     revision: int = Field(..., ge=0, description="`revision` của post-mortem Lead đang xem; lệch bản mới nhất → 409")
     reason: str | None = Field(None, max_length=MAX_REVIEW_REASON_CHARS,
-                               description="1–2000 ký tự; bắt buộc với `return` / `reopen`")
+                               description="1–2000 ký tự; bắt buộc với mọi thao tác trừ `close`")
 
     @model_validator(mode="after")
     def _reason(self) -> ReviewRequest:
@@ -140,6 +147,8 @@ class PostMortem(BaseModel):
     review_status: ReviewStatus | None = Field(
         None, description="Trạng thái review sau sự cố (G6-9), tính lúc đọc; `closed` = post-mortem đã khóa. "
                           "Luôn có ở `GET` / `PUT` / `review`")
+    required_reason: str | None = Field(
+        None, description="PRD v2.39: vì sao luật bắt incident này phải có post-mortem; null = luật không bắt buộc")
     reviews: list[PostMortemReview] = Field(default_factory=list, description="Các lần Team Lead review, cũ trước")
 
 

@@ -26,6 +26,7 @@ from src.api.routes import router
 from src.app_profile import get_profile
 from src.changelog import load_changelog
 from src.config import get_settings
+from src.hitl import expiry_sweeper
 from src.services import anomaly_monitor, change_watcher, db, events, notify, tracing
 from src.services import auth as auth_service
 
@@ -66,8 +67,17 @@ async def lifespan(app: FastAPI):
         logger.exception("Không khởi động được change watcher")
         print(f"Change watcher: off (lỗi khởi động: {e})")
         watcher = None
+    # Đề xuất quá hạn chuyển expired ngay cả khi không ai mở incident (badge Phê duyệt, tab Chờ phê duyệt realtime).
+    try:
+        sweeper = expiry_sweeper.maybe_start_sweeper(settings.proposal_expiry_sweep_seconds)
+    except Exception as e:  # phụ: luật hết hạn vẫn chạy lười ở mọi lần đọc / thao tác đề xuất
+        logger.exception("Không khởi động được luồng quét đề xuất quá hạn")
+        print(f"Proposal expiry sweeper: off (lỗi khởi động: {e})")
+        sweeper = None
     yield
     print("Shutting down...")
+    if sweeper is not None:
+        sweeper.stop()
     if monitor is not None:
         monitor.stop()
     if watcher is not None:

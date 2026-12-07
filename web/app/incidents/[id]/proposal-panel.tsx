@@ -3,8 +3,9 @@
 // Khối đề xuất khắc phục (MVP-12, wireframe 2.5 / 2.6): action, target, dry-run, blast radius, rollback; nút Gửi duyệt
 // (SRE), Accept / Cancel (Team Lead) gọi API MVP-06; tiến trình thực thi executing → executed / rolled_back / escalated.
 //
-// Phân quyền nằm ở BACKEND (src/hitl/policy.py). Nút sai vai trò vẫn hiện (kiểu phụ, có ghi chú) và vẫn gọi API để
-// backend chặn + ghi audit log — PRD F7: "SRE bấm Approve thì bị chặn và hiện lý do" (bước 3 kịch bản demo).
+// Phân quyền nằm ở BACKEND (src/hitl/policy.py). UI chỉ hiện nút người đang xem được làm (v2.41, role-actions.ts):
+// SRE gửi xong thấy "Đã gửi duyệt · chờ Team Lead", Team Lead thấy "Chờ SRE gửi duyệt"; không còn nút sai vai trò để
+// bấm rồi bị chặn. Backend vẫn chặn + ghi audit mọi request sai vai trò (tests/safety/).
 //
 // Bố cục: card đề xuất ở cột phải (desktop) / ngay dưới KPI (màn hẹp) — thấy ngay không cần cuộn qua phần phân tích.
 // Mỗi đề xuất ba khu vực ngăn bằng đường kẻ nhẹ: THAO TÁC (lệnh trong code block + nút Gửi duyệt / Duyệt / Từ chối ngay
@@ -16,6 +17,7 @@
 import {
   CheckIcon,
   CircleAlertIcon,
+  CircleCheckBigIcon,
   CircleCheckIcon,
   CircleSlashIcon,
   CircleXIcon,
@@ -61,7 +63,6 @@ import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 import { BlastRadiusView } from "./blast-radius";
-import { submitCommanderHint } from "./commander";
 import { approveProposal, createProposal, rejectProposal, submitProposal, toApiError } from "./detail-api";
 import { SectionTitle } from "./evidence-cards";
 import { useLoginRedirect, useNow } from "./hooks";
@@ -70,6 +71,7 @@ import { EvidenceRefs } from "./evidence-ref";
 import { CHECK_OUTCOME_LABEL, dryRunWhen, podGoneHint, recheckReason, replicaChange, staleDiagnosis, undoCommandNote } from "./proposal-facts";
 import { mainProposal, primaryProposals } from "./proposal-select";
 import { NoActionBox } from "./rca-panel";
+import { canCreateProposal, isStaleDraft, proposalRoleView } from "./role-actions";
 
 export { mainProposal, primaryProposals };
 
@@ -129,11 +131,6 @@ export function ActionError({ error, onDismiss, className }: { error: ApiError; 
 
 export type ProposalActionState = ReturnType<typeof useProposalAction>;
 
-
-/** Nháp / hết hạn nhưng incident đã xử lý xong → không còn gì để gửi duyệt (backend chặn 409 "Incident đã đóng"). */
-function isStaleDraft(p: Proposal, incident: IncidentDetail): boolean {
-  return incident.status === "resolved" && (p.status === "draft" || p.status === "expired");
-}
 
 /** Gọi một thao tác của MVP-06: giữ trạng thái bận + lỗi; thành công thì đẩy Proposal mới lên trang. */
 export function useProposalAction(onChange: (p: Proposal) => void) {
@@ -440,7 +437,6 @@ function DecisionArea({ p, incident, user }: { p: Proposal; incident: IncidentDe
   }
 
   if (p.status === "draft" || p.status === "expired") {
-    const icHint = submitCommanderHint(incident, user); // G5-21
     return (
       <div className="space-y-1.5">
         {p.status === "expired" ? (
@@ -454,8 +450,7 @@ function DecisionArea({ p, incident, user }: { p: Proposal; incident: IncidentDe
             hạn sau 15 phút.
           </p>
         )}
-        {!isSre ? <RoleHint>Chỉ SRE gửi duyệt; bấm vẫn gửi lên backend để kiểm tra.</RoleHint> : null}
-        {icHint ? <RoleHint>{icHint.text}</RoleHint> : null}
+        {isSre && !incident.commander ? <RoleHint>Gửi duyệt sẽ nhận bạn làm Incident Commander của incident này.</RoleHint> : null}
       </div>
     );
   }
@@ -480,7 +475,7 @@ function DecisionArea({ p, incident, user }: { p: Proposal; incident: IncidentDe
           </Badge>
         </div>
 
-        {incident.status === "resolved" ? (
+        {incident.status === "resolved" && isLead ? (
           <Note tone="warning">
             <p>
               Incident đã tự xử lý xong (mọi alert đã resolved) trong lúc chờ duyệt. Cân nhắc{" "}
@@ -489,13 +484,15 @@ function DecisionArea({ p, incident, user }: { p: Proposal; incident: IncidentDe
           </Note>
         ) : null}
 
-        <PreCheckList p={p} user={user} />
-
-        <RoleHint>
-          {isLead
-            ? `Duyệt / Từ chối ${where}. Người duyệt phải khác người gửi duyệt (SoD). Duyệt xong hệ thống tự kiểm tra lại policy, chạy lại dry-run rồi thực thi.`
-            : `Chỉ Team Lead được Duyệt / Từ chối (${where}), và phải khác người gửi duyệt (SoD). Bấm vẫn gửi lên backend để kiểm tra; lần bị chặn được ghi audit log.`}
-        </RoleHint>
+        {/* Danh sách soi trước luật duyệt chỉ dành cho người duyệt; SRE đã thấy "Đã gửi duyệt" ngay dưới lệnh. */}
+        {isLead ? (
+          <>
+            <PreCheckList p={p} user={user} />
+            <RoleHint>
+              {`Duyệt / Từ chối ${where}. Người duyệt phải khác người gửi duyệt (SoD). Duyệt xong hệ thống tự kiểm tra lại policy, chạy lại dry-run rồi thực thi.`}
+            </RoleHint>
+          </>
+        ) : null}
       </div>
     );
   }
@@ -750,52 +747,63 @@ function ApproveDialog({
   );
 }
 
+/** Dòng trạng thái thay cho nút của vai trò khác (role-actions.ts): "Đã gửi duyệt · chờ Team Lead", "Chờ SRE gửi duyệt". */
+export function ProposalRoleNote({ p, incident, className }: { p: Proposal; incident: IncidentDetail; className?: string }) {
+  const { user } = useAuth();
+  const now = useNow();
+  const { note } = proposalRoleView(p, incident, user, now);
+  if (!note) return null;
+  const Icon = note.tone === "success" ? CircleCheckBigIcon : InfoIcon;
+  return (
+    <div
+      role="status"
+      className={cn(
+        "flex items-start gap-2.5 rounded-lg border p-3 text-sm",
+        note.tone === "success" ? "border-success/40 bg-success/10" : "bg-muted/40",
+        className,
+      )}
+    >
+      <Icon className={cn("mt-0.5 size-4 shrink-0", note.tone === "success" ? "text-success" : "text-muted-foreground")} aria-hidden />
+      <div className="min-w-0 space-y-0.5">
+        <p className={cn("font-semibold", note.tone === "success" && "text-success")}>{note.title}</p>
+        <p className="text-muted-foreground">{note.detail}</p>
+      </div>
+    </div>
+  );
+}
+
 /**
- * Nút thao tác của MỘT đề xuất. Chỉ hiện khi còn việc để làm: nháp / hết hạn (incident chưa xử lý) → Gửi duyệt; chờ
- * duyệt → Cancel + Accept (cả hai mở hộp thoại, chưa gọi API). Hết giờ duyệt → khoá cả hai trong ≤ 1 s (useNow) và trang
- * tự tải lại một lượt (RefetchAtExpiry). Trạng thái khác → không có nút. Card tiến trình đầu trang (G5-33) dùng lại
- * đúng component này (hộp thoại + gọi API như nhau), không viết lại logic duyệt.
+ * Nút thao tác của MỘT đề xuất, chỉ khi người đang xem được làm (v2.41): SRE (IC hoặc chưa có IC) → Gửi duyệt cho nháp /
+ * hết hạn; Team Lead → Từ chối + Duyệt cho đề xuất chờ duyệt (cả hai mở hộp thoại, chưa gọi API). Hết giờ duyệt → khoá
+ * cả hai trong ≤ 1 s (useNow) và trang tự tải lại một lượt (RefetchAtExpiry). Vai trò khác → không có nút, xem
+ * ProposalRoleNote. Card tiến trình đầu trang (G5-33) dùng lại đúng component này.
  */
 export function ProposalButtons({ p, incident, action }: { p: Proposal; incident: IncidentDetail; action: ProposalActionState }) {
   const { user } = useAuth();
   const now = useNow();
   const [rejecting, setRejecting] = useState(false);
   const [approving, setApproving] = useState(false);
-  const isLead = user?.role === "lead";
-  const isSre = user?.role === "sre";
   const { busy, run, clearError } = action;
+  const { buttons } = proposalRoleView(p, incident, user, now);
 
-  if ((p.status === "draft" || p.status === "expired") && !isStaleDraft(p, incident)) {
-    const icHint = submitCommanderHint(incident, user); // G5-21: SRE không phải IC → nút phụ + giải thích
-    const primary = isSre && !icHint?.blocked;
+  if (buttons === "submit") {
     return (
-      <Button
-        size="lg"
-        className="px-3"
-        variant={primary ? "default" : "outline"}
-        disabled={busy !== null}
-        title={isSre ? icHint?.text : "Chỉ SRE gửi duyệt; bấm vẫn gửi lên backend để kiểm tra."}
-        onClick={() => void run("submit", () => submitProposal(p.id))}
-      >
+      <Button size="lg" className="px-3" disabled={busy !== null} onClick={() => void run("submit", () => submitProposal(p.id))}>
         {busy === "submit" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <SendIcon aria-hidden />}
         {p.status === "expired" ? "Gửi duyệt lại" : "Gửi duyệt"}
       </Button>
     );
   }
 
-  if (p.status === "pending") {
+  if (buttons === "decide") {
     const expired = !countdown(p.expires_at, now);
-    const hint = expired
-      ? "Đã hết hạn duyệt — SRE cần gửi duyệt lại."
-      : isLead
-        ? undefined
-        : "Chỉ Team Lead được Duyệt / Từ chối; bấm vẫn gửi lên backend để kiểm tra.";
+    const hint = expired ? "Đã hết hạn duyệt — SRE cần gửi duyệt lại." : undefined;
     return (
       <>
         <Button
           size="lg"
           className="px-3"
-          variant={isLead && !expired ? "destructive" : "outline"}
+          variant={expired ? "outline" : "destructive"}
           disabled={busy !== null || expired}
           title={hint}
           aria-haspopup="dialog"
@@ -810,7 +818,7 @@ export function ProposalButtons({ p, incident, action }: { p: Proposal; incident
         <Button
           size="lg"
           className="px-3"
-          variant={isLead && !expired ? "default" : "outline"}
+          variant={expired ? "outline" : "default"}
           disabled={busy !== null || expired}
           title={hint}
           aria-haspopup="dialog"
@@ -1013,11 +1021,9 @@ function ApprovalSummary({ p, stale = false }: { p: Proposal; stale?: boolean })
 
 function CreateProposalForm({
   incident,
-  user,
   onChange,
 }: {
   incident: IncidentDetail;
-  user: User | null;
   onChange: (p: Proposal) => void;
 }) {
   const [open, setOpen] = useState(false);
@@ -1025,7 +1031,6 @@ function CreateProposalForm({
   const [target, setTarget] = useState(incident.rca?.root_cause ?? incident.services[0] ?? "");
   const [replicas, setReplicas] = useState(2);
   const { busy, error, run } = useProposalAction(onChange);
-  const isSre = user?.role === "sre";
   const listId = `deployments-${incident.id}`;
 
   if (!open) {
@@ -1112,7 +1117,6 @@ function CreateProposalForm({
       </div>
       <p className="text-sm text-muted-foreground">
         Backend kiểm allowlist và chạy dry-run ngay khi tạo; đề xuất ở bản nháp cho tới khi SRE gửi duyệt.
-        {!isSre ? " Chỉ SRE được tạo đề xuất; bấm vẫn gửi lên backend để kiểm tra." : null}
       </p>
       <div className="flex gap-2">
         <Button type="submit" disabled={busy !== null || !target.trim()}>
@@ -1185,6 +1189,7 @@ function ProposalBlock({
         >
           <ProposalButtons p={p} incident={incident} action={action} />
         </div>
+        <ProposalRoleNote p={p} incident={incident} className="mt-3" />
         {/* Lỗi Accept / Cancel đã hiện trong hộp thoại; ở đây chỉ lỗi Gửi duyệt (không có hộp thoại). */}
         {action.error && action.failed === "submit" ? (
           <ActionError error={action.error} onDismiss={action.clearError} className="mt-3" />
@@ -1235,7 +1240,7 @@ export function ProposalSection({
   const main = primary[0] ?? null;
   const stale = main ? isStaleDraft(main, incident) : false;
   const rest = proposals.filter((p) => !primary.includes(p));
-  const canCreate = incident.status !== "resolved" && !proposals.some(isActiveProposal);
+  const canCreate = canCreateProposal(user) && incident.status !== "resolved" && !proposals.some(isActiveProposal);
 
   // Deep link #proposal-{id} / #quyet-dinh (từ worklist / Tổng quan): dữ liệu tải sau nên trình duyệt không tự cuộn —
   // cuộn một lần.
@@ -1315,7 +1320,7 @@ export function ProposalSection({
 
         {canCreate ? (
           <div className="p-4">
-            <CreateProposalForm incident={incident} user={user} onChange={onProposalChange} />
+            <CreateProposalForm incident={incident} onChange={onProposalChange} />
           </div>
         ) : null}
 

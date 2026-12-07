@@ -19,6 +19,7 @@
     "remediation": "unknown"
   },
   "review_status": "changes_requested",
+  "required_reason": null,
   "reviews": [
     {
       "seq": 1,

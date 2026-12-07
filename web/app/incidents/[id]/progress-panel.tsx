@@ -8,7 +8,8 @@
 // "Về bước hiện tại" quay lại. Tiến trình đổi (WebSocket) thì tự quay về bước hiện tại để không bỏ lỡ việc cần làm.
 // Ô hỏi nhanh (QuickAsk, trang đặt dính đáy màn hình): gửi câu hỏi vào khung Trợ lý AI bên phải (cùng phiên chat của incident).
 // Chi tiết kỹ thuật (lệnh, dry-run, top-5, bằng chứng…) vẫn ở các tab bên dưới. Dữ liệu: progress.ts (thuần, có test).
-// Nút Duyệt / Gửi duyệt là ProposalButtons của card Đề xuất (cùng hộp thoại, cùng API; backend vẫn chặn sai vai trò).
+// Nút Duyệt / Gửi duyệt là ProposalButtons của card Đề xuất (cùng hộp thoại, cùng API); chỉ hiện cho vai trò được làm,
+// vai trò khác thấy ProposalRoleNote ("Đã gửi duyệt · chờ Team Lead"...). Backend vẫn chặn sai vai trò.
 // Màu: màu chủ đạo (primary, đổi ở Cài đặt) cho tiến trình / nhấn mạnh; success / warning / critical chỉ cho trạng thái.
 // G6-17: id bằng chứng trong kết luận bấm được; hiện dry_run.output, phạm vi ảnh hưởng đủ cơ sở ở bước Duyệt,
 // execution_output + giờ xong của Executor, no_action đủ lý do / bước / nguồn, Không chắc kèm summary + Langfuse, lỗi
@@ -53,6 +54,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiError } from "@/lib/api";
 import type { CheckOutcome, IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 import { BlastRadiusView } from "./blast-radius";
@@ -77,7 +79,8 @@ import {
   type ProgressStepKey,
   type ProgressStepState,
 } from "./progress";
-import { ActionError, ProposalButtons, useProposalAction } from "./proposal-panel";
+import { ActionError, ProposalButtons, ProposalRoleNote, useProposalAction } from "./proposal-panel";
+import { canCreateProposal } from "./role-actions";
 import { tidyNumbers } from "./readable";
 import { ImpactLinks } from "./source-links";
 import { formatDuration } from "./trace";
@@ -489,6 +492,7 @@ function DecisionRow({ incident, p, onProposalChange, onTab }: { incident: Incid
   const action = useProposalAction(onProposalChange);
   return (
     <div className="space-y-3">
+      {p ? <ProposalRoleNote p={p} incident={incident} /> : null}
       <div className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col [&>button]:w-full">
         {p ? <ProposalButtons p={p} incident={incident} action={action} /> : null}
         <Button variant="outline" size="lg" className="px-3" onClick={() => onTab("evidence")}>
@@ -701,7 +705,8 @@ const POSTMORTEM_HINT: Record<string, string> = {
   pending: "Việc còn lại: viết và lưu post-mortem",
   changes_requested: "Việc còn lại: sửa post-mortem theo góp ý của Team Lead",
   in_review: "Post-mortem đang chờ Team Lead review",
-  closed: "Xem post-mortem (đã đóng review)",
+  closed: "Xem post-mortem (đã duyệt)",
+  not_required: "Không cần post-mortem · vẫn có thể viết",
 };
 
 function PostMortemHint({ incident, onTab }: { incident: IncidentDetail; onTab: OnTab }) {
@@ -832,7 +837,10 @@ function PodGoneHint({ hint, onTab }: { hint: { title: string; next: string }; o
   );
 }
 
+/** Chỉ SRE tạo được đề xuất (backend ROLE_FORBIDDEN với vai trò khác) → Team Lead không thấy nút. */
 function CreateProposalLink({ onTab, label = "Tự tạo đề xuất" }: { onTab: OnTab; label?: string }) {
+  const { user } = useAuth();
+  if (!canCreateProposal(user)) return null;
   return (
     <Button variant="outline" onClick={() => onTab("proposals")}>
       <WrenchIcon aria-hidden />
@@ -1116,7 +1124,14 @@ function RemediateDetail({
 }
 
 /** Các mốc lưu / review post-mortem trên timeline của incident (cũ → mới). */
-const REVIEW_EVENT_KINDS = new Set(["postmortem_saved", "review_closed", "review_returned", "review_reopened"]);
+const REVIEW_EVENT_KINDS = new Set([
+  "postmortem_saved",
+  "review_closed",
+  "review_returned",
+  "review_reopened",
+  "review_waived",
+  "review_required",
+]);
 
 function ReviewDetail({ incident, step, onTab }: { incident: IncidentDetail; step: ProgressStep; onTab: OnTab }) {
   const events = incident.timeline
@@ -1129,8 +1144,8 @@ function ReviewDetail({ incident, step, onTab }: { incident: IncidentDetail; ste
         {step.note ? <span className="text-sm text-muted-foreground">{step.note}</span> : null}
       </div>
       <p className="text-sm text-muted-foreground">
-        SRE viết và lưu post-mortem; Team Lead đóng review (khoá bản đó) hoặc trả lại kèm lý do để SRE sửa. Bản đã đóng chỉ
-        Team Lead mở lại được.
+        Chỉ incident có HITL, kết thúc không êm, hoặc SEV0 / SEV1 kéo dài từ 15 phút mới cần post-mortem. SRE viết và lưu;
+        Team Lead duyệt & đóng (khoá bản đó), trả lại kèm lý do, đóng sớm không cần post-mortem hoặc yêu cầu viết.
       </p>
       {events.length ? (
         <ul className="divide-y rounded-xl border bg-card">

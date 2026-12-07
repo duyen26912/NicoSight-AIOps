@@ -1,4 +1,4 @@
-"""G6-9: review post-mortem sau sự cố, không cần DB.
+"""G6-9: review post-mortem sau sự cố, không cần DB. v2.39: luật cần / không cần post-mortem, `waive` / `require`.
 
 `derive_review_status` (hàm thuần) mọi nhánh, validation `ReviewRequest`, vòng đời đủ trong bộ nhớ (mỗi bước có đúng 1
 audit, ghi timeline, phát `incident.updated`) và `review_statuses` cho danh sách incident.
@@ -6,13 +6,15 @@ audit, ghi timeline, phát `incident.updated`) và `review_statuses` cho danh s�
 
 from __future__ import annotations
 
+from datetime import UTC, datetime, timedelta
+
 import pytest
 from pydantic import ValidationError
 
 from src.hitl.audit import AuditLog
 from src.hitl.executor import FakeExecutor
 from src.hitl.proposals import ProposalService, _IncidentServiceGateway
-from src.models.incident import Alert
+from src.models.incident import Alert, Incident, TimelineEvent
 from src.models.postmortem import PostMortemSections, PostMortemUpdate, ReviewRequest
 from src.services import events
 from src.services.incident_service import IncidentService
@@ -22,6 +24,7 @@ from src.services.postmortem import (
     PostMortemError,
     PostMortemService,
     derive_review_status,
+    postmortem_requirement,
 )
 
 SECTIONS = PostMortemSections(timeline="t", root_cause="r", remediation="m", outcome="o")
@@ -49,12 +52,61 @@ def test_review_branches(latest, action, at, expected):
     assert derive_review_status("resolved", latest, action, at) == expected
 
 
+# ---------------- PRD v2.39: có cần post-mortem không ----------------
+T0 = datetime(2026, 12, 7, 10, 0, tzinfo=UTC)
+
+
+def ended(status="resolved", severity="critical", minutes: float | None = 3, kinds=()) -> Incident:
+    return Incident(status=status, severity=severity, opened_at=T0,
+                    resolved_at=T0 + timedelta(minutes=minutes) if minutes is not None else None,
+                    timeline=[TimelineEvent(at=T0, kind=k, message=k) for k in kinds])
+
+
+@pytest.mark.parametrize("inc", [
+    ended(),                                               # SEV0 tự hết sau 3 phút (đa số incident thật)
+    ended(severity="error", minutes=14.9),                 # SEV1 dưới 15 phút
+    ended(severity="warning", minutes=120),                # SEV2 dài vẫn không bắt buộc
+    ended(severity="info", minutes=600),
+    ended(kinds=("proposal_created", "diagnosis_finished")),  # có đề xuất nháp nhưng chưa gửi duyệt
+    ended(minutes=None),                                   # thiếu resolved_at: không đoán thời lượng
+], ids=["sev0-3m", "sev1-14m", "sev2-2h", "sev3-10h", "draft-proposal", "no-resolved-at"])
+def test_not_required(inc):
+    assert postmortem_requirement(inc) is None
+    assert derive_review_status(inc.status, 0, required=False) == "not_required"
+
+
+@pytest.mark.parametrize("inc, needle", [
+    (ended(minutes=15), "SEV0 (critical) kéo dài 15 phút"),
+    (ended(severity="error", minutes=42), "SEV1 (error) kéo dài 42 phút"),
+    (ended(severity="info", kinds=("proposal_submitted",)), "HITL"),
+    (ended(status="failed", severity="warning", minutes=None), "failed"),
+    (ended(status="rejected", severity="info", minutes=None), "rejected"),
+    (ended(status="expired", severity="info", minutes=None), "expired"),
+])
+def test_required(inc, needle):
+    assert needle in postmortem_requirement(inc)
+
+
+@pytest.mark.parametrize("required, reviews, latest, expected", [
+    (True, [], 0, "pending"),
+    (False, [], 0, "not_required"),
+    (True, [("waive", None)], 0, "not_required"),           # Lead đóng sớm incident luật bắt buộc
+    (False, [("require", None)], 0, "pending"),             # Lead yêu cầu viết
+    (False, [("require", None), ("waive", None)], 0, "not_required"),
+    (False, [("waive", None)], 1, "in_review"),              # SRE vẫn tự viết sau khi Lead đóng sớm
+    (False, [], 1, "in_review"),
+])
+def test_waive_require_branches(required, reviews, latest, expected):
+    last = reviews[-1] if reviews else (None, None)
+    assert derive_review_status("resolved", latest, *last, required=required) == expected
+
+
 # ---------------- ReviewRequest ----------------
 def test_reason_required_for_return_and_reopen_only():
     assert ReviewRequest(action="close", revision=1).reason is None
     assert ReviewRequest(action="close", revision=1, reason="   ").reason is None
     assert ReviewRequest(action="close", revision=1, reason=" ổn ").reason == "ổn"
-    for action in ("return", "reopen"):
+    for action in ("return", "reopen", "waive", "require"):
         for reason in (None, "", "   "):
             with pytest.raises(ValidationError):
                 ReviewRequest(action=action, revision=1, reason=reason)
@@ -86,9 +138,13 @@ class Env:
                                          incidents=_IncidentServiceGateway(self.incidents), runner=lambda fn: fn())
         self.svc = PostMortemService(self.incidents, self.proposals, self.audit, memory=MemoryStore())
 
-    def incident(self, key: str = "fp1", resolve: bool = True) -> str:
+    def incident(self, key: str = "fp1", resolve: bool = True, required: bool = True) -> str:
+        """`required`: có mốc HITL (đề xuất đã gửi duyệt) nên luật v2.39 bắt buộc post-mortem; False = incident tự hết,
+        SEV2, vài giây: mặc định `not_required`."""
         a = dict(source="alertmanager", dedup_key=key, name="HighErrorRate", service="cartservice")
         inc = self.incidents.ingest(Alert(**a)).incident.id
+        if required:
+            self.incidents.add_timeline(inc, "proposal_submitted", "sre1 gửi duyệt đề xuất")
         if resolve:
             self.incidents.ingest(Alert(**a, status="resolved"), action="resolve")
         return inc
@@ -148,8 +204,9 @@ def test_errors_each_audited_once(env):
     cases = [
         (dict(inc=inc, action="close", revision=0, role="sre", user="sre1"), "ROLE_FORBIDDEN"),
         (dict(inc="inc-khong-co", action="close", revision=0), "NOT_FOUND"),
-        (dict(inc=running, action="close", revision=0), "INCIDENT_NOT_RESOLVED"),
-        (dict(inc=running, action="return", revision=0, reason="x"), "INVALID_REVIEW_TRANSITION"),
+        (dict(inc=running, action="close", revision=0), "INCIDENT_NOT_ENDED"),
+        (dict(inc=running, action="return", revision=0, reason="x"), "INCIDENT_NOT_ENDED"),
+        (dict(inc=running, action="waive", revision=0, reason="x"), "INCIDENT_NOT_ENDED"),
         (dict(inc=inc, action="close", revision=0), "POSTMORTEM_NOT_SAVED"),
         (dict(inc=inc, action="reopen", revision=0, reason="x"), "INVALID_REVIEW_TRANSITION"),
     ]
@@ -171,20 +228,63 @@ def test_errors_each_audited_once(env):
     assert env.audit.verify() is None
 
 
-def test_failed_incident_can_be_returned_but_not_closed(env):
-    inc = env.incident(resolve=False)
+def test_failed_incident_can_be_returned_and_closed(env):
+    """v2.39: incident failed / rejected / expired luôn cần post-mortem nên phải đóng được (trước đây 409
+    INCIDENT_NOT_RESOLVED, kẹt mãi ở in_review)."""
+    inc = env.incident(resolve=False, required=False)
     env.incidents.apply_proposal_event(inc, "failed", "execution_finished", "thực thi lỗi")
+    assert env.svc.get(inc).review_status == "pending"
     env.save(inc, 0)
-    assert env.code(env.review, inc, "close", 1) == "INCIDENT_NOT_RESOLVED"
     assert env.review(inc, "return", 1, "Ghi rõ vì sao thực thi lỗi").review_status == "changes_requested"
+    env.save(inc, 1)
+    assert env.review(inc, "close", 2).review_status == "closed"
 
 
 def test_review_statuses_for_list(env):
     pending = env.incident("fp-b")
     closed = env.incident("fp-c")
+    auto = env.incident("fp-d", required=False)
+    waived = env.incident("fp-e")
     running = env.incident("fp-a", resolve=False)
     env.save(closed, 0)
     env.review(closed, "close", 1)
+    env.review(waived, "waive", 0, "Do chaos test")
     incs = env.incidents.list_incidents()
-    assert env.svc.review_statuses(incs) == {running: "not_ended", pending: "pending", closed: "closed"}
+    assert env.svc.review_statuses(incs) == {running: "not_ended", pending: "pending", closed: "closed",
+                                             auto: "not_required", waived: "not_required"}
     assert env.svc.review_statuses([]) == {}
+
+
+def test_waive_and_require_lifecycle(env, monkeypatch):
+    """v2.39: Lead đóng sớm (`waive`) / yêu cầu viết (`require`) khi chưa có revision; mỗi lần 1 audit + 1 mốc timeline;
+    sai trạng thái / sai vai trò / revision lệch đều bị chặn và có audit."""
+    published = []
+    monkeypatch.setattr(events, "publish", lambda kind, incident_id=None, **kw: published.append((kind, incident_id)))
+    need = env.incident("fp-need")
+    auto = env.incident("fp-auto", required=False)
+    assert env.svc.get(auto).required_reason is None and env.svc.get(need).required_reason
+
+    assert env.code(env.review, auto, "waive", 0, "x") == "INVALID_REVIEW_TRANSITION"  # đã không cần rồi
+    assert env.code(env.review, need, "require", 0, "x") == "INVALID_REVIEW_TRANSITION"  # đã cần rồi
+    assert env.code(env.review, need, "waive", 0, "x", user="sre1", role="sre") == "ROLE_FORBIDDEN"
+    assert env.code(env.review, need, "waive", 1, "x") == "REVIEW_CONFLICT"
+
+    pm = env.review(need, "waive", 0, "Alert tự hết, không ảnh hưởng người dùng")
+    assert (pm.status, pm.revision, pm.review_status) == ("draft", 0, "not_required")
+    assert (pm.reviews[-1].action, pm.reviews[-1].revision) == ("waive", None)
+    assert env.review(auto, "require", 0, "Lặp lại lần 3 trong tuần").review_status == "pending"
+    assert env.svc.review_statuses(env.incidents.list_incidents()) == {need: "not_required", auto: "pending"}
+
+    timeline = env.incidents.get_incident(need).timeline[-1]
+    assert timeline.kind == "review_waived" and timeline.message.startswith("lead1 đóng không cần post-mortem: Alert")
+    assert ("incident.updated", need) in published and ("incident.updated", auto) in published
+    ok = [r.detail for r in env.audit.records() if r.action == ACTION_REVIEW and r.outcome == "ok"]
+    assert [(d["action"], d["revision"], d["review_status"]) for d in ok] == [
+        ("waive", None, "not_required"), ("require", None, "pending")]
+    assert len([r for r in env.audit.records() if r.action == ACTION_REVIEW and r.outcome == "blocked"]) == 4
+
+    # SRE vẫn viết được cho incident đã được đóng sớm; sau đó là vòng review bình thường, không waive lại được.
+    assert env.save(need, 0).review_status == "in_review"
+    assert env.code(env.review, need, "waive", 1, "x") == "INVALID_REVIEW_TRANSITION"
+    assert env.review(need, "close", 1).review_status == "closed"
+    assert env.audit.verify() is None
