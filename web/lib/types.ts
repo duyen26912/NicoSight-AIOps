@@ -659,6 +659,31 @@ export interface ChatResponse {
   cost_usd: number;
 }
 
+/** Lịch sử bền vững của chat trợ lý (G6-12). */
+export interface ChatSessionSummary {
+  id: string;
+  title: string;
+  incident_id: string | null;
+  created_at: string;
+  updated_at: string;
+  turns: number;
+}
+
+export interface ChatTurn {
+  seq: number;
+  question: string;
+  answer: string;
+  tool_calls: ChatToolCall[];
+  partial: boolean;
+  cost_usd: number;
+  at: string;
+}
+
+export interface ChatSessionDetail {
+  session: ChatSessionSummary;
+  turns: ChatTurn[];
+}
+
 // POST /chat/stream (G5-17): SSE, mỗi event `event: <tên>` + `data: <JSON>`; dòng `: ping` là heartbeat (bỏ qua).
 // Thứ tự: start → (status | tool_call)* → final | error. Lỗi trước khi mở stream (401, 422, 429) là HTTP thường.
 export type ChatStage = "guardrail" | "reason" | "act" | "finalize";

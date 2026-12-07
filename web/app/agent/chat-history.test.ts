@@ -1,71 +1,61 @@
-// Lịch sử chat lưu trên trình duyệt: đọc an toàn, giới hạn, tiêu đề, nhóm theo ngày.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import {
-  groupByDate,
-  MAX_CONVERSATIONS,
-  MAX_MESSAGES,
-  parseConversations,
-  removeConversation,
-  storageKey,
-  titleFrom,
-  toConversation,
-  upsertConversation,
-  type StoredMessage,
-} from "./chat-history";
+import { conversationFromDetail, deleteConversation, groupByDate, loadConversation, loadConversations } from "./chat-history";
 
-const msg = (role: StoredMessage["role"], text: string, at: string): StoredMessage => ({ role, text, at });
+const session = (id: string) => ({ id, title: `Question ${id}`, incident_id: null, created_at: "2026-11-26T01:00:00Z", updated_at: "2026-11-26T02:00:00Z", turns: 1 });
+afterEach(() => vi.unstubAllGlobals());
 
-describe("chat history", () => {
-  it("separates storage per account", () => {
-    expect(storageKey("sre1")).not.toBe(storageKey("lead1"));
-    expect(storageKey(null)).toBe("nicosight.agent-chats.v1.anon");
+describe("backend chat history", () => {
+  it("maps persisted turns into the messages used by the chat view", () => {
+    const conversation = conversationFromDetail({
+      session: { id: "a".repeat(32), title: "Vì sao service lỗi?", incident_id: null, created_at: "2026-11-26T01:00:00Z", updated_at: "2026-11-26T02:00:00Z", turns: 1 },
+      turns: [{ seq: 1, question: "Vì sao service lỗi?", answer: "Do bộ nhớ.", tool_calls: [], partial: false, cost_usd: 0.01, at: "2026-11-26T02:00:00Z" }],
+    });
+    expect(conversation.messages.map((m) => [m.role, m.text])).toEqual([["user", "Vì sao service lỗi?"], ["agent", "Do bộ nhớ."]]);
+    expect(conversation.messages[1]).toMatchObject({ costUsd: 0.01, partial: false });
+    expect(conversation.turns).toBe(1);
   });
 
-  it("title = first user question, shortened", () => {
-    expect(titleFrom([msg("agent", "hi", "2026-11-26T01:00:00Z"), msg("user", "  Vì sao   cart chậm? ", "2026-11-26T01:00:01Z")])).toBe(
-      "Vì sao cart chậm?",
-    );
-    expect(titleFrom([msg("user", "x".repeat(100), "2026-11-26T01:00:00Z")])).toHaveLength(60);
-    expect(titleFrom([])).toBe("Cuộc trò chuyện mới");
+  it("groups sessions by local update day", () => {
+    const now = new Date(2026, 10, 26, 15).getTime();
+    const dates = [26, 25, 21, 1].map((day, i) => ({
+      id: String(i), title: "session", createdAt: "", updatedAt: new Date(2026, 10, day, 9).toISOString(), messages: [], turns: 0, incidentId: null,
+    }));
+    expect(groupByDate(dates, now).map((g) => g.label)).toEqual(["Hôm nay", "Hôm qua", "7 ngày qua", "Cũ hơn"]);
   });
 
-  it("parse ignores garbage and broken records, newest first", () => {
-    expect(parseConversations("not json")).toEqual([]);
-    expect(parseConversations('{"a":1}')).toEqual([]);
-    const a = toConversation("a", [msg("user", "A", "2026-11-26T01:00:00Z")]);
-    const b = toConversation("b", [msg("user", "B", "2026-11-26T02:00:00Z")]);
-    const raw = JSON.stringify([a, { id: 1 }, { ...b, messages: [{ role: "hacker", text: 1 }] }, b]);
-    expect(parseConversations(raw).map((c) => c.id)).toEqual(["b", "a"]);
+  it("loads every backend page and sends the last session as the next cursor", async () => {
+    const firstPage = Array.from({ length: 100 }, (_, i) => session(String(i).padStart(32, "0")));
+    const secondPage = Array.from({ length: 100 }, (_, i) => session(String(i + 100).padStart(32, "0")));
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(firstPage), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(secondPage), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }));
+    vi.stubGlobal("fetch", fetch);
+
+    const result = await loadConversations();
+
+    expect(result).toHaveLength(200);
+    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(String(fetch.mock.calls[1][0])).toContain(`cursor=${String(99).padStart(32, "0")}`);
+    expect(fetch.mock.calls[0][1]).toMatchObject({ credentials: "include" });
   });
 
-  it("upsert replaces by id and caps conversations / messages", () => {
-    let list = Array.from({ length: MAX_CONVERSATIONS + 5 }, (_, i) =>
-      toConversation(`c${i}`, [msg("user", `q${i}`, new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString())]),
-    ).reduce(upsertConversation, [] as ReturnType<typeof toConversation>[]);
-    expect(list).toHaveLength(MAX_CONVERSATIONS);
-    expect(list[0].id).toBe(`c${MAX_CONVERSATIONS + 4}`);
-    const many = Array.from({ length: MAX_MESSAGES + 10 }, (_, i) => msg("user", `m${i}`, "2026-11-26T03:00:00Z"));
-    list = upsertConversation(list, toConversation("c0", many));
-    expect(list.filter((c) => c.id === "c0")).toHaveLength(1);
-    expect(list[0].messages).toHaveLength(MAX_MESSAGES);
-    expect(removeConversation(list, "c0").some((c) => c.id === "c0")).toBe(false);
+  it("loads a session detail and deletes it through the backend", async () => {
+    const id = "a".repeat(32);
+    const detail = { session: session(id), turns: [{ seq: 1, question: "Question?", answer: "Answer.", tool_calls: [], partial: false, cost_usd: 0, at: "2026-11-26T02:00:00Z" }] };
+    const fetch = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify(detail), { status: 200 }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetch);
+
+    expect((await loadConversation(id)).messages.map((m) => m.text)).toEqual(["Question?", "Answer."]);
+    await deleteConversation(id);
+    expect(fetch.mock.calls[1][1]).toMatchObject({ method: "DELETE", credentials: "include" });
   });
 
-  it("groups by local day", () => {
-    const now = new Date(2026, 10, 26, 15, 0).getTime();
-    const at = (d: number, h = 9) => new Date(2026, 10, d, h).toISOString();
-    const list = [
-      toConversation("t", [msg("user", "t", at(26))]),
-      toConversation("y", [msg("user", "y", at(25))]),
-      toConversation("w", [msg("user", "w", at(21))]),
-      toConversation("o", [msg("user", "o", at(1))]),
-    ];
-    expect(groupByDate(list, now).map((g) => [g.label, g.items.map((c) => c.id)])).toEqual([
-      ["Hôm nay", ["t"]],
-      ["Hôm qua", ["y"]],
-      ["7 ngày qua", ["w"]],
-      ["Cũ hơn", ["o"]],
-    ]);
+  it("preserves 404 from a missing or unauthorized session", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { code: "NOT_FOUND", message: "not found" } }), { status: 404 })));
+    await expect(loadConversation("a".repeat(32))).rejects.toMatchObject({ status: 404, code: "NOT_FOUND" });
   });
 });

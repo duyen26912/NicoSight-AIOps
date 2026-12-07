@@ -59,6 +59,7 @@ from src.models.rca import (  # noqa: E402
     Verification,
     signal_source,
 )
+from src.models.schemas import ChatSessionDetail, ChatSessionSummary, ChatTurn  # noqa: E402
 from src.services.agent_trace import stage_of  # noqa: E402
 from src.services.llm_usage import UsageEvent, summarize  # noqa: E402
 from src.services.postmortem import build_sections, derive_review_status, suggest_memory  # noqa: E402
@@ -745,6 +746,13 @@ def build() -> dict[str, object]:
             d.review_status = derive_review_status(d.status, 0)
     dump = lambda m: m.model_dump(mode="json")  # noqa: E731
     out: dict[str, object] = {name: dump(d) for name, d in details.items()}
+    # G6-13 / G6-12: contract fixtures for the authenticated chat history endpoints.
+    chat_session = ChatSessionSummary(id="a" * 32, title="Vì sao checkoutservice chậm?", incident_id="inc-7f3a9c21d0",
+                                      created_at=t(20), updated_at=t(21), turns=1)
+    chat_turn = ChatTurn(seq=1, question=chat_session.title, answer="Agent đang kiểm tra checkoutservice.", tool_calls=[],
+                         partial=False, cost_usd=0.001, at=t(21))
+    out["chat.sessions"] = [dump(chat_session)]
+    out["chat.session.detail"] = dump(ChatSessionDetail(session=chat_session, turns=[chat_turn]))
     out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
     out["context.awaiting_approval"] = dump(incident_context_pending())
     out["trace.awaiting_approval"] = dump(agent_trace_pending())  # G5-30: GET /incidents/{id}/trace

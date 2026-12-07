@@ -4,73 +4,49 @@
 // - G5-18: đọc SSE (chat-stream.ts): chữ trạng thái theo chặng, tool call hiện ngay khi chạy xong, nút Dừng (AbortController).
 //   Tin đang chạy nằm ở state `live`, KHÔNG nằm trong `messages` nên không bị lưu vào lịch sử; xong mới thêm tin cuối.
 //   Backend cũ (404) tự lùi về POST /chat.
-// - session_id giữ trong state, gửi lại mỗi lượt để agent nhớ ngữ cảnh (thread của checkpointer).
+// - session_id giữ trong state, gửi lại mỗi lượt; backend lưu lịch sử và ngữ cảnh bền vững.
 // - Chat CHỈ ĐỌC (G5-06): không có nút duyệt; thay đổi hệ thống chỉ qua đề xuất trên trang incident.
 // - Câu trả lời render Markdown chế độ `untrusted` (không HTML thô, ảnh, link ngoài); tool đã gọi thu gọn mặc định.
 // - NEXT_PUBLIC_USE_MOCKS=1: không gọi backend, giả lập stream có độ trễ (mockChatStream; "/429", "/error" để thử lỗi).
-// - Lịch sử (cột trái / Sheet trên màn hẹp): lưu trên trình duyệt theo tài khoản (chat-history.ts) vì backend không có
-//   API lịch sử. Mở lại cuộc cũ = dùng lại session_id.
+// - Lịch sử (cột trái / Sheet trên màn hẹp): danh sách và nội dung lấy từ API chat/sessions.
 import { HistoryIcon, PlusIcon } from "lucide-react";
 import Image from "next/image";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AskBar } from "@/components/ask-bar";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { USE_MOCKS, useAuth } from "@/lib/auth";
+import { USE_MOCKS } from "@/lib/auth";
 
 import { SUGGESTIONS } from "./chat";
-import {
-  clearConversations,
-  loadConversations,
-  removeConversation,
-  saveConversations,
-  storageKey,
-  toConversation,
-  upsertConversation,
-  type Conversation,
-} from "./chat-history";
+import { deleteConversation as deleteSession, loadConversation, loadConversations, removeLegacyChatStorage, type Conversation } from "./chat-history";
 import { AGENT_ICON, Bubble, LiveBubble } from "./chat-ui";
 import { FlyingPrompt, flyStartFrom, type FlyStart } from "./fly-prompt";
 import { HistoryPanel } from "./history-panel";
-import { fromStored, newSessionId, toStored, useChatSession } from "./use-chat-session";
+import { fromStored, newSessionId, useChatSession } from "./use-chat-session";
 
 export function AgentChat() {
-  const { user } = useAuth();
   const [input, setInput] = useState("");
+  const [saved, setSaved] = useState<Conversation[]>([]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const { messages, setMessages, live, sending, send: sendMessage, stop, sessionId, setSessionId } = useChatSession({
-    onSettled: () => inputRef.current?.focus(),
+    onSettled: () => {
+      inputRef.current?.focus();
+      void loadConversations().then(setSaved).catch(() => setHistoryError("Không tải được lịch sử chat. Hãy thử lại trang."));
+    },
   });
 
-  // ---- lịch sử (localStorage theo tài khoản) ----
-  const key = storageKey(user?.username);
-  const [saved, setSaved] = useState<Conversation[]>([]);
-  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  // Lịch sử và nội dung đều lấy từ API; dọn kho local cũ một lần khi mở trang.
   const [historyOpen, setHistoryOpen] = useState(false); // Sheet trên màn hẹp
 
-  // Đọc lịch sử khi biết tài khoản (callback hẹn giờ: không setState trực tiếp trong effect).
   useEffect(() => {
-    const t = setTimeout(() => {
-      setSaved(loadConversations(key));
-      setLoadedKey(key);
-    }, 0);
-    return () => clearTimeout(t);
-  }, [key]);
-
-  // Lưu cuộc đang mở sau mỗi tin (chỉ ghi storage, không setState).
-  useEffect(() => {
-    if (loadedKey !== key || !messages.length) return;
-    saveConversations(key, upsertConversation(loadConversations(key), toConversation(sessionId, messages.map(toStored))));
-  }, [messages, sessionId, key, loadedKey]);
-
-  // Danh sách hiển thị = đã lưu + cuộc đang mở (cập nhật ngay, không chờ đọc lại storage).
-  const conversations = useMemo(
-    () => (messages.length ? upsertConversation(saved, toConversation(sessionId, messages.map(toStored))) : saved),
-    [saved, messages, sessionId],
-  );
+    removeLegacyChatStorage();
+    void loadConversations().then(setSaved).catch(() => setHistoryError("Không tải được lịch sử chat. Hãy thử tải lại trang."));
+  }, []);
+  const conversations = saved;
   const endRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -94,7 +70,6 @@ export function AgentChat() {
   };
 
   const reset = () => {
-    setSaved(loadConversations(key));
     setMessages([]);
     setSessionId(newSessionId());
     setInput("");
@@ -102,28 +77,35 @@ export function AgentChat() {
     inputRef.current?.focus();
   };
 
-  const openConversation = (c: Conversation) => {
+  const openConversation = async (c: Conversation) => {
     setHistoryOpen(false);
     if (sending || c.id === sessionId) return;
-    setSaved(loadConversations(key)); // cuộc đang mở đã được lưu bởi effect
-    setMessages(c.messages.map((m, i) => fromStored(m, i + 1)));
-    setSessionId(c.id);
-    setInput("");
+    try {
+      const detail = await loadConversation(c.id);
+      setMessages(detail.messages.map((m, i) => fromStored(m, i + 1)));
+      setSessionId(c.id);
+      setInput("");
+    } catch (error) {
+      const missing = (error as { status?: number }).status === 404;
+      setSaved((current) => current.filter((item) => item.id !== c.id));
+      setHistoryError(missing ? "Cuộc trò chuyện này đã bị xoá hoặc không còn thuộc tài khoản của bạn." : "Không tải được cuộc trò chuyện. Hãy thử lại.");
+    }
   };
 
-  const deleteConversation = (id: string) => {
-    const next = removeConversation(loadConversations(key), id);
-    saveConversations(key, next);
-    setSaved(next);
+  const deleteConversation = async (id: string) => {
+    try { await deleteSession(id); setSaved((current) => current.filter((c) => c.id !== id)); }
+    catch { setHistoryError("Không xoá được cuộc trò chuyện. Hãy thử lại."); return; }
     if (id === sessionId) {
       setMessages([]);
       setSessionId(newSessionId());
     }
   };
 
-  const clearHistory = () => {
-    clearConversations(key);
-    setSaved([]);
+  const clearHistory = async () => {
+    try {
+      await Promise.all(saved.map((c) => deleteSession(c.id)));
+      setSaved([]);
+    } catch { setHistoryError("Không xoá được toàn bộ lịch sử. Hãy thử lại."); return; }
     setMessages([]);
     setSessionId(newSessionId());
   };
@@ -137,6 +119,8 @@ export function AgentChat() {
       onNew={reset}
       onDelete={deleteConversation}
       onClear={clearHistory}
+      notice="Lịch sử được lưu trên hệ thống, riêng cho tài khoản của bạn. Agent đọc lại 6 lượt hỏi đáp gần nhất của cuộc trò chuyện."
+      error={historyError}
       className={className}
     />
   );

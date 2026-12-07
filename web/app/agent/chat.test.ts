@@ -14,7 +14,6 @@ import {
   rateLimitedText,
   toolErrorLabel,
 } from "./chat";
-import { parseConversations } from "./chat-history";
 
 const render = (source: string) => renderToStaticMarkup(createElement(MarkdownLite, { source, untrusted: true }));
 const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
@@ -126,22 +125,6 @@ describe("chat display", () => {
     expect(partial.tool_calls.some((c) => !c.ok && c.error === "source_error")).toBe(true);
   });
 
-  it("opens history saved before the chat became read-only", () => {
-    const raw = JSON.stringify([
-      {
-        id: "old",
-        updatedAt: "2026-11-26T01:00:00Z",
-        messages: [
-          { role: "agent", text: "Agent cần phê duyệt", at: "2026-11-26T01:00:00Z", analysis: "HITL", needsApproval: true },
-          { role: "agent", text: "hỏng", at: "2026-11-26T01:00:00Z", toolCalls: "x", costUsd: "1" },
-        ],
-      },
-    ]);
-    expect(parseConversations(raw)[0].messages).toEqual([
-      { role: "agent", text: "Agent cần phê duyệt", at: "2026-11-26T01:00:00Z" },
-      { role: "agent", text: "hỏng", at: "2026-11-26T01:00:00Z" },
-    ]);
-  });
 });
 
 describe("markdown không tin cậy: danh sách lồng và ký tự thoát (G5-05)", () => {
