@@ -29,7 +29,16 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useEffectEvent, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, dateTimeTitle, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
@@ -57,6 +66,7 @@ import { IncidentChat } from "./incident-chat";
 import { setMockActor } from "./mock-backend";
 import { evidenceAnchor } from "./overview";
 import { OverviewPanel, type DetailTab } from "./overview-panel";
+import { ChatResizeHandle, useChatWidth } from "./chat-resize";
 import { PostMortemPanel } from "./postmortem-panel";
 import { ProgressOverview, QuickAsk } from "./progress-panel";
 import { ProposalSection } from "./proposal-panel";
@@ -429,6 +439,7 @@ export function IncidentDetailView({ id }: { id: string }) {
     () => false,
   );
   const docked = canDock && dockPreference === true;
+  const chatWidth = useChatWidth(); // bề rộng khi ghim, kéo ở mép trái (chat-resize.tsx)
   const dockOpen = chatOpen && docked;
   const [chatQuestion, setChatQuestion] = useState<{ id: number; text: string } | null>(null);
   const chatRef = useRef<HTMLDivElement>(null);
@@ -626,6 +637,7 @@ export function IncidentDetailView({ id }: { id: string }) {
           inert={!chatOpen}
           // contains: bỏ qua Escape từ hộp thoại render qua portal (xác nhận xoá lịch sử).
           onKeyDown={(e) => e.key === "Escape" && e.currentTarget.contains(e.target as Node) && closeChat()}
+          style={docked && chatWidth.width !== null ? ({ "--incident-chat-width": `${chatWidth.width}px` } as CSSProperties) : undefined}
           className={cn(
             "bg-card",
             docked
@@ -638,6 +650,7 @@ export function IncidentDetailView({ id }: { id: string }) {
                   chatOpen
                     ? "visible w-(--incident-chat-width) transition-[width]"
                     : "invisible w-0 transition-[width,visibility]",
+                  chatWidth.resizing && "transition-none select-none",
                 )
               : cn(
                   "fixed top-0 right-0 z-40 flex h-dvh w-full border-l shadow-2xl duration-200 sm:w-112",
@@ -646,6 +659,14 @@ export function IncidentDetailView({ id }: { id: string }) {
                 ),
           )}
         >
+          {docked && chatOpen ? (
+            <ChatResizeHandle
+              panelRef={chatRef}
+              width={chatWidth.width}
+              setWidth={chatWidth.setWidth}
+              setResizing={chatWidth.setResizing}
+            />
+          ) : null}
           {chatUsed ? (
             <IncidentChat
               incident={data}
