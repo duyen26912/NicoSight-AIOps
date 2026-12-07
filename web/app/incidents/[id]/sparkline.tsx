@@ -1,6 +1,6 @@
 // Sparkline SVG nhỏ cho tab Tổng quan (G5-22): chuỗi điểm + đường nền (đứt) + vạch alert_time. Không thư viện chart.
-// G6-17: trục y luôn từ 0 (không tự co trục), dải nền ±1,5 × (ngưỡng "về mức nền"), nhãn thấp nhất / cao nhất, mốc giờ
-// đầu – cuối, rê chuột từng điểm ra giá trị + giờ (`<title>`). `calm` (lưu lượng): trục tối thiểu 2 × nền để nhiễu quanh
+// G6-17: trục y luôn từ 0 (không tự co trục), dải nền ±1,5 × (ngưỡng "về mức nền"), mốc giờ
+// đầu – cuối (thấp / cao nhất trong nhãn đọc màn hình), rê chuột từng điểm ra giá trị + giờ (`<title>`). `calm` (lưu lượng): trục tối thiểu 2 × nền để nhiễu quanh
 // nền không trông như dao động lớn.
 import { dateTimeTitle, formatClock } from "@/components/incident-display";
 import { cn } from "@/lib/utils";
@@ -50,7 +50,7 @@ export function Sparkline({
   const step = W / points.length;
   return (
     <div className={className}>
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-9 w-full" role="img" aria-label={label}>
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-9 w-full" role="img" aria-label={`${label} (thấp nhất ${format(vMin)}, cao nhất ${format(vMax)})`}>
         {band ? (
           <rect x={0} width={W} y={y(band[1])} height={Math.max(0.5, y(band[0]) - y(band[1]))} className="fill-muted-foreground/10">
             <title>{`Dải nền: ${format(band[0])} – ${format(band[1])} (nền ${format(baseline!)} ÷/× ${BACK_FACTOR})`}</title>
@@ -74,9 +74,6 @@ export function Sparkline({
         <time dateTime={points[0][0]} title={dateTimeTitle(points[0][0])}>
           {hhmm(x0)}
         </time>
-        <span className="truncate">
-          thấp nhất {format(vMin)} · cao nhất {format(vMax)}
-        </span>
         <time dateTime={points[points.length - 1][0]} title={dateTimeTitle(points[points.length - 1][0])}>
           {hhmm(x1)}
         </time>

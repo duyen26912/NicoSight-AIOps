@@ -93,7 +93,6 @@ const SIGNAL_HINT: Record<ImpactSignal, string> = {
   latency_p99_seconds: "Latency p99 của request tới service này.",
   request_rate: "Số request mỗi giây tới service này.",
 };
-const LEVEL_TEXT = (level: number) => (level === 2 ? "lệch rất mạnh" : "lệch");
 
 /**
  * Card golden signal (G6-17): incident đã đóng / đã về nền thì hiện "đỉnh X → giờ Y" và nhãn tách "trong sự cố" với
@@ -120,20 +119,10 @@ function ImpactCard({ s, ctx, resolved }: { s: ImpactSeries; ctx: IncidentContex
         </span>
         <ImpactLinks series={s} range={{ start: ctx.window_start, end: ctx.window_end }} className="-mt-1 -mr-1.5" />
       </div>
-      {bad ? (
-        <p className="mt-0.5 text-xs">
-          {v.tone === "recovered" ? (
-            <>
-              <span className="text-critical">trong sự cố: {LEVEL_TEXT(s.level)}</span>
-              <span className="text-muted-foreground"> · </span>
-              <span className="font-medium text-success">giờ: đã về nền</span>
-            </>
-          ) : (
-            <span className="font-medium text-critical">
-              {LEVEL_TEXT(s.level)}
-              {resolved ? " · giờ vẫn chưa về nền" : ""}
-            </span>
-          )}
+      {/* Bỏ nhãn mức lệch ("lệch", "lệch rất mạnh") 07/12: viền đỏ + số đã đủ; chỉ giữ trạng thái về nền sau khi xử lý. */}
+      {bad && (v.tone === "recovered" || resolved) ? (
+        <p className={cn("mt-0.5 text-xs font-medium", v.tone === "recovered" ? "text-success" : "text-critical")}>
+          {v.tone === "recovered" ? "đã về nền" : "chưa về nền"}
         </p>
       ) : null}
       {v.showPeakNow ? (
@@ -148,29 +137,27 @@ function ImpactCard({ s, ctx, resolved }: { s: ImpactSeries; ctx: IncidentContex
       ) : (
         <p className={cn("mt-1 text-xl font-semibold tabular-nums", critical && "text-critical")}>{fmt(s.current)}</p>
       )}
+      {/* Gọn (07/12): chỉ "nền X"; tỉ lệ so với nền, lúc đỉnh, lúc đo giá trị cuối nằm trong tooltip; chi tiết xem ở
+          Prometheus / Grafana (icon góc phải). */}
       <p className="text-xs text-muted-foreground tabular-nums">
-        {s.baseline === null ? "chưa đủ nền trước alert" : <span title="median 30 phút trước alert">nền {fmt(s.baseline)}</span>}
-        {bad && v.ratioLabel ? ` · ${v.ratioLabel}` : ""}
+        {s.baseline === null ? (
+          "chưa đủ nền trước alert"
+        ) : (
+          <span
+            className="cursor-help"
+            title={[
+              "Nền = median 30 phút trước alert",
+              bad && v.ratioLabel ? v.ratioLabel : null,
+              v.peakAt ? `${peakWord} ${fmt(v.peak)} lúc ${formatDateTime(v.peakAt)}` : null,
+              v.lastAt ? `giá trị cuối đo lúc ${formatDateTime(v.lastAt)}` : null,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          >
+            nền {fmt(s.baseline)}
+          </span>
+        )}
       </p>
-      {bad && (v.peakAt || v.lastAt) ? (
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {v.peakAt && !v.showPeakNow ? (
-            <>
-              {peakWord} {fmt(v.peak)} lúc <DateTime iso={v.peakAt} />
-            </>
-          ) : v.peakAt ? (
-            <>
-              {peakWord} lúc <DateTime iso={v.peakAt} />
-            </>
-          ) : null}
-          {v.peakAt && v.lastAt ? " · " : null}
-          {v.lastAt ? (
-            <>
-              giá trị cuối đo lúc <DateTime iso={v.lastAt} />
-            </>
-          ) : null}
-        </p>
-      ) : null}
       <Sparkline
         points={s.points}
         baseline={s.baseline}
