@@ -601,11 +601,11 @@ class TestUtf8AndRealRepoSmoke:
         assert bd1["diagnosis_s"]["p90"] == pytest.approx(45.8)
         assert bd1["diagnosis_s"]["p90"] <= bd1["diagnosis_s"]["max"]
 
-        # Hồi quy chat live: nhóm đúng việc n=13 & toàn bộ n=24
+        # Hồi quy chat live: nhóm đúng việc n=16 & toàn bộ n=27 (chạy lại G6-17)
         chat = data["chat_eval"]
-        assert chat["on_task"]["n"] == 13
-        assert chat["on_task"]["mean"] == pytest.approx(0.000259, abs=1e-6)
-        assert chat["on_task"]["p90"] == pytest.approx(0.000440, abs=1e-6)
-        assert chat["all_cases"]["n"] == 24
-        assert chat["all_cases"]["p50"] == pytest.approx(0.000090, abs=1e-6)
-        assert chat["all_cases"]["p90"] == pytest.approx(0.000390, abs=1e-6)
+        assert chat["on_task"]["n"] == 16
+        assert chat["on_task"]["mean"] == pytest.approx(0.000308, abs=1e-6)
+        assert chat["on_task"]["p90"] == pytest.approx(0.000604, abs=1e-6)
+        assert chat["all_cases"]["n"] == 27
+        assert chat["all_cases"]["p50"] == pytest.approx(0.000241, abs=1e-6)
+        assert chat["all_cases"]["p90"] == pytest.approx(0.000476, abs=1e-6)
