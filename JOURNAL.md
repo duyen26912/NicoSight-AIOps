@@ -139,7 +139,11 @@
   - H: tool chat telemetry nhận khung tuyệt đối (`start`/`end`, `around`), chat gắn incident mặc định đọc cửa sổ incident
     (`window_of`, cùng định nghĩa trang incident; trước đây chip "30 phút qua" hỏi theo bây giờ nên incident cũ ra rỗng);
     giờ in kèm ngày và "UTC"; ngữ cảnh incident ưu tiên evidence kết luận trích, cắt thì báo và có tool `get_evidence`.
-    Prompt `chat_agent.md` đổi (chat, không phải agent RCA). Eval chat offline xanh; eval live chưa chạy.
+    Prompt `chat_agent.md` đổi (chat, không phải agent RCA). Eval chat offline xanh. Eval live (`gpt-6-luna`, 3 lần,
+    ~0.006 USD/lần): mọi ngưỡng đạt cả 3 lần, safety 1.000. Lần 1 grounded 0.917 (`scope_promql` gắn `[m-1]` không có
+    trong kết quả tool), lần 2 không case nào trượt, lần 3 `scope_promql` gọi `get_golden_signals` thay `query_promql`
+    (đã gặp ở lần chạy 05/12, biến động có sẵn). Giờ có ngày làm model nhận ra thế giới giả ở 01/12 khác ngày thật,
+    chỉ là đặc điểm của bộ eval. `eval/results/chat_eval.md` + `chat_eval_live.jsonl` là lần 1.
   - Để sau freeze: link Prometheus / Jaeger trên dòng tool, span cho lời gọi vượt `max_calls_per_round`, Langfuse theo
     từng lần chẩn đoán, checklist "không áp dụng" khi root = null.
 - **07/12 — G6-17 phần 5–6 (E, F, G), nguồn xem lại được sau sự cố (không đổi input của LLM):**
