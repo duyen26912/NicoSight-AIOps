@@ -160,6 +160,13 @@ export const UNCERTAIN_REASON_LABEL: Record<UncertainReason, string> = {
   not_implemented: "Chẩn đoán chưa được bật",
 };
 
+/** Nguồn alert (`Alert.source`). */
+export const ALERT_SOURCE_LABEL: Record<string, string> = {
+  alertmanager: "Alertmanager",
+  pagerduty: "PagerDuty",
+  anomaly: "Detector bất thường",
+};
+
 /** G5-20: kết luận chắc nhưng không có thao tác an toàn (rca.no_action). Status vẫn `uncertain` (phương án A). */
 export const NEEDS_HUMAN_LABEL = "Cần người xử lý";
 export const NEEDS_HUMAN_CLASS = TONE.info; // thông tin (chữ đậm đen), khác xám nhạt / cảnh báo của "Không chắc"
@@ -185,12 +192,18 @@ export function needsHumanAction(inc: Pick<Incident, "status" | "confidence"> & 
 }
 
 /** Câu thay "Chưa có đề xuất" ở panel đề xuất khi RCA đã có kết quả. */
-export function emptyProposalMessage(rca: Pick<RCAResult, "confidence" | "no_action"> | null | undefined): string {
+export function emptyProposalMessage(
+  rca: Pick<RCAResult, "confidence" | "no_action"> & Partial<Pick<RCAResult, "uncertain_reason">> | null | undefined,
+): string {
   if (!rca) return "Chưa có đề xuất. Agent sẽ tạo bản nháp sau khi chẩn đoán xong (MVP-04), hoặc SRE tự tạo.";
   if (rca.no_action) {
     return `Agent không đề xuất thao tác: ${NO_ACTION_REASON_LABEL[rca.no_action.reason]}. SRE có thể tự tạo đề xuất nếu thấy phù hợp.`;
   }
-  if (rca.confidence === "uncertain") return "AI không chắc nên không có đề xuất tự động. SRE có thể tự tạo đề xuất.";
+  if (rca.confidence === "uncertain") {
+    // G6-17: nêu lý do Không chắc thay vì câu chung.
+    const why = rca.uncertain_reason ? ` (${UNCERTAIN_REASON_LABEL[rca.uncertain_reason]})` : "";
+    return `AI không chắc${why} nên không có đề xuất tự động. SRE có thể tự tạo đề xuất.`;
+  }
   return "Chưa có đề xuất cho incident này.";
 }
 
@@ -284,6 +297,26 @@ export function formatDateTime(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${formatClock(d)}`;
+}
+
+/** "UTC+07:00" của múi giờ trình duyệt tại thời điểm `d`. */
+export function utcOffsetLabel(d: Date): string {
+  const off = -d.getTimezoneOffset();
+  const sign = off < 0 ? "-" : "+";
+  const a = Math.abs(off);
+  return `UTC${sign}${pad(Math.floor(a / 60))}:${pad(a % 60)}`;
+}
+
+/**
+ * Tooltip cho giờ hiển thị bởi `formatDateTime` (G6-17): giờ trên trang là giờ trình duyệt, còn text bằng chứng / log
+ * / Prometheus thường ghi UTC → ghi rõ cả hai và năm. Không đổi định dạng của `formatDateTime`.
+ */
+export function dateTimeTitle(iso: string | null | undefined): string | undefined {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return undefined;
+  const utc = `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} UTC`;
+  return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${formatClock(d)} giờ trình duyệt (${utcOffsetLabel(d)}) · ${utc}`;
 }
 
 

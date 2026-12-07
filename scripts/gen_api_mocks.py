@@ -13,10 +13,12 @@ import json
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from src.hitl.executor import pod_gone_message  # noqa: E402
 from src.models.agent_trace import AgentStep, AgentTrace  # noqa: E402
 from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  # noqa: E402
 from src.models.auth import DemoLoginInfo, TurnstileInfo, User  # noqa: E402
@@ -43,14 +45,19 @@ from src.models.postmortem import (  # noqa: E402
 )
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
 from src.models.rca import (  # noqa: E402
+    ChangeNote,
     Citation,
+    DroppedEvidence,
     Evidence,
     NoAction,
+    PathEdge,
     RCAResult,
     Recommendation,
     RuledOut,
     RunResult,
     Suspect,
+    Verification,
+    signal_source,
 )
 from src.models.schemas import ChatSessionDetail, ChatSessionSummary, ChatTurn  # noqa: E402
 from src.services.agent_trace import stage_of  # noqa: E402
@@ -71,6 +78,9 @@ def alert(i: str, name: str, service: str, severity: str, signal: str, at: float
         severity=severity, signal=signal, summary=f"{name} trên {service}", starts_at=t(at), received_at=t(at + 0.2),
         ends_at=t(at + 9) if status == "resolved" else None,
         labels={"alertname": name, "service": service, "severity": severity, "namespace": "boutique"}, incident_id=inc,
+        # G6-17: generatorURL như Alertmanager gửi (host nội bộ cluster); web chỉ lấy g0.expr
+        generator_url="http://kps-prometheus.monitoring:9090/graph?g0.expr="
+        + quote(f'ALERTS_FOR_STATE{{alertname="{name}",service="{service}"}} > 0') + "&g0.tab=1",
     )
 
 
@@ -88,17 +98,36 @@ def incident_pending() -> IncidentDetail:
                  ref={"tool": "prometheus.query", "query": "container_memory_working_set_bytes{pod=~\"paymentservice.*\"}"}),
         Evidence(id="l-1", source="logs", service="paymentservice", observed_at=t(1),
                  text="Pod paymentservice-6d9f restart 2 lần, lý do OOMKilled",
-                 ref={"tool": "k8s.pod_status", "pod": "paymentservice-6d9f7b8c4-x2k9p"}),
+                 ref={"tool": "k8s.pods", "pod": "paymentservice-6d9f7b8c4-x2k9p",
+                      # G6-17 (F): ảnh chụp lúc chẩn đoán (collect._pod_snapshot)
+                      "snapshot": {"phase": "Running", "ready": False, "restarts": 2, "waiting_reason": "CrashLoopBackOff",
+                                   "last_terminated_reason": "OOMKilled", "last_terminated_at": t(1).isoformat(),
+                                   "created_at": t(-60 * 24).isoformat(), "started_at": t(1.5).isoformat()}}),
+        Evidence(id="l-2", source="logs", service="paymentservice", observed_at=t(0.5),
+                 text="paymentservice: 3/180 dòng log lỗi; ví dụ: FATAL ERROR: Reached heap limit Allocation failed",
+                 ref={"tool": "k8s.logs", "pods": ["paymentservice-6d9f7b8c4-x2k9p"], "since": t(-30).isoformat(),
+                      "scanned": 180, "lines": [
+                          {"at": t(0.9).isoformat(), "pod": "paymentservice-6d9f7b8c4-x2k9p", "previous": True,
+                           "line": "FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory"},
+                          {"at": t(0.7).isoformat(), "pod": "paymentservice-6d9f7b8c4-x2k9p", "previous": True,
+                           "line": "<--- Last few GCs ---> Mark-sweep 120.1 (128.0) -> 119.8 (128.0) MB"},
+                          {"at": t(0.2).isoformat(), "pod": "paymentservice-6d9f7b8c4-x2k9p", "previous": True,
+                           "line": "error: charge failed: request timed out after 5000ms"}]}),
         Evidence(id="t-1", source="traces", service="checkoutservice", observed_at=t(1.5),
                  text="12/40 span checkoutservice → paymentservice/Charge lỗi UNAVAILABLE",
                  ref={"tool": "jaeger.search", "service": "checkoutservice", "operation": "PaymentService/Charge"}),
+        # G6-17: thay đổi trong cửa sổ (sổ change_events) agent đã trích, để UI hiện nhóm "Thay đổi" + badge ở Top-5
+        Evidence(id="c-1", source="changes", service="paymentservice", observed_at=t(-8),
+                 text="paymentservice: revision 4, đổi image v0.10.6 → v0.10.7 (nguồn k8s)",
+                 ref={"tool": "change_log", "revision": "4", "ref": "Deployment/paymentservice"}),
     ]
     run = RunResult(
         ranking=["paymentservice", "checkoutservice", "frontend"], root_cause="paymentservice", fault_type="mem",
-        propagation_path=["paymentservice", "checkoutservice", "frontend"], evidence_ids=["m-1", "l-1", "t-1"],
+        propagation_path=["paymentservice", "checkoutservice", "frontend"], evidence_ids=["m-1", "l-1", "t-1", "c-1"],
         ruled_out=[RuledOut(service="checkoutservice", reason="Lỗi chỉ ở lời gọi tới payment, CPU/memory bình thường",
                             evidence_ids=["t-1"])],
-        summary="paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
+        summary="paymentservice rò rỉ bộ nhớ tới OOMKilled [m-1, l-1] sau khi đổi image [c-1]; checkout lỗi khi gọi "
+                "Charge [t-1].",
         references=["rb-02-memory-oom#phan-biet", "re1-ob-0002", "pm-inc-9a0b1c2d3e"],
         cost_usd=0.04, tokens=9800, iterations=1,
     )
@@ -121,6 +150,15 @@ def incident_pending() -> IncidentDetail:
                       ("currencyservice", 0.08), ("cartservice", 0.05)),
         ranking=run.ranking, evidence=ev, propagation_path=run.propagation_path, ruled_out=run.ruled_out,
         summary=run.summary, references=run.references, citations=cites, runs=[run], cost_usd=0.04, elapsed_s=48.2,
+        # G6-17 (chủ đề B): Verifier giữ hết, đủ 3 nguồn, path khớp topology
+        verification=Verification(grounded_ids=["m-1", "l-1", "t-1", "c-1"], ruled_out_grounded_ids=["t-1"],
+                                  sources_counted=["logs", "metrics", "traces"], path_checked=True, path_valid=True),
+        changes=[  # G6-17: classify_changes (code): thay đổi trên root cause đã trích, và thay đổi không liên quan
+            ChangeNote(evidence_id="c-1", service="paymentservice", at=t(-8), source="k8s", relation="root_cause",
+                       cited=True, text="paymentservice: revision 4, đổi image v0.10.6 → v0.10.7 (nguồn k8s)"),
+            ChangeNote(evidence_id="c-2", service="frontend", at=t(-20), source="cicd", relation="not_involved",
+                       text="frontend: cấu hình ENABLE_PROFILER đổi qua CD"),
+        ],
         model="gpt-6-luna",
         recommendation=Recommendation(action="rollout_restart", target="paymentservice",
                                       rationale="Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"),
@@ -129,7 +167,9 @@ def incident_pending() -> IncidentDetail:
     proposal = Proposal(
         id="p_1a2b3c4d", incident_id=inc_id, action="rollout_restart", target="paymentservice", status="pending",
         created_by="agent", rationale="Restart giải phóng bộ nhớ, đưa payment về trạng thái phục vụ trong lúc tìm nguyên nhân rò rỉ",
-        dry_run=DryRunResult(ok=True, output="deployment.apps/paymentservice restarted (server dry run)"),
+        dry_run=DryRunResult(ok=True, output="deployment.apps/paymentservice restarted (server dry run)",
+                             at=t(1.8), phase="create"),
+        evidence_ids=["m-1", "l-1", "t-1", "c-1"], diagnosed_at=t(1.8),  # G6-17: căn cứ + lần chẩn đoán
         rollback="Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
         blast_radius=BlastRadius(
             services=["checkoutservice", "frontend"], services_basis="topology live (trace) + 1 cạnh tĩnh của app profile",
@@ -137,6 +177,7 @@ def incident_pending() -> IncidentDetail:
             disruption_basis="rollingUpdate maxSurge=1, maxUnavailable=0: pod mới Ready rồi pod cũ mới tắt (giả định "
                              "readinessProbe phản ánh đúng; request đang chạy trên pod cũ có thể bị cắt nếu app không tắt êm)",
             estimate_seconds=38, estimate_basis="median 3 lần restart paymentservice trước qua HITL", estimate_samples=3,
+            computed_at=t(2.5),  # G6-17: tính lại lúc gửi duyệt
         ),
         requester="sre1", created_at=t(1.8), submitted_at=t(2.5), expires_at=t(17.5),
     )
@@ -190,9 +231,10 @@ def incident_draft() -> IncidentDetail:
     )
     proposal = Proposal(
         id="p_5e6f7a8b", incident_id=inc_id, action="scale", target="productcatalogservice", replicas=2,
-        previous_replicas=1, status="draft", created_by="agent",
+        current_replicas=1, status="draft", created_by="agent",  # G6-17: đọc lúc tạo; previous_replicas ghi lúc chạy
         rationale="Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
-        dry_run=DryRunResult(ok=True, output="deployment.apps/productcatalogservice scaled (server dry run)"),
+        dry_run=DryRunResult(ok=True, output="deployment.apps/productcatalogservice scaled (server dry run)",
+                             at=t(32), phase="create"),
         rollback="Scale productcatalogservice về 1 replica", created_at=t(32),
     )
     alerts = [alert("4", "ServiceLatencyHigh", "frontend", "warning", "latency", 30, inc_id)]
@@ -214,7 +256,26 @@ def incident_uncertain() -> IncidentDetail:
         evidence=[Evidence(id="m-1", source="metrics", service="currencyservice", observed_at=t(60),
                            text="CPU currencyservice 92% throttled", ref={"tool": "prometheus.query"})],
         summary="Chỉ có bằng chứng metrics, traces của currency không nối được (Node.js không truyền trace context). "
-                "Cần SRE kiểm tra thêm.",
+                "Cần SRE kiểm tra thêm. (Verifier bỏ 1 evidence không có trong sổ: l-9) (Verifier bỏ 1 evidence ngoài "
+                "cửa sổ của incident: t-3) (Verifier bỏ 1 ID ở lý do loại trừ không kiểm được: l-4)",
+        ruled_out=[RuledOut(service="checkoutservice", reason="Không thấy log lỗi phía checkout", evidence_ids=[])],
+        # G6-17: câu trả lời gốc của agent vẫn nằm trong runs[0] dù Verifier không chấp nhận (UI: "Agent nghiêng về …")
+        runs=[RunResult(ranking=["currencyservice", "frontend", "checkoutservice"], root_cause="currencyservice",
+                        fault_type="cpu", propagation_path=["currencyservice", "cartservice", "frontend"],
+                        evidence_ids=["m-1", "t-3", "l-9"],
+                        ruled_out=[RuledOut(service="checkoutservice", reason="Không thấy log lỗi phía checkout",
+                                            evidence_ids=["l-4"])],
+                        summary="currencyservice CPU throttled [m-1]; chưa có nguồn thứ hai.", tokens=12000,
+                        iterations=2, cost_usd=0.06)],
+        # G6-17 (chủ đề B): ID bịa bị gạch, ID ngoài cửa sổ, cạnh path không có trong topology, thiếu nguồn thứ hai
+        verification=Verification(
+            grounded_ids=["m-1"], sources_counted=["metrics"], path_checked=True, path_valid=False,
+            dropped=[DroppedEvidence(id="t-3", reason="out_of_window", scope="conclusion"),
+                     DroppedEvidence(id="l-9", reason="missing", scope="conclusion"),
+                     DroppedEvidence(id="l-4", reason="missing", scope="ruled_out")],
+            bad_edges=[PathEdge(caller="cartservice", callee="currencyservice")],
+            rule_reason="insufficient_sources",
+        ),
         cost_usd=0.06, elapsed_s=95.4, model="gpt-6-luna", started_at=t(61), finished_at=t(62.6),
     )
     alerts = [alert("5", "ServiceLatencyHigh", "frontend", "warning", "latency", 60, inc_id)]
@@ -286,7 +347,8 @@ def incident_resolved() -> IncidentDetail:
     proposal = Proposal(
         id="p_9c0d1e2f", incident_id=inc_id, action="rollout_restart", target="cartservice", status="executed",
         created_by="agent", rationale="Đảm bảo pod mới khởi động sạch",
-        dry_run=DryRunResult(ok=True, output="deployment.apps/cartservice restarted (server dry run)"),
+        dry_run=DryRunResult(ok=True, output="deployment.apps/cartservice restarted (server dry run)",
+                             at=t(-54), phase="recheck"),
         rollback="Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
         requester="sre2", approver="lead1", comment="OK", recheck=Recheck(policy="pass", dry_run="pass"),
         execution_output='deployment "cartservice" successfully rolled out',
@@ -300,6 +362,52 @@ def incident_resolved() -> IncidentDetail:
         timeline=[TimelineEvent(at=t(-59), kind="incident_opened", message="Mở incident từ alertmanager: ServiceErrorRateHigh"),
                   TimelineEvent(at=t(-55.4), kind="commander_assigned", message="sre2 nhận làm Incident Commander"),
                   TimelineEvent(at=t(-50), kind="incident_resolved", message="Mọi alert đã resolved")],
+        alerts=alerts, rca=rca, proposals=[proposal],
+    )
+
+
+# ---------------- G6-17: đề xuất xoá pod dừng vì pod đã bị thay trước khi duyệt ----------------
+def incident_pod_gone() -> IncidentDetail:
+    inc_id = "inc-3c4d5e6f70"
+    old_pod, new_pod = "cartservice-5f7b9c8d6-q8x2m", "cartservice-5f7b9c8d6-tz4kp"
+    ev = [
+        Evidence(id="m-1", source="metrics", service="cartservice", observed_at=t(-118),
+                 text="cartservice restarts: nền 0 → gần đây 3, đỉnh 3 lúc 00:03:00 [bất thường]",
+                 ref={"tool": "metrics.resources", "signal": "restarts"}),
+        Evidence(id="l-1", source="logs", service="cartservice", observed_at=t(-118.5),
+                 text=f"Pod {old_pod}: ready=KHÔNG, đang CrashLoopBackOff, container kết thúc lúc 00:01:30, lý do Error",
+                 ref={"tool": "k8s.pods", "pod": old_pod,
+                      "snapshot": {"phase": "Running", "ready": False, "restarts": 3, "waiting_reason": "CrashLoopBackOff",
+                                   "last_terminated_reason": "Error", "last_terminated_at": t(-118.5).isoformat(),
+                                   "created_at": t(-60 * 24).isoformat(), "started_at": t(-118).isoformat()}}),
+    ]
+    rca = RCAResult(
+        incident_id=inc_id, mode="live", root_cause="cartservice", fault_type="pod_failure", confidence="medium",
+        top5=suspects(("cartservice", 0.81), ("frontend", 0.3)), ranking=["cartservice", "frontend"], evidence=ev,
+        propagation_path=["cartservice", "frontend"],
+        summary=f"Một pod cartservice crash lặp lại [l-1, m-1]; xoá pod {old_pod} để Deployment tạo pod mới.",
+        cost_usd=0.004, elapsed_s=48.0, model="gpt-6-luna", started_at=t(-117), finished_at=t(-116),
+    )
+    reason = pod_gone_message(old_pod, "cartservice", [new_pod])
+    proposal = Proposal(
+        id="p_5e6f7a8b", incident_id=inc_id, action="delete_pod", target="cartservice", pod=old_pod, status="escalated",
+        created_by="agent", rationale="Pod crash lặp lại, các pod khác của Deployment bình thường",
+        evidence_ids=["l-1", "m-1"], diagnosed_at=t(-116),
+        dry_run=DryRunResult(ok=False, output=reason, at=t(-104), phase="recheck", code="pod_gone"),
+        rollback="Không cần: Deployment tự tạo pod thay thế",
+        requester="sre1", approver="lead1", comment="OK, xoá pod lỗi",
+        recheck=Recheck(policy="pass", dry_run="fail", reason=reason),
+        error=f"Dry-run lại trước khi chạy thất bại: {reason}",
+        created_at=t(-115), submitted_at=t(-114), expires_at=t(-99), decided_at=t(-104), finished_at=t(-104),
+    )
+    alerts = [alert("8", "PodRestarting", "cartservice", "warning", "availability", -119, inc_id)]
+    return IncidentDetail(
+        id=inc_id, status="failed", severity="warning", services=["cartservice"], root_cause="cartservice",
+        confidence="medium", alert_ids=["al_8"], opened_at=t(-119), last_alert_at=t(-119),
+        timeline=[TimelineEvent(at=t(-119), kind="incident_opened", message="Mở incident từ alertmanager: PodRestarting"),
+                  TimelineEvent(at=t(-114), kind="proposal_submitted", message="sre1 gửi duyệt p_5e6f7a8b"),
+                  TimelineEvent(at=t(-104), kind="execution_finished",
+                                message="Không thực thi p_5e6f7a8b: dry-run lại thất bại, cần người xử lý")],
         alerts=alerts, rca=rca, proposals=[proposal],
     )
 
@@ -530,6 +638,93 @@ def incident_context_pending() -> IncidentContext:
     )
 
 
+# ---------------- incident thật (G6-17): inc-016e3985a6, pod_failure recommendationservice trên testing 06/12 ----------
+# Dữ liệu đọc từ Postgres + Prometheus của testing (tests/fixtures/incidents/inc-016e3985a6/), đi qua đúng model và hàm
+# của backend, để review UI evidence trên đúng số liệu người dùng đã thấy. Bối cảnh (/context) không lưu DB: dựng lại
+# từ chuỗi Prometheus đã chụp + sổ thay đổi + đề xuất; không có nguồn đọc pod/event trực tiếp (đã mất sau restart).
+REAL_DIR = ROOT / "tests" / "fixtures" / "incidents" / "inc-016e3985a6"
+
+
+def _real(name: str):
+    return json.loads((REAL_DIR / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def _real_verification(rca: RCAResult) -> Verification:
+    """G6-17 (chủ đề B): RCA thật lưu trước khi có `rca.verification`. Dựng lại từ output thật của bước `grounding`
+    (grounded / dropped / bad_edges) + evidence đã lưu (nguồn được tính, như `check_grounding`). Verifier lúc đó chưa
+    kiểm ID của ruled_out nên để trống phần ruled_out thay vì đoán."""
+    out = next(s["output"] for s in _real("steps") if s["name"] == "grounding")
+    involved = set(rca.propagation_path) | {rca.root_cause}
+    sources = {s for e in rca.evidence if e.id in out["grounded_ids"] and (e.service is None or e.service in involved)
+               and (s := signal_source(e.source, e.ref))}
+    return Verification(
+        grounded_ids=out["grounded_ids"], sources_counted=sorted(sources), path_checked=True,
+        path_valid=not out["bad_edges"], dropped_refs=out["dropped_refs"],
+        dropped=[DroppedEvidence(id=i, reason="missing", scope="conclusion") for i in out["dropped_ids"]],
+    )
+
+
+def incident_real() -> IncidentDetail:
+    rca = RCAResult(**_real("rca"))
+    rca.verification = _real_verification(rca)
+    return IncidentDetail(
+        **_real("incident"),
+        alerts=[Alert(**a) for a in _real("alerts")],
+        rca=rca,
+        proposals=[Proposal(**p) for p in _real("proposals")],
+    )
+
+
+def incident_context_real() -> IncidentContext:
+    from src.datasources.base import MetricSeries, Sample
+    from src.models.changes import ChangeEvent
+    from src.services.incident_context import impact_series, merge_changes, proposal_changes, window_of
+
+    inc = incident_real()
+    now = datetime(2026, 12, 7, 7, 0, tzinfo=UTC)  # mở trang sau khi đã xử lý: cửa sổ dừng 5' sau resolved_at
+    alert_time, w = window_of(inc, now)
+    series = []
+    for signal, s in _real("prometheus_frontend").items():
+        pts = [Sample(datetime.fromtimestamp(ts, UTC), float(v)) for ts, v in s["values"]]
+        series.append(MetricSeries("frontend", signal, [p for p in pts if w.start <= p.ts <= w.end], query=s["query"]))
+    changes = merge_changes(
+        {"change_log": [ChangeEvent(**e) for e in _real("change_events")], "proposals": proposal_changes(inc.proposals)},
+        {p.id for p in inc.proposals},
+    )
+    coverage = [SourceCoverage(source=src, ok=True) for src in
+                ("prometheus", "k8s_pods", "k8s_events", "k8s_replicasets", "change_log", "proposals")]
+    return IncidentContext(
+        incident_id=inc.id, generated_at=now, alert_time=alert_time, window_start=w.start, window_end=w.end,
+        impact_services=["frontend"], impact=impact_series(series, alert_time),
+        changes=sorted(changes, key=lambda c: c.at, reverse=True), coverage=coverage, untraced=["recommendationservice"],
+    )
+
+
+def agent_trace_real() -> AgentTrace:
+    from dataclasses import fields
+
+    from src.services.agent_trace import StepRecord, get_trace
+
+    keep = {f.name for f in fields(StepRecord)}
+    rows = [StepRecord(**{k: v for k, v in r.items() if k in keep}) for r in _real("steps")]
+    for r in rows:
+        for k in ("started_at", "ended_at"):
+            if isinstance(getattr(r, k), str):
+                setattr(r, k, datetime.fromisoformat(getattr(r, k)))
+
+    class _Ledger:
+        storage = "postgres"
+
+        def add(self, rec):
+            raise NotImplementedError
+
+        def steps(self, incident_id):
+            return [r for r in rows if r.incident_id == incident_id]
+
+    inc = incident_real()
+    return get_trace(inc.id, trace_url=inc.rca.trace_url if inc.rca else None, ledger=_Ledger())
+
+
 def summary(d: IncidentDetail) -> IncidentListItem:
     return IncidentListItem(**d.model_dump(include=set(IncidentListItem.model_fields)))
 
@@ -543,6 +738,8 @@ def build() -> dict[str, object]:
         "incident.no_action": incident_no_action(),  # G5-20: vào danh sách để UI thấy badge "Cần người xử lý"
         "incident.resolved": incident_resolved(),
         "incident.expired": incident_expired(),
+        "incident.real_pod_failure": incident_real(),  # G6-17: inc-016e3985a6 (dữ liệu thật của testing)
+        "incident.pod_gone": incident_pod_gone(),  # G6-17: xoá pod dừng vì pod đã bị thay trước khi duyệt
     }
     for d in details.values():  # G6-9: incident chưa có post-mortem → not_ended / pending (tính như backend)
         if d.review_status is None:
@@ -559,6 +756,8 @@ def build() -> dict[str, object]:
     out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
     out["context.awaiting_approval"] = dump(incident_context_pending())
     out["trace.awaiting_approval"] = dump(agent_trace_pending())  # G5-30: GET /incidents/{id}/trace
+    out["context.real_pod_failure"] = dump(incident_context_real())  # G6-17
+    out["trace.real_pod_failure"] = dump(agent_trace_real())  # G6-17
     out["trace.empty"] = dump(AgentTrace(incident_id="inc-7f3a9c21d0", status="empty", storage="postgres"))
     out["me.sre1"] = dump(User(username="sre1", role="sre", display_name="SRE 1"))
     out["me.sre2"] = dump(User(username="sre2", role="sre", display_name="SRE 2"))
@@ -663,7 +862,7 @@ def agent_trace_pending() -> AgentTrace:
     rag = step("rag", "chain", 1.1, 1.12, inv, metadata={"use_rag": True},
                output={"documents": ["rb-02-memory-oom#phan-biet", "re1-ob-0002"], "errors": [], "cost_usd": 0.000002})
     step("search_knowledge", "retriever", 1.1, 1.11, rag, input={"services": ["paymentservice", "checkoutservice"]},
-         output={"hits": 2})
+         output={"hits": 2, "cost_usd": 0.000002})
     it1 = step("iteration-1", "chain", 1.12, 1.3, inv, metadata={"round": 0, "forced": None},
                output={"tool_calls": ["get_pod_status", "get_error_logs"], "final": False, "cost_usd": 0.0133})
     step("llm", "generation", 1.12, 1.25, it1, input={"messages": 2}, metadata={"call": 1}, model=luna,
@@ -673,7 +872,10 @@ def agent_trace_pending() -> AgentTrace:
              '{"name": "get_error_logs", "args": {"service": "checkoutservice"}}]}'))
     step("tool:get_pod_status", "tool", 1.25, 1.27, inv, input={"service": "paymentservice"}, metadata={"round": 1},
          output={"tool": "get_pod_status", "args": {"service": "paymentservice"}, "ok": True, "error": None,
-                 "evidence_ids": ["l-1"], "references": []})
+                 "evidence_ids": ["l-1"], "references": [],
+                 # G6-17: phần đầu nội dung tool mà LLM đọc (cắt có báo)
+                 "content": "[l-1] Pod paymentservice-6d9f7b8c4-x2k9p: restart 2 lần, lần cuối lý do OOMKilled "
+                            "(exit 137) lúc 02:00:41Z; Ready=False 38 s… (cắt, còn 412 ký tự)"})
     step("tool:get_error_logs", "tool", 1.27, 1.3, inv, input={"service": "checkoutservice"}, metadata={"round": 1},
          output={"tool": "get_error_logs", "args": {"service": "checkoutservice"}, "ok": True, "error": None,
                  "evidence_ids": ["t-1"], "references": []})
@@ -702,7 +904,9 @@ def agent_trace_pending() -> AgentTrace:
         "accepted": True, "forced": None})
     step("grounding", "guardrail", 1.68, 1.69, diag, output={
         "confidence": "high", "uncertain_reason": None, "grounded": 3, "grounded_ids": ["m-1", "l-1", "t-1"],
-        "dropped_ids": [], "bad_edges": [], "citations": ["rb-02-memory-oom#phan-biet", "re1-ob-0002"],
+        "dropped_ids": [], "dropped_reasons": {}, "ruled_out_grounded": 1, "ruled_out_dropped_ids": [],
+        "bad_edges": [], "sources": ["logs", "metrics", "traces"], "path_checked": True, "path_valid": True,
+        "rule_reason": None, "citations": ["rb-02-memory-oom#phan-biet", "re1-ob-0002"],
         "dropped_refs": [], "cost_usd": 0.04, "budget_usd": 1.0})
     step("propose", "tool", 1.75, 1.8, root,
          input={"action": "rollout_restart", "target": "paymentservice", "replicas": None,
@@ -715,6 +919,7 @@ def agent_trace_pending() -> AgentTrace:
     return AgentTrace(
         incident_id=inc_id, generation=1, generations=[1], status="done", started_at=t(1.0), finished_at=t(1.8),
         duration_ms=48_000, cost_usd=round(sum(s.cost_usd for s in llm), 6), tokens=sum(s.tokens for s in llm),
+        embedding_cost_usd=0.000002, budget_usd=1.0,  # G6-17
         llm_calls=len(llm), tool_calls=sum(1 for s in steps if s.name.startswith("tool:")),
         trace_url="https://cloud.langfuse.com/project/demo/traces/7f3a9c21d0", storage="postgres", steps=steps)
 

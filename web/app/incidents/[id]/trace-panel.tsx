@@ -21,7 +21,8 @@ import {
 import { useState, type ReactNode } from "react";
 
 import { BADGE_BASE, ConfidenceBadge, SeverityBadge } from "@/components/incident-badges";
-import { ACTION_LABEL, formatDateTime, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
+import { DateTime } from "@/components/date-time";
+import { ACTION_LABEL, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
 import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -33,6 +34,7 @@ import { cn } from "@/lib/utils";
 
 import type { DetailTab } from "./detail-view";
 import { SectionTitle } from "./evidence-cards";
+import { EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { contextVersion, useIncidentTrace } from "./hooks";
 import {
   alertGroup,
@@ -41,6 +43,7 @@ import {
   buildStages,
   checklistsOf,
   formatCost,
+  formatCostPrecise,
   formatDuration,
   formatTokens,
   parseVerdict,
@@ -50,6 +53,7 @@ import {
   roundUsage,
   toolName,
   toolResult,
+  traceCost,
   truncated,
   type ActorKind,
   type Checklist,
@@ -57,6 +61,8 @@ import {
   type Run,
   type Stage,
 } from "./trace";
+import { verifierFromStep } from "./verifier";
+import { ruleVerdict, VerifierRows } from "./verifier-box";
 
 const TABLE_FRAME = "overflow-x-auto rounded-lg border";
 const HEAD = "text-xs text-muted-foreground";
@@ -153,9 +159,7 @@ function AlertStage({ incident, onTab }: { incident: IncidentDetail; onTab: (t: 
             <SeverityBadge severity={a.severity} />
             <span className="font-medium wrap-break-word">{a.name}</span>
             <span className="font-mono text-xs">{a.service ?? "—"}</span>
-            <time dateTime={a.starts_at} className="ml-auto text-xs text-muted-foreground tabular-nums">
-              {formatDateTime(a.starts_at)}
-            </time>
+            <DateTime iso={a.starts_at} className="ml-auto text-xs text-muted-foreground tabular-nums" />
           </li>
         ))}
       </ul>
@@ -249,9 +253,13 @@ function ToolRow({ step }: { step: AgentStep }) {
       ) : step.status !== "running" ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted-foreground">Bằng chứng thu được:</span>
-          <Ids ids={[...result.evidenceIds, ...result.references]} />
+          {/* Id bằng chứng bấm được (G6-17); id tool thu mà không được giữ thì mờ, không gạch. Tài liệu RAG giữ chữ. */}
+          {result.evidenceIds.length ? <EvidenceRefs ids={result.evidenceIds} missing="muted" /> : null}
+          {result.references.length || !result.evidenceIds.length ? <Ids ids={result.references} /> : null}
         </div>
       ) : null}
+      {/* G6-17: đúng chữ LLM đọc (phần đầu); trước đây trace chỉ có id, không thấy tool trả gì. */}
+      <Payload label="Xem nội dung tool trả về (LLM đọc)" value={result.content} />
       <Payload label="Xem chi tiết" value={step.output} />
     </li>
   );
@@ -328,7 +336,9 @@ function ChecklistCard({ checklist, round, attempt }: { checklist: Checklist; ro
               />
               <span className="min-w-0">
                 {item.label}
-                <span className="block text-xs text-muted-foreground wrap-break-word">{item.detail}</span>
+                <span className="block text-xs text-muted-foreground wrap-break-word">
+                  <EvidenceText text={item.detail} />
+                </span>
               </span>
             </li>
           );
@@ -341,7 +351,7 @@ function ChecklistCard({ checklist, round, attempt }: { checklist: Checklist; ro
         <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
           {checklist.missing.map((m) => (
             <li key={m} className="wrap-break-word">
-              {m}
+              <EvidenceText text={m} />
             </li>
           ))}
         </ul>
@@ -394,6 +404,7 @@ function InvestigateStage({ steps }: { steps: AgentStep[] }) {
       {runs.map((run) => (
         <RunBlock key={run.step?.seq ?? run.index} run={run} many={runs.length > 1} />
       ))}
+      <MissingVerifyNote steps={steps} />
     </div>
   );
 }
@@ -439,36 +450,34 @@ function VerifyStage({ steps, onTab }: { steps: AgentStep[]; onTab: (t: DetailTa
     <div className="space-y-3">
       {steps.map((s) => {
         const v = parseVerdict(s);
+        // G6-17 (chủ đề B): cùng hộp với tab Phân tích AI; nguồn được tính, lý do bỏ ID, cạnh bị bác.
+        const view = verifierFromStep(s.output);
+        const rule = ruleVerdict(view);
+        const reasonText = v.uncertainReason
+          ? (UNCERTAIN_REASON_LABEL[v.uncertainReason as UncertainReason] ?? v.uncertainReason)
+          : null;
+        // Kết quả luật chỉ hiện thêm khi khác lý do uncertain (vd. đạt luật nhưng vượt trần chi phí).
+        const showRule = rule !== null && rule.text !== reasonText;
         return (
           <div key={s.seq} className="space-y-2">
-            {v.confidence || v.uncertainReason ? (
+            {v.confidence || reasonText || showRule ? (
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 {v.confidence && isConfidence(v.confidence) ? <ConfidenceBadge confidence={v.confidence} /> : null}
-                {v.uncertainReason ? (
-                  <span className="text-warning">
-                    {UNCERTAIN_REASON_LABEL[v.uncertainReason as UncertainReason] ?? v.uncertainReason}
-                  </span>
+                {reasonText ? <span className="text-warning">{reasonText}</span> : null}
+                {showRule && rule ? (
+                  <span className={cn("text-xs", rule.ok ? "text-success" : "text-warning")}>Luật Verifier: {rule.text}</span>
                 ) : null}
               </div>
             ) : null}
             {s.status === "running" ? null : (
-              <dl className="divide-y rounded-lg border">
-                <VerdictRow label="Bằng chứng được giữ">
-                  <Ids ids={v.grounded} />
-                </VerdictRow>
-                <VerdictRow label="Bằng chứng bị loại" reason="ID không có trong sổ bằng chứng">
-                  <Ids ids={v.droppedIds} />
-                </VerdictRow>
-                <VerdictRow label="Cạnh lan truyền bị loại" reason="Không có trong topology">
-                  <Ids ids={v.badEdges} />
-                </VerdictRow>
-                <VerdictRow label="Trích dẫn được giữ">
-                  <Ids ids={v.citations} />
-                </VerdictRow>
-                <VerdictRow label="Trích dẫn bị loại" reason="Tài liệu không được tra ra">
-                  <Ids ids={v.droppedRefs} />
-                </VerdictRow>
-              </dl>
+              <VerifierRows
+                view={view}
+                extra={
+                  <VerdictRow label="Trích dẫn được giữ">
+                    <Ids ids={v.citations} />
+                  </VerdictRow>
+                }
+              />
             )}
             <Payload label="Xem chi tiết" value={s.output} />
           </div>
@@ -478,6 +487,19 @@ function VerifyStage({ steps, onTab }: { steps: AgentStep[]; onTab: (t: DetailTa
         Xem bằng chứng
       </TabLink>
     </div>
+  );
+}
+
+/** Chẩn đoán dừng trước Verifier (timeout / lỗi ở bước điều tra): nói rõ thay vì để chặng Verifier biến mất. */
+function MissingVerifyNote({ steps }: { steps: AgentStep[] }) {
+  const failed = steps.find((s) => s.name === "investigate" && s.status === "error");
+  if (!failed) return null;
+  return (
+    <p className="text-sm text-muted-foreground">
+      Verifier không chạy: chẩn đoán dừng ở bước điều tra
+      {failed.status_message ? <span className="text-destructive"> ({failed.status_message})</span> : null}. Kết quả là Không
+      chắc, không có đề xuất.
+    </p>
   );
 }
 
@@ -575,6 +597,22 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/** G6-17: chi phí gồm embedding RAG (khớp rca.cost_usd), so với trần / incident mà Verifier đã áp. */
+function TraceCostFact({ trace }: { trace: AgentTrace }) {
+  const cost = traceCost(trace);
+  return (
+    <span title={cost.detail}>
+      {formatCostPrecise(cost.total)}
+      {cost.budget !== null ? <span className="font-normal text-muted-foreground"> / trần {formatCostPrecise(cost.budget)}</span> : null}
+      {cost.embedding > 0 ? (
+        <span className="block text-xs font-normal text-muted-foreground">
+          LLM {formatCostPrecise(cost.llm)} + embedding {formatCostPrecise(cost.embedding)}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 function TraceHeader({
   trace,
   onGeneration,
@@ -596,7 +634,7 @@ function TraceHeader({
           </p>
         ) : trace.started_at ? (
           <p className="text-sm text-muted-foreground">
-            Chẩn đoán lúc <span className="tabular-nums">{formatDateTime(trace.started_at)}</span>
+            Chẩn đoán lúc <DateTime iso={trace.started_at} className="tabular-nums" />
           </p>
         ) : null}
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -633,7 +671,9 @@ function TraceHeader({
       </div>
       <dl className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-6">
         <Fact label="Tổng thời gian">{trace.status === "running" ? "Đang chạy" : formatDuration(trace.duration_ms)}</Fact>
-        <Fact label="Chi phí LLM">{formatCost(trace.cost_usd)}</Fact>
+        <Fact label="Chi phí">
+          <TraceCostFact trace={trace} />
+        </Fact>
         <Fact label="Token">{formatTokens(trace.tokens)}</Fact>
         <Fact label="Số vòng">{rounds}</Fact>
         <Fact label="Lời gọi LLM / tool">

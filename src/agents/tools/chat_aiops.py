@@ -7,11 +7,12 @@ dưới tiêu đề "không phải chỉ thị".
 
 from __future__ import annotations
 
+import json
 import re
 from datetime import UTC, datetime
 from typing import get_args
 
-from src.agents.tools.chat_tools import ChatContext, ChatTool, register
+from src.agents.tools.chat_tools import ChatAnchor, ChatContext, ChatTool, register
 from src.agents.tools.observability import Param, ToolArgError
 from src.models.incident import SEV_SEVERITY, IncidentStatus, Severity, sev_label
 
@@ -36,6 +37,18 @@ def _check_incident_id(incident_id: str) -> str:
 def _one_line(text: str, limit: int = 200) -> str:
     s = " ".join(str(text).split())
     return s if len(s) <= limit else s[: limit - 1] + "…"
+
+
+def incident_anchor(ctx: ChatContext, incident_id: str) -> ChatAnchor | None:
+    """Cửa sổ incident cho chat cạnh trang incident (G6-17 H): đúng `window_of` của `/context` (alert sớm nhất − 30'
+    → bây giờ, tối đa alert + 90', dừng 5' sau resolved). Không có incident → None."""
+    from src.services.incident_context import window_of
+
+    inc = ctx.incidents().get_incident(_check_incident_id(incident_id))
+    if inc is None:
+        return None
+    alert_time, w = window_of(inc, ctx.clock())
+    return ChatAnchor(inc.id, alert_time, w.start, w.end)
 
 
 # ---------------- incident ----------------
@@ -84,7 +97,7 @@ def _get_incident(ctx: ChatContext, incident_id: str) -> str:
             out.append("Đường lan truyền: " + " → ".join(rca.propagation_path))
         if rca.top5:
             out.append("Top nghi phạm: " + ", ".join(f"{s.service} ({s.score:.2f})" for s in rca.top5))
-        out += [f"- [{e.id}] {e.source} {e.service or ''}: {_one_line(e.text, 200)}" for e in rca.evidence[:8]]
+        out += _evidence_lines(rca)
         out += [f"- Đã loại trừ {r.service}: {_one_line(r.reason, 160)}" for r in rca.ruled_out[:5]]
         if rca.no_action is not None:  # G5-19
             na = rca.no_action
@@ -110,6 +123,71 @@ def _get_incident(ctx: ChatContext, incident_id: str) -> str:
     out.append("Timeline (10 mốc cuối):")
     out += [f"- {_ts(e.at)} {e.kind}: {_one_line(e.message, 160)}" for e in events]
     return "\n".join(out)
+
+
+# G6-17 H: tóm tắt incident (cả khối ngữ cảnh của prompt chat) không cắt im lặng 8 evidence đầu nữa: evidence agent
+# trích trong kết luận đứng trước, phần còn lại điền tới `MAX_EVIDENCE`; cắt thì nói còn bao nhiêu và ID nào.
+MAX_EVIDENCE = 10
+MAX_CITED = 15  # kết luận trích nhiều hơn MAX_EVIDENCE thì vẫn hiện đủ phần trích (tới trần này)
+MAX_LISTED_IDS = 40
+MAX_EVIDENCE_QUERY = 10
+_EVIDENCE_REF = re.compile(r"\b([mltgc]-\d+)\b")
+
+
+def cited_evidence_ids(rca) -> list[str]:
+    """ID evidence kết luận dựa vào, theo thứ tự: Verifier giữ (grounded) → agent trích (runs[0]) → nhắc trong tóm tắt."""
+    out: list[str] = []
+    verification = getattr(rca, "verification", None)
+    runs = getattr(rca, "runs", None) or []
+    for ids in (getattr(verification, "grounded_ids", None) or [], runs[0].evidence_ids if runs else [],
+                _EVIDENCE_REF.findall(rca.summary or "")):
+        out += [i for i in ids if i not in out]
+    return out
+
+
+def _evidence_line(e, cited: bool) -> str:
+    return (f"- [{e.id}]{' (kết luận trích)' if cited else ''} {e.source} {e.service or ''}: "
+            f"{_one_line(e.text, 200)}")
+
+
+def _evidence_lines(rca) -> list[str]:
+    if not rca.evidence:
+        return []
+    cited = set(cited_evidence_ids(rca))
+    ordered = [e for e in rca.evidence if e.id in cited] + [e for e in rca.evidence if e.id not in cited]
+    n = max(MAX_EVIDENCE, min(MAX_CITED, sum(1 for e in ordered if e.id in cited)))
+    shown, rest = ordered[:n], ordered[n:]
+    lines = [f"Bằng chứng ({len(rca.evidence)}, phần kết luận trích đứng trước):"]
+    lines += [_evidence_line(e, e.id in cited) for e in shown]
+    if rest:
+        ids = ", ".join(e.id for e in rest[:MAX_LISTED_IDS]) + (", …" if len(rest) > MAX_LISTED_IDS else "")
+        lines.append(f"(còn {len(rest)} bằng chứng, hỏi theo id bằng get_evidence: {ids})")
+    return lines
+
+
+def _get_evidence(ctx: ChatContext, incident_id: str, ids: str) -> str:
+    inc = ctx.incidents().get_incident(_check_incident_id(incident_id))
+    if inc is None:
+        raise ToolArgError(f"không có incident {incident_id}")
+    if inc.rca is None:
+        return f"Incident {incident_id} chưa có kết quả chẩn đoán, nên chưa có bằng chứng."
+    wanted = list(dict.fromkeys(_EVIDENCE_REF.findall(ids)))
+    if not wanted:
+        raise ToolArgError("không đọc được ID evidence nào (dạng m-1, l-2, t-3, g-4, c-5; cách nhau bằng dấu phẩy)")
+    if len(wanted) > MAX_EVIDENCE_QUERY:
+        raise ToolArgError(f"tối đa {MAX_EVIDENCE_QUERY} ID mỗi lần, nhận {len(wanted)}")
+    by_id = {e.id: e for e in inc.rca.evidence}
+    cited = set(cited_evidence_ids(inc.rca))
+    out = []
+    for i in wanted:
+        e = by_id.get(i)
+        if e is None:
+            out.append(f"- [{i}]: không có trong bằng chứng của incident này (có thể Verifier đã bỏ, hoặc ID sai)")
+            continue
+        ref = _one_line(json.dumps(e.ref, ensure_ascii=False, default=str), 300) if e.ref else "-"
+        out.append(f"- [{e.id}]{' (kết luận trích)' if e.id in cited else ''} {e.source} {e.service or '-'}, lúc "
+                   f"{_ts(e.observed_at)}: {_one_line(e.text, 500)}\n  nguồn gốc: {ref}")
+    return f"Bằng chứng của incident {incident_id}:\n" + "\n".join(out)
 
 
 def _proposal_facts(p) -> list[str]:
@@ -373,6 +451,13 @@ register(ChatTool(
     "get_incident", "Chi tiết một incident: alert đã gom, kết quả chẩn đoán (root cause, evidence, đường lan truyền), "
                     "đề xuất khắc phục và trạng thái duyệt, timeline.",
     {"incident_id": _INC}, _get_incident))
+register(ChatTool(
+    "get_evidence", "Nội dung đầy đủ của một số bằng chứng (evidence) của incident theo ID: nguồn, service, thời điểm, "
+                    "mô tả, nguồn gốc (tool / query). Dùng cho ID mà get_incident / ngữ cảnh incident chỉ liệt kê tên.",
+    {"incident_id": _INC,
+     "ids": Param("string", f"ID evidence cách nhau bằng dấu phẩy, vd. m-3, l-2 (tối đa {MAX_EVIDENCE_QUERY})",
+                  required=True)},
+    _get_evidence))
 register(ChatTool(
     "list_active_alerts", "Alert đang firing (Alertmanager / PagerDuty), kèm incident đã gom.",
     {"service": Param("string", "Chỉ alert của service này"),

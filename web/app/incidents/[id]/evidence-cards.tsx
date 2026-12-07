@@ -10,10 +10,10 @@ import {
   BoxIcon,
   ChartColumnIcon,
   ChevronRightIcon,
+  CameraIcon,
   CircleSlashIcon,
   ClockIcon,
   DatabaseIcon,
-  ExternalLinkIcon,
   FileSearchIcon,
   FileTextIcon,
   HistoryIcon,
@@ -26,15 +26,17 @@ import {
   TagIcon,
   TerminalIcon,
   WaypointsIcon,
+  XIcon,
   type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 
 import { eventMeta } from "@/app/_dashboard/panels";
 import { CommandBox } from "@/components/command-box";
+import { DateTime } from "@/components/date-time";
 import { ConfidenceBadge, SeverityBadge } from "@/components/incident-badges";
-import { EVIDENCE_SOURCE_LABEL, formatDateTime } from "@/components/incident-display";
+import { EVIDENCE_SOURCE_LABEL } from "@/components/incident-display";
 import { IconTile, type Tone } from "@/components/stat-card";
 import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
@@ -42,20 +44,35 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import {
+  alertGrafanaLink,
+  alertmanagerLink,
+  alertMatcher,
+  alertPrometheusLink,
+  alertRuleLink,
+  errorTraceLinks,
   evidencePromQL,
   evidenceQuery,
   grafanaLink,
+  isPodStatusEvidence,
+  JAEGER_IN_MEMORY,
   jaegerLink,
   kubectlLogsCommand,
+  kubectlPodCommands,
   prometheusLink,
+  ruleExpr,
   type MonitoringUrls,
   type ToolLink,
 } from "@/lib/monitoring-links";
 import { useMonitoringUrls } from "@/lib/monitoring-settings";
-import type { Alert, Evidence, EvidenceSource, IncidentDetail, RuledOut } from "@/lib/types";
+import type { Alert, ChangeNote, Evidence, EvidenceSource, IncidentDetail, RuledOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { CHANGE_RELATION_LABEL, changesWithoutEvidence } from "./evidence-refs";
+import { useNow } from "./hooks";
 import { evidenceAnchor } from "./overview";
+import { alertTiming, evidenceDisplayText, evidenceKindLabel, tidyNumbers } from "./readable";
+import { logSnapshot, podSnapshot, SNAPSHOT_REF_KEYS } from "./snapshot";
+import { ToolIconLink } from "./source-links";
 import { buildTimeline, TIMELINE_CATEGORY_LABEL, type TimelineCategory, type TimelineRow } from "./timeline";
 
 export function SectionTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
@@ -72,6 +89,11 @@ export function PropagationPath({ incident }: { incident: IncidentDetail }) {
   const rca = incident.rca;
   const root = rca?.root_cause ?? null;
   const path = rca?.propagation_path.length ? rca.propagation_path : root ? [root] : incident.services;
+  // G6-17 (B): cạnh Verifier bác (không có trong topology); đường lan truyền đi từ service lỗi tới service người dùng
+  // thấy lỗi, nên cạnh a → b là lời gọi b gọi a (so cả hai chiều cho chắc).
+  const bad = rca?.verification?.bad_edges ?? [];
+  const isBad = (a: string, b: string) => bad.some((e) => (e.caller === b && e.callee === a) || (e.caller === a && e.callee === b));
+  const rejected = rca?.propagation_path.length ? rca.propagation_path.some((s, i) => i > 0 && isBad(rca.propagation_path[i - 1], s)) : false;
   return (
     <section>
       <SectionTitle
@@ -81,13 +103,22 @@ export function PropagationPath({ incident }: { incident: IncidentDetail }) {
             : "Chưa có đường lan truyền từ chẩn đoán; đang hiện các service có alert."
         }
       >
-        Đường lan truyền
+        {rejected ? "Đường lan truyền agent đề xuất (Verifier bác một phần)" : "Đường lan truyền"}
       </SectionTitle>
       {path.length ? (
         <ol className="flex flex-wrap items-center gap-2">
           {path.map((svc, i) => (
             <li key={`${svc}-${i}`} className="flex items-center gap-2">
-              {i > 0 ? <ArrowRightIcon className="size-4 text-muted-foreground" aria-label="lan tới" /> : null}
+              {i > 0 ? (
+                isBad(path[i - 1], svc) ? (
+                  <span className="inline-flex items-center gap-0.5 text-critical" title={`${svc} gọi ${path[i - 1]}: không có trong topology`}>
+                    <ArrowRightIcon className="size-4" aria-label="lan tới (cạnh không có trong topology)" />
+                    <XIcon className="size-3" aria-hidden />
+                  </span>
+                ) : (
+                  <ArrowRightIcon className="size-4 text-muted-foreground" aria-label="lan tới" />
+                )
+              ) : null}
               <span
                 className={cn(
                   "rounded-md border px-2.5 py-1 font-mono text-sm",
@@ -122,65 +153,189 @@ const TABLE_FRAME = "overflow-hidden rounded-lg border";
 const HEAD = "text-xs text-muted-foreground";
 
 // ---------------- Tab Alert: bảng ----------------
+// G6-17: link đúng alert thay vì trang Alertmanager trơn. Alertmanager chỉ giữ alert đang firing (resolved bị xoá sau
+// resolve_timeout) → resolved thì không có nút Alertmanager, trỏ sang lịch sử `ALERTS{…}` của Prometheus (còn giữ theo
+// retention) + dashboard Grafana của service. Hàng mở rộng: đủ nhãn, độ trễ webhook, thời gian firing.
+
+function AlertLinks({ alert, urls, nowMs }: { alert: Alert; urls: MonitoringUrls; nowMs: number }) {
+  const am = alertmanagerLink(alert, urls);
+  // G6-17: có generatorURL thì mở đúng biểu thức của rule (thấy giá trị so với ngưỡng), không thì lịch sử ALERTS
+  const rule = alertRuleLink(alert, urls, nowMs);
+  const prom = rule ?? alertPrometheusLink(alert, urls, nowMs);
+  const graf = alertGrafanaLink(alert, urls, nowMs);
+  return (
+    <span className="inline-flex items-center justify-center">
+      {am ? <ToolIconLink tool="alertmanager" link={am} what={`alert đang firing, lọc ${alertMatcher(alert)}`} /> : null}
+      <ToolIconLink tool="prometheus" link={prom} what={rule ? "biểu thức của rule đã bắn alert" : `lịch sử firing ALERTS${alertMatcher(alert)}`} />
+      {graf.deep ? <ToolIconLink tool="grafana" link={graf} what={`dashboard ${alert.service}`} /> : null}
+    </span>
+  );
+}
+
+function AlertDetailRow({ alert, nowMs, colSpan, urls }: { alert: Alert; nowMs: number; colSpan: number; urls: MonitoringUrls | null }) {
+  const timing = alertTiming(alert, nowMs);
+  const expr = ruleExpr(alert.generator_url);
+  const labels = Object.entries(alert.labels ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  return (
+    <TableRow className="bg-muted/30 hover:bg-muted/30">
+      <TableCell colSpan={colSpan} className="px-3 py-3 whitespace-normal">
+        <div className="grid gap-4 text-sm @2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+          <dl className="space-y-1">
+            <AlertFact label="Bắt đầu (starts_at)">
+              <DateTime iso={alert.starts_at} className="tabular-nums" />
+            </AlertFact>
+            <AlertFact label="Backend nhận (webhook)">
+              <DateTime iso={alert.received_at} className="tabular-nums" />
+              {timing.delay ? <span className="text-muted-foreground"> · trễ {timing.delay}</span> : null}
+            </AlertFact>
+            <AlertFact label="Kết thúc (ends_at)">
+              {alert.ends_at ? <DateTime iso={alert.ends_at} className="tabular-nums" /> : <span className="text-muted-foreground">còn firing</span>}
+            </AlertFact>
+            <AlertFact label="Thời gian firing">
+              {timing.firing ? `${timing.firing}${timing.ongoing ? " (tới giờ)" : ""}` : "—"}
+            </AlertFact>
+            <AlertFact label="Fingerprint">
+              <span className="font-mono">{alert.dedup_key || "—"}</span>
+            </AlertFact>
+            {expr ? (
+              <AlertFact label="Biểu thức rule">
+                <span className="font-mono text-xs break-all">{expr}</span>
+                {urls ? (
+                  <a
+                    href={alertPrometheusLink(alert, urls, nowMs).url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-1.5 text-xs text-primary underline-offset-2 hover:underline"
+                  >
+                    lịch sử firing (ALERTS)
+                  </a>
+                ) : null}
+              </AlertFact>
+            ) : null}
+            {alert.source === "alertmanager" && alert.status !== "firing" ? (
+              <p className="flex items-start gap-1.5 pt-1 text-xs text-muted-foreground">
+                <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+                Đã resolved, Alertmanager không còn giữ alert này; lịch sử firing xem trên Prometheus (ALERTS).
+              </p>
+            ) : null}
+          </dl>
+          <div className="min-w-0">
+            <p className="mb-1 text-xs text-muted-foreground">Nhãn ({labels.length})</p>
+            {labels.length ? (
+              <ul className="flex flex-wrap gap-1">
+                {labels.map(([k, v]) => (
+                  <li key={k} className="max-w-full rounded-md border bg-card px-1.5 py-0.5 font-mono text-xs break-all">
+                    <span className="text-muted-foreground">{k}=</span>
+                    {v}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-muted-foreground">Không có nhãn.</p>
+            )}
+          </div>
+        </div>
+      </TableCell>
+    </TableRow>
+  );
+}
+
+function AlertFact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[11rem_minmax(0,1fr)] gap-x-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 wrap-break-word">{children}</dd>
+    </div>
+  );
+}
 
 export function AlertsTable({ alerts }: { alerts: Alert[] }) {
-  const monitoring = useMonitoringUrls(); // URL Alertmanager lúc chạy (G4-23), null khi đang tải
+  const monitoring = useMonitoringUrls(); // URL công cụ lúc chạy (G4-23), null khi đang tải
+  const nowMs = useNow(30_000);
+  const [open, setOpen] = useState<Set<string>>(() => new Set());
   const sorted = [...alerts].sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   if (!sorted.length) return <EmptyState icon={BellIcon}>Không có alert.</EmptyState>;
+  const toggle = (id: string) =>
+    setOpen((cur) => {
+      const next = new Set(cur);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   return (
     <div className="space-y-5 p-4">
       <section>
-        <SectionTitle hint="Alert trùng (cùng fingerprint) không tạo dòng mới, cũ nhất xếp trước">
+        <SectionTitle hint="Alert trùng (cùng fingerprint) không tạo dòng mới, cũ nhất xếp trước · bấm ▸ để xem nhãn và thời gian">
           Alert đã gom ({sorted.length})
         </SectionTitle>
         <div className={TABLE_FRAME}>
           <Table>
             <TableHeader>
               <TableRow className="bg-muted/60 hover:bg-muted/60">
-                <TableHead className={cn(HEAD, "pl-3")}>Alert</TableHead>
+                <TableHead className={cn(HEAD, "w-8 pl-2")}>
+                  <span className="sr-only">Mở rộng</span>
+                </TableHead>
+                <TableHead className={HEAD}>Alert</TableHead>
                 <TableHead className={HEAD}>Service</TableHead>
                 <TableHead className={HEAD}>Mức độ</TableHead>
                 <TableHead className={HEAD}>Trạng thái</TableHead>
                 <TableHead className={HEAD}>Nguồn</TableHead>
                 <TableHead className={HEAD}>Bắt đầu</TableHead>
-                <TableHead className={cn(HEAD, "w-20 pr-3 text-center")}>Chi tiết</TableHead>
+                <TableHead className={cn(HEAD, "w-28 pr-3 text-center")}>Chi tiết</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {sorted.map((a) => (
-                <TableRow key={a.id}>
-                  <TableCell className="max-w-96 min-w-56 pl-3 whitespace-normal">
-                    <div className="font-medium wrap-break-word">{a.name}</div>
-                    {a.summary ? <div className="text-xs wrap-break-word text-muted-foreground">{a.summary}</div> : null}
-                  </TableCell>
-                  <TableCell className="font-mono text-sm">{a.service ?? "—"}</TableCell>
-                  <TableCell>
-                    <SeverityBadge severity={a.severity} />
-                  </TableCell>
-                  <TableCell>
-                    <AlertState alert={a} />
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{a.source}</TableCell>
-                  <TableCell className="text-sm whitespace-nowrap tabular-nums">{formatDateTime(a.starts_at)}</TableCell>
-                  <TableCell className="pr-3 text-center">
-                    {/* Chỉ alert của Alertmanager mới có trên Alertmanager (PagerDuty / detector bất thường thì không) */}
-                    {a.source === "alertmanager" ? (
-                      <a
-                        href={monitoring?.urls.alertmanager}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`Xem chi tiết alert ${a.name} trên Alertmanager (mở tab mới)`}
-                        title="Xem chi tiết trên Alertmanager"
-                        className={cn(buttonVariants({ variant: "ghost", size: "icon-sm" }), "text-primary")}
-                      >
-                        <ExternalLinkIcon className="size-4" aria-hidden />
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {sorted.map((a) => {
+                const expanded = open.has(a.id);
+                return (
+                  <Fragment key={a.id}>
+                    <TableRow className="cursor-pointer" onClick={() => toggle(a.id)}>
+                      <TableCell className="pl-2">
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-expanded={expanded}
+                          aria-label={`${expanded ? "Thu gọn" : "Mở"} chi tiết alert ${a.name}`}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggle(a.id);
+                          }}
+                        >
+                          <ChevronRightIcon className={cn("transition-transform", expanded && "rotate-90")} aria-hidden />
+                        </Button>
+                      </TableCell>
+                      <TableCell className="max-w-96 min-w-56 whitespace-normal">
+                        <div className="font-medium wrap-break-word">{a.name}</div>
+                        {a.summary ? (
+                          <div className="text-xs wrap-break-word text-muted-foreground" title={a.summary}>
+                            {tidyNumbers(a.summary)}
+                          </div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="font-mono text-sm">{a.service ?? "—"}</TableCell>
+                      <TableCell>
+                        <SeverityBadge severity={a.severity} />
+                      </TableCell>
+                      <TableCell>
+                        <AlertState alert={a} />
+                      </TableCell>
+                      <TableCell className="text-sm text-muted-foreground">{a.source}</TableCell>
+                      <TableCell className="text-sm whitespace-nowrap tabular-nums">
+                        <DateTime iso={a.starts_at} />
+                      </TableCell>
+                      <TableCell className="pr-3 text-center">
+                        {/* Chỉ alert của Alertmanager mới có link ra Prometheus / Alertmanager (PagerDuty / detector thì không) */}
+                        {a.source === "alertmanager" && monitoring ? (
+                          <AlertLinks alert={a} urls={monitoring.urls} nowMs={nowMs} />
+                        ) : (
+                          <span className="text-muted-foreground">—</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                    {expanded ? <AlertDetailRow alert={a} nowMs={nowMs} colSpan={8} urls={monitoring?.urls ?? null} /> : null}
+                  </Fragment>
+                );
+              })}
             </TableBody>
           </Table>
         </div>
@@ -212,11 +367,12 @@ function refEntries(ref: Record<string, unknown>): [string, string][] {
  * Không có phần tử nào rộng hơn card (min-w-0 + truncate / wrap) → không sinh thanh cuộn ngang.
  * Bấm bất kỳ đâu trên card hoặc nút "Xem chi tiết" đều mở drawer; nút là điểm truy cập bằng bàn phím.
  */
-function EvidenceCard({ ev, onOpen }: { ev: Evidence; onOpen: (ev: Evidence) => void }) {
+function EvidenceCard({ ev, onOpen, note }: { ev: Evidence; onOpen: (ev: Evidence) => void; note?: ChangeNote }) {
   const meta = refEntries(ev.ref)
-    .filter(([k]) => k !== "query") // PromQL dài: xem trong drawer (Tham chiếu dữ liệu)
+    .filter(([k]) => k !== "query" && !SNAPSHOT_REF_KEYS.has(k)) // PromQL dài, ảnh chụp: xem trong drawer
     .map(([k, v]) => `${k}=${v}`)
     .join(" · ");
+  const kind = evidenceKindLabel(ev);
   return (
     <div role="listitem" id={evidenceAnchor(ev.id)} className="min-w-0 scroll-mt-24 rounded-lg transition-shadow">
       <div
@@ -228,12 +384,17 @@ function EvidenceCard({ ev, onOpen }: { ev: Evidence; onOpen: (ev: Evidence) => 
           <span className="min-w-0 truncate font-mono text-muted-foreground" title={ev.service ?? undefined}>
             {ev.service ?? "—"}
           </span>
+          {/* G6-17: nhãn theo tool khi khác cột (alert / xếp hạng / gợi ý nằm trong Metrics, trạng thái pod trong Log) */}
+          {kind !== EVIDENCE_SOURCE_LABEL[ev.source] ? (
+            <span className="ml-auto shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground">{kind}</span>
+          ) : null}
+          {note ? <ChangeRelationBadge note={note} /> : null}
         </div>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ClockIcon className="size-3.5 shrink-0" aria-hidden />
-          <span className="tabular-nums">{ev.observed_at ? formatDateTime(ev.observed_at) : "—"}</span>
+          <DateTime iso={ev.observed_at} className="tabular-nums" />
         </p>
-        <p className="text-sm leading-relaxed wrap-break-word whitespace-normal text-foreground">{ev.text}</p>
+        <p className="text-sm leading-relaxed wrap-break-word whitespace-normal text-foreground">{evidenceDisplayText(ev.text)}</p>
         <div className="mt-auto flex w-full min-w-0 items-center gap-2 border-t pt-2">
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={meta || undefined}>
             {meta || "Không có metadata"}
@@ -283,6 +444,61 @@ function EvidenceColumn({
       ) : (
         <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Không có bằng chứng {EVIDENCE_SOURCE_LABEL[source].toLowerCase()}.</p>
       )}
+    </section>
+  );
+}
+
+/** Quan hệ của thay đổi với kết luận (code phân loại, `rca.changes`) + agent có trích không. */
+function ChangeRelationBadge({ note }: { note: ChangeNote }) {
+  return (
+    <span className="ml-auto shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground">
+      {CHANGE_RELATION_LABEL[note.relation]}
+      {note.cited ? " · agent trích" : ""}
+    </span>
+  );
+}
+
+/** Thay đổi chỉ có trong `rca.changes` (không có evidence `changes` cùng id): card chỉ xem, giữ anchor cho chip c-N. */
+function ChangeNoteCard({ note }: { note: ChangeNote }) {
+  return (
+    <div role="listitem" id={evidenceAnchor(note.evidence_id)} className="min-w-0 scroll-mt-24 rounded-lg transition-shadow">
+      <div className="flex h-full w-full min-w-0 flex-col gap-2 overflow-hidden rounded-lg border bg-card p-3">
+        <div className="flex w-full min-w-0 items-center gap-2 text-xs">
+          <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">{note.evidence_id}</code>
+          <span className="min-w-0 truncate font-mono text-muted-foreground">{note.service ?? "—"}</span>
+          <ChangeRelationBadge note={note} />
+        </div>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ClockIcon className="size-3.5 shrink-0" aria-hidden />
+          <DateTime iso={note.at} className="tabular-nums" />
+        </p>
+        <p className="text-sm leading-relaxed wrap-break-word whitespace-normal text-foreground">{note.text || "—"}</p>
+        {note.source ? <p className="mt-auto border-t pt-2 font-mono text-xs text-muted-foreground">source={note.source}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Nhóm "Thay đổi" (G6-17): evidence nguồn `changes` (trước đây được đếm ở badge tab nhưng không hiện) + thay đổi trong
+ * `rca.changes` chưa thành evidence. Gồm cả thay đổi "không liên quan": đó là căn cứ để loại giả thuyết deploy / cấu hình.
+ */
+function ChangesColumn({ items, notes, onOpen }: { items: Evidence[]; notes: ChangeNote[]; onOpen: (ev: Evidence) => void }) {
+  const noteOf = new Map(notes.map((n) => [n.evidence_id, n]));
+  const extra = changesWithoutEvidence({ evidence: items, changes: notes });
+  return (
+    <section role="list" className="min-w-0 space-y-3">
+      <SectionTitle hint="Deploy, đổi cấu hình, restart… trong cửa sổ chẩn đoán">
+        {EVIDENCE_SOURCE_LABEL.changes} ({items.length + extra.length})
+      </SectionTitle>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 @2xl:grid-cols-[repeat(3,minmax(0,1fr))]">
+        {items.map((ev) => (
+          <EvidenceCard key={ev.id} ev={ev} onOpen={onOpen} note={noteOf.get(ev.id)} />
+        ))}
+        {extra.map((n) => (
+          <ChangeNoteCard key={n.evidence_id} note={n} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -360,7 +576,7 @@ function InfoRow({ icon: Icon, label, children }: { icon: LucideIcon; label: str
 function ReferenceBox({ ev }: { ev: Evidence }) {
   const tool = strOf(ev.ref.tool);
   const query = evidenceQuery(ev);
-  const rest = refEntries(ev.ref).filter(([k]) => k !== "tool" && k !== query?.key);
+  const rest = refEntries(ev.ref).filter(([k]) => k !== "tool" && k !== query?.key && !SNAPSHOT_REF_KEYS.has(k));
   return (
     <div className={cn(DRAWER_CARD, REF_BOX_INSET, "space-y-2.5 bg-muted/30")}>
       <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-3">
@@ -520,8 +736,8 @@ function ToolCard({ tool, wide = false }: { tool: ToolSpec; wide?: boolean }) {
  * Logs: stack không có Loki, log đọc qua Kubernetes API → không có công cụ web để mở. Dòng log lỗi đã có trong Mô tả;
  * ở đây đưa lệnh `kubectl logs` đúng pod + khung giờ để SRE xem log gốc.
  */
-function LogsCommand({ ev, namespace }: { ev: Evidence; namespace: string | null }) {
-  const command = kubectlLogsCommand(ev, namespace);
+function LogsCommand({ ev, namespace, windowStart }: { ev: Evidence; namespace: string | null; windowStart: string | null }) {
+  const command = kubectlLogsCommand(ev, namespace, windowStart);
   return (
     <DrawerSection icon={TerminalIcon} title="Xem log gốc">
       <p className="text-muted-foreground">
@@ -534,14 +750,91 @@ function LogsCommand({ ev, namespace }: { ev: Evidence; namespace: string | null
       ) : (
         <p className="text-warning">Bằng chứng không gắn pod / service hoặc chưa biết namespace, nên không dựng được lệnh.</p>
       )}
+      {command && !ev.observed_at ? (
+        <p className="flex items-start gap-1.5 text-muted-foreground">
+          <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+          {windowStart
+            ? "Bằng chứng không ghi thời điểm (log đọc theo số dòng cuối), nên lệnh đọc từ đầu cửa sổ incident (30 phút trước alert đầu tiên)."
+            : "Bằng chứng không ghi thời điểm và chưa biết cửa sổ incident, nên lệnh đọc 1 giờ gần nhất tính từ lúc chạy."}
+        </p>
+      ) : null}
+      {command ? <PodGoneNote /> : null}
     </DrawerSection>
   );
 }
 
+/** Pod trong bằng chứng thường đã bị thay sau restart / rollout (vd. chính đề xuất rollout_restart). */
+function PodGoneNote() {
+  return (
+    <p className="flex items-start gap-1.5 text-muted-foreground">
+      <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      Pod có thể không còn (bị thay sau restart / rollout), khi đó kubectl báo NotFound; event của K8s cũng chỉ giữ khoảng 1
+      giờ.
+    </p>
+  );
+}
+
+/**
+ * Bằng chứng trạng thái pod (`k8s.pods`, G6-17): không phải log → `kubectl describe pod` + event của đúng pod thay cho
+ * `kubectl logs`.
+ */
+function PodCommands({ ev, namespace }: { ev: Evidence; namespace: string | null }) {
+  const command = kubectlPodCommands(ev, namespace);
+  return (
+    <DrawerSection icon={TerminalIcon} title="Xem trạng thái pod gốc">
+      <p className="text-muted-foreground">
+        Bằng chứng này là trạng thái pod đọc qua Kubernetes API (ready, restart, lý do container kết thúc), không phải dòng
+        log. Chạy lệnh dưới đây (cần quyền đọc pod / event của namespace) để kiểm lại.
+      </p>
+      {command ? (
+        <CommandBox command={command} />
+      ) : (
+        <p className="text-warning">Bằng chứng không gắn tên pod hoặc chưa biết namespace, nên không dựng được lệnh.</p>
+      )}
+      <PodGoneNote />
+    </DrawerSection>
+  );
+}
+
+/** Traces: mỗi trace lỗi (`ref.error_trace_ids`) một link riêng + nhắc Jaeger in-memory. */
+function TraceExtras({ ev, urls }: { ev: Evidence; urls: MonitoringUrls }) {
+  const errors = errorTraceLinks(ev, urls);
+  return (
+    <div className="space-y-2">
+      {errors.length ? (
+        <div>
+          <p className="mb-1 text-muted-foreground">Trace có span lỗi ({errors.length})</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {errors.map((t) => (
+              <li key={t.id}>
+                <a
+                  href={t.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`Mở trace ${t.id} trên Jaeger (tab mới)`}
+                  className="inline-flex items-center gap-1 rounded-md border bg-card px-2 py-0.5 font-mono text-xs text-link hover:bg-accent"
+                >
+                  {t.id.slice(0, 12)}…
+                  <ArrowUpRightIcon className="size-3.5" aria-hidden />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <p className="flex items-start gap-1.5 text-muted-foreground">
+        <InfoIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+        {JAEGER_IN_MEMORY}
+      </p>
+    </div>
+  );
+}
+
 /** "Mở công cụ giám sát": chỉ công cụ đúng loại evidence; card bằng nhau (2 cột), màn hẹp xếp dọc. */
-function MonitoringTools({ ev }: { ev: Evidence }) {
+function MonitoringTools({ ev, windowStart }: { ev: Evidence; windowStart: string | null }) {
   const monitoring = useMonitoringUrls();
-  if (ev.source === "logs") return <LogsCommand ev={ev} namespace={monitoring?.namespace ?? null} />;
+  if (ev.source === "logs" && isPodStatusEvidence(ev)) return <PodCommands ev={ev} namespace={monitoring?.namespace ?? null} />;
+  if (ev.source === "logs") return <LogsCommand ev={ev} namespace={monitoring?.namespace ?? null} windowStart={windowStart} />;
   const aside = (
     <span className="flex items-center gap-1 text-muted-foreground">
       Mở trong tab mới
@@ -569,12 +862,95 @@ function MonitoringTools({ ev }: { ev: Evidence }) {
           ))}
         </div>
       )}
+      {ev.source === "traces" ? <TraceExtras ev={ev} urls={monitoring.urls} /> : null}
+    </DrawerSection>
+  );
+}
+
+/**
+ * G6-17 (F): ảnh chụp lưu lúc chẩn đoán (trạng thái pod, các dòng log lỗi nguyên văn). Pod thường đã bị xoá / thay khi
+ * xem lại, nên đây là bản kiểm chứng được; lệnh kubectl bên dưới chỉ đúng khi pod còn.
+ */
+function SnapshotSection({ ev }: { ev: Evidence }) {
+  const pod = podSnapshot(ev);
+  const logs = logSnapshot(ev);
+  if (!pod && !logs) return null;
+  return (
+    <DrawerSection icon={CameraIcon} title="Ảnh chụp lúc chẩn đoán">
+      {pod ? (
+        <dl className="space-y-1">
+          <InfoRow icon={BoxIcon} label="Trạng thái">
+            {[pod.phase, pod.ready === null ? null : pod.ready ? "ready" : "KHÔNG ready", pod.waiting_reason ? `đang ${pod.waiting_reason}` : null]
+              .filter(Boolean)
+              .join(" · ") || "—"}
+          </InfoRow>
+          <InfoRow icon={HistoryIcon} label="Restart">
+            {pod.restarts ?? "—"}
+            <span className="text-muted-foreground"> (tích luỹ cả đời pod)</span>
+          </InfoRow>
+          {pod.last_terminated_reason ? (
+            <InfoRow icon={CircleSlashIcon} label="Kết thúc gần nhất">
+              {pod.last_terminated_reason}
+              {pod.last_terminated_at ? (
+                <>
+                  {" "}
+                  lúc <DateTime iso={pod.last_terminated_at} />
+                </>
+              ) : null}
+            </InfoRow>
+          ) : null}
+          <InfoRow icon={ClockIcon} label="Pod tạo lúc">
+            {pod.created_at ? <DateTime iso={pod.created_at} /> : "—"}
+            {pod.started_at ? (
+              <span className="text-muted-foreground">
+                {" "}
+                · container chạy từ <DateTime iso={pod.started_at} />
+              </span>
+            ) : null}
+          </InfoRow>
+        </dl>
+      ) : null}
+      {logs ? (
+        <div className="space-y-1.5">
+          <p className="text-xs text-muted-foreground">
+            {logs.lines.length} dòng lỗi mới nhất
+            {logs.scanned !== null ? <> trong {logs.scanned} dòng đã đọc (tail mỗi pod)</> : null}
+            {logs.since ? (
+              <>
+                , từ <DateTime iso={logs.since} />
+              </>
+            ) : null}
+          </p>
+          <ol className="max-h-72 space-y-1 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-xs">
+            {logs.lines.map((l, i) => (
+              <li key={i} className="wrap-anywhere">
+                <span className="text-muted-foreground">
+                  {l.at ? <DateTime iso={l.at} /> : "?"} · {l.pod}
+                  {l.previous ? " · container trước restart" : ""}
+                </span>
+                <br />
+                {l.line}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
     </DrawerSection>
   );
 }
 
 /** Drawer bên phải (shadcn Sheet: overlay mờ phía sau, nút X góc phải có sẵn). */
-function EvidenceDrawer({ ev, ruledOut, onClose }: { ev: Evidence | null; ruledOut: RuledOut[]; onClose: () => void }) {
+function EvidenceDrawer({
+  ev,
+  ruledOut,
+  windowStart,
+  onClose,
+}: {
+  ev: Evidence | null;
+  ruledOut: RuledOut[];
+  windowStart: string | null;
+  onClose: () => void;
+}) {
   const SourceIcon = ev ? SOURCE_ICON[ev.source] : ChartColumnIcon;
   // Giả thuyết đã loại có trích dẫn evidence này (rca.ruled_out[].evidence_ids) — dữ liệu thật, không suy đoán.
   const citedBy = ev ? ruledOut.filter((r) => r.evidence_ids.includes(ev.id)) : [];
@@ -602,17 +978,20 @@ function EvidenceDrawer({ ev, ruledOut, onClose }: { ev: Evidence | null; ruledO
               <dl className={cn("space-y-1.5 rounded-[12px] border border-transparent", REF_BOX_INSET, "py-0")}>
                 <InfoRow icon={BoxIcon} label="Nguồn">
                   <Badge className="h-6 rounded-md bg-primary/10 px-2.5 text-sm font-medium text-primary">
-                    {EVIDENCE_SOURCE_LABEL[ev.source]}
+                    {evidenceKindLabel(ev)}
                   </Badge>
+                  {evidenceKindLabel(ev) !== EVIDENCE_SOURCE_LABEL[ev.source] ? (
+                    <span className="ml-2 text-muted-foreground">nhóm {EVIDENCE_SOURCE_LABEL[ev.source]}</span>
+                  ) : null}
                 </InfoRow>
                 <InfoRow icon={LayersIcon} label="Service">
                   <span className="font-mono font-medium">{ev.service ?? "—"}</span>
                 </InfoRow>
                 <InfoRow icon={ClockIcon} label="Thời điểm">
-                  <span className="tabular-nums">{ev.observed_at ? formatDateTime(ev.observed_at) : "—"}</span>
+                  <DateTime iso={ev.observed_at} className="tabular-nums" />
                 </InfoRow>
                 <InfoRow icon={FileTextIcon} label="Mô tả">
-                  <span className="block rounded-lg bg-muted/60 px-2.5 py-1.5 leading-relaxed">{ev.text}</span>
+                  <span className="block rounded-lg bg-muted/60 px-2.5 py-1.5 leading-relaxed">{evidenceDisplayText(ev.text)}</span>
                 </InfoRow>
               </dl>
             </DrawerSection>
@@ -620,6 +999,8 @@ function EvidenceDrawer({ ev, ruledOut, onClose }: { ev: Evidence | null; ruledO
             <DrawerSection icon={Link2Icon} title="Tham chiếu dữ liệu">
               <ReferenceBox ev={ev} />
             </DrawerSection>
+
+            <SnapshotSection ev={ev} />
 
             {citedBy.length ? (
               <DrawerSection icon={CircleSlashIcon} title="Dùng để loại giả thuyết">
@@ -633,7 +1014,7 @@ function EvidenceDrawer({ ev, ruledOut, onClose }: { ev: Evidence | null; ruledO
               </DrawerSection>
             ) : null}
 
-            <MonitoringTools ev={ev} />
+            <MonitoringTools ev={ev} windowStart={windowStart} />
           </>
         ) : null}
       </SheetContent>
@@ -641,13 +1022,25 @@ function EvidenceDrawer({ ev, ruledOut, onClose }: { ev: Evidence | null; ruledO
   );
 }
 
-export function EvidenceGrid({ evidence, ruledOut = [] }: { evidence: Evidence[]; ruledOut?: RuledOut[] }) {
+export function EvidenceGrid({
+  evidence,
+  ruledOut = [],
+  changes = [],
+  windowStart = null,
+}: {
+  evidence: Evidence[];
+  ruledOut?: RuledOut[];
+  changes?: ChangeNote[];
+  /** Đầu cửa sổ incident: lệnh kubectl logs cho bằng chứng không có giờ (G6-17). */
+  windowStart?: string | null;
+}) {
   const [selected, setSelected] = useState<Evidence | null>(null);
-  if (!evidence.length) {
+  if (!evidence.length && !changes.length) {
     return <EmptyState icon={FileSearchIcon}>Chưa có bằng chứng (chẩn đoán chưa chạy hoặc không tìm được bằng chứng).</EmptyState>;
   }
   const bySource = (s: EvidenceSource) => evidence.filter((e) => e.source === s);
   const topology = bySource("topology");
+  const changed = bySource("changes");
   const rows = Math.max(1, ...MAIN_SOURCES.map((s) => bySource(s).length));
   // 3 cột BẰNG NHAU (repeat(3, minmax(0, 1fr)) = 33,33% mỗi cột, không cột nào giãn theo nội dung);
   // Theo bề rộng card Tabs (@container), không theo màn hình. overflow-x-hidden: chặn cuộn ngang do nội dung dài.
@@ -667,7 +1060,8 @@ export function EvidenceGrid({ evidence, ruledOut = [] }: { evidence: Evidence[]
           <EvidenceColumn source="topology" items={topology} rows={topology.length} onOpen={setSelected} />
         </div>
       ) : null}
-      <EvidenceDrawer ev={selected} ruledOut={ruledOut} onClose={() => setSelected(null)} />
+      {changed.length || changes.length ? <ChangesColumn items={changed} notes={changes} onOpen={setSelected} /> : null}
+      <EvidenceDrawer ev={selected} ruledOut={ruledOut} windowStart={windowStart} onClose={() => setSelected(null)} />
     </div>
   );
 }
@@ -756,9 +1150,7 @@ export function TimelineList({ incident }: { incident: IncidentDetail }) {
             const { icon } = eventMeta(r.kind);
             return (
               <li key={`${r.at}-${i}`} className="relative grid grid-cols-[7.5rem_2rem_minmax(0,1fr)] items-start gap-x-3">
-                <time dateTime={r.at} className="pt-2 text-right text-sm text-muted-foreground tabular-nums">
-                  {formatDateTime(r.at)}
-                </time>
+                <DateTime iso={r.at} className="pt-2 text-right text-sm text-muted-foreground tabular-nums" />
                 <IconTile
                   icon={icon}
                   tone={CATEGORY_TONE[r.category]}

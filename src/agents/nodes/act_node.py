@@ -13,7 +13,7 @@ import logging
 from src.agents.chat_state import AgentState
 from src.agents.guardrails import redact_sensitive
 from src.agents.nodes.runtime import MAX_CALLS_PER_ROUND, RESULT_HEADER, TOOL_OUTPUT_CHARS, ChatRuntime
-from src.agents.tools.chat_tools import run_chat_tool
+from src.agents.tools.chat_tools import ChatAnchor, run_chat_tool
 
 logger = logging.getLogger("ai20k.act")
 
@@ -21,7 +21,7 @@ logger = logging.getLogger("ai20k.act")
 def make_act_node(rt: ChatRuntime):
     async def act_node(state: AgentState) -> dict:
         calls = state.get("last_decision", {}).get("calls", [])
-        ctx = rt.context(state.get("turn_id", ""))
+        ctx = rt.context(state.get("turn_id", ""), ChatAnchor.from_state(state.get("incident_window")))
         trace = list(state.get("tool_trace", []))
         blocks, blocked = [], []
         for i, call in enumerate(calls):

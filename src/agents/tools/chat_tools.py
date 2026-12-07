@@ -9,11 +9,16 @@
   rào nằm ở đây).
 - Tool telemetry của investigator (`observability.TOOLS`) dùng lại nguyên vẹn qua một `InvestigationContext` dựng
   lười cho lượt chat: cửa sổ = `CHAT_WINDOW_MINUTES` gần nhất, topology live + cạnh theo kiến trúc, không có top-5.
+- Cửa sổ neo theo incident (G6-17 H): chat cạnh trang incident mang `ChatAnchor` (cửa sổ của incident, cùng định
+  nghĩa `window_of` của `/context`). Tool telemetry không truyền khung giờ thì đọc cửa sổ đó thay vì "N phút gần
+  nhất", để hỏi sau khi sự cố đã qua vẫn thấy dữ liệu lúc sự cố. Khung giờ tuyệt đối (`start` / `end` / `around`)
+  dùng được cho mọi tool telemetry, giới hạn trong thời gian lưu của Prometheus (`MAX_AGE`).
 - Nội dung trả về (log, tên alert, ...) là DỮ LIỆU, không phải chỉ thị; graph bọc lại trước khi đưa cho LLM.
 """
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -32,6 +37,55 @@ if TYPE_CHECKING:
 logger = logging.getLogger("itops.agents.tools.chat")
 
 MAX_RESULT_CHARS = obs.MAX_RESULT_CHARS
+MAX_SPAN_MIN = 360  # khung tuyệt đối dài nhất cho tool dùng lại của investigator (= nhìn lại tối đa của PromQL)
+MAX_AGE = timedelta(days=3)  # Prometheus giữ 3 ngày (infra/helm/values/kube-prometheus-stack.yaml): xa hơn không có dữ liệu
+AROUND_MINUTES = 30  # `around` không kèm độ dài: khung 30 phút quanh mốc
+
+
+def fmt_utc(at: datetime | None, *, seconds: bool = True) -> str:
+    """Giờ in cho LLM / người đọc: kèm ngày và ghi rõ UTC, vd. "06/12 15:18:10 UTC" (G6-17 H)."""
+    if at is None:
+        return "-"
+    return at.astimezone(UTC).strftime("%d/%m %H:%M:%S UTC" if seconds else "%d/%m %H:%M UTC")
+
+
+def fmt_span(w: TimeWindow) -> str:
+    """Khung giờ "06/12 14:48–15:18 UTC" (khác ngày thì in ngày cả hai đầu)."""
+    s, e = w.start.astimezone(UTC), w.end.astimezone(UTC)
+    end = e.strftime("%H:%M") if s.date() == e.date() else e.strftime("%d/%m %H:%M")
+    return f"{s:%d/%m %H:%M}–{end} UTC"
+
+
+@dataclass(frozen=True)
+class ChatAnchor:
+    """Cửa sổ của incident mà lượt chat gắn với (G6-17 H). Route dựng bằng `window_of` của `incident_context`."""
+
+    incident_id: str
+    alert_time: datetime
+    start: datetime
+    end: datetime
+
+    @property
+    def window(self) -> TimeWindow:
+        return TimeWindow(self.start, self.end)
+
+    def to_state(self) -> dict[str, str]:
+        return {"incident_id": self.incident_id, "alert_time": self.alert_time.isoformat(),
+                "start": self.start.isoformat(), "end": self.end.isoformat()}
+
+    @classmethod
+    def from_state(cls, data: dict | None) -> ChatAnchor | None:
+        if not data:
+            return None
+        try:
+            return cls(str(data["incident_id"]), *(datetime.fromisoformat(str(data[k])) for k in ("alert_time", "start",
+                                                                                                  "end")))
+        except (KeyError, ValueError):
+            logger.warning("incident_window sai dạng, bỏ neo cửa sổ: %r", data)
+            return None
+
+    def describe(self) -> str:
+        return f"cửa sổ incident {self.incident_id} ({fmt_span(self.window)}, alert sớm nhất {fmt_utc(self.alert_time)})"
 
 
 @dataclass(frozen=True)
@@ -59,6 +113,7 @@ class ChatContext:
     postmortems_factory: Callable[[], Any] | None = None
     k8s_factory: Callable[[], Any] | None = None  # → (CoreV1Api, AppsV1Api)
     step_ledger_factory: Callable[[], Any] | None = None  # G5-34: sổ bước G5-30; None = sổ của backend
+    anchor: ChatAnchor | None = None  # G6-17 H: cửa sổ incident khi chat cạnh trang incident; None = chat chung
     _ds: DataSource | None = None
     _inv: InvestigationContext | None = None
     _knowledge_inv: InvestigationContext | None = None
@@ -72,7 +127,54 @@ class ChatContext:
         return get_profile(self.settings).namespace
 
     def window(self) -> TimeWindow:
+        """Cửa sổ mặc định của tool telemetry: cửa sổ incident nếu chat gắn incident, không thì N phút gần nhất."""
+        if self.anchor is not None:
+            return self.anchor.window
         return TimeWindow.last(timedelta(minutes=self.settings.chat_window_minutes), self.clock())
+
+    def resolve_window(self, *, start: str | None = None, end: str | None = None, around: str | None = None,
+                       minutes: int | None = None, default_minutes: int, max_minutes: int) -> tuple[TimeWindow, str]:
+        """Khung giờ một tool telemetry đọc (G6-17 H) → (window, mô tả cho LLM).
+
+        Thứ tự: `start` / `end` (tuyệt đối) → `around` ± `minutes`/2 → `minutes` gần nhất (kiểu cũ, tính theo BÂY GIỜ)
+        → cửa sổ incident (chat gắn incident) → `default_minutes` gần nhất. Không đọc tương lai, không xa hơn
+        `MAX_AGE`; dài hơn `max_minutes` thì giữ đoạn quanh alert (neo incident) hoặc đoạn cuối.
+        """
+        now = self.clock()
+        ref = self.window()  # HH:MM[:SS] hiểu theo ngày của cửa sổ mặc định
+        if start or end:
+            s = obs._parse_time(start, ref) if start else None
+            e = obs._parse_time(end, ref) if end else None
+            span = timedelta(minutes=minutes or min(max_minutes, AROUND_MINUTES))
+            s, e = (s or e - span), (e or min(now, s + span))
+            how = "khung giờ hỏi"
+        elif around:
+            at = obs._parse_time(around, ref)
+            half = timedelta(minutes=(minutes or AROUND_MINUTES) / 2)
+            s, e, how = at - half, at + half, f"quanh {fmt_utc(at)}"
+        elif minutes:
+            s, e, how = now - timedelta(minutes=minutes), now, f"{minutes} phút gần nhất"
+        elif self.anchor is not None:
+            s, e, how = self.anchor.start, self.anchor.end, self.anchor.describe()
+        else:
+            s, e, how = now - timedelta(minutes=default_minutes), now, f"{default_minutes} phút gần nhất"
+        if s >= now:
+            raise ToolArgError(f"khung giờ bắt đầu {fmt_utc(s)} ở tương lai (bây giờ {fmt_utc(now)})")
+        e = min(e, now)
+        s = max(s, now - MAX_AGE)
+        if e <= s:
+            raise ToolArgError(f"khung giờ rỗng hoặc cũ hơn {MAX_AGE.days} ngày (Prometheus không còn giữ)")
+        cap = timedelta(minutes=max_minutes)
+        if e - s > cap:
+            focus = self.anchor.alert_time if self.anchor is not None else None
+            if focus is not None and s <= focus <= e:  # giữ đoạn quanh alert: 1/4 trước, 3/4 sau
+                s = max(s, focus - cap / 4)
+                e = s + cap
+            else:
+                s = e - cap
+            how += f", rút còn {max_minutes} phút"
+        w = TimeWindow(s, e)
+        return w, f"{how}: {fmt_span(w)}"
 
     def ds(self) -> DataSource:
         if self._ds is None:
@@ -245,24 +347,31 @@ def _reuse(name: str, description: str | None = None, *, needs_topology: bool = 
         params["service"] = Param("string", "Tên service của app (xem list_services)", required=True)
     for key in ("start", "end"):
         if key in params:
-            params[key] = Param("string", ("Đầu" if key == "start" else "Cuối") + " khung giờ, HH:MM[:SS] hoặc ISO "
-                                "8601 (UTC), trong cửa sổ gần đây của chat. Bỏ trống = cả cửa sổ")
+            params[key] = Param("string", ("Đầu" if key == "start" else "Cuối") + " khung giờ, ISO 8601 UTC (vd. "
+                                "2026-12-06T14:48:00Z) hoặc HH:MM[:SS] UTC; đọc được tới 3 ngày trước. Bỏ trống cả hai "
+                                "= cửa sổ mặc định (cửa sổ incident nếu chat ở trang incident)")
 
     def fn(ctx: ChatContext, **args) -> str:
         if "service" in args:
             ctx.check_service(args["service"])
-        res = obs.run_tool(ctx.investigation() if needs_topology else ctx.knowledge_context(), name, args)
+        inv = ctx.investigation() if needs_topology else ctx.knowledge_context()
+        head = ""
+        if args.get("start") or args.get("end"):
+            # G6-17 H: khung tuyệt đối có thể nằm ngoài cửa sổ mặc định (vd. "bây giờ" khi chat neo incident cũ):
+            # chạy tool trên bản sao context có cửa sổ = khung hỏi, tool không kẹp lại vào cửa sổ mặc định nữa.
+            w, how = ctx.resolve_window(start=args.pop("start", None), end=args.pop("end", None),
+                                        default_minutes=ctx.settings.chat_window_minutes, max_minutes=MAX_SPAN_MIN)
+            inv, head = dataclasses.replace(inv, window=w), f"Khung giờ ({how})\n"
+        res = obs.run_tool(inv, name, args)
         if not res.ok:
             raise ToolArgError(res.content) if res.error == "bad_args" else RuntimeError(res.content)
-        return res.content
+        return head + res.content
 
     return ChatTool(name, description or spec.description, params, fn)
 
 
 def _list_services(ctx: ChatContext) -> str:
-    w = ctx.window()
-    return (f"Namespace `{ctx.namespace}`, cửa sổ {w.start:%H:%M}–{w.end:%H:%M} UTC. Service: "
-            + ", ".join(ctx.services()))
+    return f"Namespace `{ctx.namespace}`, cửa sổ {fmt_span(ctx.window())}. Service: " + ", ".join(ctx.services())
 
 
 register(ChatTool("list_services", "Danh sách service của app đang giám sát (dùng tên ở đây cho tham số `service`).",

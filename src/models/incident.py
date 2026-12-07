@@ -84,6 +84,11 @@ class Alert(BaseModel):
     ends_at: datetime | None = None
     received_at: datetime = Field(default_factory=utcnow)
     labels: dict[str, str] = Field(default_factory=dict)
+    generator_url: str | None = Field(
+        default=None,
+        description="Alertmanager generatorURL (G6-17): link Prometheus của rule, chứa biểu thức PromQL (g0.expr); "
+        "host là địa chỉ nội bộ cluster, web chỉ lấy biểu thức",
+    )
     incident_id: str | None = None
 
     @property

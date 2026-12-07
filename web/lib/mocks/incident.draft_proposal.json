@@ -45,6 +45,7 @@
         "severity": "warning",
         "namespace": "boutique"
       },
+      "generator_url": "http://kps-prometheus.monitoring:9090/graph?g0.expr=ALERTS_FOR_STATE%7Balertname%3D%22ServiceLatencyHigh%22%2Cservice%3D%22frontend%22%7D%20%3E%200&g0.tab=1",
       "incident_id": "inc-2b8e44f1a7"
     }
   ],
@@ -153,11 +154,13 @@
       "target": "productcatalogservice",
       "replicas": 2,
       "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
-      "expected_revision": null
+      "expected_revision": null,
+      "change_evidence_id": null
     },
     "no_action": null,
     "changes": [],
     "runs": [],
+    "verification": null,
     "cost_usd": 0.05,
     "elapsed_s": 61.0,
     "model": "gpt-6-luna",
@@ -178,13 +181,19 @@
       "status": "draft",
       "created_by": "agent",
       "rationale": "Thêm replica giảm hàng đợi trong lúc độ trễ mạng còn kéo dài",
-      "previous_replicas": 1,
+      "previous_replicas": null,
+      "current_replicas": 1,
+      "evidence_ids": [],
+      "diagnosed_at": null,
       "from_revision": null,
       "revision": null,
       "undo_diff": "",
       "dry_run": {
         "ok": true,
-        "output": "deployment.apps/productcatalogservice scaled (server dry run)"
+        "output": "deployment.apps/productcatalogservice scaled (server dry run)",
+        "at": "2026-11-20T02:32:00Z",
+        "phase": "create",
+        "code": null
       },
       "rollback": "Scale productcatalogservice về 1 replica",
       "blast_radius": null,

@@ -1,0 +1,15 @@
+[
+ {
+  "id": 1085,
+  "at": "2026-12-06T15:20:16+00:00",
+  "source": "hitl",
+  "service": "recommendationservice",
+  "kind": "rollout",
+  "actor": "lead1",
+  "summary": "Revision 5: rollout restart (đề xuất HITL p_1e52d2e4, incident inc-016e3985a6)",
+  "ref": "Proposal/p_1e52d2e4",
+  "revision": "5",
+  "dedup_key": "k8s:d83c6fa3-d644-4101-b77d-85e56864635f:rev:5",
+  "created_at": "2026-12-06T15:20:41.603716+00:00"
+ }
+]

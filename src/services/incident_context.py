@@ -147,6 +147,37 @@ def pod_changes(pods: list, w: TimeWindow) -> list[Change]:
     return out
 
 
+def _parse_iso(v) -> datetime | None:
+    if not isinstance(v, str) or not v:
+        return None
+    try:
+        return _aware(datetime.fromisoformat(v))
+    except ValueError:
+        return None
+
+
+def snapshot_changes(incident: IncidentDetail, w: TimeWindow) -> list[Change]:
+    """G6-17 (F): container kết thúc trong cửa sổ theo ảnh chụp pod lưu lúc chẩn đoán (`ref.snapshot` của bằng chứng
+    `k8s.pods`). Pod thường đã bị xoá / thay (rollout restart) khi mở trang → đọc K8s live mất chính thay đổi gây sự cố."""
+    out: list[Change] = []
+    for ev in (incident.rca.evidence if incident.rca else []):
+        ref = ev.ref or {}
+        snap = ref.get("snapshot")
+        if ref.get("tool") != "k8s.pods" or not isinstance(snap, dict) or not ref.get("pod"):
+            continue
+        finished = _parse_iso(snap.get("last_terminated_at"))
+        if finished is None or not (w.start <= finished <= w.end):
+            continue
+        reason = snap.get("last_terminated_reason") or "không rõ lý do"
+        out.append(Change(
+            at=finished, kind="oom_killed" if reason == "OOMKilled" else "container_restart", service=ev.service,
+            object=f"Pod/{ref['pod']}",
+            message=_clip(f"Container kết thúc ({reason}); ảnh chụp lúc chẩn đoán [{ev.id}], tổng "
+                          f"{snap.get('restarts') or 0} lần restart từ khi pod chạy"),
+            source="snapshot"))
+    return out
+
+
 def _event_time(e) -> datetime | None:
     for attr in ("last_timestamp", "event_time", "first_timestamp"):
         t = getattr(e, attr, None)
@@ -375,6 +406,9 @@ class IncidentContextService:
             prom = next(c for c in coverage if c.source == "prometheus")
             prom.detail = "không có dữ liệu trong cửa sổ (Prometheus giữ 3 ngày)"
         changes = merge_changes(results, {p.id for p in proposals} if "proposals" in results else set())
+        # Ảnh chụp lúc chẩn đoán bù pod đã bị xoá; pod còn sống thì bản đọc live (cùng object, cùng giây) đã có.
+        live = {(c.object, _second(c.at)) for c in changes}
+        changes += [c for c in snapshot_changes(incident, w) if (c.object, _second(c.at)) not in live]
         changes.sort(key=lambda c: c.at, reverse=True)
         return IncidentContext(
             incident_id=incident.id, generated_at=now, alert_time=alert_time, window_start=w.start,

@@ -158,7 +158,9 @@ def test_dry_run_checks_owner_and_sends_uid_precondition():
 def test_dry_run_fails_without_deleting_when_pod_not_owned_by_target(replica_sets, pods):
     core = FakeCore([pods])
     res = make(FakeApps(replica_sets=replica_sets), core).dry_run(delete_pod())
-    assert not res.ok and "không còn hoặc không thuộc deployment paymentservice" in res.output
+    assert not res.ok and "không còn trong deployment paymentservice" in res.output
+    assert res.code == "pod_gone"  # G6-17: UI gợi ý tạo đề xuất mới
+    assert "Pod hiện có:" in res.output
     assert core.deletes == []
 
 
@@ -219,3 +221,16 @@ def test_guard_blocks_bad_delete_pod_before_touching_kubernetes(update):
 def test_rollback_plan_for_delete_pod_names_the_pod():
     plan = rollback_plan("delete_pod", "paymentservice", pod="paymentservice-7d4f9c-aaaaa")
     assert "paymentservice-7d4f9c-aaaaa" in plan and "Không hoàn tác được" in plan
+
+
+def test_error_code_only_for_delete_pod_g6_17():
+    """G6-17: 404 / 409 khi xoá pod → mã pod_gone / pod_replaced; hành động khác không có mã."""
+    from types import SimpleNamespace
+
+    from src.hitl.executor import _error_code
+
+    e404, e409 = SimpleNamespace(status=404), SimpleNamespace(status=409)
+    assert _error_code(e404, delete_pod()) == "pod_gone"
+    assert _error_code(e409, delete_pod()) == "pod_replaced"
+    restart = delete_pod().model_copy(update={"action": "rollout_restart", "pod": None})
+    assert _error_code(e404, restart) is None

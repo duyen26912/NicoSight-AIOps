@@ -244,3 +244,32 @@ async def test_context_endpoint(api):
     assert r.status_code == 200 and r.json()["impact_services"] == ["frontend"]
     r = await ac.get("/api/v1/incidents/inc-khongco/context")
     assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_snapshot_changes_fill_in_deleted_pods_g6_17():
+    """G6-17 (F): container kết thúc trong cửa sổ theo ảnh chụp pod của RCA; ngoài cửa sổ / không có ảnh chụp thì bỏ."""
+    from src.datasources.base import TimeWindow
+    from src.models.incident import IncidentDetail
+    from src.models.rca import Evidence, RCAResult
+    from src.services.incident_context import snapshot_changes
+
+    t0 = datetime(2026, 12, 6, 15, 0, tzinfo=UTC)
+    w = TimeWindow(t0, t0 + timedelta(minutes=30))
+
+    def pod_ev(i, at, reason="OOMKilled"):
+        return Evidence(id=f"l-{i}", source="logs", service="cartservice", text="Pod …",
+                        ref={"tool": "k8s.pods", "pod": f"cart-{i}",
+                             "snapshot": {"last_terminated_reason": reason, "last_terminated_at": at, "restarts": 2}})
+
+    rca = RCAResult.model_construct(evidence=[
+        pod_ev(1, (t0 + timedelta(minutes=5)).isoformat()),
+        pod_ev(2, (t0 - timedelta(hours=2)).isoformat()),
+        pod_ev(3, (t0 + timedelta(minutes=6)).isoformat(), reason="Error"),
+        Evidence(id="l-4", source="logs", service="cartservice", text="x", ref={"tool": "k8s.pods", "pod": "cart-4"}),
+    ])
+    inc = IncidentDetail.model_construct(rca=rca)
+    out = snapshot_changes(inc, w)
+    assert [(c.object, c.kind, c.source) for c in out] == [
+        ("Pod/cart-1", "oom_killed", "snapshot"), ("Pod/cart-3", "container_restart", "snapshot")]
+    assert "[l-1]" in out[0].message
+    assert snapshot_changes(IncidentDetail.model_construct(rca=None), w) == []

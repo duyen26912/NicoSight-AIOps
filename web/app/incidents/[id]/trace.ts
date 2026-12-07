@@ -30,6 +30,32 @@ export function formatCost(usd: number): string {
 
 export const formatTokens = (n: number): string => n.toLocaleString("vi-VN");
 
+/** Chi phí không làm tròn mất số (G6-17: $0.002814 không thành "$0.003"): < $0.01 giữ 2 chữ số có nghĩa. */
+export function formatCostPrecise(usd: number): string {
+  if (!usd) return "$0";
+  if (usd >= 0.01) return `$${Number(usd.toFixed(usd >= 1 ? 2 : 3))}`;
+  return `$${usd.toFixed(Math.max(0, 1 - Math.floor(Math.log10(usd))))}`;
+}
+
+export interface TraceCost {
+  llm: number;
+  embedding: number;
+  total: number;
+  /** Trần chi phí / incident; null khi chưa tới Verifier hoặc backend cũ. */
+  budget: number | null;
+  detail: string;
+}
+
+/** Chi phí của lần chẩn đoán = LLM + embedding RAG (đúng cách backend cộng vào rca.cost_usd), kèm trần. */
+export function traceCost(trace: Pick<AgentTrace, "cost_usd" | "embedding_cost_usd" | "budget_usd">): TraceCost {
+  const llm = trace.cost_usd;
+  const embedding = trace.embedding_cost_usd ?? 0;
+  const total = Number((llm + embedding).toPrecision(6));
+  const budget = trace.budget_usd ?? null;
+  const share = budget ? ` (${Number(((total / budget) * 100).toPrecision(2))}% trần)` : "";
+  return { llm, embedding, total, budget, detail: `LLM $${llm} + embedding $${embedding} = $${total}${share}` };
+}
+
 // ---------------- Payload ----------------
 
 export interface Truncated {
@@ -277,7 +303,14 @@ export const checklistsOf = (run: Run): Checklist[] => run.rounds.flatMap((r) =>
 
 export const toolName = (step: AgentStep): string => step.name.replace(/^tool:/, "");
 
-export function toolResult(step: AgentStep): { ok: boolean; error: string | null; evidenceIds: string[]; references: string[] } {
+export function toolResult(step: AgentStep): {
+  ok: boolean;
+  error: string | null;
+  evidenceIds: string[];
+  references: string[];
+  /** Phần đầu nội dung tool trả cho LLM (G6-17; bước cũ không có → null). Backend cắt kèm "… (cắt, còn N ký tự)". */
+  content: string | null;
+} {
   const out = obj(step.output);
   const failed = step.status === "error" || out.ok === false;
   return {
@@ -285,6 +318,7 @@ export function toolResult(step: AgentStep): { ok: boolean; error: string | null
     error: failed ? (str(out.error) ?? step.status_message) : null,
     evidenceIds: strings(out.evidence_ids),
     references: strings(out.references),
+    content: str(out.content),
   };
 }
 

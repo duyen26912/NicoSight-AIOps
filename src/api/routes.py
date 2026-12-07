@@ -24,7 +24,8 @@ mở (401, 422, 404 incident, 429 rate limit) vẫn trả HTTP status thường.
 Chat cạnh trang incident (G5-22): `context.incident_id` → route kiểm incident có thật (404 trước khi stream), đọc tóm
 tắt incident bằng chính tool `get_incident` (code, không LLM) và đặt vào state `incident_context` mỗi lượt; prompt
 đưa nó vào khối `{{incident_context}}` (dữ liệu, không phải chỉ thị). Không có `context` → khối rỗng (kể cả khi cùng
-`session_id` trước đó có context).
+`session_id` trước đó có context). G6-17 H: route cũng đặt `incident_window` (cửa sổ incident, `window_of`) để tool
+telemetry của chat mặc định đọc lúc sự cố, không phải "N phút gần nhất".
 
 Rate limit (G5-11): mỗi người tối đa `CHAT_RATE_PER_MIN` câu hỏi / 60 giây, chung cho hai route; vượt → 429
 `RATE_LIMITED` + `Retry-After` (`src/api/rate_limit.py`), kiểm trước mọi việc khác của route (kể cả tra incident).
@@ -128,6 +129,19 @@ class ChatEvent:
     data: BaseModel | None = None
 
 
+def incident_window(incident_id: str) -> dict:
+    """Cửa sổ incident cho tool telemetry của chat (G6-17 H, `ChatAnchor.to_state`); {} khi không dựng được."""
+    from src.agents.tools.chat_aiops import incident_anchor
+    from src.agents.tools.chat_tools import ChatContext
+
+    try:
+        anchor = incident_anchor(ChatContext(), incident_id)
+    except Exception as e:  # noqa: BLE001 — thiếu cửa sổ thì chat vẫn chạy, tool đọc "N phút gần nhất" như cũ
+        logger.warning("chat: không dựng được cửa sổ incident %s — %s", incident_id, e)
+        return {}
+    return anchor.to_state() if anchor else {}
+
+
 def incident_summary(incident_id: str) -> str:
     """Tóm tắt incident cho prompt (G5-22) = kết quả tool `get_incident`. Không có incident → ApiError 404."""
     from src.agents.tools.chat_aiops import _get_incident
@@ -178,7 +192,8 @@ async def record_turn(store: ChatHistoryStore | None, request: ChatRequest, user
 
 
 async def chat_events(request: ChatRequest, user: User, *, heartbeat_s: float = HEARTBEAT_S,
-                      incident_context: str = "", history: list[dict] | None = None,
+                      incident_context: str = "", incident_window: dict | None = None,
+                      history: list[dict] | None = None,
                       store: ChatHistoryStore | None = None) -> AsyncIterator[ChatEvent]:
     """Chạy một câu hỏi, phát event theo tiến trình; luôn kết thúc bằng `final` hoặc `error`.
 
@@ -197,7 +212,7 @@ async def chat_events(request: ChatRequest, user: User, *, heartbeat_s: float = 
                                             input=request.message) as obs:
             try:
                 graph_input = {"query": request.message, "incident_context": incident_context,
-                               "history": list(history or [])}
+                               "incident_window": dict(incident_window or {}), "history": list(history or [])}
                 async for mode, chunk in agent.astream(graph_input, stream_mode=["tasks", "updates"]):
                     if mode == "updates":
                         _merge(seen, chunk)
@@ -278,8 +293,12 @@ def sse(event: ChatEvent) -> str:
     return f"event: {event.name}\ndata: {data}\n\n"
 
 
-async def _incident_context(request: ChatRequest) -> str:
-    return await run_in_threadpool(incident_summary, request.context.incident_id) if request.context else ""
+async def _incident_context(request: ChatRequest) -> tuple[str, dict]:
+    """(tóm tắt incident, cửa sổ incident) cho lượt chat cạnh trang incident; chat chung → ("", {})."""
+    if not request.context:
+        return "", {}
+    summary = await run_in_threadpool(incident_summary, request.context.incident_id)  # 404 trước khi stream
+    return summary, await run_in_threadpool(incident_window, request.context.incident_id)
 
 
 async def _check_quota(user: User) -> None:
@@ -300,9 +319,9 @@ async def chat(request: ChatRequest, user: User = Depends(current_user),
     Quá `CHAT_RATE_PER_MIN` câu / phút (G5-11) hoặc hết `CHAT_DAILY_BUDGET_USD` hôm nay (G5-15) → 429 RATE_LIMITED."""
     await _check_quota(user)
     history = await load_history(store, request, user)
-    summary = await _incident_context(request)
-    async with contextlib.aclosing(chat_events(request, user, incident_context=summary, history=history,
-                                               store=store)) as events:
+    summary, window = await _incident_context(request)
+    async with contextlib.aclosing(chat_events(request, user, incident_context=summary, incident_window=window,
+                                               history=history, store=store)) as events:
         async for event in events:
             if event.name == "final":
                 return event.data
@@ -327,11 +346,11 @@ async def chat_stream(request: ChatRequest, user: User = Depends(current_user),
     trước khi mở stream."""
     await _check_quota(user)
     history = await load_history(store, request, user)
-    summary = await _incident_context(request)
+    summary, window = await _incident_context(request)
 
     async def body() -> AsyncIterator[str]:
-        async with contextlib.aclosing(chat_events(request, user, incident_context=summary, history=history,
-                                                   store=store)) as events:
+        async with contextlib.aclosing(chat_events(request, user, incident_context=summary, incident_window=window,
+                                                   history=history, store=store)) as events:
             async for event in events:
                 yield sse(event)
 

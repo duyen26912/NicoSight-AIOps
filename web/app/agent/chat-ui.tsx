@@ -52,6 +52,7 @@ export function Bubble({ m, footer, compact, plain }: { m: ChatMessage; footer?:
         {/* plain (khung chat theo incident, G5-36): tool đã gọi giữ chỗ phía trên câu trả lời như lúc đang chạy. */}
         {plain && m.toolCalls?.length ? <ToolCallList calls={m.toolCalls} className="mt-1" /> : null}
         <div
+          data-user-bubble={mine ? m.id : undefined}
           className={cn(
             "max-w-full rounded-2xl px-4 py-2.5 text-sm leading-relaxed break-words",
             compact && "px-3 py-2",

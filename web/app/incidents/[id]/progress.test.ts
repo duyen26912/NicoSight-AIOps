@@ -4,7 +4,7 @@ import { actionSentence, FAULT_TYPE_LABEL, kubectlCommand } from "@/components/i
 import { mocks } from "@/lib/mocks";
 import type { IncidentDetail, Proposal } from "@/lib/types";
 
-import { durationLabel, FAULT_PLAIN, incidentProgress, recoveries, reviewStep, type ProgressStepKey } from "./progress";
+import { durationLabel, FAULT_PLAIN, incidentProgress, prometheusGap, recoveries, reviewStep, type ProgressStepKey } from "./progress";
 
 const clone = (d: IncidentDetail): IncidentDetail => JSON.parse(JSON.stringify(d));
 const pending = () => clone(mocks.incidentById["inc-7f3a9c21d0"]);
@@ -213,6 +213,14 @@ describe("recoveries", () => {
   it("không có bối cảnh → rỗng", () => {
     expect(recoveries(null)).toEqual([]);
   });
+
+  it("G6-17: incident thật — nền, lúc đỉnh, lúc đo giá trị cuối, chuỗi gốc để dựng link", () => {
+    const [r] = recoveries(mocks.contextById["inc-016e3985a6"]);
+    expect(r).toMatchObject({ label: "Latency p99 · frontend", peak: "24.1 s", now: "46 ms", backToBaseline: true, baseline: "44 ms" });
+    expect(r.peakAt).toMatch(/^2026-12-06T15:/);
+    expect(r.nowAt).toBe("2026-12-06T15:29:45Z");
+    expect(r.series.query).toContain("aiops:service_latency_p99_seconds");
+  });
 });
 
 describe("durationLabel", () => {
@@ -289,5 +297,25 @@ describe("bước Post-mortem / Review (G6-10)", () => {
     const d = resolved();
     d.review_status = null;
     expect(step(d)).toMatchObject({ state: "todo", note: "Chưa có trạng thái review" });
+  });
+});
+
+describe("prometheusGap", () => {
+  const ctx = () => JSON.parse(JSON.stringify(mocks.incidentContext)) as NonNullable<Parameters<typeof prometheusGap>[0]>;
+
+  it("đọc được Prometheus → null", () => {
+    expect(prometheusGap(ctx(), null)).toBeNull();
+    expect(prometheusGap(null, null)).toBeNull();
+  });
+
+  it("/context lỗi hẳn → nêu lỗi tải", () => {
+    expect(prometheusGap(null, "backend không phản hồi")).toBe("Không đọc được Prometheus: backend không phản hồi");
+  });
+
+  it("Prometheus lỗi trong độ phủ → nêu detail", () => {
+    const c = ctx();
+    c.partial = true;
+    c.coverage = [{ source: "prometheus", ok: false, detail: "ngoài thời gian giữ dữ liệu (3 ngày)" }, ...c.coverage.filter((x) => x.source !== "prometheus")];
+    expect(prometheusGap(c, null)).toBe("Không đọc được Prometheus: ngoài thời gian giữ dữ liệu (3 ngày)");
   });
 });

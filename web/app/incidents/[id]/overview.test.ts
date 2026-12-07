@@ -5,6 +5,9 @@ import type { IncidentDetail } from "@/lib/types";
 
 import {
   chatChips,
+  chatWindow,
+  chipQuestion,
+  incidentChips,
   TRACE_CHIP,
   citedEvidence,
   formatSignal,
@@ -115,6 +118,62 @@ describe("chat", () => {
     expect(chatChips({ ...clone(pending), rca: null })).toHaveLength(2);
     expect(chatChips(pending)).toContain(TRACE_CHIP);
     expect(chatChips(u)).toContain(TRACE_CHIP);
+  });
+
+  // G6-17 H: chip đọc telemetry theo cửa sổ incident khi incident đã cũ / đã resolved.
+  const alertAt = Date.parse("2026-11-20T01:59:00Z"); // alert sớm nhất của mock pending
+  const at = (ms: number) => new Date(alertAt + ms * 60_000);
+
+  it("cửa sổ chat = window_of của backend", () => {
+    const w = chatWindow(pending, at(10));
+    expect(w.alert.toISOString()).toBe("2026-11-20T01:59:00.000Z");
+    expect(w.start.toISOString()).toBe("2026-11-20T01:29:00.000Z");
+    expect(w.end.toISOString()).toBe("2026-11-20T02:09:00.000Z"); // đang diễn ra: tới bây giờ
+    expect(w.stale).toBe(false);
+    expect(chatWindow(pending, at(300)).end.toISOString()).toBe("2026-11-20T03:29:00.000Z"); // tối đa alert + 90'
+    const done = { ...clone(pending), status: "resolved" as const, resolved_at: "2026-11-20T02:20:00Z" };
+    const wd = chatWindow(done, at(600));
+    expect(wd.end.toISOString()).toBe("2026-11-20T02:25:00.000Z"); // 5' sau resolved
+    expect(wd.stale).toBe(true);
+  });
+
+  it("incident còn mới: chip vẫn hỏi theo bây giờ", () => {
+    const u = clone(pending);
+    u.rca!.confidence = "uncertain";
+    const chips = incidentChips(u, at(10));
+    expect(chips.map((c) => c.label)).toContain("Có K8s event bất thường nào trong 30 phút qua?");
+    expect(chips.every((c) => c.label === c.question)).toBe(true);
+  });
+
+  it("incident đã cũ: chữ chip theo cửa sổ incident, câu gửi có mốc ISO UTC", () => {
+    const u = clone(pending);
+    u.rca!.confidence = "uncertain";
+    const now = at(180);
+    const labels = chatChips(u, now);
+    const k8s = labels.find((l) => l.startsWith("K8s event bất thường quanh lúc alert ("));
+    expect(k8s).toMatch(/^K8s event bất thường quanh lúc alert \(\d{2}:\d{2}–\d{2}:\d{2}\)$/);
+    expect(labels.some((l) => l.includes("30 phút qua"))).toBe(false);
+    const q = chipQuestion(u, k8s!, now);
+    expect(q).toContain("từ 2026-11-20T01:29:00Z đến 2026-11-20T03:29:00Z (UTC");
+    expect(q).toContain("alert sớm nhất 2026-11-20T01:59:00Z");
+    // log lỗi của root cause cũng neo cửa sổ
+    const logs = chatChips(pending, now).find((l) => l.startsWith("Log lỗi của paymentservice quanh lúc alert"));
+    expect(chipQuestion(pending, logs!, now)).toContain("2026-11-20T01:29:00Z");
+    // câu tự gõ / chip không theo cửa sổ: giữ nguyên
+    expect(chipQuestion(u, "Còn gì nữa?", now)).toBe("Còn gì nữa?");
+    expect(chipQuestion(u, TRACE_CHIP, now)).toBe(TRACE_CHIP);
+  });
+
+  it("chip dựng lúc render vẫn khớp khi bấm muộn hơn vài phút", () => {
+    const label = chatChips({ ...clone(pending), rca: null }, at(40))[1];
+    expect(chipQuestion({ ...clone(pending), rca: null }, label, at(45))).toContain("đến 2026-11-20T02:44:00Z");
+  });
+
+  it("incident đã resolved có chip golden signals quanh lúc alert", () => {
+    const done = { ...clone(pending), status: "resolved" as const, resolved_at: "2026-11-20T02:20:00Z" };
+    const labels = chatChips(done, at(600));
+    expect(labels).toHaveLength(3);
+    expect(labels[2]).toMatch(/^Golden signals của các service có alert quanh lúc alert \(/);
   });
 
   it("một phiên cho mỗi (tài khoản, incident)", () => {

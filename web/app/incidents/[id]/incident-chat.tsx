@@ -3,7 +3,8 @@
 // Khung chat bên phải trang incident (G5-22): cùng agent chat chỉ đọc của trang Trợ lý AI, gửi kèm `context.incident_id`
 // để backend nạp sẵn tóm tắt incident vào prompt (hỏi "incident này" là đủ, không phải dán ID).
 // - Lịch sử của incident lấy từ backend (G6-13), dùng chung API và HistoryPanel với trang Trợ lý AI.
-// - Chip gợi ý theo trạng thái incident (overview.ts `chatChips`).
+// - Chip gợi ý theo trạng thái incident (overview.ts `chatChips`); chip theo cửa sổ incident gửi câu có mốc giờ
+//   tuyệt đối (`chipQuestion`, G6-17 H).
 // - ID bằng chứng `[m-1]` trong câu trả lời → nút dưới câu trả lời; bấm thì cuộn tới bằng chứng đó trên trang và tô sáng.
 import {
   ChevronRightIcon,
@@ -36,7 +37,8 @@ import { AGENT_ICON, Bubble, LiveBubble } from "@/app/agent/chat-ui";
 import { HistoryPanel } from "@/app/agent/history-panel";
 import { fromStored, newSessionId, useChatSession } from "@/app/agent/use-chat-session";
 
-import { chatChips, citedEvidence } from "./overview";
+import { knownEvidenceIds } from "./evidence-refs";
+import { chatChips, chipQuestion, citedEvidence } from "./overview";
 
 /** Icon minh hoạ cho câu gợi ý, theo nội dung câu (overview.ts `chatChips`). */
 const CHIP_ICONS: [RegExp, LucideIcon][] = [
@@ -119,10 +121,11 @@ export function IncidentChat({
     }
   }, [messages, sending, live, open, docked, showHistory]);
 
+  // G6-17 H: chữ của chip theo cửa sổ incident → câu có mốc giờ tuyệt đối (ISO, UTC) cho tool telemetry của agent.
   const ask = (text: string) => {
     if (!text.trim() || sending) return;
     setInput("");
-    void send(text);
+    void send(chipQuestion(incident, text));
   };
 
   // Ô hỏi nhanh (G5-33): gửi sau khi phiên của incident đã nạp xong; đang trả lời câu khác thì để sẵn vào ô nhập.
@@ -132,10 +135,10 @@ export function IncidentChat({
     const t = setTimeout(() => {
       askedId.current = question.id; // đặt trong callback: effect chạy lại trước khi hẹn giờ chạy thì không mất câu hỏi
       if (sending) setInput(question.text);
-      else void send(question.text);
+      else void send(chipQuestion(incident, question.text));
     }, 0);
     return () => clearTimeout(t);
-  }, [question, loadedKey, key, sending, send]);
+  }, [question, loadedKey, key, sending, send, incident]);
 
   const focusInput = () => setTimeout(() => inputRef.current?.focus(), 0); // ô nhập vừa hiện lại sau khi đóng lịch sử
 
@@ -179,7 +182,7 @@ export function IncidentChat({
     setSessionId(newSessionId());
   };
 
-  const evidenceIds = incident.rca?.evidence.map((e) => e.id) ?? [];
+  const evidenceIds = knownEvidenceIds(incident.rca);
   const chips = chatChips(incident);
   const dockLabel = docked ? "Chuyển chat về dạng nổi" : "Ghim chat vào cột bên phải";
 
@@ -333,12 +336,9 @@ export function IncidentChat({
           value={input}
           onChange={setInput}
           onSubmit={ask}
-          chips={chips.slice(0, 3)}
           running={!!live}
           busy={sending}
           onStop={stop}
-          chatOpen
-          onToggleChat={() => onClose?.()}
           inputRef={inputRef}
           className={askMotion(open && shown, "translate-y-[calc(100%_+_1rem)]")}
         />

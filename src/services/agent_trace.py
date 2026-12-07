@@ -65,15 +65,26 @@ def stage_of(name: str) -> StepStage:
     return "other"
 
 
+TOOL_CONTENT_CHARS = 1500  # phần đầu nội dung tool (đúng chữ LLM đọc) lưu vào output của bước `tool:*` (G6-17)
+
+
+def clip(text: str, limit: int) -> str:
+    """Cắt chuỗi và nói rõ là đã cắt (G6-17: trước đây cắt im lặng bằng "…", UI không biết còn bao nhiêu)."""
+    if len(text) <= limit:
+        return text
+    return f"{text[:limit]}… (cắt, còn {len(text) - limit} ký tự)"
+
+
 def compact(value: Any, limit: int = MAX_FIELD_CHARS) -> Any:
-    """Redact + đưa về kiểu JSON + cắt ngắn. Chuỗi dài: cắt kèm "…"; object dài: `{"_truncated", "preview"}`."""
+    """Redact + đưa về kiểu JSON + cắt ngắn. Chuỗi dài: cắt kèm "… (cắt, còn N ký tự)"; object dài:
+    `{"_truncated", "chars", "preview"}`."""
     from src.services.tracing import redact  # import muộn: tracing import module này
 
     if value is None:
         return None
     value = redact(value)
     if isinstance(value, str):
-        return value if len(value) <= limit else value[:limit] + "…"
+        return clip(value, limit)
     try:
         text = json.dumps(value, ensure_ascii=False, default=str)
     except (TypeError, ValueError):
@@ -188,7 +199,7 @@ class StepHandle:
             rec.ended_at = datetime.now(UTC)
             if exc is not None:
                 rec.status = "error"
-                rec.status_message = f"{type(exc).__name__}: {exc}"[:500]
+                rec.status_message = error_message(exc, rec)[:500]
             elif rec.status == "running":
                 rec.status = "ok"
             with self._run.lock:
@@ -196,6 +207,27 @@ class StepHandle:
             _writer().put(rec)
         except Exception as e:  # noqa: BLE001
             logger.warning("agent_trace end %s lỗi: %s", self._rec.name, e)
+
+
+def error_message(exc: BaseException, rec: StepRecord) -> str:
+    """Thông báo lỗi của bước, kèm ngữ cảnh khi exception rỗng (G6-17: UI từng hiện "TimeoutError: " trống trơn).
+
+    Timeout của chẩn đoán là `asyncio.wait_for` quanh bước `investigate` (metadata `timeout_s`): bước đó nhận
+    `TimeoutError`, các bước con đang chạy nhận `CancelledError`."""
+    import asyncio
+
+    text = str(exc).strip()
+    if text:
+        return f"{type(exc).__name__}: {text}"
+    elapsed = (datetime.now(UTC) - rec.started_at).total_seconds()
+    limit = (rec.metadata or {}).get("timeout_s")
+    if isinstance(exc, TimeoutError):
+        cap = f" (ngưỡng timeout_s = {limit:g} s)" if isinstance(limit, int | float) else ""
+        return f"Quá thời gian ở bước {rec.name} sau {elapsed:.1f} s{cap}; các bước sau không chạy"
+    if isinstance(exc, asyncio.CancelledError):
+        return (f"Bị huỷ ở bước {rec.name} sau {elapsed:.1f} s (bước bao ngoài quá thời gian hoặc chẩn đoán bị "
+                "dừng)")
+    return f"{type(exc).__name__} ở bước {rec.name} sau {elapsed:.1f} s (không có thông báo lỗi)"
 
 
 def begin(name: str, *, as_type: str = "span", fields: dict[str, Any] | None = None) -> StepHandle | None:
@@ -469,6 +501,8 @@ def get_trace(incident_id: str, generation: int | None = None, *, trace_url: str
         finished_at=finished,
         duration_ms=(max(0, round((finished - started).total_seconds() * 1000)) if started and finished else None),
         cost_usd=round(sum(s.cost_usd for s in llm), 6),
+        embedding_cost_usd=_embedding_cost(steps),
+        budget_usd=_budget(steps),
         tokens=sum(s.tokens for s in llm),
         llm_calls=len(llm),
         tool_calls=sum(1 for s in steps if s.name.startswith("tool:")),
@@ -476,3 +510,23 @@ def get_trace(incident_id: str, generation: int | None = None, *, trace_url: str
         storage=ledger.storage,
         steps=steps,
     )
+
+
+def _embedding_cost(steps: list[AgentStep]) -> float:
+    """Chi phí embedding của các lần tra RAG (G6-17): mỗi bước `search_knowledge` ghi `cost_usd` của lần tra đó; đây
+    cũng là phần `ctx.retrievals.cost_usd` mà chẩn đoán cộng vào `rca.cost_usd`."""
+    total = 0.0
+    for s in steps:
+        out = s.output if isinstance(s.output, dict) else {}
+        if s.name == "search_knowledge" and isinstance(out.get("cost_usd"), int | float):
+            total += max(0.0, float(out["cost_usd"]))
+    return round(total, 8)
+
+
+def _budget(steps: list[AgentStep]) -> float | None:
+    """Trần chi phí / incident mà Verifier đã áp (output `budget_usd` của bước `grounding`); None khi chưa tới Verifier."""
+    for s in reversed(steps):
+        out = s.output if isinstance(s.output, dict) else {}
+        if s.name == "grounding" and isinstance(out.get("budget_usd"), int | float):
+            return float(out["budget_usd"])
+    return None

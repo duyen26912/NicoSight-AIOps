@@ -103,7 +103,9 @@ def test_confident_with_recommendation_creates_agent_draft_and_awaits_approval()
         "productcatalogservice",
     )
     assert p.dry_run is not None and p.dry_run.ok
-    assert "productcatalogservice" in p.rationale
+    # G6-17: rationale là lý do hành động (không lặp "[confidence] root cause …"); căn cứ là ID bằng chứng + lúc chẩn đoán
+    assert p.rationale and not p.rationale.startswith("[")
+    assert set(p.evidence_ids) <= {e.id for e in detail.rca.evidence} and p.diagnosed_at == detail.rca.finished_at
     kinds = [e.kind for e in detail.timeline]
     assert kinds.index("diagnosis_started") < kinds.index("rca_completed") < kinds.index("proposal_created")
     assert env.calls[0]["alerts"][0].name == "HighLatency"

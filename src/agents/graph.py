@@ -27,12 +27,12 @@ from langgraph.graph import END, StateGraph
 from src.agents import diagnose as dg
 from src.agents.state import DiagnosisState
 from src.evidence.changes import classify_changes
-from src.evidence.grounding import check_grounding, decide_confidence
+from src.evidence.grounding import GroundingReport, check_grounding, decide_confidence, to_verification
 from src.evidence.known_topology import with_known_edges
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.ranking import rank_suspects
 from src.evidence.topology import build_service_graph
-from src.models.rca import RCAResult, utcnow
+from src.models.rca import RCAResult, RuledOut, RunResult, utcnow
 from src.services import tracing
 
 logger = logging.getLogger("itops.agents.graph")
@@ -142,7 +142,8 @@ async def verify_node(state: DiagnosisState) -> dict:
     with tracing.observe("grounding", as_type="guardrail") as sp:
         report = check_grounding(run, ledger, state["graph"], state["window"], retrieved=ctx.retrievals.ids)
         citations = ctx.retrievals.citations(report.cited_refs)
-        evidence, _ = ledger.resolve(report.grounded_ids)
+        # G6-17: lưu cả evidence mà ruled_out trích (đã qua Verifier), để lý do loại trừ kiểm lại được trên UI.
+        evidence, _ = ledger.resolve(list(dict.fromkeys(report.grounded_ids + report.ruled_out_grounded_ids)))
         if config.model == "mock" and state["investigator_used"] is dg._investigate_stub:
             confidence, reason = "uncertain", "not_implemented"
         else:
@@ -151,6 +152,7 @@ async def verify_node(state: DiagnosisState) -> dict:
         over_budget = run.cost_usd > config.budget_usd
         if over_budget:
             confidence, reason = "uncertain", "budget_exceeded"
+        verification = to_verification(run, report)
         sp.update(
             output={
                 "confidence": confidence,
@@ -158,23 +160,51 @@ async def verify_node(state: DiagnosisState) -> dict:
                 "grounded": len(report.grounded_ids),
                 "grounded_ids": report.grounded_ids[:30],
                 "dropped_ids": report.dropped_ids,
+                "dropped_reasons": report.dropped_reasons,
+                "ruled_out_grounded": len(report.ruled_out_grounded_ids),
+                "ruled_out_dropped_ids": report.ruled_out_dropped_ids,
                 "bad_edges": [f"{c}→{s}" for c, s in report.bad_edges],
+                # G6-17 (chủ đề B): nguồn được tính + kết quả luật, để tab Quá trình chẩn đoán hiện như rca.verification
+                "sources": verification.sources_counted,
+                "path_checked": verification.path_checked,
+                "path_valid": verification.path_valid,
+                "rule_reason": verification.rule_reason,
                 "citations": report.cited_refs,
                 "dropped_refs": report.dropped_refs,
                 "cost_usd": run.cost_usd,
                 "budget_usd": config.budget_usd,
             },
-            level="WARNING" if over_budget or report.dropped_ids or report.dropped_refs else "DEFAULT",
+            level="WARNING" if over_budget or report.dropped_ids or report.ruled_out_dropped_ids or report.dropped_refs
+            else "DEFAULT",
         )
     return {"report": report, "citations": citations, "evidence": evidence,
             "confidence": confidence, "uncertain_reason": reason}
 
 
+def _dropped_note(report: GroundingReport) -> str:
+    """Ghi chú Verifier nối vào summary, tách lý do (G6-17): trước đây ID có thật nhưng ngoài cửa sổ cũng bị ghi là
+    "không có thật"."""
+    note = ""
+    for reason, label in (("missing", "không có trong sổ"), ("out_of_window", "ngoài cửa sổ của incident")):
+        ids = [i for i in report.dropped_ids if report.dropped_reasons.get(i) == reason]
+        if ids:
+            note += f" (Verifier bỏ {len(ids)} evidence {label}: {', '.join(ids[:5])})"
+    if report.ruled_out_dropped_ids:
+        ids = report.ruled_out_dropped_ids
+        note += f" (Verifier bỏ {len(ids)} ID ở lý do loại trừ không kiểm được: {', '.join(ids[:5])})"
+    return note
+
+
+def _grounded_ruled_out(run: RunResult, report: GroundingReport) -> list[RuledOut]:
+    """ruled_out chỉ giữ ID đã qua Verifier (G6-17); `runs[0]` vẫn giữ nguyên câu trả lời gốc của agent."""
+    kept = set(report.ruled_out_grounded_ids)
+    return [r.model_copy(update={"evidence_ids": [i for i in r.evidence_ids if i in kept]}) for r in run.ruled_out]
+
+
 async def finalize_node(state: DiagnosisState) -> dict:
     run, report, confidence, reason = state["run"], state["report"], state["confidence"], state["uncertain_reason"]
     summary = run.summary
-    if report.dropped_ids:
-        summary += f" (Verifier bỏ {len(report.dropped_ids)} evidence không có thật: {', '.join(report.dropped_ids[:5])})"
+    summary += _dropped_note(report)
     if report.dropped_refs:
         summary += (f" (Verifier bỏ {len(report.dropped_refs)} trích dẫn không có trong kết quả tra cứu: "
                     f"{', '.join(report.dropped_refs[:5])})")
@@ -196,7 +226,7 @@ async def finalize_node(state: DiagnosisState) -> dict:
         ranking=run.ranking or _base(state)["ranking"],
         evidence=state["evidence"],
         propagation_path=run.propagation_path,
-        ruled_out=run.ruled_out,
+        ruled_out=_grounded_ruled_out(run, report),
         root_cause=run.root_cause if confidence != "uncertain" else None,
         fault_type=run.fault_type if confidence != "uncertain" else None,
         summary=summary.strip(),
@@ -206,6 +236,7 @@ async def finalize_node(state: DiagnosisState) -> dict:
         no_action=no_action,
         changes=classify_changes(state["ledger"], run, state["top5"], confidence != "uncertain"),
         runs=[run],
+        verification=to_verification(run, report),  # G6-17: chỉ lưu thêm, không đổi quyết định
         cost_usd=run.cost_usd,
     )}
 

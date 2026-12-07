@@ -142,7 +142,7 @@ async def test_happy_path_and_incident_detail(env, clients):
     pid = await pending(env, clients)
     r = await clients["lead1"].post(f"/api/v1/proposals/{pid}/approve", json={"comment": "OK"})
     assert r.status_code == 200 and r.json()["status"] == "executing"
-    assert r.json()["recheck"] == {"policy": "pass", "dry_run": "pass"}
+    assert r.json()["recheck"] == {"policy": "pass", "dry_run": "pass", "reason": None}
 
     r = await clients["sre1"].get(f"/api/v1/proposals/{pid}")
     assert r.json()["status"] == "executed" and r.json()["approver"] == "lead1"

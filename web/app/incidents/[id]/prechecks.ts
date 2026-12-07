@@ -1,6 +1,7 @@
 // Kiểm tra trước khi duyệt (spec F3, D3 = (a), FE-DERIVED): soi lại các luật mà BACKEND sẽ kiểm khi Accept
 // (src/hitl/policy.py: check_action, check_decide) từ trường của Proposal + /auth/me. Chỉ để người duyệt thấy trước;
 // không bao giờ hiển thị "Policy passed" — backend là nơi quyết định (HITL §12.3) và còn chạy lại dry-run lúc thực thi.
+import { countdown, formatDateTime } from "@/components/incident-display";
 import type { Proposal, ProposalAction, User } from "@/lib/types";
 
 export type CheckState = "ok" | "fail" | "unknown";
@@ -78,7 +79,12 @@ export function preChecks(p: Proposal, user: User | null, nowMs: number): PreChe
       id: "expiry",
       label: "Còn hạn duyệt",
       state: Number.isNaN(expires) ? "unknown" : expires > nowMs ? "ok" : "fail",
-      note: Number.isNaN(expires) ? "Không có expires_at" : expires > nowMs ? "Trong 15 phút kể từ khi gửi" : "Đã hết hạn — backend trả 410",
+      // G6-17: giờ hết hạn thật + còn bao lâu, thay câu cố định "Trong 15 phút kể từ khi gửi"
+      note: Number.isNaN(expires)
+        ? "Không có expires_at"
+        : expires > nowMs
+          ? `Hết hạn lúc ${formatDateTime(p.expires_at)} (còn ${countdown(p.expires_at, nowMs)})`
+          : "Đã hết hạn — backend trả 410",
     },
     {
       id: "dry_run",

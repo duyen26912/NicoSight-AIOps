@@ -267,13 +267,17 @@ class DiagnosisPipeline:
                 "pending",
             ):
                 return p, "reused"
-        rationale = f"[{rca.confidence}] root cause {rca.root_cause}"
-        if rca.fault_type:
-            rationale += f" ({rca.fault_type})"
-        rationale += f". {rec.rationale or rca.summary}"
+        # G6-17: rationale chỉ là lý do của hành động (kết luận, độ tin cậy đã hiện riêng trên UI); căn cứ là ID bằng
+        # chứng đã qua Verifier của kết luận (rollout_undo: thay đổi c-N được trích) + lúc chẩn đoán xong.
+        rationale = rec.rationale or rca.summary
+        kept = {e.id for e in rca.evidence}
+        cited = rca.runs[0].evidence_ids if rca.runs else []
+        change = getattr(rec, "change_evidence_id", None)
+        basis = ([change] if change else []) + [i for i in cited if i in kept]
         try:
             created = self.proposals.create(incident_id, body, actor=AGENT_ACTOR, role=None, rationale=rationale,
-                                            expected_from_revision=getattr(rec, "expected_revision", None))
+                                            expected_from_revision=getattr(rec, "expected_revision", None),
+                                            evidence_ids=basis, diagnosed_at=rca.finished_at)
             return created, "created"
         except Exception as e:  # policy chặn (đã ghi audit) / incident đã đóng
             logger.warning("Agent không tạo được đề xuất cho %s: %s", incident_id, e)

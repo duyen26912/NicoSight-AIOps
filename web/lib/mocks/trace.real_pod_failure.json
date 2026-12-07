@@ -1,0 +1,1002 @@
+{
+  "incident_id": "inc-016e3985a6",
+  "generation": 1,
+  "generations": [
+    1
+  ],
+  "status": "done",
+  "started_at": "2026-12-06T15:18:20.783616Z",
+  "finished_at": "2026-12-06T15:18:46.281738Z",
+  "duration_ms": 25498,
+  "cost_usd": 0.002803,
+  "embedding_cost_usd": 1.112e-05,
+  "budget_usd": 1.0,
+  "tokens": 34432,
+  "llm_calls": 3,
+  "tool_calls": 4,
+  "trace_url": "https://jp.cloud.langfuse.com/project/cmwndvxqd0164ad0g2tthmxdt/traces/14c352e6eff265bd67512dd8501e4c32",
+  "storage": "postgres",
+  "steps": [
+    {
+      "seq": 1,
+      "parent_seq": null,
+      "name": "incident",
+      "kind": "chain",
+      "stage": "pipeline",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:20.783616Z",
+      "ended_at": "2026-12-06T15:18:46.281738Z",
+      "duration_ms": 25498,
+      "input": {
+        "alerts": [
+          "PodRestarting"
+        ],
+        "generation": 1,
+        "incident_id": "inc-016e3985a6"
+      },
+      "metadata": {
+        "mode": "live",
+        "split": "live",
+        "alerts": "1",
+        "commit": "b2b1db92436ffb014ef75e339039a98c98bf4054",
+        "release": "sha-b2b1db92436ffb014ef75e339039a98c98bf4054",
+        "generation": "1"
+      },
+      "output": {
+        "why": "đã xác định nguyên nhân, không có thao tác an toàn (no_safe_action)",
+        "outcome": "uncertain",
+        "cost_usd": 0.002814
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 2,
+      "parent_seq": 1,
+      "name": "diagnose",
+      "kind": "agent",
+      "stage": "pipeline",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:20.800501Z",
+      "ended_at": "2026-12-06T15:18:46.057182Z",
+      "duration_ms": 25257,
+      "input": {
+        "alerts": 1,
+        "incident_id": "inc-016e3985a6"
+      },
+      "metadata": {
+        "runs": 1,
+        "model": "gpt-6-luna"
+      },
+      "output": {
+        "ranking": [
+          "recommendationservice",
+          "adservice",
+          "productcatalogservice",
+          "checkoutservice",
+          "frontend"
+        ],
+        "cost_usd": 0.002814,
+        "citations": [
+          "rb-06-pod-failure#trieu-chung",
+          "rb-06-pod-failure#khac-phuc"
+        ],
+        "elapsed_s": 24.957,
+        "confidence": "medium",
+        "fault_type": "pod_failure",
+        "root_cause": "recommendationservice",
+        "propagation_path": [
+          "recommendationservice",
+          "frontend"
+        ],
+        "uncertain_reason": null
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 3,
+      "parent_seq": 2,
+      "name": "topology",
+      "kind": "span",
+      "stage": "evidence",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:20.859046Z",
+      "ended_at": "2026-12-06T15:18:20.866082Z",
+      "duration_ms": 7,
+      "input": {
+        "window": [
+          "2026-12-06T15:08:10.039000+00:00",
+          "2026-12-06T15:18:20.784773+00:00"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "edges": 16,
+        "nodes": 12,
+        "static_edges": 1
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 4,
+      "parent_seq": 2,
+      "name": "ranking",
+      "kind": "span",
+      "stage": "evidence",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:20.867847Z",
+      "ended_at": "2026-12-06T15:18:20.963140Z",
+      "duration_ms": 95,
+      "input": {
+        "k": 5,
+        "alerts": 1
+      },
+      "metadata": null,
+      "output": [
+        {
+          "rank": 1,
+          "score": 6802.0,
+          "service": "recommendationservice",
+          "per_method": {
+            "baro": 6802.0
+          }
+        },
+        {
+          "rank": 2,
+          "score": 15.0,
+          "service": "adservice",
+          "per_method": {
+            "baro": 15.0
+          }
+        },
+        {
+          "rank": 3,
+          "score": 14.9104,
+          "service": "productcatalogservice",
+          "per_method": {
+            "baro": 14.910448
+          }
+        },
+        {
+          "rank": 4,
+          "score": 4.0,
+          "service": "checkoutservice",
+          "per_method": {
+            "baro": 4.0
+          }
+        },
+        {
+          "rank": 5,
+          "score": 2.4224,
+          "service": "frontend",
+          "per_method": {
+            "baro": 2.422434
+          }
+        }
+      ],
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 5,
+      "parent_seq": 2,
+      "name": "investigate",
+      "kind": "chain",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:21.658187Z",
+      "ended_at": "2026-12-06T15:18:45.809730Z",
+      "duration_ms": 24152,
+      "input": null,
+      "metadata": {
+        "run_index": 0,
+        "timeout_s": 150.0
+      },
+      "output": {
+        "tokens": 34432,
+        "ranking": [
+          "recommendationservice",
+          "adservice",
+          "productcatalogservice",
+          "checkoutservice",
+          "frontend"
+        ],
+        "cost_usd": 0.002803,
+        "iterations": 3,
+        "root_cause": "recommendationservice",
+        "tool_calls": 4
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 6,
+      "parent_seq": 5,
+      "name": "collect",
+      "kind": "tool",
+      "stage": "evidence",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:21.659107Z",
+      "ended_at": "2026-12-06T15:18:21.957046Z",
+      "duration_ms": 298,
+      "input": {
+        "suspects": [
+          "recommendationservice",
+          "adservice",
+          "productcatalogservice",
+          "checkoutservice",
+          "frontend"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "notes": [
+          "adservice không phát span (không có tracing): chỉ thấy qua span client của caller."
+        ],
+        "counts": {
+          "logs": 5,
+          "pods": 6,
+          "edges": 0,
+          "traces": 4,
+          "changes": 0,
+          "metrics": 15,
+          "topology": 0,
+          "resources": 21,
+          "fault_hint": 5,
+          "edge_errors": 0
+        },
+        "evidence": 62
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 7,
+      "parent_seq": 5,
+      "name": "rag",
+      "kind": "chain",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:21.957098Z",
+      "ended_at": "2026-12-06T15:18:24.245421Z",
+      "duration_ms": 2288,
+      "input": null,
+      "metadata": {
+        "use_rag": true
+      },
+      "output": {
+        "errors": [],
+        "cost_usd": 1.112e-05,
+        "documents": [
+          "pm-inc-d6139f846d",
+          "rb-06-pod-failure#khac-phuc",
+          "rb-06-pod-failure#trieu-chung",
+          "re1-ob-0018",
+          "re1-ob-0058",
+          "re1-ob-0072",
+          "re2-ss-0079"
+        ]
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 8,
+      "parent_seq": 7,
+      "name": "recall_live_memory",
+      "kind": "retriever",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:22.051102Z",
+      "ended_at": "2026-12-06T15:18:22.058861Z",
+      "duration_ms": 8,
+      "input": {
+        "services": [
+          "recommendationservice",
+          "adservice",
+          "productcatalogservice",
+          "checkoutservice",
+          "frontend"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "rejections": [],
+        "postmortems": [
+          "pm-inc-d6139f846d"
+        ]
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 9,
+      "parent_seq": 7,
+      "name": "search_knowledge",
+      "kind": "retriever",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:22.059428Z",
+      "ended_at": "2026-12-06T15:18:24.025922Z",
+      "duration_ms": 1966,
+      "input": {
+        "k": 3,
+        "query": "## Dấu hiệu ở service gốc\n- latency: bình thường\n- CPU bị throttle: bình thường\n- memory: bình thường\n- memory/limit: bình thường\n- CPU: bình thường\n- lưu lượng: bình thường\n- tỉ lệ lỗi: bình thường\n\n## Service khác bị lệch mạnh nhất\n- không service nào lệch rõ",
+        "sources": [
+          "train_incident"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "hits": [
+          {
+            "id": "re1-ob-0018",
+            "score": 0.9511
+          },
+          {
+            "id": "re2-ss-0079",
+            "score": 0.9395
+          },
+          {
+            "id": "re1-ob-0072",
+            "score": 0.9333
+          }
+        ],
+        "mode": "vector",
+        "cost_usd": 2.1800000000000003e-06,
+        "input_tokens": 109
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 10,
+      "parent_seq": 7,
+      "name": "search_knowledge",
+      "kind": "retriever",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:22.059898Z",
+      "ended_at": "2026-12-06T15:18:23.895298Z",
+      "duration_ms": 1835,
+      "input": {
+        "k": 3,
+        "query": "## Dấu hiệu ở service gốc\n- CPU: bình thường\n- lưu lượng: bình thường\n- CPU bị throttle: bình thường\n- tỉ lệ lỗi: bình thường\n- latency: bình thường\n- memory: bình thường\n- memory/limit: bình thường\n\n## Service khác bị lệch mạnh nhất\n- không service nào lệch rõ",
+        "sources": [
+          "train_incident"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "hits": [
+          {
+            "id": "re2-ss-0079",
+            "score": 0.9525
+          },
+          {
+            "id": "re1-ob-0058",
+            "score": 0.9309
+          },
+          {
+            "id": "re1-ob-0018",
+            "score": 0.9292
+          }
+        ],
+        "mode": "vector",
+        "cost_usd": 2.1800000000000003e-06,
+        "input_tokens": 109
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 11,
+      "parent_seq": 7,
+      "name": "search_knowledge",
+      "kind": "retriever",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:22.060875Z",
+      "ended_at": "2026-12-06T15:18:23.877128Z",
+      "duration_ms": 1816,
+      "input": {
+        "k": 3,
+        "query": "## Dấu hiệu ở service gốc\n- CPU: bình thường\n- memory/limit: bình thường\n- memory: bình thường\n- lưu lượng: bình thường\n- CPU bị throttle: bình thường\n- tỉ lệ lỗi: bình thường\n- latency: bình thường\n\n## Service khác bị lệch mạnh nhất\n- không service nào lệch rõ",
+        "sources": [
+          "train_incident"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "hits": [
+          {
+            "id": "re2-ss-0079",
+            "score": 0.9537
+          },
+          {
+            "id": "re1-ob-0058",
+            "score": 0.9316
+          },
+          {
+            "id": "re1-ob-0018",
+            "score": 0.9306
+          }
+        ],
+        "mode": "vector",
+        "cost_usd": 2.1800000000000003e-06,
+        "input_tokens": 109
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 12,
+      "parent_seq": 7,
+      "name": "search_knowledge",
+      "kind": "retriever",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:22.061523Z",
+      "ended_at": "2026-12-06T15:18:24.119643Z",
+      "duration_ms": 2058,
+      "input": {
+        "k": 3,
+        "query": "## Dấu hiệu ở service gốc\n- lưu lượng: bình thường\n- CPU: bình thường\n- CPU bị throttle: bình thường\n- tỉ lệ lỗi: bình thường\n- latency: bình thường\n- memory: bình thường\n- memory/limit: bình thường\n\n## Service khác bị lệch mạnh nhất\n- không service nào lệch rõ",
+        "sources": [
+          "train_incident"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "hits": [
+          {
+            "id": "re2-ss-0079",
+            "score": 0.9477
+          },
+          {
+            "id": "re1-ob-0058",
+            "score": 0.9405
+          },
+          {
+            "id": "re1-ob-0018",
+            "score": 0.9366
+          }
+        ],
+        "mode": "vector",
+        "cost_usd": 2.1800000000000003e-06,
+        "input_tokens": 109
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 13,
+      "parent_seq": 7,
+      "name": "search_knowledge",
+      "kind": "retriever",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:22.062270Z",
+      "ended_at": "2026-12-06T15:18:24.228123Z",
+      "duration_ms": 2166,
+      "input": {
+        "k": 3,
+        "query": "## Dấu hiệu ở service gốc\n- latency: bình thường\n- lưu lượng: bình thường\n- CPU: bình thường\n- CPU bị throttle: bình thường\n- tỉ lệ lỗi: bình thường\n- memory: bình thường\n- memory/limit: bình thường\n\n## Service khác bị lệch mạnh nhất\n- không service nào lệch rõ",
+        "sources": [
+          "train_incident"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "hits": [
+          {
+            "id": "re1-ob-0018",
+            "score": 0.9597
+          },
+          {
+            "id": "re2-ss-0079",
+            "score": 0.9419
+          },
+          {
+            "id": "re1-ob-0072",
+            "score": 0.9398
+          }
+        ],
+        "mode": "vector",
+        "cost_usd": 2.1800000000000003e-06,
+        "input_tokens": 109
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 14,
+      "parent_seq": 7,
+      "name": "search_knowledge",
+      "kind": "retriever",
+      "stage": "rag",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:22.062631Z",
+      "ended_at": "2026-12-06T15:18:24.244502Z",
+      "duration_ms": 2182,
+      "input": {
+        "k": 2,
+        "query": "Triệu chứng:\n- Alert PodRestarting",
+        "sources": [
+          "runbook"
+        ]
+      },
+      "metadata": null,
+      "output": {
+        "hits": [
+          {
+            "id": "rb-06-pod-failure#trieu-chung",
+            "score": 0.6451
+          },
+          {
+            "id": "rb-06-pod-failure#khac-phuc",
+            "score": 0.6017
+          }
+        ],
+        "mode": "vector",
+        "cost_usd": 2.2e-07,
+        "input_tokens": 11
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 15,
+      "parent_seq": 5,
+      "name": "iteration-1",
+      "kind": "chain",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:24.247080Z",
+      "ended_at": "2026-12-06T15:18:28.297662Z",
+      "duration_ms": 4051,
+      "input": null,
+      "metadata": {
+        "round": 0,
+        "forced": null
+      },
+      "output": {
+        "final": false,
+        "cost_usd": 0.001141,
+        "tool_calls": [
+          "get_resources",
+          "get_pod_status",
+          "get_recent_changes",
+          "get_edge_errors"
+        ]
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 16,
+      "parent_seq": 15,
+      "name": "llm",
+      "kind": "generation",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:24.247490Z",
+      "ended_at": "2026-12-06T15:18:28.297325Z",
+      "duration_ms": 4050,
+      "input": {
+        "messages": 2
+      },
+      "metadata": {
+        "call": 1,
+        "backend_cost_usd": 0.0011413000000000003
+      },
+      "output": "{\"tool_calls\":[{\"name\":\"get_resources\",\"args\":{\"service\":\"recommendationservice\",\"start\":\"2026-12-06T15:08:10Z\",\"end\":\"2026-12-06T15:18:20Z\"}},{\"name\":\"get_pod_status\",\"args\":{\"service\":\"recommendationservice\"}},{\"name\":\"get_recent_changes\",\"args\":{\"service\":\"recommendationservice\",\"start\":\"2026-12-06T15:08:10Z\",\"end\":\"2026-12-06T15:18:20Z\"}},{\"name\":\"get_edge_errors\",\"args\":{\"service\":\"frontend\",\"start\":\"2026-12-06T15:08:10Z\",\"end\":\"2026-12-06T15:18:20Z\"}}],\"thought\":\"Cần xác định restart của recommendationservice có dấu hiệu tài nguyên/pod/change nào, đồng thời kiểm tra cạnh frontend→recommendationservice để nối lỗi caller với nghi phạm gốc.\"}",
+      "model": "gpt-6-luna",
+      "tokens": 10097,
+      "cost_usd": 0.0011413000000000003
+    },
+    {
+      "seq": 17,
+      "parent_seq": 5,
+      "name": "tool:get_resources",
+      "kind": "tool",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:28.297684Z",
+      "ended_at": "2026-12-06T15:18:28.325803Z",
+      "duration_ms": 28,
+      "input": {
+        "end": "2026-12-06T15:18:20Z",
+        "start": "2026-12-06T15:08:10Z",
+        "service": "recommendationservice"
+      },
+      "metadata": {
+        "round": 1
+      },
+      "output": {
+        "ok": true,
+        "args": {
+          "end": "2026-12-06T15:18:20Z",
+          "start": "2026-12-06T15:08:10Z",
+          "service": "recommendationservice"
+        },
+        "tool": "get_resources",
+        "error": null,
+        "references": [],
+        "evidence_ids": [
+          "m-38",
+          "m-39",
+          "m-40",
+          "m-41",
+          "m-42"
+        ]
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 18,
+      "parent_seq": 5,
+      "name": "tool:get_pod_status",
+      "kind": "tool",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:28.325858Z",
+      "ended_at": "2026-12-06T15:18:28.332904Z",
+      "duration_ms": 7,
+      "input": {
+        "service": "recommendationservice"
+      },
+      "metadata": {
+        "round": 1
+      },
+      "output": {
+        "ok": true,
+        "args": {
+          "service": "recommendationservice"
+        },
+        "tool": "get_pod_status",
+        "error": null,
+        "references": [],
+        "evidence_ids": [
+          "l-12"
+        ]
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 19,
+      "parent_seq": 5,
+      "name": "tool:get_recent_changes",
+      "kind": "tool",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:28.332942Z",
+      "ended_at": "2026-12-06T15:18:28.337060Z",
+      "duration_ms": 4,
+      "input": {
+        "end": "2026-12-06T15:18:20Z",
+        "start": "2026-12-06T15:08:10Z",
+        "service": "recommendationservice"
+      },
+      "metadata": {
+        "round": 1
+      },
+      "output": {
+        "ok": true,
+        "args": {
+          "end": "2026-12-06T15:18:20Z",
+          "start": "2026-12-06T15:08:10Z",
+          "service": "recommendationservice"
+        },
+        "tool": "get_recent_changes",
+        "error": null,
+        "references": [],
+        "evidence_ids": []
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 20,
+      "parent_seq": 5,
+      "name": "tool:get_edge_errors",
+      "kind": "tool",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:28.337083Z",
+      "ended_at": "2026-12-06T15:18:28.376702Z",
+      "duration_ms": 40,
+      "input": {
+        "end": "2026-12-06T15:18:20Z",
+        "start": "2026-12-06T15:08:10Z",
+        "service": "frontend"
+      },
+      "metadata": {
+        "round": 1
+      },
+      "output": {
+        "ok": true,
+        "args": {
+          "end": "2026-12-06T15:18:20Z",
+          "start": "2026-12-06T15:08:10Z",
+          "service": "frontend"
+        },
+        "tool": "get_edge_errors",
+        "error": null,
+        "references": [],
+        "evidence_ids": []
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 21,
+      "parent_seq": 5,
+      "name": "iteration-2",
+      "kind": "chain",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:28.376859Z",
+      "ended_at": "2026-12-06T15:18:38.101572Z",
+      "duration_ms": 9725,
+      "input": null,
+      "metadata": {
+        "round": 1,
+        "forced": null
+      },
+      "output": {
+        "final": true,
+        "cost_usd": 0.002048,
+        "tool_calls": []
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 22,
+      "parent_seq": 21,
+      "name": "llm",
+      "kind": "generation",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:28.377372Z",
+      "ended_at": "2026-12-06T15:18:38.101049Z",
+      "duration_ms": 9724,
+      "input": {
+        "messages": 4
+      },
+      "metadata": {
+        "call": 2,
+        "backend_cost_usd": 0.00090645
+      },
+      "output": "{\n  \"ranking\": [\"recommendationservice\", \"frontend\", \"productcatalogservice\", \"adservice\", \"checkoutservice\"],\n  \"root_cause\": \"recommendationservice\",\n  \"fault_type\": \"pod_failure\",\n  \"propagation_path\": [\"recommendationservice\", \"frontend\"],\n  \"evidence_ids\": [\"m-6\", \"m-42\", \"l-1\", \"l-12\", \"l-11\", \"t-4\"],\n  \"ruled_out\": [\n    {\n      \"service\": \"adservice\",\n      \"reason\": \"Chỉ số lỗi, độ trễ, lưu lượng và tài nguyên bình thường; pod sẵn sàng, không restart hay có log lỗi.\",\n      \"evidence_ids\": [\"m-7\", \"m-8\", \"m-9\", \"m-22\", \"m-24\", \"l-3\", \"l-4\"]\n    },\n    {\n      \"service\": \"productcatalogservice\",\n      \"reason\": \"Lỗi, độ trễ và tài nguyên bình thường; các pod sẵn sàng và trace không có span lỗi.\",\n      \"evidence_ids\": [\"m-16\", \"m-17\", \"m-34\", \"m-36\", \"l-5\", \"l-6\", \"t-2\"]\n    },\n    {\n      \"service\": \"checkoutservice\",\n      \"reason\": \"Không có lỗi hay bất thường tài nguyên; pod sẵn sàng và trace không có span lỗi.\",\n      \"evidence_ids\": [\"m-10\", \"m-11\", \"m-26\", \"m-28\", \"l-8\", \"l-9\", \"t-3\"]\n    },\n    {\n      \"service\": \"frontend\",\n      \"reason\": \"Có log lỗi và trace lỗi nhưng không có bằng chứng frontend tự hỏng; CPU, memory và latency gần nền. Cạnh frontend→recommendationservice cũng không được ghi nhận bất thường trong kết quả kiểm tra.\",\n      \"evidence_ids\": [\"m-13\", \"m-14\", \"m-30\", \"m-32\", \"l-10\", \"l-11\", \"t-4\"]\n    }\n  ],\n  \"summary\": \"recommendationservice là nghi phạm gốc: service có restart, pod không Ready và sau đó vào CrashLoopBackOff với lý do kết thúc Error; CPU và memory không cho thấy dấu hiệu quá tải hoặc OOM. Các log lỗi và trace lỗi ở frontend phù hợp với vai trò caller trên đường recommendationservice→frontend, nhưng chưa chứng minh frontend là nguồn gốc. Chưa có bằng chứng xác định nguyên nhân khiến tiến trình recommendationservice thoát.\",\n  \"references\": [\"rb-06-pod-failure#trieu-chung\", \"rb-06-pod-failure#khac-phuc\"],\n  \"recommendation\": null,\n  \"no_action\": {\n    \"reason\": \"no_safe_action\",\n    \"explanation\": \"Pod đang CrashLoopBackOff với lý do Error nhưng chưa rõ nguyên nhân thoát. Restart hoặc xoá pod có thể chỉ tạo lại vòng crash, còn scale chỉ giảm tác động chứ không sửa nguyên nhân gốc.\",\n    \"suggested_steps\": [\n      \"Kiểm tra log của container trước lần restart và sự kiện pod để xác định lý do tiến trình thoát.\",\n      \"Đối chiếu cấu hình và image hiện tại với revision đã biết hoạt động tốt.\",\n      \"Nếu tìm thấy thay đổi gây lỗi, đề xuất hoàn tác thay đổi đó qua quy trình duyệt.\"\n    ],\n    \"handoff\": \"team application / recommendationservice\"\n  }\n}",
+      "model": "gpt-6-luna",
+      "tokens": 11937,
+      "cost_usd": 0.00090645
+    },
+    {
+      "seq": 23,
+      "parent_seq": 5,
+      "name": "checklist",
+      "kind": "guardrail",
+      "stage": "investigate",
+      "status": "warning",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:38.102017Z",
+      "ended_at": "2026-12-06T15:18:38.102754Z",
+      "duration_ms": 1,
+      "input": {
+        "round": 1
+      },
+      "metadata": null,
+      "output": {
+        "items": {
+          "sources": [
+            "logs",
+            "metrics",
+            "traces"
+          ],
+          "suspects": [
+            "recommendationservice",
+            "adservice",
+            "productcatalogservice",
+            "checkoutservice",
+            "frontend"
+          ],
+          "bad_edges": [],
+          "path_valid": true,
+          "root_cause": "recommendationservice",
+          "sources_ok": true,
+          "dropped_ids": [
+            "l-12"
+          ],
+          "unconsidered": []
+        },
+        "forced": null,
+        "missing": [
+          "ID không có trong sổ hoặc ngoài cửa sổ: l-12"
+        ],
+        "accepted": false
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 24,
+      "parent_seq": 5,
+      "name": "iteration-3",
+      "kind": "chain",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:38.102779Z",
+      "ended_at": "2026-12-06T15:18:45.808440Z",
+      "duration_ms": 7706,
+      "input": null,
+      "metadata": {
+        "round": 1,
+        "forced": null
+      },
+      "output": {
+        "final": true,
+        "cost_usd": 0.002803,
+        "tool_calls": []
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 25,
+      "parent_seq": 24,
+      "name": "llm",
+      "kind": "generation",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:38.103076Z",
+      "ended_at": "2026-12-06T15:18:45.808076Z",
+      "duration_ms": 7705,
+      "input": {
+        "messages": 6
+      },
+      "metadata": {
+        "call": 3,
+        "backend_cost_usd": 0.00075565
+      },
+      "output": "{\n  \"ranking\": [\"recommendationservice\", \"adservice\", \"productcatalogservice\", \"checkoutservice\", \"frontend\"],\n  \"root_cause\": \"recommendationservice\",\n  \"fault_type\": \"pod_failure\",\n  \"propagation_path\": [\"recommendationservice\", \"frontend\"],\n  \"evidence_ids\": [\"m-6\", \"m-42\", \"l-1\", \"l-11\", \"t-4\"],\n  \"ruled_out\": [\n    {\n      \"service\": \"adservice\",\n      \"reason\": \"Tỉ lệ lỗi, độ trễ, lưu lượng và tài nguyên đều ở mức nền; pod ready, không restart hoặc có log lỗi.\",\n      \"evidence_ids\": [\"m-7\", \"m-8\", \"m-9\", \"m-22\", \"m-24\", \"l-3\", \"l-4\"]\n    },\n    {\n      \"service\": \"productcatalogservice\",\n      \"reason\": \"Tỉ lệ lỗi, độ trễ và tài nguyên bình thường; các pod ready, trace không có span lỗi.\",\n      \"evidence_ids\": [\"m-16\", \"m-17\", \"m-34\", \"m-36\", \"l-5\", \"l-6\", \"t-2\"]\n    },\n    {\n      \"service\": \"checkoutservice\",\n      \"reason\": \"Tỉ lệ lỗi, độ trễ và tài nguyên bình thường; pod ready, không có log hoặc span lỗi.\",\n      \"evidence_ids\": [\"m-10\", \"m-11\", \"m-26\", \"m-28\", \"l-8\", \"l-9\", \"t-3\"]\n    },\n    {\n      \"service\": \"frontend\",\n      \"reason\": \"Có log và trace lỗi, nhưng latency, CPU và memory gần nền; phù hợp hơn với triệu chứng ở caller. Không có bằng chứng trực tiếp rằng frontend là nguồn gốc.\",\n      \"evidence_ids\": [\"m-13\", \"m-14\", \"m-30\", \"m-32\", \"l-11\", \"t-4\"]\n    }\n  ],\n  \"summary\": \"recommendationservice là gốc khả dĩ nhất: có alert restart và pod được ghi nhận không Ready, container kết thúc với lý do Error. CPU và memory giảm chứ không cho thấy quá tải; frontend có log và trace lỗi nhưng là caller trực tiếp theo topology. Bằng chứng hiện có xác nhận lỗi pod/tiến trình nhưng chưa xác định nguyên nhân khiến container thoát.\",\n  \"references\": [\"rb-06-pod-failure#trieu-chung\", \"rb-06-pod-failure#khac-phuc\"],\n  \"recommendation\": null,\n  \"no_action\": {\n    \"reason\": \"no_safe_action\",\n    \"explanation\": \"Pod đã kết thúc với lý do Error nhưng chưa rõ nguyên nhân, và bằng chứng hợp lệ hiện có chưa xác nhận trạng thái CrashLoopBackOff hay pod còn kẹt. Restart hoặc xoá pod có thể chỉ lặp lại lỗi; scale không sửa nguyên nhân chưa biết.\",\n    \"suggested_steps\": [\n      \"Kiểm tra log container trước lần restart và sự kiện pod để tìm nguyên nhân thoát.\",\n      \"Đối chiếu image và cấu hình hiện tại của recommendationservice với bản đã biết hoạt động tốt.\",\n      \"Nếu xác định được thay đổi gây lỗi, đề xuất hoàn tác qua quy trình duyệt.\"\n    ],\n    \"handoff\": \"team application / recommendationservice\"\n  }\n}",
+      "model": "gpt-6-luna",
+      "tokens": 12398,
+      "cost_usd": 0.00075565
+    },
+    {
+      "seq": 26,
+      "parent_seq": 5,
+      "name": "checklist",
+      "kind": "guardrail",
+      "stage": "investigate",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:45.808797Z",
+      "ended_at": "2026-12-06T15:18:45.809378Z",
+      "duration_ms": 1,
+      "input": {
+        "round": 1
+      },
+      "metadata": null,
+      "output": {
+        "items": {
+          "sources": [
+            "logs",
+            "metrics",
+            "traces"
+          ],
+          "suspects": [
+            "recommendationservice",
+            "adservice",
+            "productcatalogservice",
+            "checkoutservice",
+            "frontend"
+          ],
+          "bad_edges": [],
+          "path_valid": true,
+          "root_cause": "recommendationservice",
+          "sources_ok": true,
+          "dropped_ids": [],
+          "unconsidered": []
+        },
+        "forced": null,
+        "missing": [],
+        "accepted": true
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    },
+    {
+      "seq": 27,
+      "parent_seq": 2,
+      "name": "grounding",
+      "kind": "guardrail",
+      "stage": "verify",
+      "status": "ok",
+      "status_message": null,
+      "started_at": "2026-12-06T15:18:45.811948Z",
+      "ended_at": "2026-12-06T15:18:45.812523Z",
+      "duration_ms": 1,
+      "input": null,
+      "metadata": null,
+      "output": {
+        "cost_usd": 0.002814,
+        "grounded": 5,
+        "bad_edges": [],
+        "citations": [
+          "rb-06-pod-failure#trieu-chung",
+          "rb-06-pod-failure#khac-phuc"
+        ],
+        "budget_usd": 1.0,
+        "confidence": "medium",
+        "dropped_ids": [],
+        "dropped_refs": [],
+        "grounded_ids": [
+          "m-6",
+          "m-42",
+          "l-1",
+          "l-11",
+          "t-4"
+        ],
+        "uncertain_reason": null
+      },
+      "model": null,
+      "tokens": 0,
+      "cost_usd": 0.0
+    }
+  ]
+}

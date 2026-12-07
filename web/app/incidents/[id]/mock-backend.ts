@@ -103,14 +103,15 @@ export function mockGetIncident(id: string): IncidentDetail {
 /** GET /incidents/{id}/trace (G5-31): mock chỉ có trace của incident chờ duyệt; incident khác trả trace rỗng. */
 export function mockGetIncidentTrace(id: string, generation?: number): AgentTrace {
   if (!store.get(id)) throw new ApiError(404, "NOT_FOUND", "incident không tồn tại");
-  const { done, empty } = mocks.trace;
+  const { done: pending, empty } = mocks.trace;
+  const done = mocks.traceById[id] ?? pending; // G6-17: trace riêng theo incident
   const known = done.incident_id === id && (generation === undefined || done.generations.includes(generation));
   return clone(known ? done : { ...empty, incident_id: id });
 }
 
 export function mockGetIncidentContext(id: string): IncidentContext {
   if (!store.get(id)) throw new ApiError(404, "NOT_FOUND", "incident không tồn tại");
-  return { ...clone(mocks.incidentContext), incident_id: id };
+  return { ...clone(mocks.contextById[id] ?? mocks.incidentContext), incident_id: id };
 }
 
 export function mockCreateProposal(incidentId: string, body: ProposalCreate): Proposal {
