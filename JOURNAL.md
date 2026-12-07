@@ -129,6 +129,19 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **07/12 — G6-17 phần 3, đề xuất: người duyệt thấy số liệu kèm thời điểm và căn cứ (không đổi luật HITL):**
+  - Vấn đề: lúc duyệt scale luôn hiện "? → N" (`previous_replicas` chỉ ghi lúc thực thi); dry-run và blast radius không
+    biết của lúc nào (gửi duyệt dùng lại kết quả lúc tạo); recheck policy lỗi ghi cả `dry_run="fail"` dù dry-run chưa
+    chạy, executor từ chối ghi `policy="fail"` mà lý do chỉ nằm trong audit; `rollout_undo` không trỏ về thay đổi c-N
+    làm căn cứ; rationale `"[medium] root cause X (mem). …"` lặp kết luận; đề xuất dùng lại sau chẩn đoán lại không báo.
+  - Làm: `Proposal.current_replicas` (đọc Deployment lúc tạo, kế hoạch rollback có số), `evidence_ids` (bằng chứng đã
+    qua Verifier của kết luận; undo: `Recommendation.change_evidence_id` do code điền), `diagnosed_at`;
+    `DryRunResult.at/phase` (create / recheck); `BlastRadius.computed_at`, tính lại khi gửi duyệt (lỗi → giữ bản cũ);
+    `Recheck.reason`, `CheckOutcome` thêm `not_run`. Đọc Deployment lỗi → blast radius vẫn None như S123.
+  - Web: tab Đề xuất + NicoSight hiện "N → M (đọc lúc tạo)", "dry-run lúc tạo / kiểm lại · x phút trước", "Tính lúc",
+    chip căn cứ, revision + diff + ghi chú lệnh undo gần đúng, "Vì sao dừng", cảnh báo đề xuất từ lần chẩn đoán cũ,
+    hạn duyệt thật; bỏ "namespace boutique" hard-code. Chưa làm: endpoint trả kết quả policy từ backend cho precheck
+    (FE vẫn soi lại, test contract giữ đồng bộ allowlist).
 - **07/12 — G6-17 phần A, luật "≥ 2 nguồn" chỉ đếm quan sát thật; Verifier kiểm cả ID của `ruled_out` (đổi agent,
   trước freeze 09/12):**
   - Vấn đề (rà trang incident trên `inc-016e3985a6`): Verifier tính cả alert (`read_alerts` ghi nguồn `metrics`), dòng
@@ -148,6 +161,12 @@
   - Rủi ro: kết luận dựa vào alert / xếp hạng / quan sát bình thường thành uncertain → `root_cause` = None → mất điểm
     service + fault. Dev regression chạy lại sau (Hiếu quyết định 07/12: chưa chạy), so với `g6-14-dev`
     (service + fault 0.700, AC@1 0.967, grounding 1.000).
+  - Kết quả Dev (`eval/results/g6-17-dev/`): service + fault 0.633 (−2 case), AC@1 service 0.967, grounding 1.000,
+    path hợp lệ 0.967, uncertain 2/30, 0.128 USD. Hai case uncertain (0079 currency socket, 0082 email disk) trước đây
+    đúng nhờ đếm sai nguồn: chỉ có metrics, nguồn thứ 2 là gợi ý thống kê, log "không có dòng lỗi" hoặc trace của
+    service ngoài đường lan truyền. 0043 và 0058 đổi kết quả do biến động của LLM, không liên quan luật. ID trong
+    `ruled_out` 100% có thật. Hiếu quyết định 07/12: giữ luật A (Uncertain khi chỉ có 1 nguồn quan sát là đúng PRD),
+    không nới thành "metrics tài nguyên + golden = 2 nguồn".
 - **07/12 — G6-12, lịch sử chat trợ lý AI lưu lâu dài trong Postgres, gắn với người hỏi (PRD v2.38, chốt 06/12):**
   - Vấn đề: ngữ cảnh chat nằm trong RAM (`BoundedMemorySaver`, `thread_id` = `session_id` client gửi), mất khi backend
     restart (mỗi lần deploy), khi bỏ quá 120 phút hoặc vượt 500 session, mà không báo gì. Lịch sử hiển thị chỉ ở
