@@ -52,9 +52,10 @@ import {
   type ToolLink,
 } from "@/lib/monitoring-links";
 import { useMonitoringUrls } from "@/lib/monitoring-settings";
-import type { Alert, Evidence, EvidenceSource, IncidentDetail, RuledOut } from "@/lib/types";
+import type { Alert, ChangeNote, Evidence, EvidenceSource, IncidentDetail, RuledOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
+import { CHANGE_RELATION_LABEL, changesWithoutEvidence } from "./evidence-refs";
 import { evidenceAnchor } from "./overview";
 import { buildTimeline, TIMELINE_CATEGORY_LABEL, type TimelineCategory, type TimelineRow } from "./timeline";
 
@@ -212,7 +213,7 @@ function refEntries(ref: Record<string, unknown>): [string, string][] {
  * Không có phần tử nào rộng hơn card (min-w-0 + truncate / wrap) → không sinh thanh cuộn ngang.
  * Bấm bất kỳ đâu trên card hoặc nút "Xem chi tiết" đều mở drawer; nút là điểm truy cập bằng bàn phím.
  */
-function EvidenceCard({ ev, onOpen }: { ev: Evidence; onOpen: (ev: Evidence) => void }) {
+function EvidenceCard({ ev, onOpen, note }: { ev: Evidence; onOpen: (ev: Evidence) => void; note?: ChangeNote }) {
   const meta = refEntries(ev.ref)
     .filter(([k]) => k !== "query") // PromQL dài: xem trong drawer (Tham chiếu dữ liệu)
     .map(([k, v]) => `${k}=${v}`)
@@ -228,6 +229,7 @@ function EvidenceCard({ ev, onOpen }: { ev: Evidence; onOpen: (ev: Evidence) => 
           <span className="min-w-0 truncate font-mono text-muted-foreground" title={ev.service ?? undefined}>
             {ev.service ?? "—"}
           </span>
+          {note ? <ChangeRelationBadge note={note} /> : null}
         </div>
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <ClockIcon className="size-3.5 shrink-0" aria-hidden />
@@ -283,6 +285,61 @@ function EvidenceColumn({
       ) : (
         <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">Không có bằng chứng {EVIDENCE_SOURCE_LABEL[source].toLowerCase()}.</p>
       )}
+    </section>
+  );
+}
+
+/** Quan hệ của thay đổi với kết luận (code phân loại, `rca.changes`) + agent có trích không. */
+function ChangeRelationBadge({ note }: { note: ChangeNote }) {
+  return (
+    <span className="ml-auto shrink-0 rounded-md bg-muted px-1.5 py-0.5 text-muted-foreground">
+      {CHANGE_RELATION_LABEL[note.relation]}
+      {note.cited ? " · agent trích" : ""}
+    </span>
+  );
+}
+
+/** Thay đổi chỉ có trong `rca.changes` (không có evidence `changes` cùng id): card chỉ xem, giữ anchor cho chip c-N. */
+function ChangeNoteCard({ note }: { note: ChangeNote }) {
+  return (
+    <div role="listitem" id={evidenceAnchor(note.evidence_id)} className="min-w-0 scroll-mt-24 rounded-lg transition-shadow">
+      <div className="flex h-full w-full min-w-0 flex-col gap-2 overflow-hidden rounded-lg border bg-card p-3">
+        <div className="flex w-full min-w-0 items-center gap-2 text-xs">
+          <code className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">{note.evidence_id}</code>
+          <span className="min-w-0 truncate font-mono text-muted-foreground">{note.service ?? "—"}</span>
+          <ChangeRelationBadge note={note} />
+        </div>
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <ClockIcon className="size-3.5 shrink-0" aria-hidden />
+          <span className="tabular-nums">{note.at ? formatDateTime(note.at) : "—"}</span>
+        </p>
+        <p className="text-sm leading-relaxed wrap-break-word whitespace-normal text-foreground">{note.text || "—"}</p>
+        {note.source ? <p className="mt-auto border-t pt-2 font-mono text-xs text-muted-foreground">source={note.source}</p> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Nhóm "Thay đổi" (G6-17): evidence nguồn `changes` (trước đây được đếm ở badge tab nhưng không hiện) + thay đổi trong
+ * `rca.changes` chưa thành evidence. Gồm cả thay đổi "không liên quan": đó là căn cứ để loại giả thuyết deploy / cấu hình.
+ */
+function ChangesColumn({ items, notes, onOpen }: { items: Evidence[]; notes: ChangeNote[]; onOpen: (ev: Evidence) => void }) {
+  const noteOf = new Map(notes.map((n) => [n.evidence_id, n]));
+  const extra = changesWithoutEvidence({ evidence: items, changes: notes });
+  return (
+    <section role="list" className="min-w-0 space-y-3">
+      <SectionTitle hint="Deploy, đổi cấu hình, restart… trong cửa sổ chẩn đoán">
+        {EVIDENCE_SOURCE_LABEL.changes} ({items.length + extra.length})
+      </SectionTitle>
+      <div className="grid grid-cols-1 gap-x-4 gap-y-3 @2xl:grid-cols-[repeat(3,minmax(0,1fr))]">
+        {items.map((ev) => (
+          <EvidenceCard key={ev.id} ev={ev} onOpen={onOpen} note={noteOf.get(ev.id)} />
+        ))}
+        {extra.map((n) => (
+          <ChangeNoteCard key={n.evidence_id} note={n} />
+        ))}
+      </div>
     </section>
   );
 }
@@ -641,13 +698,22 @@ function EvidenceDrawer({ ev, ruledOut, onClose }: { ev: Evidence | null; ruledO
   );
 }
 
-export function EvidenceGrid({ evidence, ruledOut = [] }: { evidence: Evidence[]; ruledOut?: RuledOut[] }) {
+export function EvidenceGrid({
+  evidence,
+  ruledOut = [],
+  changes = [],
+}: {
+  evidence: Evidence[];
+  ruledOut?: RuledOut[];
+  changes?: ChangeNote[];
+}) {
   const [selected, setSelected] = useState<Evidence | null>(null);
-  if (!evidence.length) {
+  if (!evidence.length && !changes.length) {
     return <EmptyState icon={FileSearchIcon}>Chưa có bằng chứng (chẩn đoán chưa chạy hoặc không tìm được bằng chứng).</EmptyState>;
   }
   const bySource = (s: EvidenceSource) => evidence.filter((e) => e.source === s);
   const topology = bySource("topology");
+  const changed = bySource("changes");
   const rows = Math.max(1, ...MAIN_SOURCES.map((s) => bySource(s).length));
   // 3 cột BẰNG NHAU (repeat(3, minmax(0, 1fr)) = 33,33% mỗi cột, không cột nào giãn theo nội dung);
   // Theo bề rộng card Tabs (@container), không theo màn hình. overflow-x-hidden: chặn cuộn ngang do nội dung dài.
@@ -667,6 +733,7 @@ export function EvidenceGrid({ evidence, ruledOut = [] }: { evidence: Evidence[]
           <EvidenceColumn source="topology" items={topology} rows={topology.length} onOpen={setSelected} />
         </div>
       ) : null}
+      {changed.length || changes.length ? <ChangesColumn items={changed} notes={changes} onOpen={setSelected} /> : null}
       <EvidenceDrawer ev={selected} ruledOut={ruledOut} onClose={() => setSelected(null)} />
     </div>
   );

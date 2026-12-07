@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 
 import type { DetailTab } from "./detail-view";
 import { SectionTitle } from "./evidence-cards";
+import { EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { contextVersion, useIncidentTrace } from "./hooks";
 import {
   alertGroup,
@@ -249,7 +250,9 @@ function ToolRow({ step }: { step: AgentStep }) {
       ) : step.status !== "running" ? (
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-muted-foreground">Bằng chứng thu được:</span>
-          <Ids ids={[...result.evidenceIds, ...result.references]} />
+          {/* Id bằng chứng bấm được (G6-17); id tool thu mà không được giữ thì mờ, không gạch. Tài liệu RAG giữ chữ. */}
+          {result.evidenceIds.length ? <EvidenceRefs ids={result.evidenceIds} missing="muted" /> : null}
+          {result.references.length || !result.evidenceIds.length ? <Ids ids={result.references} /> : null}
         </div>
       ) : null}
       <Payload label="Xem chi tiết" value={step.output} />
@@ -328,7 +331,9 @@ function ChecklistCard({ checklist, round, attempt }: { checklist: Checklist; ro
               />
               <span className="min-w-0">
                 {item.label}
-                <span className="block text-xs text-muted-foreground wrap-break-word">{item.detail}</span>
+                <span className="block text-xs text-muted-foreground wrap-break-word">
+                  <EvidenceText text={item.detail} />
+                </span>
               </span>
             </li>
           );
@@ -341,7 +346,7 @@ function ChecklistCard({ checklist, round, attempt }: { checklist: Checklist; ro
         <ul className="mt-2 list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
           {checklist.missing.map((m) => (
             <li key={m} className="wrap-break-word">
-              {m}
+              <EvidenceText text={m} />
             </li>
           ))}
         </ul>
@@ -454,10 +459,10 @@ function VerifyStage({ steps, onTab }: { steps: AgentStep[]; onTab: (t: DetailTa
             {s.status === "running" ? null : (
               <dl className="divide-y rounded-lg border">
                 <VerdictRow label="Bằng chứng được giữ">
-                  <Ids ids={v.grounded} />
+                  <EvidenceRefs ids={v.grounded} missing="muted" empty={<Ids ids={[]} />} />
                 </VerdictRow>
                 <VerdictRow label="Bằng chứng bị loại" reason="ID không có trong sổ bằng chứng">
-                  <Ids ids={v.droppedIds} />
+                  <EvidenceRefs ids={v.droppedIds} empty={<Ids ids={[]} />} />
                 </VerdictRow>
                 <VerdictRow label="Cạnh lan truyền bị loại" reason="Không có trong topology">
                   <Ids ids={v.badEdges} />

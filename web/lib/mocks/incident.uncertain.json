@@ -109,7 +109,32 @@
     "recommendation": null,
     "no_action": null,
     "changes": [],
-    "runs": [],
+    "runs": [
+      {
+        "ranking": [
+          "currencyservice",
+          "frontend",
+          "checkoutservice"
+        ],
+        "root_cause": "currencyservice",
+        "fault_type": "cpu",
+        "propagation_path": [
+          "currencyservice",
+          "frontend"
+        ],
+        "evidence_ids": [
+          "m-1"
+        ],
+        "ruled_out": [],
+        "summary": "currencyservice CPU throttled [m-1]; chưa có nguồn thứ hai.",
+        "references": [],
+        "recommendation": null,
+        "no_action": null,
+        "cost_usd": 0.06,
+        "tokens": 12000,
+        "iterations": 2
+      }
+    ],
     "cost_usd": 0.06,
     "elapsed_s": 95.4,
     "model": "gpt-6-luna",

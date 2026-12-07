@@ -10,6 +10,9 @@
 // Chi tiết kỹ thuật (lệnh, dry-run, top-5, bằng chứng…) vẫn ở các tab bên dưới. Dữ liệu: progress.ts (thuần, có test).
 // Nút Duyệt / Gửi duyệt là ProposalButtons của card Đề xuất (cùng hộp thoại, cùng API; backend vẫn chặn sai vai trò).
 // Màu: màu chủ đạo (primary, đổi ở Cài đặt) cho tiến trình / nhấn mạnh; success / warning / critical chỉ cho trạng thái.
+// G6-17: id bằng chứng trong kết luận bấm được; hiện dry_run.output, phạm vi ảnh hưởng đủ cơ sở ở bước Duyệt,
+// execution_output + giờ xong của Executor, no_action đủ lý do / bước / nguồn, Không chắc kèm summary + Langfuse, lỗi
+// Prometheus thay cho dòng trước → sau, chi tiết alert ở bước Phát hiện.
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -18,6 +21,7 @@ import {
   CircleCheckIcon,
   CircleHelpIcon,
   ClipboardListIcon,
+  ExternalLinkIcon,
   FileSearchIcon,
   ListOrderedIcon,
   LoaderCircleIcon,
@@ -33,14 +37,26 @@ import { useState, type ReactNode, type Ref } from "react";
 import { AskBar } from "@/components/ask-bar";
 import { ReviewStatusBadge, SeverityBadge } from "@/components/incident-badges";
 import { CommandBox } from "@/components/command-box";
-import { actionSentence, countdown, describeAction, formatDateTime, kubectlCommand, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
+import {
+  ALERT_SOURCE_LABEL,
+  actionSentence,
+  countdown,
+  describeAction,
+  formatDateTime,
+  kubectlCommand,
+  UNCERTAIN_REASON_LABEL,
+} from "@/components/incident-display";
+import { errorMessage } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { ApiError } from "@/lib/api";
 import type { IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { BlastRadiusView } from "./blast-radius";
 import type { DetailTab } from "./detail-view";
+import { EvidenceRefs, EvidenceText } from "./evidence-ref";
+import { firstRun, uncertainLean } from "./evidence-refs";
 import { useNow } from "./hooks";
 import { chatChips } from "./overview";
 import { reviewStatusOf } from "./postmortem";
@@ -50,6 +66,7 @@ import {
   humanOverride,
   incidentProgress,
   OUTCOME_LABEL,
+  prometheusGap,
   recoveries,
   STATE_LABEL,
   type IncidentProgress,
@@ -59,6 +76,7 @@ import {
   type ProgressStepState,
 } from "./progress";
 import { ActionError, ProposalButtons, useProposalAction } from "./proposal-panel";
+import { NoActionBox } from "./rca-panel";
 
 const CARD = "rounded-2xl border bg-card p-5 shadow-sm";
 
@@ -353,9 +371,35 @@ function ConfidenceMeter({ confidence }: { confidence: keyof typeof CONF_LEVEL }
   );
 }
 
+/** Link các bước agent trên Langfuse (chỉ https, ẩn khi tracing tắt). */
+function LangfuseLink({ url }: { url: string | null }) {
+  if (!url?.startsWith("https://")) return null;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm text-link">
+      Mở trên Langfuse
+      <ExternalLinkIcon className="size-3.5" aria-hidden />
+    </a>
+  );
+}
+
+/** Bằng chứng agent trích cho kết luận (runs[0].evidence_ids), chip bấm được mở tab Bằng chứng. */
+function CitedEvidence({ incident }: { incident: IncidentDetail }) {
+  const rca = incident.rca!;
+  const run = firstRun(rca);
+  const ids = run?.evidenceIds.length ? run.evidenceIds : rca.evidence.map((e) => e.id);
+  if (!ids.length) return null;
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      Bằng chứng
+      <EvidenceRefs ids={ids} />
+    </p>
+  );
+}
+
 function RootCause({ incident }: { incident: IncidentDetail }) {
   const rca = incident.rca!;
   if (rca.confidence === "uncertain" || !rca.root_cause) {
+    const lean = uncertainLean(rca);
     return (
       <div className="rounded-xl border border-warning/40 bg-warning/5 p-4">
         <p className="flex items-center gap-2 text-sm font-semibold text-warning">
@@ -363,7 +407,15 @@ function RootCause({ incident }: { incident: IncidentDetail }) {
           Chưa xác định được nguyên nhân
         </p>
         <p className="mt-1 text-sm">{rca.uncertain_reason ? UNCERTAIN_REASON_LABEL[rca.uncertain_reason] : "NicoSight không đủ căn cứ để kết luận."}</p>
+        {lean ? <p className="mt-1 text-sm font-medium">{lean.sentence}</p> : null}
+        {/* Summary giữ lỗi thật ("Agent lỗi: …") và lập luận của agent; trước đây bị ẩn ở nhánh này. */}
+        {rca.summary ? (
+          <p className="mt-1 text-sm text-muted-foreground">
+            <EvidenceText text={rca.summary} />
+          </p>
+        ) : null}
         <p className="mt-1 text-sm text-muted-foreground">SRE điều tra tiếp; có thể tự tạo đề xuất trong danh sách thao tác cho phép.</p>
+        <LangfuseLink url={rca.trace_url} />
       </div>
     );
   }
@@ -375,7 +427,12 @@ function RootCause({ incident }: { incident: IncidentDetail }) {
         <span className="font-semibold text-primary">{rca.root_cause}</span>
         {rca.fault_type ? <span className="text-foreground/80"> · {FAULT_PLAIN[rca.fault_type]}</span> : null}
       </p>
-      {rca.summary ? <p className="mt-1 text-sm text-muted-foreground">{rca.summary}</p> : null}
+      {rca.summary ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          <EvidenceText text={rca.summary} />
+        </p>
+      ) : null}
+      <CitedEvidence incident={incident} />
       {path ? (
         <p className="mt-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           Lan qua
@@ -396,16 +453,8 @@ function ProposedFix({ incident, p }: { incident: IncidentDetail; p: Proposal | 
   const na = incident.rca?.no_action;
   const ai = humanOverride(incident, p);
   if (!p) {
-    if (na) {
-      return (
-        <div className="rounded-xl border border-info/40 bg-info/5 p-4">
-          <Label>Đề xuất khắc phục</Label>
-          <p className="mt-1 font-semibold">Không có thao tác an toàn trong danh sách cho phép{na.handoff ? ` · chuyển cho ${na.handoff}` : ""}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{na.explanation}</p>
-        </div>
-      );
-    }
-    return null;
+    // Cùng hộp với tab Phân tích AI: lý do, giải thích, bước gợi ý, chuyển cho ai, nguồn (AI / hệ thống), link audit.
+    return na ? <NoActionBox rca={incident.rca!} incidentId={incident.id} /> : null;
   }
   return (
     <div className={cn("rounded-xl border p-4", ai && "border-warning/40")}>
@@ -470,6 +519,9 @@ function runSteps(p: Proposal): { label: string; state: RunStepState }[] {
   ];
 }
 
+/** Executor chỉ chờ rollout xong / pod Ready (src/hitl/executor.py), không đo lại triệu chứng → nhãn nói đúng vậy. */
+const doneLabel = (p: Proposal) => (p.action === "delete_pod" ? "Pod đã tạo lại (Ready)" : "Rollout hoàn tất (pod Ready)");
+
 function RunBox({ p }: { p: Proposal }) {
   const ok = p.status === "executed";
   const running = p.status === "executing";
@@ -489,7 +541,7 @@ function RunBox({ p }: { p: Proposal }) {
         )}
       >
         <span className={cn("size-1.5 rounded-full bg-current", running && "animate-pulse")} aria-hidden />
-        {running ? "Đang chạy" : ok ? "Thành công" : p.status === "rolled_back" ? "Thất bại · đã hoàn tác" : "Dừng · chuyển người xử lý"}
+        {running ? "Đang chạy" : ok ? doneLabel(p) : p.status === "rolled_back" ? "Thất bại · đã hoàn tác" : "Dừng · chuyển người xử lý"}
         {took ? ` · ${took}` : ""}
       </span>
       <ol className="mt-3 space-y-2">
@@ -500,13 +552,33 @@ function RunBox({ p }: { p: Proposal }) {
           </li>
         ))}
       </ol>
+      {p.finished_at ? (
+        <p className="mt-3 text-xs text-muted-foreground tabular-nums">Xong lúc {formatDateTime(p.finished_at)}</p>
+      ) : null}
+      {p.execution_output ? (
+        <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted/60 p-2.5 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {p.execution_output}
+        </pre>
+      ) : null}
+      {ok ? (
+        <p className="mt-2 text-xs text-muted-foreground">Chỉ xác nhận pod đã Ready; triệu chứng đã hết hay chưa xem ở dòng trước → sau.</p>
+      ) : null}
       {p.error ? <p className="mt-3 rounded-lg bg-critical/10 p-2.5 font-mono text-xs break-all text-critical">{p.error}</p> : null}
     </div>
   );
 }
 
-function RecoveryRows({ ctx }: { ctx: IncidentContext | null }) {
+function RecoveryRows({ ctx, ctxError }: { ctx: IncidentContext | null; ctxError: ApiError | null }) {
   const rows = recoveries(ctx);
+  const gap = prometheusGap(ctx, ctxError ? errorMessage(ctxError) : null);
+  if (gap) {
+    return (
+      <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/5 px-4 py-2.5 text-sm text-warning">
+        <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 wrap-break-word">{gap}. Chưa kiểm được triệu chứng đã về mức nền.</span>
+      </p>
+    );
+  }
   if (!rows.length) return null;
   return (
     <ul className="space-y-2">
@@ -579,7 +651,19 @@ function Diagnosing({ incident }: { incident: IncidentDetail }) {
   );
 }
 
-function Execution({ incident, ctx, p, onTab }: { incident: IncidentDetail; ctx: IncidentContext | null; p: Proposal; onTab: OnTab }) {
+function Execution({
+  incident,
+  ctx,
+  ctxError,
+  p,
+  onTab,
+}: {
+  incident: IncidentDetail;
+  ctx: IncidentContext | null;
+  ctxError: ApiError | null;
+  p: Proposal;
+  onTab: OnTab;
+}) {
   const resolved = incident.status === "resolved";
   return (
     <>
@@ -589,7 +673,7 @@ function Execution({ incident, ctx, p, onTab }: { incident: IncidentDetail; ctx:
         {p.approver ? <span className="text-muted-foreground"> · {p.approver} duyệt</span> : null}
       </p>
       <RunBox p={p} />
-      <RecoveryRows ctx={ctx} />
+      <RecoveryRows ctx={ctx} ctxError={ctxError} />
       {resolved ? (
         <Banner tone="success" icon={CircleCheckIcon}>
           Incident đã xử lý
@@ -616,22 +700,23 @@ const ran = (p: Proposal | null): p is Proposal =>
 interface StageProps {
   incident: IncidentDetail;
   ctx: IncidentContext | null;
+  ctxError: ApiError | null;
   progress: IncidentProgress;
   onProposalChange: (p: Proposal) => void;
   onTab: OnTab;
 }
 
-function CurrentStage({ incident, ctx, progress, onProposalChange, onTab }: StageProps) {
+function CurrentStage({ incident, ctx, ctxError, progress, onProposalChange, onTab }: StageProps) {
   const rca = incident.rca;
   const p = progress.proposal;
   const resolved = incident.status === "resolved";
   if (!rca && !resolved) return <Diagnosing incident={incident} />;
-  if (ran(p)) return <Execution incident={incident} ctx={ctx} p={p} onTab={onTab} />;
+  if (ran(p)) return <Execution incident={incident} ctx={ctx} ctxError={ctxError} p={p} onTab={onTab} />;
   if (resolved) {
     return (
       <>
         {rca ? <RootCause incident={incident} /> : null}
-        <RecoveryRows ctx={ctx} />
+        <RecoveryRows ctx={ctx} ctxError={ctxError} />
         <Banner tone="success" icon={CircleCheckIcon}>
           Incident đã xử lý · alert tự hết, không cần thao tác
         </Banner>
@@ -697,9 +782,15 @@ function DetectDetail({ incident, onTab }: { incident: IncidentDetail; onTab: On
             <span className="font-medium">{a.name}</span>
             {a.service ? <span className="font-mono text-xs text-muted-foreground">{a.service}</span> : null}
             <span className="ml-auto flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">{ALERT_SOURCE_LABEL[a.source] ?? a.source}</span>
               <SeverityBadge severity={a.severity} />
-              {a.status === "resolved" ? <span className="text-xs text-success">đã hết</span> : null}
+              {a.status === "resolved" ? (
+                <span className="text-xs text-success" title={a.ends_at ? formatDateTime(a.ends_at) : undefined}>
+                  đã hết{a.ends_at ? ` lúc ${clock(a.ends_at)}` : ""}
+                </span>
+              ) : null}
             </span>
+            {a.summary ? <p className="basis-full pl-15 text-xs wrap-break-word text-muted-foreground">{a.summary}</p> : null}
           </li>
         ))}
         {!alerts.length ? <li className="px-4 py-2.5 text-sm text-muted-foreground">Chưa tải được danh sách alert.</li> : null}
@@ -741,6 +832,34 @@ function DiagnoseDetail({ incident, onTab }: { incident: IncidentDetail; onTab: 
   );
 }
 
+function DryRunOutput({ ok, output }: { ok: boolean; output: string }) {
+  const box = (
+    <pre
+      className={cn(
+        "mt-1 max-h-40 overflow-auto rounded-lg p-2.5 text-left font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]",
+        ok ? "bg-muted/60" : "bg-critical/10 text-critical",
+      )}
+    >
+      {output}
+    </pre>
+  );
+  return (
+    <div className="border-b py-2 text-sm last:border-b-0">
+      {ok ? (
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">Kết quả dry-run</summary>
+          {box}
+        </details>
+      ) : (
+        <>
+          <p className="text-muted-foreground">Kết quả dry-run</p>
+          {box}
+        </>
+      )}
+    </div>
+  );
+}
+
 function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: IncidentDetail; p: Proposal | null; onProposalChange: (p: Proposal) => void; onTab: OnTab }) {
   if (!p) {
     return (
@@ -770,6 +889,8 @@ function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
             <span className="text-muted-foreground">Chưa chạy</span>
           )}
         </Fact>
+        {/* Output thật của API server: luôn hiện khi Lỗi (người duyệt phải thấy vì sao), Đạt thì thu gọn. */}
+        {p.dry_run?.output ? <DryRunOutput ok={p.dry_run.ok} output={p.dry_run.output} /> : null}
         <Fact label="Phạm vi ảnh hưởng">
           <BlastRadiusView p={p} />
         </Fact>
@@ -795,7 +916,7 @@ function ApproveDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
           {p.approver ? `${p.approver} · ${formatDateTime(p.decided_at)}` : p.status === "pending" ? "Đang chờ Team Lead" : "—"}
         </Fact>
         <Fact label="Nếu duyệt">
-          <BlastRadiusView p={p} />
+          <BlastRadiusView p={p} detailed />
         </Fact>
         {p.comment ? <Fact label="Ghi chú">{p.comment}</Fact> : null}
         {p.reject_reason ? <Fact label="Lý do từ chối">{p.reject_reason}</Fact> : null}
@@ -813,14 +934,26 @@ function ApproveDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
   );
 }
 
-function RemediateDetail({ incident, ctx, p, onTab }: { incident: IncidentDetail; ctx: IncidentContext | null; p: Proposal | null; onTab: OnTab }) {
-  if (ran(p)) return <Execution incident={incident} ctx={ctx} p={p} onTab={onTab} />;
+function RemediateDetail({
+  incident,
+  ctx,
+  ctxError,
+  p,
+  onTab,
+}: {
+  incident: IncidentDetail;
+  ctx: IncidentContext | null;
+  ctxError: ApiError | null;
+  p: Proposal | null;
+  onTab: OnTab;
+}) {
+  if (ran(p)) return <Execution incident={incident} ctx={ctx} ctxError={ctxError} p={p} onTab={onTab} />;
   return (
     <>
       <p className="text-sm text-muted-foreground">
         {incident.status === "resolved" ? "Alert tự hết, không cần thao tác nào." : "Chưa có thao tác nào được chạy."}
       </p>
-      <RecoveryRows ctx={ctx} />
+      <RecoveryRows ctx={ctx} ctxError={ctxError} />
     </>
   );
 }
@@ -875,7 +1008,7 @@ function StepDetail({ step, ...props }: StageProps & { step: ProgressStepKey }) 
     case "approve":
       return <ApproveDetail incident={props.incident} p={p} onProposalChange={props.onProposalChange} onTab={props.onTab} />;
     case "remediate":
-      return <RemediateDetail incident={props.incident} ctx={props.ctx} p={p} onTab={props.onTab} />;
+      return <RemediateDetail incident={props.incident} ctx={props.ctx} ctxError={props.ctxError} p={p} onTab={props.onTab} />;
     case "review":
       return <ReviewDetail incident={props.incident} step={props.progress.steps.find((s) => s.key === "review")!} onTab={props.onTab} />;
   }
@@ -954,11 +1087,14 @@ export function QuickAsk({
 export function ProgressOverview({
   incident,
   ctx,
+  ctxError = null,
   onProposalChange,
   onTab,
 }: {
   incident: IncidentDetail;
   ctx: IncidentContext | null;
+  /** Lỗi tải /context: báo tại chỗ thay vì ẩn dòng trước → sau. */
+  ctxError?: ApiError | null;
   onProposalChange: (p: Proposal) => void;
   onTab: OnTab;
 }) {
@@ -979,6 +1115,7 @@ export function ProgressOverview({
         <StageCard
           incident={incident}
           ctx={ctx}
+          ctxError={ctxError}
           progress={progress}
           onProposalChange={onProposalChange}
           onTab={onTab}

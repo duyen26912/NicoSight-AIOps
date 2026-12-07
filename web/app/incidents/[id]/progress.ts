@@ -290,6 +290,17 @@ export function recoveries(ctx: IncidentContext | null | undefined): Recovery[] 
   return out;
 }
 
+/**
+ * Lý do không có dòng trước → sau (G6-17): /context lỗi hẳn hoặc Prometheus báo lỗi trong độ phủ (quá hạn giữ dữ liệu,
+ * không kết nối…). Trước đây khối này biến mất im lặng mà banner "Đã xử lý" vẫn như đã kiểm. null = đọc được.
+ */
+export function prometheusGap(ctx: IncidentContext | null | undefined, error: string | null | undefined): string | null {
+  if (!ctx) return error ? `Không đọc được Prometheus: ${error}` : null;
+  const prom = ctx.coverage.find((c) => c.source === "prometheus");
+  if (prom && !prom.ok) return `Không đọc được Prometheus: ${prom.detail || "không rõ lỗi"}`;
+  return null;
+}
+
 /** "38 s" / "2 phút 5 s" giữa hai mốc; null nếu thiếu. */
 export function durationLabel(from: string | null | undefined, to: string | null | undefined): string | null {
   if (!from || !to) return null;

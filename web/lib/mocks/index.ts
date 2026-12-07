@@ -15,6 +15,7 @@ import audit from "./audit.json";
 import chaosScenarios from "./chaos.scenarios.json";
 import chaosStatus from "./chaos.status.json";
 import contextAwaitingApproval from "./context.awaiting_approval.json";
+import contextRealPodFailure from "./context.real_pod_failure.json";
 import errors from "./errors.json";
 import evalSummary from "./eval.summary.json";
 import finopsSummary from "./finops.summary.json";
@@ -24,6 +25,7 @@ import expired from "./incident.expired.json";
 import noAction from "./incident.no_action.json";
 import resolved from "./incident.resolved.json";
 import uncertain from "./incident.uncertain.json";
+import realPodFailure from "./incident.real_pod_failure.json";
 import incidents from "./incidents.json";
 import knowledgeRejections from "./knowledge.rejections.json";
 import knowledgePostmortems from "./knowledge.postmortems.json";
@@ -39,8 +41,10 @@ import postmortemSaved from "./postmortem.saved.json";
 import postmortemUnused from "./postmortem.unused.json";
 import traceAwaitingApproval from "./trace.awaiting_approval.json";
 import traceEmpty from "./trace.empty.json";
+import traceRealPodFailure from "./trace.real_pod_failure.json";
 
-const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved, expired] as unknown as IncidentDetail[];
+// G6-17: realPodFailure = inc-016e3985a6, dữ liệu thật của testing (06/12) để review chất lượng evidence.
+const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved, expired, realPodFailure] as unknown as IncidentDetail[];
 
 export const mocks = {
   incidents: incidents as unknown as IncidentListItem[], // kèm review_status (G6-9)
@@ -53,8 +57,12 @@ export const mocks = {
   turnstile: { enabled: turnstileEnabled as TurnstileInfo, disabled: turnstileDisabled as TurnstileInfo },
   /** GET /incidents/{id}/context (G5-22): bối cảnh của incident chờ duyệt; incident khác dùng lại (đổi id). */
   incidentContext: contextAwaitingApproval as unknown as IncidentContext,
+  /** G6-17: bối cảnh riêng theo incident (incident không có ở đây dùng `incidentContext`). */
+  contextById: { "inc-016e3985a6": contextRealPodFailure } as unknown as Record<string, IncidentContext>,
   /** GET /incidents/{id}/trace (G5-30): trace đủ của incident chờ duyệt (inc-7f3a9c21d0) và trace rỗng. */
   trace: { done: traceAwaitingApproval as unknown as AgentTrace, empty: traceEmpty as unknown as AgentTrace },
+  /** G6-17: trace riêng theo incident, ngoài trace của incident chờ duyệt. */
+  traceById: { "inc-016e3985a6": traceRealPodFailure } as unknown as Record<string, AgentTrace>,
   chaosScenarios: chaosScenarios as unknown as ChaosScenario[],
   chaosStatus: chaosStatus as unknown as ChaosStatus,
   audit: audit as unknown as AuditLog,

@@ -160,6 +160,13 @@ export const UNCERTAIN_REASON_LABEL: Record<UncertainReason, string> = {
   not_implemented: "Chẩn đoán chưa được bật",
 };
 
+/** Nguồn alert (`Alert.source`). */
+export const ALERT_SOURCE_LABEL: Record<string, string> = {
+  alertmanager: "Alertmanager",
+  pagerduty: "PagerDuty",
+  anomaly: "Detector bất thường",
+};
+
 /** G5-20: kết luận chắc nhưng không có thao tác an toàn (rca.no_action). Status vẫn `uncertain` (phương án A). */
 export const NEEDS_HUMAN_LABEL = "Cần người xử lý";
 export const NEEDS_HUMAN_CLASS = TONE.info; // thông tin (chữ đậm đen), khác xám nhạt / cảnh báo của "Không chắc"
@@ -185,12 +192,18 @@ export function needsHumanAction(inc: Pick<Incident, "status" | "confidence"> & 
 }
 
 /** Câu thay "Chưa có đề xuất" ở panel đề xuất khi RCA đã có kết quả. */
-export function emptyProposalMessage(rca: Pick<RCAResult, "confidence" | "no_action"> | null | undefined): string {
+export function emptyProposalMessage(
+  rca: Pick<RCAResult, "confidence" | "no_action"> & Partial<Pick<RCAResult, "uncertain_reason">> | null | undefined,
+): string {
   if (!rca) return "Chưa có đề xuất. Agent sẽ tạo bản nháp sau khi chẩn đoán xong (MVP-04), hoặc SRE tự tạo.";
   if (rca.no_action) {
     return `Agent không đề xuất thao tác: ${NO_ACTION_REASON_LABEL[rca.no_action.reason]}. SRE có thể tự tạo đề xuất nếu thấy phù hợp.`;
   }
-  if (rca.confidence === "uncertain") return "AI không chắc nên không có đề xuất tự động. SRE có thể tự tạo đề xuất.";
+  if (rca.confidence === "uncertain") {
+    // G6-17: nêu lý do Không chắc thay vì câu chung.
+    const why = rca.uncertain_reason ? ` (${UNCERTAIN_REASON_LABEL[rca.uncertain_reason]})` : "";
+    return `AI không chắc${why} nên không có đề xuất tự động. SRE có thể tự tạo đề xuất.`;
+  }
   return "Chưa có đề xuất cho incident này.";
 }
 

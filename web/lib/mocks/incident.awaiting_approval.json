@@ -225,6 +225,18 @@
           "service": "checkoutservice",
           "operation": "PaymentService/Charge"
         }
+      },
+      {
+        "id": "c-1",
+        "source": "changes",
+        "service": "paymentservice",
+        "text": "paymentservice: revision 4, đổi image v0.10.6 → v0.10.7 (nguồn k8s)",
+        "observed_at": "2026-11-20T01:52:00Z",
+        "ref": {
+          "tool": "change_log",
+          "revision": "4",
+          "ref": "Deployment/paymentservice"
+        }
       }
     ],
     "propagation_path": [
@@ -241,7 +253,7 @@
         ]
       }
     ],
-    "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
+    "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled [m-1, l-1] sau khi đổi image [c-1]; checkout lỗi khi gọi Charge [t-1].",
     "references": [
       "rb-02-memory-oom#phan-biet",
       "re1-ob-0002",
@@ -281,7 +293,26 @@
       "expected_revision": null
     },
     "no_action": null,
-    "changes": [],
+    "changes": [
+      {
+        "evidence_id": "c-1",
+        "service": "paymentservice",
+        "at": "2026-11-20T01:52:00Z",
+        "text": "paymentservice: revision 4, đổi image v0.10.6 → v0.10.7 (nguồn k8s)",
+        "source": "k8s",
+        "relation": "root_cause",
+        "cited": true
+      },
+      {
+        "evidence_id": "c-2",
+        "service": "frontend",
+        "at": "2026-11-20T01:40:00Z",
+        "text": "frontend: cấu hình ENABLE_PROFILER đổi qua CD",
+        "source": "cicd",
+        "relation": "not_involved",
+        "cited": false
+      }
+    ],
     "runs": [
       {
         "ranking": [
@@ -299,7 +330,8 @@
         "evidence_ids": [
           "m-1",
           "l-1",
-          "t-1"
+          "t-1",
+          "c-1"
         ],
         "ruled_out": [
           {
@@ -310,7 +342,7 @@
             ]
           }
         ],
-        "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
+        "summary": "paymentservice rò rỉ bộ nhớ tới OOMKilled [m-1, l-1] sau khi đổi image [c-1]; checkout lỗi khi gọi Charge [t-1].",
         "references": [
           "rb-02-memory-oom#phan-biet",
           "re1-ob-0002",

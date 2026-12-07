@@ -1,5 +1,151 @@
 [
   {
+    "id": "inc-016e3985a6",
+    "status": "resolved",
+    "severity": "error",
+    "services": [
+      "recommendationservice",
+      "frontend"
+    ],
+    "root_cause": "recommendationservice",
+    "confidence": "medium",
+    "alert_ids": [
+      "3259a9a280a44496abf16c471e2b8406",
+      "bf88ba555f6c4356a03b107f59b68d00",
+      "44d5c67bbf1649aeb71a724e21e0ffbd",
+      "c52f1bc5d31f4db4b9aed9a90f20f190",
+      "c699beefb4544baeb47ec36b928c3c06"
+    ],
+    "opened_at": "2026-12-06T15:18:10.039000Z",
+    "last_alert_at": "2026-12-06T15:20:12.933000Z",
+    "resolved_at": "2026-12-06T15:24:55.039000Z",
+    "commander": "sre1",
+    "commander_since": "2026-12-06T15:20:05.874424Z",
+    "timeline": [
+      {
+        "at": "2026-12-06T15:18:20.106651Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: PodRestarting",
+        "alert_id": null
+      },
+      {
+        "at": "2026-12-06T15:18:20.106739Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] PodRestarting recommendationservice",
+        "alert_id": "3259a9a280a44496abf16c471e2b8406"
+      },
+      {
+        "at": "2026-12-06T15:18:20.185440Z",
+        "kind": "diagnosis_started",
+        "message": "Tự chẩn đoán incident mới",
+        "alert_id": null
+      },
+      {
+        "at": "2026-12-06T15:18:46.199504Z",
+        "kind": "rca_completed",
+        "message": "Chẩn đoán xong sau 25s: root cause recommendationservice (medium)",
+        "alert_id": null
+      },
+      {
+        "at": "2026-12-06T15:18:46.266760Z",
+        "kind": "diagnosis_finished",
+        "message": "Giao SRE: đã xác định nguyên nhân, không có thao tác an toàn (no_safe_action)",
+        "alert_id": null
+      },
+      {
+        "at": "2026-12-06T15:18:50.094186Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] PodNotReady recommendationservice",
+        "alert_id": "bf88ba555f6c4356a03b107f59b68d00"
+      },
+      {
+        "at": "2026-12-06T15:19:38.015462Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ServiceLatencyP99High frontend",
+        "alert_id": "44d5c67bbf1649aeb71a724e21e0ffbd"
+      },
+      {
+        "at": "2026-12-06T15:20:03.429854Z",
+        "kind": "proposal_created",
+        "message": "sre1 tạo đề xuất rollout_restart recommendationservice (p_1e52d2e4)",
+        "alert_id": null
+      },
+      {
+        "at": "2026-12-06T15:20:05.874454Z",
+        "kind": "commander_assigned",
+        "message": "sre1 tự nhận Incident Commander khi gửi duyệt đề xuất",
+        "alert_id": null
+      },
+      {
+        "at": "2026-12-06T15:20:06.201198Z",
+        "kind": "proposal_submitted",
+        "message": "sre1 gửi duyệt rollout_restart recommendationservice (p_1e52d2e4)",
+        "alert_id": null
+      },
+      {
+        "at": "2026-12-06T15:20:16.210106Z",
+        "kind": "proposal_approved",
+        "message": "lead1 duyệt rollout_restart recommendationservice (p_1e52d2e4), đang thực thi",
+        "alert_id": null
+      },
+      {
+        "at": "2026-12-06T15:20:23.004029Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ServiceLatencyP99High recommendationservice",
+        "alert_id": "c52f1bc5d31f4db4b9aed9a90f20f190"
+      },
+      {
+        "at": "2026-12-06T15:20:23.091184Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ServiceErrorRateHigh recommendationservice",
+        "alert_id": "c699beefb4544baeb47ec36b928c3c06"
+      },
+      {
+        "at": "2026-12-06T15:20:28.378626Z",
+        "kind": "execution_finished",
+        "message": "rollout_restart recommendationservice: executed. restart recommendationservice: rollout xong, 1/1 replica available",
+        "alert_id": null
+      },
+      {
+        "at": "2026-12-06T15:20:38.308008Z",
+        "kind": "alert_resolved",
+        "message": "ServiceLatencyP99High",
+        "alert_id": "44d5c67bbf1649aeb71a724e21e0ffbd"
+      },
+      {
+        "at": "2026-12-06T15:20:50.103009Z",
+        "kind": "alert_resolved",
+        "message": "PodNotReady",
+        "alert_id": "bf88ba555f6c4356a03b107f59b68d00"
+      },
+      {
+        "at": "2026-12-06T15:21:23.193217Z",
+        "kind": "alert_resolved",
+        "message": "ServiceLatencyP99High",
+        "alert_id": "c52f1bc5d31f4db4b9aed9a90f20f190"
+      },
+      {
+        "at": "2026-12-06T15:22:53.003966Z",
+        "kind": "alert_resolved",
+        "message": "ServiceErrorRateHigh",
+        "alert_id": "c699beefb4544baeb47ec36b928c3c06"
+      },
+      {
+        "at": "2026-12-06T15:25:20.108353Z",
+        "kind": "alert_resolved",
+        "message": "PodRestarting",
+        "alert_id": "3259a9a280a44496abf16c471e2b8406"
+      },
+      {
+        "at": "2026-12-06T15:25:20.108372Z",
+        "kind": "incident_resolved",
+        "message": "Mọi alert đã resolved",
+        "alert_id": null
+      }
+    ],
+    "review_status": "pending"
+  },
+  {
     "id": "inc-5d7e9f1a3b",
     "status": "uncertain",
     "severity": "critical",

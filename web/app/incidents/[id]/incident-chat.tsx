@@ -47,6 +47,7 @@ import { AGENT_ICON, Bubble, LiveBubble } from "@/app/agent/chat-ui";
 import { HistoryPanel } from "@/app/agent/history-panel";
 import { fromStored, newSessionId, toStored, useChatSession } from "@/app/agent/use-chat-session";
 
+import { knownEvidenceIds } from "./evidence-refs";
 import { chatChips, citedEvidence, incidentChatKey } from "./overview";
 
 const MAX_STORED = 60; // tin gần nhất giữ lại cho mỗi incident
@@ -224,7 +225,7 @@ export function IncidentChat({
     setSessionId(newSessionId());
   };
 
-  const evidenceIds = incident.rca?.evidence.map((e) => e.id) ?? [];
+  const evidenceIds = knownEvidenceIds(incident.rca);
   const chips = chatChips(incident);
   const dockLabel = docked ? "Chuyển chat về dạng nổi" : "Ghim chat vào cột bên phải";
 

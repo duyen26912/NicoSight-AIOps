@@ -51,6 +51,7 @@ import { ActivityPanel } from "./activity-panel";
 import { CitationsPanel } from "./citations-panel";
 import { CommanderControl } from "./commander-control";
 import { AlertsTable, EvidenceGrid, SectionTitle, TimelineList } from "./evidence-cards";
+import { EvidenceNavProvider } from "./evidence-ref";
 import { detailQuery, parseDetailLocation, type DetailLocation, type DetailView } from "./detail-view";
 import { contextVersion, useIncidentContext, useIncidentDetail } from "./hooks";
 import { IncidentChat } from "./incident-chat";
@@ -309,7 +310,7 @@ function DetailTabs({
           <AlertsTable alerts={incident.alerts} />
         </TabsContent>
         <TabsContent value="evidence" className={panel}>
-          <EvidenceGrid evidence={evidence} ruledOut={incident.rca?.ruled_out ?? []} />
+          <EvidenceGrid evidence={evidence} ruledOut={incident.rca?.ruled_out ?? []} changes={incident.rca?.changes ?? []} />
         </TabsContent>
         <TabsContent value="sources" className={panel}>
           <CitationsPanel incident={incident} />
@@ -379,6 +380,12 @@ function focusEvidence(id: string): boolean {
   el.classList.add(...HIGHLIGHT);
   setTimeout(() => el.classList.remove(...HIGHLIGHT), 2000);
   return true;
+}
+
+/** Thử lại tới khi card có trên trang: đổi tab / đổi chế độ xem đi qua router nên thời gian dựng không cố định. */
+function focusEvidenceSoon(id: string, triesLeft = 15) {
+  if (focusEvidence(id) || triesLeft <= 0) return;
+  setTimeout(() => focusEvidenceSoon(id, triesLeft - 1), 100);
 }
 
 export function IncidentDetailView({ id }: { id: string }) {
@@ -471,15 +478,22 @@ export function IncidentDetailView({ id }: { id: string }) {
 
   // Bấm ID bằng chứng trong câu trả lời chat: cuộn tới (tab Tổng quan kỹ thuật có 3 cái mạnh nhất), không có thì sang
   // tab Bằng chứng của chế độ kỹ thuật.
+  // Chip id bằng chứng ở mọi nơi khác (evidence-ref.tsx, G6-17): cùng cách, không đụng khung chat.
+  const openEvidence = useCallback(
+    (evidenceId: string) => {
+      if (focusEvidence(evidenceId)) return;
+      setTab("evidence");
+      focusEvidenceSoon(evidenceId);
+    },
+    [setTab],
+  );
   const onCite = useCallback(
     (evidenceId: string) => {
       setChatExpanded(false);
       if (!canDock) setChatOpen(false);
-      if (focusEvidence(evidenceId)) return;
-      setTab("evidence");
-      setTimeout(() => focusEvidence(evidenceId), 200);
+      openEvidence(evidenceId);
     },
-    [canDock, setTab],
+    [canDock, openEvidence],
   );
 
   // Nút ở chế độ NicoSight (Xem bằng chứng, Phân tích AI, post-mortem…): sang chế độ kỹ thuật đúng tab, về đầu khu vực.
@@ -534,107 +548,115 @@ export function IncidentDetailView({ id }: { id: string }) {
   }
 
   return (
-    <div className="flex min-w-0 flex-1">
-      <main className={cn(PAGE, "min-w-0")}>
-        <Header
-          incident={data}
-          updatedAt={updatedAt}
-          loading={loading}
-          fetching={fetching}
-          pollMs={pollMs}
-          onRefresh={refresh}
-          onCommanderChange={refresh}
-        />
-
-        {error ? (
-          <ErrorBanner
-            error={error}
-            what="incident"
-            staleSince={updatedAt}
-            hasData
-            onRetry={refresh}
-            retrying={fetching}
-            className="shrink-0"
-          />
-        ) : null}
-
-        <ViewSwitch view={view} onView={setView} />
-
-        {view === "nico" ? (
-          <ProgressOverview incident={data} ctx={context.data} onProposalChange={onProposalChange} onTab={openTab} />
-        ) : (
-          <DetailTabs
+    <EvidenceNavProvider rca={data.rca} open={openEvidence}>
+      <div className="flex min-w-0 flex-1">
+        <main className={cn(PAGE, "min-w-0")}>
+          <Header
             incident={data}
-            tab={tab}
-            onTab={setTab}
-            ctx={context.data}
-            ctxError={context.error}
-            ctxLoading={context.loading}
-            onProposalChange={onProposalChange}
+            updatedAt={updatedAt}
+            loading={loading}
+            fetching={fetching}
+            pollMs={pollMs}
             onRefresh={refresh}
+            onCommanderChange={refresh}
           />
-        )}
 
-        {/* Ô hỏi nhanh dính đáy màn hình (chế độ NicoSight): nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ
-            trong tầm nhìn khi cuộn. Chế độ này không có nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat).
-            Khung chat đang mở thì hạ xuống và mờ đi, ô cùng kiểu trong khung bật lên (G5-36); vẫn dựng để giữ chữ đang
-            gõ, `inert` để không Tab vào được. Hạ 2rem (= lề dưới của trang) để không kéo dài trang. */}
-        {view === "nico" ? (
-          <div
-            inert={chatOpen}
-            className={cn("sticky bottom-4 z-20 mx-auto mt-auto w-full md:w-3/4", askMotion(!chatOpen, "translate-y-8"))}
+          {error ? (
+            <ErrorBanner
+              error={error}
+              what="incident"
+              staleSince={updatedAt}
+              hasData
+              onRetry={refresh}
+              retrying={fetching}
+              className="shrink-0"
+            />
+          ) : null}
+
+          <ViewSwitch view={view} onView={setView} />
+
+          {view === "nico" ? (
+            <ProgressOverview
+              incident={data}
+              ctx={context.data}
+              ctxError={context.error}
+              onProposalChange={onProposalChange}
+              onTab={openTab}
+            />
+          ) : (
+            <DetailTabs
+              incident={data}
+              tab={tab}
+              onTab={setTab}
+              ctx={context.data}
+              ctxError={context.error}
+              ctxLoading={context.loading}
+              onProposalChange={onProposalChange}
+              onRefresh={refresh}
+            />
+          )}
+
+          {/* Ô hỏi nhanh dính đáy màn hình (chế độ NicoSight): nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ
+              trong tầm nhìn khi cuộn. Chế độ này không có nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat).
+              Khung chat đang mở thì hạ xuống và mờ đi, ô cùng kiểu trong khung bật lên (G5-36); vẫn dựng để giữ chữ đang
+              gõ, `inert` để không Tab vào được. Hạ 2rem (= lề dưới của trang) để không kéo dài trang. */}
+          {view === "nico" ? (
+            <div
+              inert={chatOpen}
+              className={cn("sticky bottom-4 z-20 mx-auto mt-auto w-full md:w-3/4", askMotion(!chatOpen, "translate-y-8"))}
+            >
+              <QuickAsk incident={data} onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} chatButtonRef={chatButtonRef} />
+            </div>
+          ) : null}
+        </main>
+
+        {view === "tech" ? (
+          <Button
+            ref={chatButtonRef}
+            size="lg"
+            className={cn("fixed right-6 bottom-6 z-30 rounded-full shadow-lg", dockOpen && "hidden")}
+            aria-expanded={chatOpen}
+            onClick={openChat}
           >
-            <QuickAsk incident={data} onAsk={askChat} onOpenChat={openChat} chatOpen={chatOpen} chatButtonRef={chatButtonRef} />
-          </div>
+            <SparklesIcon aria-hidden />
+            Hỏi trợ lý AI
+          </Button>
         ) : null}
-      </main>
-
-      {view === "tech" ? (
-        <Button
-          ref={chatButtonRef}
-          size="lg"
-          className={cn("fixed right-6 bottom-6 z-30 rounded-full shadow-lg", dockOpen && "hidden")}
-          aria-expanded={chatOpen}
-          onClick={openChat}
+        <div
+          ref={chatRef}
+          inert={!chatOpen}
+          // contains: bỏ qua Escape từ hộp thoại render qua portal (xác nhận xoá lịch sử).
+          onKeyDown={(e) => e.key === "Escape" && e.currentTarget.contains(e.target as Node) && closeChat()}
+          className={cn(
+            "border-l bg-card",
+            docked
+              ? cn(
+                  "sticky top-(--app-header-height) h-[calc(100dvh-var(--app-header-height))] w-[clamp(22rem,33.33vw,30rem)] shrink-0 self-start overflow-hidden",
+                  chatOpen ? "flex" : "hidden",
+                )
+              : cn(
+                  "fixed top-0 right-0 z-40 flex h-dvh w-full shadow-2xl duration-200 sm:w-112",
+                  chatExpanded ? "lg:w-[66.66vw]" : "lg:w-[33.33vw]",
+                  chatOpen ? "visible translate-x-0 transition-[translate,width]" : "invisible translate-x-full transition-[translate,visibility,width]",
+                ),
+          )}
         >
-          <SparklesIcon aria-hidden />
-          Hỏi trợ lý AI
-        </Button>
-      ) : null}
-      <div
-        ref={chatRef}
-        inert={!chatOpen}
-        // contains: bỏ qua Escape từ hộp thoại render qua portal (xác nhận xoá lịch sử).
-        onKeyDown={(e) => e.key === "Escape" && e.currentTarget.contains(e.target as Node) && closeChat()}
-        className={cn(
-          "border-l bg-card",
-          docked
-            ? cn(
-                "sticky top-(--app-header-height) h-[calc(100dvh-var(--app-header-height))] w-[clamp(22rem,33.33vw,30rem)] shrink-0 self-start overflow-hidden",
-                chatOpen ? "flex" : "hidden",
-              )
-            : cn(
-                "fixed top-0 right-0 z-40 flex h-dvh w-full shadow-2xl duration-200 sm:w-112",
-                chatExpanded ? "lg:w-[66.66vw]" : "lg:w-[33.33vw]",
-                chatOpen ? "visible translate-x-0 transition-[translate,width]" : "invisible translate-x-full transition-[translate,visibility,width]",
-              ),
-        )}
-      >
-        {chatUsed ? (
-          <IncidentChat
-            incident={data}
-            onCite={onCite}
-            onClose={closeChat}
-            docked={docked}
-            onToggleDock={canDock ? toggleDock : undefined}
-            expanded={chatExpanded}
-            onToggleExpand={docked ? undefined : () => setChatExpanded((v) => !v)}
-            question={chatQuestion}
-            open={chatOpen}
-            className="w-full"
-          />
-        ) : null}
+          {chatUsed ? (
+            <IncidentChat
+              incident={data}
+              onCite={onCite}
+              onClose={closeChat}
+              docked={docked}
+              onToggleDock={canDock ? toggleDock : undefined}
+              expanded={chatExpanded}
+              onToggleExpand={docked ? undefined : () => setChatExpanded((v) => !v)}
+              question={chatQuestion}
+              open={chatOpen}
+              className="w-full"
+            />
+          ) : null}
+        </div>
       </div>
-    </div>
+    </EvidenceNavProvider>
   );
 }

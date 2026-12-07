@@ -66,6 +66,7 @@ import { SectionTitle } from "./evidence-cards";
 import { useLoginRedirect, useNow } from "./hooks";
 import { preChecks, type CheckState } from "./prechecks";
 import { mainProposal, primaryProposals } from "./proposal-select";
+import { NoActionBox } from "./rca-panel";
 
 export { mainProposal, primaryProposals };
 
@@ -1211,7 +1212,9 @@ export function ProposalSection({
             />
           ))
         ) : (
-          <div className="p-4">
+          <div className="space-y-3 p-4">
+            {/* G6-17: no_action hiện đủ hộp (lý do, bước gợi ý, chuyển cho ai, nguồn); Không chắc nêu lý do trong câu. */}
+            {incident.rca?.no_action ? <NoActionBox rca={incident.rca} incidentId={incident.id} /> : null}
             <p className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
               {emptyProposalMessage(incident.rca)}
             </p>

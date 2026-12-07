@@ -9,18 +9,14 @@ import type { ReactNode } from "react";
 
 import { CopyIdButton } from "@/components/copy-id-button";
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
-import { alertCountLabel, formatDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
+import { ALERT_SOURCE_LABEL, alertCountLabel, formatDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { CommanderName } from "./commander-control";
 
-const SOURCE_LABEL: Record<string, string> = {
-  alertmanager: "Alertmanager",
-  pagerduty: "PagerDuty",
-  anomaly: "Detector bất thường",
-};
+const SOURCE_LABEL = ALERT_SOURCE_LABEL;
 
 const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
 

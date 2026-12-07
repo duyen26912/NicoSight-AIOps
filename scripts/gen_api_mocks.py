@@ -43,6 +43,7 @@ from src.models.postmortem import (  # noqa: E402
 )
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, Recheck  # noqa: E402
 from src.models.rca import (  # noqa: E402
+    ChangeNote,
     Citation,
     Evidence,
     NoAction,
@@ -91,13 +92,18 @@ def incident_pending() -> IncidentDetail:
         Evidence(id="t-1", source="traces", service="checkoutservice", observed_at=t(1.5),
                  text="12/40 span checkoutservice → paymentservice/Charge lỗi UNAVAILABLE",
                  ref={"tool": "jaeger.search", "service": "checkoutservice", "operation": "PaymentService/Charge"}),
+        # G6-17: thay đổi trong cửa sổ (sổ change_events) agent đã trích, để UI hiện nhóm "Thay đổi" + badge ở Top-5
+        Evidence(id="c-1", source="changes", service="paymentservice", observed_at=t(-8),
+                 text="paymentservice: revision 4, đổi image v0.10.6 → v0.10.7 (nguồn k8s)",
+                 ref={"tool": "change_log", "revision": "4", "ref": "Deployment/paymentservice"}),
     ]
     run = RunResult(
         ranking=["paymentservice", "checkoutservice", "frontend"], root_cause="paymentservice", fault_type="mem",
-        propagation_path=["paymentservice", "checkoutservice", "frontend"], evidence_ids=["m-1", "l-1", "t-1"],
+        propagation_path=["paymentservice", "checkoutservice", "frontend"], evidence_ids=["m-1", "l-1", "t-1", "c-1"],
         ruled_out=[RuledOut(service="checkoutservice", reason="Lỗi chỉ ở lời gọi tới payment, CPU/memory bình thường",
                             evidence_ids=["t-1"])],
-        summary="paymentservice rò rỉ bộ nhớ tới OOMKilled; checkout lỗi khi gọi Charge.",
+        summary="paymentservice rò rỉ bộ nhớ tới OOMKilled [m-1, l-1] sau khi đổi image [c-1]; checkout lỗi khi gọi "
+                "Charge [t-1].",
         references=["rb-02-memory-oom#phan-biet", "re1-ob-0002", "pm-inc-9a0b1c2d3e"],
         cost_usd=0.04, tokens=9800, iterations=1,
     )
@@ -120,6 +126,12 @@ def incident_pending() -> IncidentDetail:
                       ("currencyservice", 0.08), ("cartservice", 0.05)),
         ranking=run.ranking, evidence=ev, propagation_path=run.propagation_path, ruled_out=run.ruled_out,
         summary=run.summary, references=run.references, citations=cites, runs=[run], cost_usd=0.04, elapsed_s=48.2,
+        changes=[  # G6-17: classify_changes (code): thay đổi trên root cause đã trích, và thay đổi không liên quan
+            ChangeNote(evidence_id="c-1", service="paymentservice", at=t(-8), source="k8s", relation="root_cause",
+                       cited=True, text="paymentservice: revision 4, đổi image v0.10.6 → v0.10.7 (nguồn k8s)"),
+            ChangeNote(evidence_id="c-2", service="frontend", at=t(-20), source="cicd", relation="not_involved",
+                       text="frontend: cấu hình ENABLE_PROFILER đổi qua CD"),
+        ],
         model="gpt-6-luna",
         recommendation=Recommendation(action="rollout_restart", target="paymentservice",
                                       rationale="Restart giải phóng bộ nhớ trong lúc tìm nguyên nhân rò rỉ"),
@@ -214,6 +226,11 @@ def incident_uncertain() -> IncidentDetail:
                            text="CPU currencyservice 92% throttled", ref={"tool": "prometheus.query"})],
         summary="Chỉ có bằng chứng metrics, traces của currency không nối được (Node.js không truyền trace context). "
                 "Cần SRE kiểm tra thêm.",
+        # G6-17: câu trả lời gốc của agent vẫn nằm trong runs[0] dù Verifier không chấp nhận (UI: "Agent nghiêng về …")
+        runs=[RunResult(ranking=["currencyservice", "frontend", "checkoutservice"], root_cause="currencyservice",
+                        fault_type="cpu", propagation_path=["currencyservice", "frontend"], evidence_ids=["m-1"],
+                        summary="currencyservice CPU throttled [m-1]; chưa có nguồn thứ hai.", tokens=12000,
+                        iterations=2, cost_usd=0.06)],
         cost_usd=0.06, elapsed_s=95.4, model="gpt-6-luna", started_at=t(61), finished_at=t(62.6),
     )
     alerts = [alert("5", "ServiceLatencyHigh", "frontend", "warning", "latency", 60, inc_id)]
@@ -529,6 +546,76 @@ def incident_context_pending() -> IncidentContext:
     )
 
 
+# ---------------- incident thật (G6-17): inc-016e3985a6, pod_failure recommendationservice trên testing 06/12 ----------
+# Dữ liệu đọc từ Postgres + Prometheus của testing (tests/fixtures/incidents/inc-016e3985a6/), đi qua đúng model và hàm
+# của backend, để review UI evidence trên đúng số liệu người dùng đã thấy. Bối cảnh (/context) không lưu DB: dựng lại
+# từ chuỗi Prometheus đã chụp + sổ thay đổi + đề xuất; không có nguồn đọc pod/event trực tiếp (đã mất sau restart).
+REAL_DIR = ROOT / "tests" / "fixtures" / "incidents" / "inc-016e3985a6"
+
+
+def _real(name: str):
+    return json.loads((REAL_DIR / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def incident_real() -> IncidentDetail:
+    return IncidentDetail(
+        **_real("incident"),
+        alerts=[Alert(**a) for a in _real("alerts")],
+        rca=RCAResult(**_real("rca")),
+        proposals=[Proposal(**p) for p in _real("proposals")],
+    )
+
+
+def incident_context_real() -> IncidentContext:
+    from src.datasources.base import MetricSeries, Sample
+    from src.models.changes import ChangeEvent
+    from src.services.incident_context import impact_series, merge_changes, proposal_changes, window_of
+
+    inc = incident_real()
+    now = datetime(2026, 12, 7, 7, 0, tzinfo=UTC)  # mở trang sau khi đã xử lý: cửa sổ dừng 5' sau resolved_at
+    alert_time, w = window_of(inc, now)
+    series = []
+    for signal, s in _real("prometheus_frontend").items():
+        pts = [Sample(datetime.fromtimestamp(ts, UTC), float(v)) for ts, v in s["values"]]
+        series.append(MetricSeries("frontend", signal, [p for p in pts if w.start <= p.ts <= w.end], query=s["query"]))
+    changes = merge_changes(
+        {"change_log": [ChangeEvent(**e) for e in _real("change_events")], "proposals": proposal_changes(inc.proposals)},
+        {p.id for p in inc.proposals},
+    )
+    coverage = [SourceCoverage(source=src, ok=True) for src in
+                ("prometheus", "k8s_pods", "k8s_events", "k8s_replicasets", "change_log", "proposals")]
+    return IncidentContext(
+        incident_id=inc.id, generated_at=now, alert_time=alert_time, window_start=w.start, window_end=w.end,
+        impact_services=["frontend"], impact=impact_series(series, alert_time),
+        changes=sorted(changes, key=lambda c: c.at, reverse=True), coverage=coverage, untraced=["recommendationservice"],
+    )
+
+
+def agent_trace_real() -> AgentTrace:
+    from dataclasses import fields
+
+    from src.services.agent_trace import StepRecord, get_trace
+
+    keep = {f.name for f in fields(StepRecord)}
+    rows = [StepRecord(**{k: v for k, v in r.items() if k in keep}) for r in _real("steps")]
+    for r in rows:
+        for k in ("started_at", "ended_at"):
+            if isinstance(getattr(r, k), str):
+                setattr(r, k, datetime.fromisoformat(getattr(r, k)))
+
+    class _Ledger:
+        storage = "postgres"
+
+        def add(self, rec):
+            raise NotImplementedError
+
+        def steps(self, incident_id):
+            return [r for r in rows if r.incident_id == incident_id]
+
+    inc = incident_real()
+    return get_trace(inc.id, trace_url=inc.rca.trace_url if inc.rca else None, ledger=_Ledger())
+
+
 def summary(d: IncidentDetail) -> IncidentListItem:
     return IncidentListItem(**d.model_dump(include=set(IncidentListItem.model_fields)))
 
@@ -542,6 +629,7 @@ def build() -> dict[str, object]:
         "incident.no_action": incident_no_action(),  # G5-20: vào danh sách để UI thấy badge "Cần người xử lý"
         "incident.resolved": incident_resolved(),
         "incident.expired": incident_expired(),
+        "incident.real_pod_failure": incident_real(),  # G6-17: inc-016e3985a6 (dữ liệu thật của testing)
     }
     for d in details.values():  # G6-9: incident chưa có post-mortem → not_ended / pending (tính như backend)
         if d.review_status is None:
@@ -551,6 +639,8 @@ def build() -> dict[str, object]:
     out["incidents"] = [dump(summary(d)) for d in sorted(details.values(), key=lambda d: d.opened_at, reverse=True)]
     out["context.awaiting_approval"] = dump(incident_context_pending())
     out["trace.awaiting_approval"] = dump(agent_trace_pending())  # G5-30: GET /incidents/{id}/trace
+    out["context.real_pod_failure"] = dump(incident_context_real())  # G6-17
+    out["trace.real_pod_failure"] = dump(agent_trace_real())  # G6-17
     out["trace.empty"] = dump(AgentTrace(incident_id="inc-7f3a9c21d0", status="empty", storage="postgres"))
     out["me.sre1"] = dump(User(username="sre1", role="sre", display_name="SRE 1"))
     out["me.sre2"] = dump(User(username="sre2", role="sre", display_name="SRE 2"))

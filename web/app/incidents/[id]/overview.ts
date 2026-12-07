@@ -191,7 +191,8 @@ export function chatChips(incident: IncidentDetail): string[] {
   ];
 }
 
-const EVIDENCE_REF = /\[([mltg]-\d+)\]/g;
+// c-N: thay đổi trong sổ change_events (rca.changes, G5-26.2).
+const EVIDENCE_REF = /\[([mltgc]-\d+)\]/g;
 
 /** ID bằng chứng `[m-1]` trong câu trả lời chat mà incident có thật (theo thứ tự xuất hiện, không trùng). */
 export function citedEvidence(text: string, known: readonly string[]): string[] {

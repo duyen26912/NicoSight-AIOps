@@ -60,6 +60,9 @@ describe("emptyProposalMessage", () => {
 
   it("keeps the older sentences for uncertain, plain RCA and no RCA", () => {
     expect(emptyProposalMessage({ confidence: "uncertain", no_action: null })).toMatch(/không chắc/);
+    expect(emptyProposalMessage({ confidence: "uncertain", no_action: null, uncertain_reason: "path_invalid" })).toContain(
+      "AI không chắc (Đường lan truyền không khớp topology)",
+    );
     expect(emptyProposalMessage({ confidence: "high" })).toBe("Chưa có đề xuất cho incident này.");
     expect(emptyProposalMessage(null)).toMatch(/Agent sẽ tạo bản nháp/);
   });
