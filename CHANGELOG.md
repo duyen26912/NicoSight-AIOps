@@ -4,13 +4,27 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.12.0] – 07/12/2026
+
 ### Thêm
 
-- Lịch sử trợ lý AI lưu lâu dài trong Postgres, gắn với tài khoản: agent nhớ ngữ cảnh cuộc cũ cả sau khi deploy lại; API `GET /chat/sessions`, `GET` / `DELETE /chat/sessions/{id}` (chỉ cuộc của mình) cho dashboard (G6-12).
+- Lịch sử trợ lý AI lưu lâu dài trong Postgres, gắn với tài khoản: agent nhớ ngữ cảnh cuộc cũ cả sau khi deploy lại; API `GET /chat/sessions`, `GET` / `DELETE /chat/sessions/{id}` (chỉ cuộc của mình) cho dashboard (G6-12, [#264](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/264)).
+- Dashboard đọc lịch sử chat từ backend: trang Trợ lý AI và khung chat của incident cùng dùng danh sách, mở lại và xoá cuộc trò chuyện qua API (G6-13, [#265](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/265), [#266](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/266)).
+- Trang incident: ID bằng chứng bấm được ở mọi nơi, xem được dữ liệu backend đã gửi, kèm deeplink sang Prometheus / Jaeger / Alertmanager; đề xuất ghi thời điểm và căn cứ; trợ lý chat neo theo cửa sổ thời gian của incident (G6-17, [#267](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/267)).
+- Khung chat trên trang incident có thể ghim thành cột bên phải, kéo đổi bề rộng; ô hỏi nhanh gọn hơn ([#267](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/267)).
+
+### Thay đổi
+
+- Kết luận chỉ đạt "đủ ≥ 2 nguồn" khi có ≥ 2 nguồn quan sát thật; Verifier kiểm cả ID bằng chứng trong các giả thuyết đã loại, kết quả Verifier được lưu và hiện trong trace (G6-17, [#267](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/267)).
+- Các bước thực thi đề xuất hiện thành thanh tiến trình, bước chưa chạy làm mờ; cột Alert ở danh sách incident chỉ hiện số (G6-17, [#267](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/267)).
+
+### Sửa lỗi
+
+- Chạy thử lại `delete_pod` khi pod đã bị xoá hoặc thay bằng pod mới: báo rõ lý do (mã `pod_gone` / `pod_replaced`) và gợi ý tạo đề xuất mới thay vì lỗi chung chung (G6-17, [#267](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/267)).
 
 ### An toàn
 
-- Không nối tiếp được cuộc chat của người khác: `session_id` không phải của mình hoặc đã xoá → 404, không gọi model (G6-12).
+- Không nối tiếp được cuộc chat của người khác: `session_id` không phải của mình hoặc đã xoá → 404, không gọi model (G6-12, [#264](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/264)).
 
 ## [v2.11.0] – 07/12/2026
 
