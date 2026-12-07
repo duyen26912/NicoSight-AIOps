@@ -4,16 +4,21 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.13.0] – 08/12/2026
+
 ### Thay đổi
 
-- Không phải incident nào cũng cần post-mortem: chỉ incident có đề xuất gửi duyệt, kết thúc thất bại / bị từ chối / quá hạn, hoặc SEV0 / SEV1 kéo dài từ 15 phút mới cần; còn lại là "Không cần post-mortem". Team Lead đóng sớm không cần post-mortem hoặc yêu cầu viết, bắt buộc lý do. Danh sách incident chỉ hiện badge khi đã có post-mortem (PRD v2.39, migration 014).
-- Menu Phê duyệt chỉ hiện cho Team Lead (sidebar và ô tìm kiếm).
+- Không phải incident nào cũng cần post-mortem: chỉ incident có đề xuất gửi duyệt, kết thúc thất bại / bị từ chối / quá hạn, hoặc SEV0 / SEV1 kéo dài từ 15 phút mới cần; còn lại là "Không cần post-mortem". Team Lead đóng sớm không cần post-mortem hoặc yêu cầu viết, bắt buộc lý do. Danh sách incident chỉ hiện badge khi đã có post-mortem (PRD v2.39, migration 014, [#270](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/270)).
+- Menu Phê duyệt chỉ hiện cho Team Lead (sidebar và ô tìm kiếm) ([#271](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/271)).
+- Trang incident chỉ hiện thao tác đúng vai trò: SRE gửi duyệt xong thấy "Đã gửi duyệt · chờ Team Lead" kèm hạn thay vì nút Duyệt / Từ chối bấm rồi bị chặn; Team Lead không thấy Gửi duyệt / Tự tạo đề xuất; SRE không phải IC thấy "Chờ IC gửi duyệt" (PRD v2.41). Backend vẫn chặn và ghi audit request sai vai trò ([#272](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/272)).
+- Incident đã xử lý xong không còn nút Nhận xử lý / Giao IC và không còn cảnh báo "Chưa có người nhận"; backend chặn nhận / chuyển IC trên incident đã xử lý xong (409); lọc "Chưa có người nhận" chỉ gồm incident còn mở (PRD v2.41, [#272](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/272)).
 
 ### Sửa lỗi
 
-- Incident thất bại / bị từ chối / quá hạn đóng được review post-mortem (trước đây kẹt ở "Chờ review").
-- Trang Phê duyệt đọc thẳng danh sách đề xuất (`GET /proposals`) thay vì suy từ 1000 bản ghi audit mới nhất, nên không còn sót đề xuất đang chờ duyệt khi audit nhiều; cập nhật realtime qua WebSocket.
-- Đề xuất quá 15 phút chuyển sang hết hạn ngay cả khi không ai mở incident (backend quét mỗi 5 giây), badge Phê duyệt và tab Chờ phê duyệt không còn treo.
+- Incident thất bại / bị từ chối / quá hạn đóng được review post-mortem (trước đây kẹt ở "Chờ review") ([#270](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/270)).
+- Trang Phê duyệt đọc thẳng danh sách đề xuất (`GET /proposals`) thay vì suy từ 1000 bản ghi audit mới nhất, nên không còn sót đề xuất đang chờ duyệt khi audit nhiều; cập nhật realtime qua WebSocket ([#271](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/271)).
+- Đề xuất quá 15 phút chuyển sang hết hạn ngay cả khi không ai mở incident (backend quét mỗi 5 giây), badge Phê duyệt và tab Chờ phê duyệt không còn treo ([#271](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/271)).
+- Trang chào mừng viết liền tên "NicoSight" ([#272](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/272)).
 
 ## [v2.12.0] – 07/12/2026
 

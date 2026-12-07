@@ -50,6 +50,16 @@ for (const inc of mocks.incidents) {
   const detail = mocks.incidentById[inc.id];
   store.set(inc.id, structuredClone(detail ?? { ...inc, alerts: [], rca: null, proposals: [] }));
 }
+// File mock ghi giờ cố định (11/2026) nên đề xuất chờ duyệt hết hạn ngay lần đọc đầu: dời về "vừa gửi 2 phút trước"
+// để mock xem được màn chờ duyệt (đếm ngược, "Đã gửi duyệt · chờ Team Lead").
+for (const inc of store.values()) {
+  for (const p of inc.proposals) {
+    if (p.status !== "pending") continue;
+    const sent = Date.now() - 2 * 60_000;
+    p.submitted_at = new Date(sent).toISOString();
+    p.expires_at = new Date(sent + 15 * 60_000).toISOString();
+  }
+}
 
 let actor: User | null = null;
 /** Màn chi tiết gọi khi user đổi: mock kiểm vai trò / SoD theo user này (như cookie session ở backend thật). */
@@ -203,6 +213,9 @@ function setCommander(inc: IncidentDetail, who: string, kind: string, message: s
   inc.timeline.push({ at: nowIso(), kind, message, alert_id: null });
 }
 
+/** v2.41 (policy.check_commander_open): incident đã xử lý xong không cần IC. */
+const closedError = () => new ApiError(409, "INVALID_STATE", "Incident đã xử lý xong: không cần nhận / chuyển Incident Commander");
+
 export function mockSetCommander(id: string, body: CommanderRequest): Incident {
   const user = requireActor();
   const inc = store.get(id);
@@ -211,6 +224,7 @@ export function mockSetCommander(id: string, body: CommanderRequest): Incident {
     requireRole(user, "sre", "làm Incident Commander");
     if (inc.commander === user.username) throw new ApiError(409, "INVALID_STATE", "Bạn đang là Incident Commander của incident này");
     if (inc.commander) throw new ApiError(409, "COMMANDER_TAKEN", `Incident đã có Incident Commander: ${inc.commander}`);
+    if (inc.status === "resolved") throw closedError();
     setCommander(inc, user.username, "commander_assigned", `${user.username} nhận làm Incident Commander`);
   } else {
     const to = body.to ?? "";
@@ -221,6 +235,7 @@ export function mockSetCommander(id: string, body: CommanderRequest): Incident {
     if (reason.length < 3) throw new ApiError(422, "VALIDATION_ERROR", "Chuyển Incident Commander cần lý do (≥ 3 ký tự)");
     if (!MOCK_SRE.has(to)) throw new ApiError(422, "VALIDATION_ERROR", `${to} không phải tài khoản SRE`);
     if (to === inc.commander) throw new ApiError(409, "INVALID_STATE", `${to} đang là Incident Commander`);
+    if (inc.status === "resolved") throw closedError();
     const verb = user.role === "lead" ? "giao" : "chuyển";
     setCommander(inc, to, "commander_transferred", `${user.username} ${verb} Incident Commander cho ${to}: ${reason}`);
   }

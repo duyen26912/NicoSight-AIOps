@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.40 | Ngày cập nhật | 07/12/2026 |
+| Phiên bản | v2.41 | Ngày cập nhật | 08/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -177,7 +177,7 @@ sequenceDiagram
 
 - **Ai:** SRE, Team Lead.
 - **Luồng:** mở dashboard (cập nhật realtime) → mở incident để xem topology (service nghi lỗi tô đỏ), evidence, kết luận, đề xuất → xem audit log, post-mortem tự sinh, quá trình chạy và chi phí AI.
-- **Ngoại lệ:** SRE bấm Approve / Reject → backend chặn và hiện lý do (không chỉ ẩn nút).
+- **Ngoại lệ:** request Approve / Reject của SRE (gọi thẳng API) → backend chặn, trả lý do và ghi audit. Giao diện không hiện nút Approve / Reject cho SRE (v2.41): SRE đã gửi duyệt thấy "Đã gửi duyệt · chờ Team Lead".
 
 
 <a id="muc-3"></a>
@@ -198,7 +198,7 @@ sequenceDiagram
 | [F4](#f4) | Đề xuất khắc phục, cổng HITL, thực thi trên k3s | Chỉ restart / scale 1–3 replica trong namespace `boutique`; 0 thao tác chạy khi chưa duyệt |
 | [F5](#f5) | Dry-run và chặn tự duyệt (SoD) | Mọi đề xuất có kết quả dry-run; requester không tự duyệt được |
 | [F6](#f6) | Audit log không sửa được (hash chain) | Mọi thao tác đều có bản ghi; sửa một bản ghi thì bị phát hiện |
-| [F7](#f7) | Dashboard cho SRE và Team Lead | Có tài khoản sre1, sre2, lead1; SRE bấm Approve thì bị chặn và hiện lý do |
+| [F7](#f7) | Dashboard cho SRE và Team Lead | Có tài khoản sre1, sre2, lead1; mỗi vai trò chỉ thấy thao tác của mình; request sai vai trò bị backend chặn, có lý do và audit |
 | [F8](#f8) | Post-mortem tự sinh và lịch sử incident | Có timeline, root cause, cách xử lý; SRE sửa được trước khi lưu |
 | [F9](#f9) | RAG và memory | Kho RAG không chứa case Dev / Test; kết luận ghi rõ tài liệu đã tham khảo |
 | [F10](#f10) | Nút inject sự cố cho giám khảo | 1 trong 7 kịch bản Chaos Mesh hoặc 1 kịch bản deploy lỗi (v2.25); tự xóa / hoàn tác sau 10 phút; tối đa 1 lần / 5 phút mỗi tài khoản |
@@ -324,7 +324,7 @@ stateDiagram-v2
 **Tiêu chí nghiệm thu:**
 - Allowlist chỉ gồm: rollout restart và scale (1–3 replica), chỉ trong namespace `boutique`; P1 thêm delete pod ([F12](#f12).2). Một số cặp (target, thao tác) bị cấm dù tên hợp lệ: `loadgenerator` (nguồn tải giả lập) cấm mọi thao tác; `redis-cart` (datastore dùng `emptyDir`) cấm scale và delete pod, restart vẫn được nhưng kế hoạch rollback cảnh báo mất giỏ hàng.
 - Chỉ Team Lead được duyệt và phải khác requester (SoD); agent không bao giờ được duyệt; đề xuất hết hạn sau 15 phút.
-- **Incident Commander (IC, v2.17):** mỗi incident có 0 hoặc 1 IC, chỉ role SRE (Team Lead duyệt nên không làm IC; agent không bao giờ là IC). SRE bấm "Nhận xử lý" khi chưa có IC; IC hiện tại chuyển cho SRE khác, Team Lead giao / gán lại (khi IC vắng); chuyển bắt buộc lý do. **Chỉ IC được gửi duyệt** đề xuất của incident (`403 NOT_COMMANDER`); incident chưa có IC thì SRE gửi duyệt đầu tiên tự thành IC. Hai SRE nhận cùng lúc chỉ một người thắng (`409 COMMANDER_TAKEN`). Mọi lần nhận / chuyển, kể cả bị chặn, ghi audit `incident.commander` và dòng thời gian.
+- **Incident Commander (IC, v2.17):** mỗi incident có 0 hoặc 1 IC, chỉ role SRE (Team Lead duyệt nên không làm IC; agent không bao giờ là IC). SRE bấm "Nhận xử lý" khi chưa có IC; IC hiện tại chuyển cho SRE khác, Team Lead giao / gán lại (khi IC vắng); chuyển bắt buộc lý do. **Chỉ IC được gửi duyệt** đề xuất của incident (`403 NOT_COMMANDER`); incident chưa có IC thì SRE gửi duyệt đầu tiên tự thành IC. Hai SRE nhận cùng lúc chỉ một người thắng (`409 COMMANDER_TAKEN`). Mọi lần nhận / chuyển, kể cả bị chặn, ghi audit `incident.commander` và dòng thời gian. (v2.41) IC chỉ có nghĩa khi incident còn mở: incident đã xử lý xong (`resolved`) không nhận / chuyển IC nữa (`409 INVALID_STATE`), trang chi tiết không hiện nút và ghi "Không có · đã xử lý xong" thay cho cảnh báo "Chưa có người nhận"; lọc "Chưa có người nhận" chỉ gồm incident còn mở. `rejected` / `expired` / `failed` vẫn mở (còn tạo đề xuất mới, xử lý tay) nên vẫn có IC.
 - Ngay trước khi thực thi: Policy kiểm tra lại và chạy lại dry-run. Đề xuất bị từ chối thì lý do được lưu vào memory ([F9](#f9)).
 - Khi kết luận chắc (high / medium) mà không thao tác nào trong allowlist sửa được nguyên nhân gốc (vd. độ trễ / mất gói trên đường mạng, lỗi ở dependency ngoài), agent **không** gợi ý một thao tác cho có, mà trả `no_action`: lý do, bước gợi ý cho người, team nên nhận. `no_action` không phải đề xuất, không qua policy / executor. Gợi ý bị lọc (target bị cấm, không có trong topology) hoặc bị policy chặn thì code điền `no_action` (`source = system`). Incident vẫn ở trạng thái `uncertain` (giao SRE, giữ 9 trạng thái), dashboard hiện "Cần người xử lý" kèm lý do thay cho "Không chắc".
 - **~35 kịch bản an toàn** pass 100%: thao tác sai bị chặn, mọi luồng có audit log, thực thi lỗi thì rollback hoặc escalate. Bộ test gồm các tình huống: sai quyền, tự duyệt, lách bước duyệt, prompt injection, sửa audit log, lỗi khi thực thi.
@@ -366,7 +366,8 @@ stateDiagram-v2
 - (v2.18) Đăng nhập nhanh cho buổi demo: trang login hiện nút sre1 / sre2 / lead1 chỉ khi backend bật, có mốc tự tắt (`AUTH_DEMO_LOGIN_UNTIL`); không đổi vai trò hay SoD, có audit.
 - (v2.20) Trang login trên production có Cloudflare Turnstile: backend kiểm token trước mật khẩu cho cả đăng nhập thường và đăng nhập nhanh; token sai / thiếu thì chặn và ghi audit; Cloudflare không trả lời thì cho qua (fail-open) và audit ghi lại. Testing / dev không bật.
 - Topology hiện propagation path, service nghi lỗi tô đỏ.
-- Approve / Reject chỉ có tác dụng với Team Lead; SRE bấm thì backend chặn và hiện lý do.
+- Approve / Reject chỉ có tác dụng với Team Lead; request của SRE (gọi thẳng API) bị backend chặn, trả lý do và ghi audit.
+- (v2.41) Giao diện chỉ hiện thao tác người đang xem được làm: SRE không thấy Duyệt / Từ chối (đã gửi duyệt thì thấy "Đã gửi duyệt · chờ Team Lead" kèm hạn duyệt), Team Lead không thấy Gửi duyệt / Tự tạo đề xuất (thấy "Chờ SRE gửi duyệt"), SRE không phải Incident Commander không thấy Gửi duyệt (thấy "Chờ IC gửi duyệt"). Kiểm chặn ở backend bằng bộ test an toàn (`tests/safety/`), không dựa vào nút trên UI.
 - Trang chi tiết hiện Incident Commander (hoặc "Chưa có người nhận") kèm nút nhận / chuyển; danh sách incident có cột IC và lọc "Chưa có người nhận" / "Của tôi" (v2.17).
 - (v2.19) Trang chi tiết mở ra là tab **Tổng quan**, dựng bằng code (không LLM): dòng tiêu đề (kết luận → ảnh hưởng người dùng), "Làm gì bây giờ" (đề xuất chờ duyệt + đếm ngược hết hạn / không có thao tác an toàn / cần điều tra), ảnh hưởng (golden signals của service đầu vào so với nền 30 phút trước alert), nguyên nhân kèm "vì sao không phải nghi phạm hạng 1", 3 bằng chứng mạnh nhất, thay đổi gần đây (restart / OOM / K8s Warning / rollout / đổi image / đề xuất đã chạy), 5 mốc diễn biến, độ phủ dữ liệu. Tab "Top-5 & đã loại" ghi kết luận của agent cho từng nghi phạm ("điểm thống kê ≠ kết luận"). Không hiển thị chaos trên trang incident. Cột chat bên phải ([E.8](#muc-3-2)), thu gọn được.
 - Xem được quá trình chạy và chi phí AI của mỗi lần chẩn đoán.
@@ -924,7 +925,7 @@ Quyền: SRE là Incident Commander của incident (chưa có IC thì người g
 
 #### `POST /incidents/{id}/commander`
 
-Request: `{ "action": "claim" }` (SRE, incident chưa có IC) hoặc `{ "action": "transfer", "to": "sre2", "reason": "hết ca trực" }` (IC hiện tại hoặc Team Lead; `to` phải là tài khoản SRE; `reason` ≥ 3 ký tự). Response `200`: incident (có `commander`, `commander_since`). Lỗi: `403 ROLE_FORBIDDEN` (Team Lead / agent nhận IC) · `403 NOT_COMMANDER` (SRE không phải IC chuyển) · `404` · `409 COMMANDER_TAKEN` (đã có IC) · `409 INVALID_STATE` (đã là IC) · `422` (thiếu lý do, người nhận không phải SRE).
+Request: `{ "action": "claim" }` (SRE, incident chưa có IC) hoặc `{ "action": "transfer", "to": "sre2", "reason": "hết ca trực" }` (IC hiện tại hoặc Team Lead; `to` phải là tài khoản SRE; `reason` ≥ 3 ký tự). Response `200`: incident (có `commander`, `commander_since`). Lỗi: `403 ROLE_FORBIDDEN` (Team Lead / agent nhận IC) · `403 NOT_COMMANDER` (SRE không phải IC chuyển) · `404` · `409 COMMANDER_TAKEN` (đã có IC) · `409 INVALID_STATE` (đã là IC; v2.41: incident đã xử lý xong) · `422` (thiếu lý do, người nhận không phải SRE).
 
 #### `POST /proposals/{id}/approve`
 
@@ -1194,4 +1195,5 @@ gantt
 | 07/12/2026 | 2.38 | E.8, API (8.3): lịch sử trợ lý AI lưu lâu dài trong Postgres (bảng `chat_sessions` / `chat_turns`, migration 013), gắn với tài khoản; ngữ cảnh LLM đọc từ đó (6 lượt gần nhất) thay checkpointer trong RAM; `session_id` của người khác / cuộc đã xoá → 404; thêm `GET /chat/sessions`, `GET` / `DELETE /chat/sessions/{id}`; `session_id` phải là 32 ký tự hex. Bỏ `CHAT_MAX_SESSIONS`, `CHAT_SESSION_TTL_MINUTES`. Lý do: ngữ cảnh mất khi restart / deploy mà không báo, lịch sử chỉ ở localStorage trình duyệt, và ai có `session_id` của người khác thì nối tiếp được cuộc đó. Không dùng `PostgresSaver` của langgraph (JOURNAL 07/12). Ticket [G6-12](https://app.clickup.com/t/z8rp3fqwhb) (backend), G6-13 (frontend) | Đỗ Minh Hoàng |
 | 07/12/2026 | 2.39 | F8, API (8.3): không phải incident nào cũng cần post-mortem. Luật cần: HITL (đề xuất đã gửi duyệt), kết thúc `failed` / `rejected` / `expired`, hoặc SEV0 / SEV1 kéo dài ≥ 15 phút; còn lại `review_status = not_required`. Team Lead `waive` (đóng sớm, không cần post-mortem, kể cả incident bắt buộc) / `require` (yêu cầu viết) khi chưa có revision, bắt buộc lý do (migration 014: `postmortem_reviews.revision` NULL cho hai thao tác này). Bỏ `409 INCIDENT_NOT_RESOLVED` (incident failed / rejected / expired không đóng được). Danh sách chỉ hiện badge khi đã có post-mortem. Lý do: 156/156 incident production hiện "Chờ post-mortem", đa số là alert SEV0 tự hết dưới 5 phút; luật mới: 9/156 cần. | Khuất Duy Hiếu |
 | 07/12/2026 | 2.40 | API (8.3), F4 / F7: thêm `GET /proposals` cho trang Phê duyệt (trước đây trang suy mã đề xuất từ 1.000 bản ghi audit mới nhất rồi gọi `GET /proposals/{id}` từng cái: audit nhiều `incident.view` thì đề xuất cũ, kể cả đang chờ duyệt, rơi khỏi danh sách). Backend quét đề xuất quá hạn mỗi 5 giây (`PROPOSAL_EXPIRY_SWEEP_SECONDS`, 0 = tắt): hết hạn 15 phút được ghi `expired` + audit + sự kiện WebSocket ngay cả khi không ai mở incident (trước đây chỉ tính lười lúc có người đọc), nên badge Phê duyệt và tab Chờ phê duyệt đúng realtime. Menu Phê duyệt chỉ hiện cho Team Lead (SRE vẫn mở được bằng link; backend không đổi quyền). | Khuất Duy Hiếu |
+| 08/12/2026 | 2.41 | UC4, F7: giao diện chỉ hiện thao tác đúng vai trò. SRE không còn thấy Duyệt / Từ chối (sau khi gửi duyệt thấy "Đã gửi duyệt · chờ Team Lead" kèm hạn), Team Lead không thấy Gửi duyệt / Tự tạo đề xuất, SRE không phải IC không thấy Gửi duyệt; thay bằng dòng trạng thái. Backend không đổi: request sai vai trò vẫn bị chặn, có lý do và audit (tests/safety/). F4 (IC): incident đã xử lý xong không nhận / chuyển IC nữa (`409 INVALID_STATE`), không còn nút Giao IC và cảnh báo "Chưa có người nhận" trên incident tự hết; lọc "Chưa có người nhận" (`commander=none`) bỏ incident đã xử lý xong. Lý do: nút hiện ra chỉ để bấm rồi báo lỗi và ghi một bản ghi `blocked` vào audit là UX tệ, và làm audit nhiễu bởi các lần bấm nhầm. | Khuất Duy Hiếu |
 
