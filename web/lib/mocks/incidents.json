@@ -378,6 +378,366 @@
     "review_status": "pending"
   },
   {
+    "id": "inc-a1c0de0008",
+    "status": "resolved",
+    "severity": "warning",
+    "services": [
+      "adservice"
+    ],
+    "root_cause": null,
+    "confidence": null,
+    "alert_ids": [
+      "al_0008"
+    ],
+    "opened_at": "2026-11-19T21:40:00Z",
+    "last_alert_at": "2026-11-19T21:40:00Z",
+    "resolved_at": "2026-11-19T21:41:00Z",
+    "commander": null,
+    "commander_since": null,
+    "timeline": [
+      {
+        "at": "2026-11-19T21:40:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: ContainerCPUThrottled",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-19T21:40:00Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ContainerCPUThrottled adservice",
+        "alert_id": "al_0008"
+      },
+      {
+        "at": "2026-11-19T21:41:00Z",
+        "kind": "alert_resolved",
+        "message": "ContainerCPUThrottled",
+        "alert_id": "al_0008"
+      },
+      {
+        "at": "2026-11-19T21:41:00Z",
+        "kind": "incident_resolved",
+        "message": "Mọi alert đã resolved",
+        "alert_id": null
+      }
+    ],
+    "review_status": "not_required"
+  },
+  {
+    "id": "inc-a1c0de0007",
+    "status": "resolved",
+    "severity": "error",
+    "services": [
+      "frontend"
+    ],
+    "root_cause": null,
+    "confidence": null,
+    "alert_ids": [
+      "al_0007"
+    ],
+    "opened_at": "2026-11-19T21:20:00Z",
+    "last_alert_at": "2026-11-19T21:20:00Z",
+    "resolved_at": "2026-11-19T21:23:00Z",
+    "commander": null,
+    "commander_since": null,
+    "timeline": [
+      {
+        "at": "2026-11-19T21:20:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: ServiceErrorRateHigh",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-19T21:20:00Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ServiceErrorRateHigh frontend",
+        "alert_id": "al_0007"
+      },
+      {
+        "at": "2026-11-19T21:23:00Z",
+        "kind": "alert_resolved",
+        "message": "ServiceErrorRateHigh",
+        "alert_id": "al_0007"
+      },
+      {
+        "at": "2026-11-19T21:23:00Z",
+        "kind": "incident_resolved",
+        "message": "Mọi alert đã resolved",
+        "alert_id": null
+      }
+    ],
+    "review_status": "not_required"
+  },
+  {
+    "id": "inc-a1c0de0006",
+    "status": "resolved",
+    "severity": "critical",
+    "services": [
+      "cartservice"
+    ],
+    "root_cause": null,
+    "confidence": null,
+    "alert_ids": [
+      "al_0006"
+    ],
+    "opened_at": "2026-11-19T21:00:00Z",
+    "last_alert_at": "2026-11-19T21:00:00Z",
+    "resolved_at": "2026-11-19T21:25:00Z",
+    "commander": "sre1",
+    "commander_since": "2026-11-19T21:00:30Z",
+    "timeline": [
+      {
+        "at": "2026-11-19T21:00:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: ContainerMemoryNearLimit",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-19T21:00:00Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ContainerMemoryNearLimit cartservice",
+        "alert_id": "al_0006"
+      },
+      {
+        "at": "2026-11-19T21:25:00Z",
+        "kind": "alert_resolved",
+        "message": "ContainerMemoryNearLimit",
+        "alert_id": "al_0006"
+      },
+      {
+        "at": "2026-11-19T21:25:00Z",
+        "kind": "incident_resolved",
+        "message": "Mọi alert đã resolved",
+        "alert_id": null
+      }
+    ],
+    "review_status": "pending"
+  },
+  {
+    "id": "inc-a1c0de0005",
+    "status": "resolved",
+    "severity": "error",
+    "services": [
+      "paymentservice"
+    ],
+    "root_cause": null,
+    "confidence": null,
+    "alert_ids": [
+      "al_0005"
+    ],
+    "opened_at": "2026-11-19T20:40:00Z",
+    "last_alert_at": "2026-11-19T20:40:00Z",
+    "resolved_at": "2026-11-19T20:42:00Z",
+    "commander": "sre1",
+    "commander_since": "2026-11-19T20:40:30Z",
+    "timeline": [
+      {
+        "at": "2026-11-19T20:40:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: ServiceErrorRateHigh",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-19T20:40:00Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ServiceErrorRateHigh paymentservice",
+        "alert_id": "al_0005"
+      },
+      {
+        "at": "2026-11-19T20:42:00Z",
+        "kind": "alert_resolved",
+        "message": "ServiceErrorRateHigh",
+        "alert_id": "al_0005"
+      },
+      {
+        "at": "2026-11-19T20:42:00Z",
+        "kind": "incident_resolved",
+        "message": "Mọi alert đã resolved",
+        "alert_id": null
+      }
+    ],
+    "review_status": "not_required"
+  },
+  {
+    "id": "inc-a1c0de0004",
+    "status": "resolved",
+    "severity": "warning",
+    "services": [
+      "checkoutservice"
+    ],
+    "root_cause": null,
+    "confidence": null,
+    "alert_ids": [
+      "al_0004"
+    ],
+    "opened_at": "2026-11-19T20:20:00Z",
+    "last_alert_at": "2026-11-19T20:20:00Z",
+    "resolved_at": "2026-11-19T20:22:00Z",
+    "commander": null,
+    "commander_since": null,
+    "timeline": [
+      {
+        "at": "2026-11-19T20:20:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: ServiceTrafficDrop",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-19T20:20:00Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ServiceTrafficDrop checkoutservice",
+        "alert_id": "al_0004"
+      },
+      {
+        "at": "2026-11-19T20:22:00Z",
+        "kind": "alert_resolved",
+        "message": "ServiceTrafficDrop",
+        "alert_id": "al_0004"
+      },
+      {
+        "at": "2026-11-19T20:22:00Z",
+        "kind": "incident_resolved",
+        "message": "Mọi alert đã resolved",
+        "alert_id": null
+      }
+    ],
+    "review_status": "not_required"
+  },
+  {
+    "id": "inc-a1c0de0003",
+    "status": "resolved",
+    "severity": "warning",
+    "services": [
+      "paymentservice"
+    ],
+    "root_cause": null,
+    "confidence": null,
+    "alert_ids": [
+      "al_0003"
+    ],
+    "opened_at": "2026-11-19T20:00:00Z",
+    "last_alert_at": "2026-11-19T20:00:00Z",
+    "resolved_at": "2026-11-19T20:06:00Z",
+    "commander": null,
+    "commander_since": null,
+    "timeline": [
+      {
+        "at": "2026-11-19T20:00:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: ContainerCPUThrottled",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-19T20:00:00Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ContainerCPUThrottled paymentservice",
+        "alert_id": "al_0003"
+      },
+      {
+        "at": "2026-11-19T20:06:00Z",
+        "kind": "alert_resolved",
+        "message": "ContainerCPUThrottled",
+        "alert_id": "al_0003"
+      },
+      {
+        "at": "2026-11-19T20:06:00Z",
+        "kind": "incident_resolved",
+        "message": "Mọi alert đã resolved",
+        "alert_id": null
+      }
+    ],
+    "review_status": "not_required"
+  },
+  {
+    "id": "inc-a1c0de0002",
+    "status": "resolved",
+    "severity": "critical",
+    "services": [
+      "checkoutservice"
+    ],
+    "root_cause": null,
+    "confidence": null,
+    "alert_ids": [
+      "al_0002"
+    ],
+    "opened_at": "2026-11-19T19:40:00Z",
+    "last_alert_at": "2026-11-19T19:40:00Z",
+    "resolved_at": "2026-11-19T19:44:00Z",
+    "commander": null,
+    "commander_since": null,
+    "timeline": [
+      {
+        "at": "2026-11-19T19:40:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: ServiceLatencyP99High",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-19T19:40:00Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] ServiceLatencyP99High checkoutservice",
+        "alert_id": "al_0002"
+      },
+      {
+        "at": "2026-11-19T19:44:00Z",
+        "kind": "alert_resolved",
+        "message": "ServiceLatencyP99High",
+        "alert_id": "al_0002"
+      },
+      {
+        "at": "2026-11-19T19:44:00Z",
+        "kind": "incident_resolved",
+        "message": "Mọi alert đã resolved",
+        "alert_id": null
+      }
+    ],
+    "review_status": "not_required"
+  },
+  {
+    "id": "inc-a1c0de0001",
+    "status": "resolved",
+    "severity": "critical",
+    "services": [
+      "paymentservice"
+    ],
+    "root_cause": null,
+    "confidence": null,
+    "alert_ids": [
+      "al_0001"
+    ],
+    "opened_at": "2026-11-19T19:20:00Z",
+    "last_alert_at": "2026-11-19T19:20:00Z",
+    "resolved_at": "2026-11-19T19:23:00Z",
+    "commander": null,
+    "commander_since": null,
+    "timeline": [
+      {
+        "at": "2026-11-19T19:20:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: PodRestarting",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-19T19:20:00Z",
+        "kind": "alert_firing",
+        "message": "[alertmanager] PodRestarting paymentservice",
+        "alert_id": "al_0001"
+      },
+      {
+        "at": "2026-11-19T19:23:00Z",
+        "kind": "alert_resolved",
+        "message": "PodRestarting",
+        "alert_id": "al_0001"
+      },
+      {
+        "at": "2026-11-19T19:23:00Z",
+        "kind": "incident_resolved",
+        "message": "Mọi alert đã resolved",
+        "alert_id": null
+      }
+    ],
+    "review_status": "not_required"
+  },
+  {
     "id": "inc-0a1b2c3d4e",
     "status": "expired",
     "severity": "warning",

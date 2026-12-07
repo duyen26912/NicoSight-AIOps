@@ -4,6 +4,7 @@ import { actionLabel, reasonOf, roleLabel, summaryOf, type AuditOutcome } from "
 import type {
   AuditLog,
   AuditRecord,
+  Incident,
   IncidentStatus,
   PostMortem,
   PostMortemMemory,
@@ -12,6 +13,7 @@ import type {
   ReviewAction,
   ReviewStatus,
   Role,
+  Severity,
 } from "@/lib/types";
 
 /** Backend chỉ cho xem post-mortem khi incident đã kết thúc; còn lại 409 INCIDENT_NOT_ENDED (G5-03). */
@@ -56,7 +58,8 @@ export function memoryServiceError(memory: PostMortemMemory): string | null {
 }
 
 // ---------- Review sau sự cố (G6-9) ----------
-// Trục riêng với trạng thái incident: pending → (SRE lưu) in_review → Team Lead đóng (closed, khoá sửa) hoặc trả lại có lý
+// Trục riêng với trạng thái incident (v2.39: incident không cần post-mortem → not_required, Lead đóng sớm / yêu cầu viết):
+// pending → (SRE lưu) in_review → Team Lead đóng (closed, khoá sửa) hoặc trả lại có lý
 // do (changes_requested, SRE lưu lại → in_review); Team Lead mở lại bản đã đóng (bắt buộc lý do). Backend là nơi kiểm
 // luật thật (src/services/postmortem.py); ở đây chỉ để ẩn / khoá nút cho đúng và để mock mô phỏng.
 
@@ -65,15 +68,55 @@ export const REVIEW_CONFLICT = "REVIEW_CONFLICT";
 /** Giới hạn lý do của backend (src/models/postmortem.py::MAX_REVIEW_REASON_CHARS). */
 export const REVIEW_REASON_MAX = 2000;
 
-export const REVIEW_ACTION_LABEL: Record<ReviewAction, string> = { close: "Đóng", return: "Trả lại", reopen: "Mở lại" };
+export const REVIEW_ACTION_LABEL: Record<ReviewAction, string> = {
+  close: "Duyệt & đóng",
+  return: "Trả lại",
+  reopen: "Mở lại",
+  waive: "Đóng, không cần post-mortem",
+  require: "Yêu cầu post-mortem",
+};
 
-/** Cùng luật với `derive_review_status` của backend: tính từ trạng thái incident, revision mới nhất, lần review cuối. */
-export function deriveReviewStatus(status: IncidentStatus, latestRevision: number, reviews: readonly PostMortemReview[]): ReviewStatus {
+// ---------- Có cần post-mortem không (PRD v2.39) ----------
+// Bản sao luật `postmortem_requirement` của backend (src/services/postmortem.py) CHỈ để mock backend tính đúng; màn
+// thật đọc `review_status` / `required_reason` backend gửi.
+const REQUIRED_SEVERITIES: ReadonlySet<Severity> = new Set(["critical", "error"]);
+export const POSTMORTEM_MIN_MINUTES = 15;
+
+export function postmortemRequirement(
+  inc: Pick<Incident, "status" | "severity" | "opened_at" | "resolved_at" | "timeline">,
+): string | null {
+  if (inc.status === "failed" || inc.status === "rejected" || inc.status === "expired") {
+    return `Incident kết thúc ở trạng thái ${inc.status}`;
+  }
+  if (inc.timeline.some((e) => e.kind === "proposal_submitted")) return "Có đề xuất khắc phục đã gửi Team Lead duyệt (HITL)";
+  if (REQUIRED_SEVERITIES.has(inc.severity) && inc.resolved_at) {
+    const minutes = Math.floor((Date.parse(inc.resolved_at) - Date.parse(inc.opened_at)) / 60_000);
+    if (minutes >= POSTMORTEM_MIN_MINUTES) {
+      return `${inc.severity === "critical" ? "SEV0" : "SEV1"} kéo dài ${minutes} phút (≥ ${POSTMORTEM_MIN_MINUTES} phút)`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Cùng luật với `derive_review_status` của backend: tính từ trạng thái incident, revision mới nhất, lần review cuối và
+ * luật có bắt buộc post-mortem không (`required`, mặc định có).
+ */
+export function deriveReviewStatus(
+  status: IncidentStatus,
+  latestRevision: number,
+  reviews: readonly PostMortemReview[],
+  required = true,
+): ReviewStatus {
   if (!isIncidentEnded(status)) return "not_ended";
-  if (latestRevision <= 0) return "pending";
   const last = reviews.at(-1);
+  if (latestRevision <= 0) {
+    if (last?.action === "waive") return "not_required";
+    if (last?.action === "require") return "pending";
+    return required ? "pending" : "not_required";
+  }
   if (last?.action === "close") return "closed";
-  if (last?.action === "return" && latestRevision <= last.revision) return "changes_requested";
+  if (last?.action === "return" && latestRevision <= (last.revision ?? 0)) return "changes_requested";
   return "in_review";
 }
 
@@ -86,23 +129,21 @@ export function reviewStatusOf(inc: { status: IncidentStatus; review_status?: Re
   return inc.review_status && inc.review_status !== "not_ended" ? inc.review_status : null;
 }
 
-export interface ReviewButtons {
-  close: boolean;
-  /** Lý do nút Đóng bị khoá (incident chưa `resolved`); null = bấm được. */
-  closeBlocked: string | null;
-  return: boolean;
-  reopen: boolean;
-}
+export type ReviewButtons = Record<ReviewAction, boolean>;
 
-/** Nút review hiện cho người xem: chỉ Team Lead; đóng / trả lại khi `in_review`, mở lại khi `closed`. */
-export function reviewButtons(pm: PostMortem, incidentStatus: IncidentStatus, role: Role | null | undefined): ReviewButtons {
+/**
+ * Nút review hiện cho người xem: chỉ Team Lead; đóng / trả lại khi `in_review`, mở lại khi `closed`; v2.39: đóng không
+ * cần post-mortem khi `pending` (kể cả incident luật bắt buộc), yêu cầu post-mortem khi `not_required` chưa có bản nào.
+ */
+export function reviewButtons(pm: PostMortem, role: Role | null | undefined): ReviewButtons {
   const lead = role === "lead";
-  const inReview = lead && pm.review_status === "in_review";
+  const status = pm.review_status;
   return {
-    close: inReview,
-    closeBlocked: inReview && incidentStatus !== "resolved" ? "Chỉ đóng review khi incident đã xử lý (resolved)." : null,
-    return: inReview,
-    reopen: lead && pm.review_status === "closed",
+    close: lead && status === "in_review",
+    return: lead && status === "in_review",
+    reopen: lead && status === "closed",
+    waive: lead && status === "pending",
+    require: lead && status === "not_required",
   };
 }
 

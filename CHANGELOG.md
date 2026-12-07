@@ -4,6 +4,14 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thay đổi
+
+- Không phải incident nào cũng cần post-mortem: chỉ incident có đề xuất gửi duyệt, kết thúc thất bại / bị từ chối / quá hạn, hoặc SEV0 / SEV1 kéo dài từ 15 phút mới cần; còn lại là "Không cần post-mortem". Team Lead đóng sớm không cần post-mortem hoặc yêu cầu viết, bắt buộc lý do. Danh sách incident chỉ hiện badge khi đã có post-mortem (PRD v2.39, migration 014).
+
+### Sửa lỗi
+
+- Incident thất bại / bị từ chối / quá hạn đóng được review post-mortem (trước đây kẹt ở "Chờ review").
+
 ## [v2.12.0] – 07/12/2026
 
 ### Thêm

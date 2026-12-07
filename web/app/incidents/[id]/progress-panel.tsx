@@ -701,7 +701,8 @@ const POSTMORTEM_HINT: Record<string, string> = {
   pending: "Việc còn lại: viết và lưu post-mortem",
   changes_requested: "Việc còn lại: sửa post-mortem theo góp ý của Team Lead",
   in_review: "Post-mortem đang chờ Team Lead review",
-  closed: "Xem post-mortem (đã đóng review)",
+  closed: "Xem post-mortem (đã duyệt)",
+  not_required: "Không cần post-mortem · vẫn có thể viết",
 };
 
 function PostMortemHint({ incident, onTab }: { incident: IncidentDetail; onTab: OnTab }) {
@@ -1116,7 +1117,14 @@ function RemediateDetail({
 }
 
 /** Các mốc lưu / review post-mortem trên timeline của incident (cũ → mới). */
-const REVIEW_EVENT_KINDS = new Set(["postmortem_saved", "review_closed", "review_returned", "review_reopened"]);
+const REVIEW_EVENT_KINDS = new Set([
+  "postmortem_saved",
+  "review_closed",
+  "review_returned",
+  "review_reopened",
+  "review_waived",
+  "review_required",
+]);
 
 function ReviewDetail({ incident, step, onTab }: { incident: IncidentDetail; step: ProgressStep; onTab: OnTab }) {
   const events = incident.timeline
@@ -1129,8 +1137,8 @@ function ReviewDetail({ incident, step, onTab }: { incident: IncidentDetail; ste
         {step.note ? <span className="text-sm text-muted-foreground">{step.note}</span> : null}
       </div>
       <p className="text-sm text-muted-foreground">
-        SRE viết và lưu post-mortem; Team Lead đóng review (khoá bản đó) hoặc trả lại kèm lý do để SRE sửa. Bản đã đóng chỉ
-        Team Lead mở lại được.
+        Chỉ incident có HITL, kết thúc không êm, hoặc SEV0 / SEV1 kéo dài từ 15 phút mới cần post-mortem. SRE viết và lưu;
+        Team Lead duyệt & đóng (khoá bản đó), trả lại kèm lý do, đóng sớm không cần post-mortem hoặc yêu cầu viết.
       </p>
       {events.length ? (
         <ul className="divide-y rounded-xl border bg-card">

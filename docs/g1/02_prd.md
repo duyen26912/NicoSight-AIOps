@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.38 | Ngày cập nhật | 07/12/2026 |
+| Phiên bản | v2.39 | Ngày cập nhật | 07/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -382,6 +382,8 @@ stateDiagram-v2
 - *(v2.27)* Khi lưu, SRE xác nhận service gốc, loại lỗi và cách xử lý có hiệu quả không (điền sẵn từ RCA), và chọn có dùng post-mortem làm kinh nghiệm cho agent hay không ([F9](#f9)).
 - *(v2.37)* Mỗi incident có **trạng thái review sau sự cố** `review_status`, là trục riêng, không thêm giá trị vào `status` vận hành: `not_ended` (incident chưa kết thúc) → `pending` (chờ SRE viết post-mortem) → `in_review` (SRE đã lưu, chờ Team Lead) → `closed`; Team Lead trả lại → `changes_requested`, SRE lưu revision mới → `in_review`. Không lưu, tính lúc đọc từ trạng thái incident, revision mới nhất và lần review cuối.
 - *(v2.37)* Chỉ Team Lead **đóng** (incident `resolved`, đã có revision, đúng revision mới nhất đang xem) hoặc **trả lại** (bắt buộc lý do). SRE review → 403, có audit cả lần bị chặn. **Đóng rồi thì khóa post-mortem**: SRE lưu → 409; muốn sửa thì Team Lead **mở lại** (bắt buộc lý do), review về `in_review`. Lưu / đóng / trả lại / mở lại đều vào timeline incident và đẩy cập nhật qua WebSocket. Ngoài phạm vi: trạng thái `mitigated` / `monitoring`, action items, SLA viết post-mortem, Slack cho review.
+- *(v2.39)* **Không phải incident nào cũng cần post-mortem** (mục tiêu: ~90% incident không cần). Incident đã kết thúc **cần** post-mortem khi: có đề xuất đã gửi Team Lead duyệt (HITL), hoặc kết thúc ở `failed` / `rejected` / `expired`, hoặc SEV0 / SEV1 kéo dài ≥ 15 phút (`resolved_at − opened_at`). Còn lại (incident tự hết, không HITL, nhẹ hoặc ngắn) có `review_status = not_required`, không tính vào việc còn nợ. Số đo 07/12 (chỉ đọc): production 9/156 incident cần (94% không cần), testing 12/79 (85%); luật "SEV0 / SEV1 luôn cần" chỉ cho 13% không cần ở production vì 117/156 incident là SEV0 tự hết dưới 5 phút.
+- *(v2.39)* Khi chưa có revision nào, Team Lead **đóng sớm, không cần post-mortem** (`waive`, kể cả incident luật bắt buộc) hoặc **yêu cầu viết** (`require`) cho incident không bắt buộc; cả hai bắt buộc lý do, có audit và mốc timeline. SRE vẫn tự lưu được post-mortem cho incident `not_required` (→ `in_review`). Bỏ điều kiện "đóng chỉ khi incident `resolved`": incident `failed` / `rejected` / `expired` luôn cần post-mortem nên phải đóng được. Danh sách incident chỉ hiện badge review khi đã có bản post-mortem (Đã ghi / Cần sửa / Đã duyệt); thẻ "Cần post-mortem" đếm `pending` + `changes_requested`.
 - Lọc incident theo mức độ (severity), service, thời gian, trạng thái.
 
 <a id="f9"></a>
@@ -880,17 +882,18 @@ Chỉ có cho incident đã kết thúc (`resolved`, `failed`, `rejected`, `expi
 
 #### `POST /incidents/{id}/postmortem/review`
 
-*(v2.37)* Chỉ Team Lead (kiểm ở backend, không chỉ ở giao diện). Body `{ "action": "close" | "return" | "reopen", "revision": 2, "reason": "…" }`: `revision` là revision Lead đang xem; `reason` 1–2.000 ký tự, bắt buộc với `return` / `reopen`, tùy chọn với `close`; trường lạ → 422. Mỗi lần review là một dòng chỉ thêm (bảng `postmortem_reviews`, migration 012; backend chỉ `SELECT` / `INSERT`). Trả `200` cùng dạng `GET /postmortem`, với `review_status` mới.
+*(v2.37)* Chỉ Team Lead (kiểm ở backend, không chỉ ở giao diện). Body `{ "action": "close" | "return" | "reopen" | "waive" | "require", "revision": 2, "reason": "…" }` (`waive` / `require` từ v2.39): `revision` là revision Lead đang xem (0 khi chưa có bản nào); `reason` 1–2.000 ký tự, bắt buộc với mọi thao tác trừ `close`; trường lạ → 422. Response `GET` / `PUT` / `review` có thêm `required_reason` (v2.39: vì sao luật bắt buộc post-mortem, `null` = không bắt buộc). Mỗi lần review là một dòng chỉ thêm (bảng `postmortem_reviews`, migration 012; backend chỉ `SELECT` / `INSERT`). Trả `200` cùng dạng `GET /postmortem`, với `review_status` mới.
 
 | `review_status` | Điều kiện (tính lúc đọc) |
 |---|---|
 | `not_ended` | `status` không thuộc `resolved`, `failed`, `rejected`, `expired` |
-| `pending` | đã kết thúc, chưa có revision post-mortem |
+| `pending` | đã kết thúc, chưa có revision post-mortem; luật bắt buộc (v2.39) hoặc review cuối là `require` |
+| `not_required` | (v2.39) đã kết thúc, chưa có revision; luật không bắt buộc, hoặc review cuối là `waive` |
 | `in_review` | có revision; chưa review, hoặc review cuối là `reopen`, hoặc `return` nhưng đã có revision mới hơn |
 | `changes_requested` | review cuối là `return`, chưa có revision mới hơn |
 | `closed` | review cuối là `close` |
 
-Chuyển trạng thái: `close` và `return` từ `in_review`, `reopen` từ `closed`. Lỗi: `401` · `403 ROLE_FORBIDDEN` · `404` · `409 INCIDENT_NOT_RESOLVED` (đóng khi incident không `resolved`) · `409 POSTMORTEM_NOT_SAVED` (đóng khi chưa có revision) · `409 REVIEW_CONFLICT` (`revision` khác revision mới nhất) · `409 INVALID_REVIEW_TRANSITION` (chuyển sai trạng thái) · `422 VALIDATION_ERROR`. Mọi lần gọi, kể cả bị chặn, có đúng 1 bản ghi audit `postmortem.review`. Thành công: timeline `review_closed` / `review_returned` / `review_reopened` và `incident.updated` qua WebSocket. Memory của post-mortem (v2.27) không đổi theo review.
+Chuyển trạng thái: `close` và `return` từ `in_review`, `reopen` từ `closed`, `waive` từ `pending`, `require` từ `not_required` (v2.39; hai thao tác này lưu `revision` NULL, migration 014). Lỗi: `401` · `403 ROLE_FORBIDDEN` · `404` · `409 INCIDENT_NOT_ENDED` (incident chưa kết thúc; v2.39 thay `409 INCIDENT_NOT_RESOLVED`) · `409 POSTMORTEM_NOT_SAVED` (đóng khi chưa có revision) · `409 REVIEW_CONFLICT` (`revision` khác revision mới nhất) · `409 INVALID_REVIEW_TRANSITION` (chuyển sai trạng thái) · `422 VALIDATION_ERROR`. Mọi lần gọi, kể cả bị chặn, có đúng 1 bản ghi audit `postmortem.review`. Thành công: timeline `review_closed` / `review_returned` / `review_reopened` / `review_waived` / `review_required` và `incident.updated` qua WebSocket. Memory của post-mortem (v2.27) không đổi theo review.
 
 #### `GET /audit?incident_id={id}`
 
@@ -1188,4 +1191,5 @@ gantt
 | 06/12/2026 | 2.36 | 8.2: chốt cấu hình chẩn đoán trước agent freeze: `react` + RAG + quy tắc gợi ý loại lỗi thống kê trong prompt react (`DIAGNOSE_REACT_HINT_RULE` mặc định bật). Lượt Test: cấu hình này là chính, `single` + RAG là phụ, khai báo trước. Lý do: các thí nghiệm Dev 05–06/12 (RAG, self-consistency, mức suy luận, sửa react, gợi ý thống kê mới) trong JOURNAL | Khuất Duy Hiếu |
 | 06/12/2026 | 2.37 | F8, API (8.3): thêm trạng thái review sau sự cố `review_status` (trục riêng, tính lúc đọc) và `POST /incidents/{id}/postmortem/review` để Team Lead đóng / trả lại / mở lại post-mortem; đóng thì khóa post-mortem (`PUT` → 409 `POSTMORTEM_CLOSED`); `GET /incidents` và `GET /incidents/{id}` trả thêm `review_status`; migration 012 `postmortem_reviews` (chỉ thêm). Lý do: `status` chỉ mô tả vận hành, incident thành `resolved` khi alert hết hoặc đề xuất đã chạy, còn việc của người sau đó (viết post-mortem, Team Lead review rồi đóng) chưa có gì theo dõi. Không thêm giá trị vào `status` vì nó đang dùng cho gom alert, WebSocket, Slack, MTTR, Track C. Ticket [G6-9](https://app.clickup.com/t/z8rp3fqwcj) (backend), G6-10 (frontend) | Đỗ Minh Hoàng |
 | 07/12/2026 | 2.38 | E.8, API (8.3): lịch sử trợ lý AI lưu lâu dài trong Postgres (bảng `chat_sessions` / `chat_turns`, migration 013), gắn với tài khoản; ngữ cảnh LLM đọc từ đó (6 lượt gần nhất) thay checkpointer trong RAM; `session_id` của người khác / cuộc đã xoá → 404; thêm `GET /chat/sessions`, `GET` / `DELETE /chat/sessions/{id}`; `session_id` phải là 32 ký tự hex. Bỏ `CHAT_MAX_SESSIONS`, `CHAT_SESSION_TTL_MINUTES`. Lý do: ngữ cảnh mất khi restart / deploy mà không báo, lịch sử chỉ ở localStorage trình duyệt, và ai có `session_id` của người khác thì nối tiếp được cuộc đó. Không dùng `PostgresSaver` của langgraph (JOURNAL 07/12). Ticket [G6-12](https://app.clickup.com/t/z8rp3fqwhb) (backend), G6-13 (frontend) | Đỗ Minh Hoàng |
+| 07/12/2026 | 2.39 | F8, API (8.3): không phải incident nào cũng cần post-mortem. Luật cần: HITL (đề xuất đã gửi duyệt), kết thúc `failed` / `rejected` / `expired`, hoặc SEV0 / SEV1 kéo dài ≥ 15 phút; còn lại `review_status = not_required`. Team Lead `waive` (đóng sớm, không cần post-mortem, kể cả incident bắt buộc) / `require` (yêu cầu viết) khi chưa có revision, bắt buộc lý do (migration 014: `postmortem_reviews.revision` NULL cho hai thao tác này). Bỏ `409 INCIDENT_NOT_RESOLVED` (incident failed / rejected / expired không đóng được). Danh sách chỉ hiện badge khi đã có post-mortem. Lý do: 156/156 incident production hiện "Chờ post-mortem", đa số là alert SEV0 tự hết dưới 5 phút; luật mới: 9/156 cần. | Khuất Duy Hiếu |
 

@@ -23,6 +23,7 @@ import {
   CircleXIcon,
   EyeIcon,
   FileClockIcon,
+  FileMinusIcon,
   FilePenLineIcon,
   InfoIcon,
   LoaderCircleIcon,
@@ -98,6 +99,7 @@ export const PROPOSAL_STATUS_ICON: Record<ProposalStatus, LucideIcon> = {
 export const REVIEW_STATUS_ICON: Record<ReviewStatus, LucideIcon> = {
   not_ended: CircleDotIcon,
   pending: FilePenLineIcon,
+  not_required: FileMinusIcon,
   in_review: EyeIcon,
   changes_requested: Undo2Icon,
   closed: LockIcon,
