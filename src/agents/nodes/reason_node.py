@@ -10,6 +10,7 @@ import logging
 
 from src.agents.chat_state import AgentState
 from src.agents.nodes.runtime import ChatRuntime, history_messages, parse_reply
+from src.agents.tools.chat_tools import ChatAnchor
 
 logger = logging.getLogger("ai20k.reason")
 
@@ -22,7 +23,8 @@ def make_reason_node(rt: ChatRuntime):
             return {"last_decision": {"action": "stop"}, "stop_reason": "budget", "stage": "reason"}
         messages = [
             {"role": "system", "content": rt.system_prompt(state.get("max_iterations", s.agent_max_iterations),
-                                                         state.get("incident_context", ""))},
+                                                         state.get("incident_context", ""),
+                                                         ChatAnchor.from_state(state.get("incident_window")))},
             *history_messages(state.get("history", []), s.chat_history_turns),
             {"role": "user", "content": state.get("query", "")},
             *state.get("messages", []),

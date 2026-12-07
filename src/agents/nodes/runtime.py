@@ -1,6 +1,6 @@
 """Phần dùng chung của các node agent chat (G5-06): model, cấu hình, context tool của từng lượt, prompt.
 
-Không đặt trong state: `ChatContext` giữ client datasource / kho tri thức, không serialize được vào checkpointer.
+Không đặt trong state: `ChatContext` giữ client datasource / kho tri thức, không serialize được.
 Mỗi lượt có một context riêng (khoá `turn_id`), node `finalize` bỏ đi khi xong.
 """
 
@@ -16,7 +16,7 @@ from typing import Any
 
 from src.agents.llm_client import ChatFn, LLMReply, llm_configured, openai_chat
 from src.agents.prompts import load_prompt, render_app_context
-from src.agents.tools.chat_tools import ChatContext, render_tool_catalog
+from src.agents.tools.chat_tools import ChatAnchor, ChatContext, fmt_span, fmt_utc, render_tool_catalog
 from src.config import Settings, get_settings
 from src.models.incident import SEVERITY_MEANING, SEVERITY_SEV
 
@@ -60,10 +60,13 @@ class ChatRuntime:
     def chat(self) -> ChatFn:
         return self.chat_fn or default_chat_fn(self.settings)
 
-    def context(self, turn_id: str) -> ChatContext:
+    def context(self, turn_id: str, anchor: ChatAnchor | None = None) -> ChatContext:
+        """Context tool của lượt; `anchor` (G6-17 H) = cửa sổ incident khi chat cạnh trang incident."""
         ctx = self.contexts.get(turn_id)
         if ctx is None:
             ctx = self.context_factory() if self.context_factory else ChatContext(settings=self.settings)
+            if anchor is not None and ctx.anchor is None:
+                ctx.anchor = anchor
             self.contexts[turn_id] = ctx
             while len(self.contexts) > MAX_CONTEXTS:
                 self.contexts.popitem(last=False)
@@ -72,21 +75,31 @@ class ChatRuntime:
     def drop(self, turn_id: str) -> None:
         self.contexts.pop(turn_id, None)
 
-    def system_prompt(self, max_iterations: int, incident_context: str = "") -> str:
+    def system_prompt(self, max_iterations: int, incident_context: str = "", anchor: ChatAnchor | None = None) -> str:
         s = self.settings
         values = {
             "incident_context": render_incident_context(incident_context),
+            "telemetry_window": render_telemetry_window(s.chat_window_minutes, anchor),
             "tool_catalog": render_tool_catalog(),
             "severity_table": render_severity_table(),
             "max_iterations": str(max_iterations),
             "max_calls_per_round": str(MAX_CALLS_PER_ROUND),
-            "window_minutes": str(s.chat_window_minutes),
             "now": datetime.now(UTC).strftime("%Y-%m-%d %H:%M"),
         }
         out = render_app_context(load_prompt("chat_agent.md"))
         for k, v in values.items():
             out = out.replace("{{" + k + "}}", v)
         return re.sub(r"\n{3,}", "\n\n", out)  # khối rỗng (chat chung) không để lại dòng trống thừa
+
+
+def render_telemetry_window(window_minutes: int, anchor: ChatAnchor | None) -> str:
+    """Câu nói tool telemetry đọc khung giờ nào khi không truyền khung (G6-17 H). Giờ luôn ghi UTC."""
+    if anchor is None:
+        return f"Tool telemetry mặc định đọc {window_minutes} phút gần nhất."
+    return (f"Chat này gắn với incident {anchor.incident_id}: tool telemetry KHÔNG truyền khung giờ sẽ đọc cửa sổ "
+            f"incident {fmt_span(anchor.window)} (alert sớm nhất {fmt_utc(anchor.alert_time)}), không phải bây giờ. "
+            "Hỏi về lúc sự cố: không cần truyền khung, hoặc truyền `start` / `end` / `around` (ISO 8601 UTC). Hỏi "
+            "\"bây giờ\" / \"N phút qua\": truyền `minutes` (tính tới bây giờ). Luôn nói rõ số liệu thuộc khung giờ nào.")
 
 
 def render_severity_table() -> str:

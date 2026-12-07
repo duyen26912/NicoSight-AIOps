@@ -161,37 +161,113 @@ export const SOURCE_LABEL: Record<IncidentContext["coverage"][number]["source"],
   change_log: "Sổ thay đổi",
 };
 
-/** Câu gợi ý cho chat theo trạng thái incident (bấm là gửi). */
 /** Câu hỏi về quá trình chẩn đoán (G5-34: tool chat `get_diagnosis_trace` đọc sổ bước G5-30). */
 export const TRACE_CHIP = "NicoSight đã kiểm tra những gì?";
 
-export function chatChips(incident: IncidentDetail): string[] {
+const MINUTE = 60_000;
+// Cùng định nghĩa `window_of` của backend (src/services/incident_context.py): alert sớm nhất − 30' → bây giờ, tối đa
+// alert + 90', dừng 5' sau resolved. Chat cạnh trang incident mặc định đọc đúng cửa sổ này (G6-17 H).
+const BEFORE_ALERT = 30 * MINUTE;
+const MAX_AFTER_ALERT = 90 * MINUTE;
+const AFTER_RESOLVED = 5 * MINUTE;
+/** Chip "N phút qua" chỉ còn đúng khi alert nằm trong 30 phút gần nhất; cũ hơn thì nói theo cửa sổ incident. */
+const RECENT = 30 * MINUTE;
+
+export interface ChatWindow {
+  alert: Date;
+  start: Date;
+  end: Date;
+  /** Incident đã resolved hoặc alert cũ hơn 30': "30 phút qua" không còn thấy sự cố. */
+  stale: boolean;
+}
+
+/** Cửa sổ incident cho chip chat (giờ tuyệt đối). */
+export function chatWindow(incident: IncidentDetail, now: Date = new Date()): ChatWindow {
+  const starts = incident.alerts.map((a) => Date.parse(a.starts_at)).filter(Number.isFinite);
+  const alert = starts.length ? Math.min(...starts) : Date.parse(incident.opened_at);
+  let end = Math.min(now.getTime(), alert + MAX_AFTER_ALERT);
+  const resolved = incident.resolved_at ? Date.parse(incident.resolved_at) : NaN;
+  if (Number.isFinite(resolved)) end = Math.min(end, resolved + AFTER_RESOLVED);
+  const start = alert - BEFORE_ALERT;
+  end = Math.max(end, start + MINUTE);
+  return {
+    alert: new Date(alert),
+    start: new Date(start),
+    end: new Date(end),
+    stale: incident.status === "resolved" || now.getTime() - alert > RECENT,
+  };
+}
+
+const pad2 = (n: number) => String(n).padStart(2, "0");
+/** "14:48" giờ địa phương (như mọi giờ khác trên trang). */
+const hhmm = (d: Date) => `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+/** "2026-12-06T14:48:00Z": mốc tuyệt đối gửi cho agent, tool chat nhận ISO 8601 UTC. */
+const isoUtc = (d: Date) => `${d.toISOString().slice(0, 19)}Z`;
+
+export interface ChatChip {
+  /** Chữ trên chip. */
+  label: string;
+  /** Câu gửi cho agent: chip theo cửa sổ incident mang mốc giờ tuyệt đối (ISO, UTC) để tool đọc đúng khung. */
+  question: string;
+}
+
+/** Chip đọc telemetry: incident còn mới thì hỏi "N phút qua"; đã cũ / đã resolved thì hỏi quanh lúc alert. */
+function telemetryChip(w: ChatWindow, what: string, recent: string): ChatChip {
+  if (!w.stale) return { label: recent, question: recent };
+  return {
+    label: `${what} quanh lúc alert (${hhmm(w.start)}–${hhmm(w.end)})`,
+    question: `${what} trong cửa sổ incident, từ ${isoUtc(w.start)} đến ${isoUtc(w.end)} (UTC; alert sớm nhất ${isoUtc(w.alert)})?`,
+  };
+}
+
+const plain = (text: string): ChatChip => ({ label: text, question: text });
+
+/** Câu gợi ý cho chat theo trạng thái incident (bấm là gửi). */
+export function incidentChips(incident: IncidentDetail, now: Date = new Date()): ChatChip[] {
   const rca = incident.rca;
   const root = rca?.root_cause;
   const top = whyNotTop(rca);
   const pending = incident.proposals.find((p) => p.status === "pending" || p.status === "draft");
+  const w = chatWindow(incident, now);
+  const golden = telemetryChip(w, "Golden signals của các service có alert", "Golden signals của các service có alert 30 phút qua?");
+  const logs = (svc: string) => telemetryChip(w, `Log lỗi của ${svc}`, `Log lỗi gần đây của ${svc}`);
   if (incident.status === "resolved") {
-    return ["Tóm tắt incident này cho post-mortem", "Có incident tương tự trước đây không?"];
+    return [plain("Tóm tắt incident này cho post-mortem"), plain("Có incident tương tự trước đây không?"), golden];
   }
-  if (!rca) return ["Alert của incident này nói gì?", "Golden signals của các service có alert 30 phút qua?"];
+  if (!rca) return [plain("Alert của incident này nói gì?"), golden];
   if (rca.confidence === "uncertain" || !root) {
     return [
-      "Vì sao agent chưa kết luận được?",
-      `Log lỗi gần đây của ${incident.services[0] ?? "service có alert"}`,
-      "Có K8s event bất thường nào trong 30 phút qua?",
-      TRACE_CHIP,
+      plain("Vì sao agent chưa kết luận được?"),
+      logs(incident.services[0] ?? "service có alert"),
+      telemetryChip(w, "K8s event bất thường", "Có K8s event bất thường nào trong 30 phút qua?"),
+      plain(TRACE_CHIP),
     ];
   }
   return [
-    pending ? `${actionSentence(pending)} có ảnh hưởng gì?` : `Nên làm gì với ${root}?`,
-    top ? `Vì sao không phải ${top.suspect.service}?` : `Bằng chứng nào cho thấy ${root} là nguyên nhân?`,
-    `Log lỗi gần đây của ${root}`,
-    "Lần trước gặp lỗi tương tự xử lý thế nào?",
-    TRACE_CHIP,
+    plain(pending ? `${actionSentence(pending)} có ảnh hưởng gì?` : `Nên làm gì với ${root}?`),
+    plain(top ? `Vì sao không phải ${top.suspect.service}?` : `Bằng chứng nào cho thấy ${root} là nguyên nhân?`),
+    logs(root),
+    plain("Lần trước gặp lỗi tương tự xử lý thế nào?"),
+    plain(TRACE_CHIP),
   ];
 }
 
-const EVIDENCE_REF = /\[([mltg]-\d+)\]/g;
+/** Chữ trên chip (ô hỏi nhanh, khung chat). Bấm chip gửi `chipQuestion` của chữ đó. */
+export function chatChips(incident: IncidentDetail, now: Date = new Date()): string[] {
+  return incidentChips(incident, now).map((c) => c.label);
+}
+
+/** Câu thật gửi cho agent: chữ của một chip → câu có mốc giờ tuyệt đối; câu người dùng tự gõ giữ nguyên. */
+export function chipQuestion(incident: IncidentDetail, text: string, now: Date = new Date()): string {
+  const chips = incidentChips(incident, now).filter((c) => c.question !== c.label);
+  // Incident đang diễn ra: cuối cửa sổ = bây giờ, chữ dựng lúc render có thể lệch phút với lúc bấm → khớp theo phần
+  // trước giờ "(14:48–15:18)".
+  const head = (t: string) => t.replace(/ \(\d{2}:\d{2}–\d{2}:\d{2}\)$/, "");
+  return (chips.find((c) => c.label === text) ?? chips.find((c) => head(c.label) === head(text)))?.question ?? text;
+}
+
+// c-N: thay đổi trong sổ change_events (rca.changes, G5-26.2).
+const EVIDENCE_REF = /\[([mltgc]-\d+)\]/g;
 
 /** ID bằng chứng `[m-1]` trong câu trả lời chat mà incident có thật (theo thứ tự xuất hiện, không trùng). */
 export function citedEvidence(text: string, known: readonly string[]): string[] {

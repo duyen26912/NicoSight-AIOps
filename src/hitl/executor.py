@@ -124,6 +124,15 @@ def guard(proposal: Proposal) -> None:
 class PodNotOwnedError(LookupError):
     """Pod không còn / không thuộc Deployment target: dry-run lỗi, không xoá gì."""
 
+    code = "pod_gone"
+
+
+def pod_gone_message(pod: str | None, target: str, current: list[str]) -> str:
+    """Lời báo khi pod đã chốt lúc tạo đề xuất không còn (G6-17): nói nguyên nhân thường gặp và pod đang có."""
+    now = ", ".join(current[:3]) + (" …" if len(current) > 3 else "") if current else "không có pod nào"
+    return (f"pod {pod} không còn trong deployment {target}: đã bị xoá hoặc thay bằng pod mới (Deployment tự tạo lại "
+            f"khi pod crash / restart, hoặc một thao tác khác vừa chạy). Pod hiện có: {now}")
+
 
 class UndoStaleError(LookupError):
     """rollout_undo: Deployment không còn ở revision đã chốt, hoặc revision đích không còn / không còn là revision
@@ -217,7 +226,7 @@ class K8sExecutor:
                                     f"(revision {proposal.from_revision} → {proposal.revision}) (server dry run)")
             self._apply(proposal, dry_run=True)
         except Exception as e:  # ApiException 403/404/422, mạng, pod không thuộc target...
-            return DryRunResult(ok=False, output=_api_error(e, proposal))
+            return DryRunResult(ok=False, output=_api_error(e, proposal), code=_error_code(e, proposal))
         verb = "restarted" if proposal.action == "rollout_restart" else f"scaled to {proposal.replicas}"
         return DryRunResult(ok=True, output=f"deployment.apps/{proposal.target} {verb} (server dry run)")
 
@@ -374,10 +383,11 @@ class K8sExecutor:
         return [p for p in pods if _controller(p.metadata, "ReplicaSet") in rs_names]
 
     def _owned_pod(self, proposal: Proposal):
-        for pod in self._deployment_pods(proposal.target):
+        pods = self._deployment_pods(proposal.target)
+        for pod in pods:
             if pod.metadata.name == proposal.pod:
                 return pod
-        raise PodNotOwnedError(f"pod {proposal.pod} không còn hoặc không thuộc deployment {proposal.target}")
+        raise PodNotOwnedError(pod_gone_message(proposal.pod, proposal.target, sorted(p.metadata.name for p in pods)))
 
     def _delete_pod(self, pod, *, dry_run: bool) -> None:
         from kubernetes import client
@@ -515,6 +525,17 @@ def _to_dict(obj) -> dict:
     return client.ApiClient().sanitize_for_serialization(obj)
 
 
+def _error_code(e: Exception, proposal: Proposal) -> str | None:
+    """Mã lỗi đã biết cho UI (G6-17); chỉ delete_pod có pod chốt sẵn nên chỉ nó có pod_gone / pod_replaced."""
+    if proposal.action != "delete_pod":
+        return None
+    if isinstance(e, PodNotOwnedError) or getattr(e, "status", None) == 404:
+        return "pod_gone"
+    if getattr(e, "status", None) == 409:
+        return "pod_replaced"
+    return None
+
+
 def _api_error(e: Exception, proposal: Proposal) -> str:
     if isinstance(e, (PodNotOwnedError, UndoStaleError)):
         return str(e)
@@ -523,10 +544,12 @@ def _api_error(e: Exception, proposal: Proposal) -> str:
     status = getattr(e, "status", None)
     if status == 404:
         if proposal.action == "delete_pod":
-            return f"pod {proposal.pod} hoặc deployment {proposal.target} không tồn tại trong {proposal.namespace}"
+            return (f"pod {proposal.pod} hoặc deployment {proposal.target} không còn trong {proposal.namespace} "
+                    "(pod thường đã bị xoá / thay bằng pod mới)")
         return f"deployment {proposal.target} không tồn tại trong {proposal.namespace}"
     if status == 409 and proposal.action == "delete_pod":
-        return f"pod {proposal.pod} đã bị thay bằng pod khác (UID đổi), không xoá"
+        return (f"pod {proposal.pod} đã bị thay bằng pod khác trùng tên (UID đổi), không xoá; "
+                "Deployment đã tạo lại pod")
     if status == 403:
         return "API server từ chối (RBAC của remediation-executor)"
     reason = getattr(e, "reason", None) or type(e).__name__
@@ -572,8 +595,10 @@ class FakeExecutor:
             return DryRunResult(ok=True, output=f"deployment.apps/{proposal.target} rolled back "
                                 f"(revision {cur} → {cur - 1}) (fake dry run)")
         if proposal.action == "delete_pod":
-            if proposal.pod != self.select_pod(proposal.target):
-                return DryRunResult(ok=False, output=f"pod {proposal.pod} không thuộc deployment {proposal.target}")
+            current = self.select_pod(proposal.target)
+            if proposal.pod != current:
+                return DryRunResult(ok=False, code="pod_gone",
+                                    output=pod_gone_message(proposal.pod, proposal.target, [current] if current else []))
             return DryRunResult(ok=True, output=f'pod "{proposal.pod}" deleted (fake dry run)')
         verb = "restarted" if proposal.action == "rollout_restart" else f"scaled to {proposal.replicas}"
         return DryRunResult(ok=True, output=f"deployment.apps/{proposal.target} {verb} (fake dry run)")

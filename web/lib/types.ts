@@ -70,6 +70,7 @@ export interface Alert {
   ends_at: string | null;
   received_at: string;
   labels: Record<string, string>;
+  generator_url: string | null; // G6-17: generatorURL của Alertmanager (host nội bộ cluster, web chỉ lấy g0.expr)
   incident_id: string | null;
 }
 
@@ -168,6 +169,7 @@ export interface Recommendation {
   replicas: number | null;
   rationale: string;
   expected_revision: number | null; // chỉ rollout_undo, code điền: revision của thay đổi được trích (G5-28)
+  change_evidence_id?: string | null; // chỉ rollout_undo, code điền (G6-17): thay đổi c-N làm căn cứ
 }
 
 /** G5-19: kết luận chắc nhưng không có thao tác an toàn trong allowlist (không phải Proposal, không thực thi gì).
@@ -221,6 +223,8 @@ export interface RCAResult {
   // G5-26.2: rỗng khi replay / không có sổ thay đổi. Tuỳ chọn vì RCA lưu trước G5-26.2 không có trường này.
   changes?: ChangeNote[];
   runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
+  // G6-17: kết quả Verifier của runs[0]. Tuỳ chọn / null: RCA lưu trước G6-17 hoặc chẩn đoán dừng trước Verifier.
+  verification?: Verification | null;
   cost_usd: number;
   elapsed_s: number;
   model: string;
@@ -228,6 +232,32 @@ export interface RCAResult {
   finished_at: string | null;
   trace_id: string | null; // trace Langfuse của lần chẩn đoán (G3-14); null khi tracing tắt
   trace_url: string | null;
+}
+
+// ---------- Verifier (G6-17, src/models/rca.py) ----------
+export interface DroppedEvidence {
+  id: string;
+  reason: "missing" | "out_of_window"; // missing = không có trong sổ; out_of_window = có thật nhưng ngoài cửa sổ
+  scope: "conclusion" | "ruled_out";
+}
+
+/** Cạnh gọi caller → callee mà path cần (lỗi lan ngược chiều: callee → caller). */
+export interface PathEdge {
+  caller: string;
+  callee: string;
+}
+
+export interface Verification {
+  grounded_ids: string[];
+  ruled_out_grounded_ids: string[];
+  dropped: DroppedEvidence[];
+  sources_counted: string[]; // nguồn tính cho luật ≥ sources_required nguồn
+  sources_required: number;
+  path_checked: boolean; // false: không có root_cause / path nên không kiểm
+  path_valid: boolean;
+  bad_edges: PathEdge[];
+  dropped_refs: string[];
+  rule_reason: UncertainReason | null; // kết quả luật nguồn / path; null = đạt
 }
 
 // ---------- proposal ----------
@@ -258,6 +288,24 @@ export interface BlastRadius {
   estimate_seconds: number | null;
   estimate_basis: string;
   estimate_samples: number; // 0 = ước lượng thô
+  computed_at?: string | null; // G6-17: lúc tính (tạo đề xuất / tính lại khi gửi duyệt); null = đề xuất cũ
+}
+
+// G6-17: dry-run kèm thời điểm + giai đoạn; recheck có not_run (bước trước đã chặn) và lý do.
+export type DryRunPhase = "create" | "recheck";
+export interface DryRunResult {
+  ok: boolean;
+  output: string;
+  at?: string | null; // null = đề xuất tạo trước G6-17
+  phase?: DryRunPhase | null;
+  code?: DryRunErrorCode | null; // G6-17: lỗi đã biết, UI gợi ý bước tiếp
+}
+export type DryRunErrorCode = "pod_gone" | "pod_replaced";
+export type CheckOutcome = "pass" | "fail" | "not_run";
+export interface Recheck {
+  policy: CheckOutcome;
+  dry_run: CheckOutcome;
+  reason?: string | null;
 }
 
 export interface Proposal extends ProposalCreate {
@@ -267,19 +315,22 @@ export interface Proposal extends ProposalCreate {
   status: ProposalStatus;
   created_by: string; // "agent" hoặc username
   rationale: string;
-  previous_replicas: number | null;
+  previous_replicas: number | null; // scale: ghi lúc thực thi
+  current_replicas?: number | null; // G6-17, scale: số replica đọc lúc tạo đề xuất
+  evidence_ids?: string[]; // G6-17: căn cứ (bằng chứng của kết luận; rollout_undo: thay đổi c-N)
+  diagnosed_at?: string | null; // G6-17: lúc xong lần chẩn đoán sinh ra đề xuất
   // Chỉ rollout_undo (G5-27): backend chốt lúc tạo, client không chọn. Diff chỉ có TÊN biến env.
   from_revision?: number | null;
   revision?: number | null;
   undo_diff?: string;
-  dry_run: { ok: boolean; output: string } | null;
+  dry_run: DryRunResult | null;
   rollback: string;
   blast_radius: BlastRadius | null;
   requester: string | null;
   approver: string | null;
   comment: string | null;
   reject_reason: string | null;
-  recheck: { policy: "pass" | "fail"; dry_run: "pass" | "fail" } | null;
+  recheck: Recheck | null;
   execution_output: string | null;
   error: string | null;
   created_at: string;
@@ -608,6 +659,31 @@ export interface ChatResponse {
   cost_usd: number;
 }
 
+/** Lịch sử bền vững của chat trợ lý (G6-12). */
+export interface ChatSessionSummary {
+  id: string;
+  title: string;
+  incident_id: string | null;
+  created_at: string;
+  updated_at: string;
+  turns: number;
+}
+
+export interface ChatTurn {
+  seq: number;
+  question: string;
+  answer: string;
+  tool_calls: ChatToolCall[];
+  partial: boolean;
+  cost_usd: number;
+  at: string;
+}
+
+export interface ChatSessionDetail {
+  session: ChatSessionSummary;
+  turns: ChatTurn[];
+}
+
 // POST /chat/stream (G5-17): SSE, mỗi event `event: <tên>` + `data: <JSON>`; dòng `: ping` là heartbeat (bỏ qua).
 // Thứ tự: start → (status | tool_call)* → final | error. Lỗi trước khi mở stream (401, 422, 429) là HTTP thường.
 export type ChatStage = "guardrail" | "reason" | "act" | "finalize";
@@ -919,7 +995,10 @@ export interface AgentTrace {
   started_at: string | null;
   finished_at: string | null;
   duration_ms: number | null;
-  cost_usd: number;
+  cost_usd: number; // chỉ lời gọi LLM
+  // G6-17: embedding của các lần tra RAG (tính vào rca.cost_usd) và trần chi phí Verifier đã áp. Tuỳ chọn: backend cũ.
+  embedding_cost_usd?: number;
+  budget_usd?: number | null;
   tokens: number;
   llm_calls: number;
   tool_calls: number;

@@ -10,6 +10,9 @@
 // Chi tiết kỹ thuật (lệnh, dry-run, top-5, bằng chứng…) vẫn ở các tab bên dưới. Dữ liệu: progress.ts (thuần, có test).
 // Nút Duyệt / Gửi duyệt là ProposalButtons của card Đề xuất (cùng hộp thoại, cùng API; backend vẫn chặn sai vai trò).
 // Màu: màu chủ đạo (primary, đổi ở Cài đặt) cho tiến trình / nhấn mạnh; success / warning / critical chỉ cho trạng thái.
+// G6-17: id bằng chứng trong kết luận bấm được; hiện dry_run.output, phạm vi ảnh hưởng đủ cơ sở ở bước Duyệt,
+// execution_output + giờ xong của Executor, no_action đủ lý do / bước / nguồn, Không chắc kèm summary + Langfuse, lỗi
+// Prometheus thay cho dòng trước → sau, chi tiết alert ở bước Phát hiện.
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
@@ -18,6 +21,7 @@ import {
   CircleCheckIcon,
   CircleHelpIcon,
   ClipboardListIcon,
+  ExternalLinkIcon,
   FileSearchIcon,
   ListOrderedIcon,
   LoaderCircleIcon,
@@ -30,19 +34,33 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 
-import { AskBar } from "@/components/ask-bar";
+import { AskBar, askMotion } from "@/components/ask-bar";
 import { ReviewStatusBadge, SeverityBadge } from "@/components/incident-badges";
 import { CommandBox } from "@/components/command-box";
-import { actionSentence, countdown, describeAction, formatDateTime, kubectlCommand, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
+import { DateTime } from "@/components/date-time";
+import {
+  ALERT_SOURCE_LABEL,
+  actionSentence,
+  countdown,
+  dateTimeTitle,
+  describeAction,
+  formatDateTime,
+  kubectlCommand,
+  UNCERTAIN_REASON_LABEL,
+} from "@/components/incident-display";
+import { errorMessage } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import type { IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
+import type { ApiError } from "@/lib/api";
+import type { CheckOutcome, IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { BlastRadiusView } from "./blast-radius";
 import type { DetailTab } from "./detail-view";
+import { EvidenceRefs, EvidenceText } from "./evidence-ref";
+import { firstRun, uncertainLean } from "./evidence-refs";
 import { useNow } from "./hooks";
-import { chatChips } from "./overview";
+import { dryRunWhen, podGoneHint, recheckReason, replicaChange, staleDiagnosis } from "./proposal-facts";
 import { reviewStatusOf } from "./postmortem";
 import {
   durationLabel,
@@ -50,6 +68,7 @@ import {
   humanOverride,
   incidentProgress,
   OUTCOME_LABEL,
+  prometheusGap,
   recoveries,
   STATE_LABEL,
   type IncidentProgress,
@@ -59,6 +78,10 @@ import {
   type ProgressStepState,
 } from "./progress";
 import { ActionError, ProposalButtons, useProposalAction } from "./proposal-panel";
+import { tidyNumbers } from "./readable";
+import { ImpactLinks } from "./source-links";
+import { formatDuration } from "./trace";
+import { NoActionBox } from "./rca-panel";
 
 const CARD = "rounded-2xl border bg-card p-5 shadow-sm";
 
@@ -106,11 +129,11 @@ function OverrideBadge() {
 
 function AgentHeader({ outcome, override, sub }: { outcome: ProgressOutcome; override: boolean; sub: string }) {
   return (
-    <div className="flex items-start gap-3">
+    <div className="flex flex-wrap items-start gap-3">
       <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
         <SparklesIcon className="size-5" aria-hidden />
       </span>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0 flex-1 basis-24">
         <p className="text-lg leading-tight font-semibold">NicoSight</p>
         <p className="text-sm text-muted-foreground">{sub}</p>
       </div>
@@ -210,8 +233,8 @@ function StepRow({
   const t = clock(s.at);
   const body = (
     <>
-      <div className="flex h-6 items-center gap-3">
-        <span className={cn("text-[15px] font-semibold whitespace-nowrap", LABEL_CLASS[s.state])}>{s.label}</span>
+      <div className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1">
+        <span className={cn("text-[15px] font-semibold", LABEL_CLASS[s.state])}>{s.label}</span>
         <span className="sr-only">: {STATE_LABEL[s.state]}</span>
         {s.state === "override" ? (
           <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-warning" aria-hidden>
@@ -219,7 +242,7 @@ function StepRow({
           </span>
         ) : null}
         {t ? (
-          <span className="ml-auto text-xs text-muted-foreground tabular-nums" title={formatDateTime(s.at)}>
+          <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(s.at)}>
             {t}
           </span>
         ) : null}
@@ -353,9 +376,35 @@ function ConfidenceMeter({ confidence }: { confidence: keyof typeof CONF_LEVEL }
   );
 }
 
+/** Link các bước agent trên Langfuse (chỉ https, ẩn khi tracing tắt). */
+function LangfuseLink({ url }: { url: string | null }) {
+  if (!url?.startsWith("https://")) return null;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm text-link">
+      Mở trên Langfuse
+      <ExternalLinkIcon className="size-3.5" aria-hidden />
+    </a>
+  );
+}
+
+/** Bằng chứng agent trích cho kết luận (runs[0].evidence_ids), chip bấm được mở tab Bằng chứng. */
+function CitedEvidence({ incident }: { incident: IncidentDetail }) {
+  const rca = incident.rca!;
+  const run = firstRun(rca);
+  const ids = run?.evidenceIds.length ? run.evidenceIds : rca.evidence.map((e) => e.id);
+  if (!ids.length) return null;
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+      Bằng chứng
+      <EvidenceRefs ids={ids} />
+    </p>
+  );
+}
+
 function RootCause({ incident }: { incident: IncidentDetail }) {
   const rca = incident.rca!;
   if (rca.confidence === "uncertain" || !rca.root_cause) {
+    const lean = uncertainLean(rca);
     return (
       <div className="rounded-xl border border-warning/40 bg-warning/5 p-4">
         <p className="flex items-center gap-2 text-sm font-semibold text-warning">
@@ -363,19 +412,32 @@ function RootCause({ incident }: { incident: IncidentDetail }) {
           Chưa xác định được nguyên nhân
         </p>
         <p className="mt-1 text-sm">{rca.uncertain_reason ? UNCERTAIN_REASON_LABEL[rca.uncertain_reason] : "NicoSight không đủ căn cứ để kết luận."}</p>
+        {lean ? <p className="mt-1 text-sm font-medium">{lean.sentence}</p> : null}
+        {/* Summary giữ lỗi thật ("Agent lỗi: …") và lập luận của agent; trước đây bị ẩn ở nhánh này. */}
+        {rca.summary ? (
+          <p className="mt-1 text-sm text-muted-foreground">
+            <EvidenceText text={rca.summary} />
+          </p>
+        ) : null}
         <p className="mt-1 text-sm text-muted-foreground">SRE điều tra tiếp; có thể tự tạo đề xuất trong danh sách thao tác cho phép.</p>
+        <LangfuseLink url={rca.trace_url} />
       </div>
     );
   }
   const path = rca.propagation_path.length > 1 ? rca.propagation_path : null;
   return (
-    <div className="rounded-xl border bg-muted/40 p-4">
+    <div className="rounded-xl border bg-card p-4">
       <Label>Nguyên nhân gốc</Label>
       <p className="mt-1 text-lg leading-snug">
         <span className="font-semibold text-primary">{rca.root_cause}</span>
         {rca.fault_type ? <span className="text-foreground/80"> · {FAULT_PLAIN[rca.fault_type]}</span> : null}
       </p>
-      {rca.summary ? <p className="mt-1 text-sm text-muted-foreground">{rca.summary}</p> : null}
+      {rca.summary ? (
+        <p className="mt-1 text-sm text-muted-foreground">
+          <EvidenceText text={rca.summary} />
+        </p>
+      ) : null}
+      <CitedEvidence incident={incident} />
       {path ? (
         <p className="mt-2 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
           Lan qua
@@ -396,19 +458,11 @@ function ProposedFix({ incident, p }: { incident: IncidentDetail; p: Proposal | 
   const na = incident.rca?.no_action;
   const ai = humanOverride(incident, p);
   if (!p) {
-    if (na) {
-      return (
-        <div className="rounded-xl border border-info/40 bg-info/5 p-4">
-          <Label>Đề xuất khắc phục</Label>
-          <p className="mt-1 font-semibold">Không có thao tác an toàn trong danh sách cho phép{na.handoff ? ` · chuyển cho ${na.handoff}` : ""}</p>
-          <p className="mt-1 text-sm text-muted-foreground">{na.explanation}</p>
-        </div>
-      );
-    }
-    return null;
+    // Cùng hộp với tab Phân tích AI: lý do, giải thích, bước gợi ý, chuyển cho ai, nguồn (AI / hệ thống), link audit.
+    return na ? <NoActionBox rca={incident.rca!} incidentId={incident.id} /> : null;
   }
   return (
-    <div className={cn("rounded-xl border p-4", ai && "border-warning/40")}>
+    <div className={cn("rounded-xl border bg-card p-4", ai && "border-warning/40")}>
       {ai ? (
         // G6-15: tách rõ AI kết luận gì và người làm gì thay.
         <div className="mb-3 rounded-lg bg-muted/60 p-2.5 text-sm">
@@ -449,17 +503,41 @@ function DecisionRow({ incident, p, onProposalChange, onTab }: { incident: Incid
 
 type RunStepState = "done" | "fail" | "running" | "waiting" | "skipped";
 
+/** Nút tròn của một bước thực thi (nhỏ hơn StepDot bên trái một bậc); đang chạy: chỉ viền màu chủ đạo + icon quay. */
 function RunIcon({ state }: { state: RunStepState }) {
-  if (state === "done") return <CircleCheckIcon className="size-4.5 shrink-0 text-primary" aria-label="đạt" />;
-  if (state === "fail") return <XIcon className="size-4.5 shrink-0 text-critical" aria-label="không đạt" />;
-  if (state === "running") return <LoaderCircleIcon className="size-4.5 shrink-0 animate-spin text-primary" aria-label="đang chạy" />;
-  if (state === "skipped") return <MinusIcon className="size-4.5 shrink-0 text-muted-foreground" aria-label="bỏ qua" />;
-  return <span className="size-4.5 shrink-0 rounded-full border-2 border-border" aria-label="chờ" />;
+  const base = "relative z-10 flex size-5 shrink-0 items-center justify-center rounded-full";
+  if (state === "done")
+    return (
+      <span className={cn(base, "bg-primary text-primary-foreground")} aria-label="đạt">
+        <CheckIcon className="size-3" strokeWidth={3} aria-hidden />
+      </span>
+    );
+  if (state === "fail")
+    return (
+      <span className={cn(base, "bg-critical text-critical-foreground")} aria-label="không đạt">
+        <XIcon className="size-3" strokeWidth={3} aria-hidden />
+      </span>
+    );
+  if (state === "running")
+    return (
+      <span className={cn(base, "border-2 border-primary bg-card text-primary")} aria-label="đang chạy">
+        <LoaderCircleIcon className="size-3 animate-spin motion-reduce:animate-none" strokeWidth={3} aria-hidden />
+      </span>
+    );
+  if (state === "skipped")
+    return (
+      <span className={cn(base, "bg-muted text-muted-foreground")} aria-label="bỏ qua">
+        <MinusIcon className="size-3" strokeWidth={3} aria-hidden />
+      </span>
+    );
+  return <span className={cn(base, "border-2 border-border bg-card")} aria-label="chờ" />;
 }
 
 /** Các bước sau khi duyệt, cùng nguồn với card Đề xuất (recheck, status, execution_output). */
 function runSteps(p: Proposal): { label: string; state: RunStepState }[] {
-  const check = (v: "pass" | "fail" | undefined): RunStepState => (v === "pass" ? "done" : v === "fail" ? "fail" : p.status === "executing" ? "running" : "waiting");
+  // G6-17: not_run = không chạy vì bước trước đã chặn (trước đây ghi "fail" → ✗ sai bước)
+  const check = (v: CheckOutcome | undefined): RunStepState =>
+    v === "pass" ? "done" : v === "fail" ? "fail" : v === "not_run" ? "skipped" : p.status === "executing" ? "running" : "waiting";
   const recheckFailed = p.recheck ? p.recheck.policy === "fail" || p.recheck.dry_run === "fail" : false;
   const exec: RunStepState =
     p.status === "executing" ? (p.recheck ? "running" : "waiting") : p.status === "executed" ? "done" : recheckFailed ? "skipped" : "fail";
@@ -470,12 +548,17 @@ function runSteps(p: Proposal): { label: string; state: RunStepState }[] {
   ];
 }
 
-function RunBox({ p }: { p: Proposal }) {
+/** Executor chỉ chờ rollout xong / pod Ready (src/hitl/executor.py), không đo lại triệu chứng → nhãn nói đúng vậy. */
+const doneLabel = (p: Proposal) => (p.action === "delete_pod" ? "Pod đã tạo lại (Ready)" : "Rollout hoàn tất (pod Ready)");
+
+function RunBox({ p, onTab }: { p: Proposal; onTab?: OnTab }) {
+  const reason = recheckReason(p);
+  const hint = podGoneHint(p);
   const ok = p.status === "executed";
   const running = p.status === "executing";
   const took = durationLabel(p.decided_at, p.finished_at);
   return (
-    <div className={cn("rounded-xl border-2 p-4", ok || running ? "border-primary/50" : "border-critical/50")}>
+    <div className={cn("rounded-xl border-2 bg-card p-4", ok || running ? "border-primary/50" : "border-critical/50")}>
       <p className="font-semibold">Executor của NicoSight</p>
       <p className="font-mono text-xs text-muted-foreground">{describeAction(p)}</p>
       <span
@@ -489,39 +572,115 @@ function RunBox({ p }: { p: Proposal }) {
         )}
       >
         <span className={cn("size-1.5 rounded-full bg-current", running && "animate-pulse")} aria-hidden />
-        {running ? "Đang chạy" : ok ? "Thành công" : p.status === "rolled_back" ? "Thất bại · đã hoàn tác" : "Dừng · chuyển người xử lý"}
+        {running ? "Đang chạy" : ok ? doneLabel(p) : p.status === "rolled_back" ? "Thất bại · đã hoàn tác" : "Dừng · chuyển người xử lý"}
         {took ? ` · ${took}` : ""}
       </span>
-      <ol className="mt-3 space-y-2">
-        {runSteps(p).map((s) => (
-          <li key={s.label} className="flex items-center gap-2.5 text-sm">
-            <RunIcon state={s.state} />
-            <span className={cn(s.state === "waiting" && "text-muted-foreground")}>{s.label}</span>
+      <ol className="mt-3">
+        {/* Nối thành thanh tiến trình như cột bên trái: đoạn nối sau bước đã đạt tô màu chủ đạo. */}
+        {runSteps(p).map((s, i, all) => (
+          <li key={s.label} className="relative flex gap-3 pb-3 last:pb-0">
+            <div className="relative flex w-5 flex-none justify-center pt-px">
+              {i < all.length - 1 ? (
+                <span
+                  className={cn("absolute top-5 -bottom-3 w-[2.5px] rounded-full", s.state === "done" ? "bg-primary" : "bg-border")}
+                  aria-hidden
+                />
+              ) : null}
+              <RunIcon state={s.state} />
+            </div>
+            {/* Bước đang chạy / đã chạy (đạt hoặc lỗi) đậm; chưa chạy hoặc bị bỏ qua thì mờ, chữ thường. */}
+            <span
+              className={cn(
+                "min-h-5 text-sm leading-5",
+                s.state === "waiting" || s.state === "skipped" ? "font-normal text-muted-foreground opacity-70" : "font-medium text-foreground",
+              )}
+            >
+              {s.label}
+            </span>
           </li>
         ))}
       </ol>
-      {p.error ? <p className="mt-3 rounded-lg bg-critical/10 p-2.5 font-mono text-xs break-all text-critical">{p.error}</p> : null}
+      {p.finished_at ? (
+        <p className="mt-3 text-xs text-muted-foreground tabular-nums">Xong lúc {formatDateTime(p.finished_at)}</p>
+      ) : null}
+      {p.execution_output ? (
+        <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted/60 p-2.5 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+          {p.execution_output}
+        </pre>
+      ) : null}
+      {ok ? (
+        <p className="mt-2 text-xs text-muted-foreground">Chỉ xác nhận pod đã Ready; triệu chứng đã hết hay chưa xem ở dòng trước → sau.</p>
+      ) : null}
+      {reason ? (
+        <p className="mt-3 rounded-lg bg-critical/10 p-2.5 text-xs text-critical">
+          <span className="font-semibold">Vì sao dừng: </span>
+          {reason}
+        </p>
+      ) : null}
+      {hint ? <PodGoneHint hint={hint} onTab={onTab} /> : null}
+      {/* p.error = "Dry-run lại … thất bại: <lý do>": đã có ở "Vì sao dừng" thì không lặp. */}
+      {p.error && !(reason && p.error.endsWith(reason)) ? (
+        <p className="mt-3 rounded-lg bg-critical/10 p-2.5 font-mono text-xs break-all text-critical">{p.error}</p>
+      ) : null}
     </div>
   );
 }
 
-function RecoveryRows({ ctx }: { ctx: IncidentContext | null }) {
+function RecoveryRows({ ctx, ctxError }: { ctx: IncidentContext | null; ctxError: ApiError | null }) {
   const rows = recoveries(ctx);
-  if (!rows.length) return null;
+  const gap = prometheusGap(ctx, ctxError ? errorMessage(ctxError) : null);
+  if (gap) {
+    return (
+      <p className="flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/5 px-4 py-2.5 text-sm text-warning">
+        <TriangleAlertIcon className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <span className="min-w-0 wrap-break-word">{gap}. Chưa kiểm được triệu chứng đã về mức nền.</span>
+      </p>
+    );
+  }
+  if (!rows.length || !ctx) return null;
+  // G6-17: căn cứ của "về mức nền" (nền, ngưỡng, lúc đỉnh, lúc đo) + link Prometheus / Grafana đúng PromQL và cửa sổ.
   return (
     <ul className="space-y-2">
       {rows.map((r) => (
-        <li key={r.label} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-sm">
-          <span className="text-muted-foreground">{r.label}</span>
-          <span className="font-semibold tabular-nums">
-            {r.peak} → <span className={r.backToBaseline ? "text-success" : undefined}>{r.now}</span>
-            {r.backToBaseline ? <span className="ml-2 text-xs font-medium text-success">về mức nền</span> : null}
-          </span>
+        <li key={r.label} className="rounded-xl border bg-card px-4 py-2.5 text-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-muted-foreground">
+              {r.label}
+              <span title={RECOVERY_ENTRY_HINT} className="inline-flex cursor-help" aria-label={RECOVERY_ENTRY_HINT}>
+                <CircleHelpIcon className="size-3.5" aria-hidden />
+              </span>
+              <ImpactLinks series={r.series} range={{ start: ctx.window_start, end: ctx.window_end }} />
+            </span>
+            <span className="font-semibold tabular-nums">
+              {r.peak} → <span className={r.backToBaseline ? "text-success" : undefined}>{r.now}</span>
+              {r.backToBaseline ? <span className="ml-2 text-xs font-medium text-success">về mức nền</span> : null}
+            </span>
+          </div>
+          <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
+            nền {r.baseline} (median 30&apos; trước alert)
+            {r.peakAt ? (
+              <>
+                {" "}
+                · đỉnh lúc <DateTime iso={r.peakAt} />
+              </>
+            ) : null}
+            {r.nowAt ? (
+              <>
+                {" "}
+                · đo lúc <DateTime iso={r.nowAt} />
+              </>
+            ) : null}{" "}
+            · ngưỡng ≤ 1,5 × nền
+          </p>
         </li>
       ))}
     </ul>
   );
 }
+
+const RECOVERY_ENTRY_HINT =
+  "Service đầu vào (người dùng gọi trực tiếp): dòng này đo ảnh hưởng người dùng thấy, không phải service gây lỗi. " +
+  "Giá trị sau là điểm cuối cửa sổ đọc Prometheus (incident đã đóng: 5 phút sau khi resolved), không phải bây giờ.";
 
 function Banner({ tone, icon: Icon, children }: { tone: "success" | "critical" | "info"; icon: typeof CheckIcon; children: ReactNode }) {
   const cls = {
@@ -569,7 +728,7 @@ function Diagnosing({ incident }: { incident: IncidentDetail }) {
           : "Chẩn đoán không cho kết quả. SRE xem Ảnh hưởng và Vừa thay đổi gì ở tab Tổng quan bên dưới."}
       </p>
       {running ? (
-        <div className="space-y-2.5 rounded-xl border bg-muted/40 p-4" aria-hidden>
+        <div className="space-y-2.5 rounded-xl border bg-card p-4" aria-hidden>
           <Skeleton className="h-3 w-24" />
           <Skeleton className="h-5 w-3/4" />
           <Skeleton className="h-1.5 w-full" />
@@ -579,7 +738,19 @@ function Diagnosing({ incident }: { incident: IncidentDetail }) {
   );
 }
 
-function Execution({ incident, ctx, p, onTab }: { incident: IncidentDetail; ctx: IncidentContext | null; p: Proposal; onTab: OnTab }) {
+function Execution({
+  incident,
+  ctx,
+  ctxError,
+  p,
+  onTab,
+}: {
+  incident: IncidentDetail;
+  ctx: IncidentContext | null;
+  ctxError: ApiError | null;
+  p: Proposal;
+  onTab: OnTab;
+}) {
   const resolved = incident.status === "resolved";
   return (
     <>
@@ -588,8 +759,8 @@ function Execution({ incident, ctx, p, onTab }: { incident: IncidentDetail; ctx:
         <span className="font-semibold text-primary">{actionSentence(p)}</span>
         {p.approver ? <span className="text-muted-foreground"> · {p.approver} duyệt</span> : null}
       </p>
-      <RunBox p={p} />
-      <RecoveryRows ctx={ctx} />
+      <RunBox p={p} onTab={onTab} />
+      <RecoveryRows ctx={ctx} ctxError={ctxError} />
       {resolved ? (
         <Banner tone="success" icon={CircleCheckIcon}>
           Incident đã xử lý
@@ -616,22 +787,23 @@ const ran = (p: Proposal | null): p is Proposal =>
 interface StageProps {
   incident: IncidentDetail;
   ctx: IncidentContext | null;
+  ctxError: ApiError | null;
   progress: IncidentProgress;
   onProposalChange: (p: Proposal) => void;
   onTab: OnTab;
 }
 
-function CurrentStage({ incident, ctx, progress, onProposalChange, onTab }: StageProps) {
+function CurrentStage({ incident, ctx, ctxError, progress, onProposalChange, onTab }: StageProps) {
   const rca = incident.rca;
   const p = progress.proposal;
   const resolved = incident.status === "resolved";
   if (!rca && !resolved) return <Diagnosing incident={incident} />;
-  if (ran(p)) return <Execution incident={incident} ctx={ctx} p={p} onTab={onTab} />;
+  if (ran(p)) return <Execution incident={incident} ctx={ctx} ctxError={ctxError} p={p} onTab={onTab} />;
   if (resolved) {
     return (
       <>
         {rca ? <RootCause incident={incident} /> : null}
-        <RecoveryRows ctx={ctx} />
+        <RecoveryRows ctx={ctx} ctxError={ctxError} />
         <Banner tone="success" icon={CircleCheckIcon}>
           Incident đã xử lý · alert tự hết, không cần thao tác
         </Banner>
@@ -649,11 +821,22 @@ function CurrentStage({ incident, ctx, progress, onProposalChange, onTab }: Stag
   );
 }
 
-function CreateProposalLink({ onTab }: { onTab: OnTab }) {
+/** G6-17: đề xuất xoá pod dừng vì pod đã không còn: nói chuyện gì xảy ra và bước tiếp theo. */
+function PodGoneHint({ hint, onTab }: { hint: { title: string; next: string }; onTab?: OnTab }) {
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+      <p className="font-medium">{hint.title}</p>
+      <p className="text-muted-foreground">{hint.next}</p>
+      {onTab ? <CreateProposalLink onTab={onTab} label="Tạo đề xuất mới" /> : null}
+    </div>
+  );
+}
+
+function CreateProposalLink({ onTab, label = "Tự tạo đề xuất" }: { onTab: OnTab; label?: string }) {
   return (
     <Button variant="outline" onClick={() => onTab("proposals")}>
       <WrenchIcon aria-hidden />
-      Tự tạo đề xuất
+      {label}
     </Button>
   );
 }
@@ -688,18 +871,24 @@ function DetectDetail({ incident, onTab }: { incident: IncidentDetail; onTab: On
           ? `NicoSight gom ${n} alert có cùng nguyên nhân (gần nhau về thời gian, các service gọi nhau) thành 1 incident, nên chỉ cần xử lý một lần.`
           : "Incident mở từ 1 alert."}
       </p>
-      <ul className="divide-y rounded-xl border">
+      <ul className="divide-y rounded-xl border bg-card">
         {alerts.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
-            <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={formatDateTime(a.starts_at)}>
+            <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(a.starts_at)}>
               {clock(a.starts_at)}
             </span>
             <span className="font-medium">{a.name}</span>
             {a.service ? <span className="font-mono text-xs text-muted-foreground">{a.service}</span> : null}
             <span className="ml-auto flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">{ALERT_SOURCE_LABEL[a.source] ?? a.source}</span>
               <SeverityBadge severity={a.severity} />
-              {a.status === "resolved" ? <span className="text-xs text-success">đã hết</span> : null}
+              {a.status === "resolved" ? (
+                <span className="text-xs text-success" title={dateTimeTitle(a.ends_at)}>
+                  đã hết{a.ends_at ? ` lúc ${clock(a.ends_at)}` : ""}
+                </span>
+              ) : null}
             </span>
+            {a.summary ? <p className="basis-full pl-15 text-xs wrap-break-word text-muted-foreground">{tidyNumbers(a.summary)}</p> : null}
           </li>
         ))}
         {!alerts.length ? <li className="px-4 py-2.5 text-sm text-muted-foreground">Chưa tải được danh sách alert.</li> : null}
@@ -716,11 +905,12 @@ function DetectDetail({ incident, onTab }: { incident: IncidentDetail; onTab: On
 function DiagnoseDetail({ incident, onTab }: { incident: IncidentDetail; onTab: OnTab }) {
   const rca = incident.rca;
   if (!rca) return <Diagnosing incident={incident} />;
-  const took = rca.elapsed_s ? `${Math.round(rca.elapsed_s)} s` : durationLabel(rca.started_at, rca.finished_at);
+  // "754 s" khó đọc → "12 phút 34 s" (G6-17).
+  const took = rca.elapsed_s ? formatDuration(rca.elapsed_s * 1000) : durationLabel(rca.started_at, rca.finished_at);
   return (
     <>
       <RootCause incident={incident} />
-      <dl className="rounded-xl border px-4">
+      <dl className="rounded-xl border bg-card px-4">
         <Fact label="Nghi phạm đã xét">{rca.top5.length} service</Fact>
         <Fact label="Đã loại có lý do">{rca.ruled_out.length} service</Fact>
         <Fact label="Bằng chứng">{rca.evidence.length}</Fact>
@@ -741,6 +931,67 @@ function DiagnoseDetail({ incident, onTab }: { incident: IncidentDetail; onTab: 
   );
 }
 
+function DryRunOutput({ ok, output }: { ok: boolean; output: string }) {
+  const box = (
+    <pre
+      className={cn(
+        "mt-1 max-h-40 overflow-auto rounded-lg p-2.5 text-left font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]",
+        ok ? "bg-muted/60" : "bg-critical/10 text-critical",
+      )}
+    >
+      {output}
+    </pre>
+  );
+  return (
+    <div className="border-b py-2 text-sm last:border-b-0">
+      {ok ? (
+        <details>
+          <summary className="cursor-pointer text-muted-foreground">Kết quả dry-run</summary>
+          {box}
+        </details>
+      ) : (
+        <>
+          <p className="text-muted-foreground">Kết quả dry-run</p>
+          {box}
+        </>
+      )}
+    </div>
+  );
+}
+
+// ---------------- G6-17: số liệu của đề xuất kèm thời điểm / nguồn (proposal-facts.ts) ----------------
+function DryRunWhenFact({ p }: { p: Proposal }) {
+  const now = useNow(30_000);
+  const when = dryRunWhen(p.dry_run, now);
+  return when ? <span className="block text-xs text-muted-foreground">{when}</span> : null;
+}
+
+function ReplicaFact({ p }: { p: Proposal }) {
+  const r = replicaChange(p);
+  return (
+    <span>
+      <span className="tabular-nums">
+        {r.from ?? "?"} → {r.to ?? "?"}
+      </span>
+      <span className="ml-1.5 text-xs text-muted-foreground">
+        {r.measured === "executed" ? "(trước khi chạy)" : r.measured === "created" ? "(đọc lúc tạo đề xuất)" : "(không đọc được số hiện tại)"}
+      </span>
+    </span>
+  );
+}
+
+function StaleDiagnosisFact({ incident, p }: { incident: IncidentDetail; p: Proposal }) {
+  const stale = staleDiagnosis(p, incident.rca);
+  if (!stale) return null;
+  return (
+    <Fact label="Chẩn đoán">
+      <span className="text-warning">
+        Đề xuất từ lần chẩn đoán lúc {formatDateTime(stale.proposalAt)}, khác kết luận đang hiện ({formatDateTime(stale.rcaAt)})
+      </span>
+    </Fact>
+  );
+}
+
 function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: IncidentDetail; p: Proposal | null; onProposalChange: (p: Proposal) => void; onTab: OnTab }) {
   if (!p) {
     return (
@@ -754,7 +1005,7 @@ function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
   return (
     <>
       <ProposedFix incident={incident} p={p} />
-      <dl className="rounded-xl border px-4">
+      <dl className="rounded-xl border bg-card px-4">
         <Fact label="Tạo bởi">
           {p.created_by === "agent"
             ? "NicoSight (từ kết luận chẩn đoán)"
@@ -769,7 +1020,29 @@ function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
           ) : (
             <span className="text-muted-foreground">Chưa chạy</span>
           )}
+          <DryRunWhenFact p={p} />
         </Fact>
+        {p.action === "scale" ? (
+          <Fact label="Số replica">
+            <ReplicaFact p={p} />
+          </Fact>
+        ) : null}
+        {p.action === "rollout_undo" ? (
+          <Fact label="Quay về">
+            <span className="tabular-nums">
+              revision {p.from_revision ?? "?"} → {p.revision ?? "?"}
+            </span>
+            {p.undo_diff ? <span className="block font-mono text-xs break-all text-muted-foreground">{p.undo_diff}</span> : null}
+          </Fact>
+        ) : null}
+        {p.evidence_ids?.length ? (
+          <Fact label="Căn cứ">
+            <EvidenceRefs ids={p.evidence_ids} />
+          </Fact>
+        ) : null}
+        <StaleDiagnosisFact incident={incident} p={p} />
+        {/* Output thật của API server: luôn hiện khi Lỗi (người duyệt phải thấy vì sao), Đạt thì thu gọn. */}
+        {p.dry_run?.output ? <DryRunOutput ok={p.dry_run.ok} output={p.dry_run.output} /> : null}
         <Fact label="Phạm vi ảnh hưởng">
           <BlastRadiusView p={p} />
         </Fact>
@@ -789,14 +1062,19 @@ function ApproveDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
       <p className="text-base">
         <span className="font-semibold text-primary">{actionSentence(p)}</span>
       </p>
-      <dl className="rounded-xl border px-4">
+      <dl className="rounded-xl border bg-card px-4">
         <Fact label="Gửi duyệt">{p.requester ? `${p.requester} · ${formatDateTime(p.submitted_at)}` : "Chưa gửi"}</Fact>
         <Fact label="Người duyệt">
           {p.approver ? `${p.approver} · ${formatDateTime(p.decided_at)}` : p.status === "pending" ? "Đang chờ Team Lead" : "—"}
         </Fact>
         <Fact label="Nếu duyệt">
-          <BlastRadiusView p={p} />
+          <BlastRadiusView p={p} detailed />
         </Fact>
+        {p.action === "scale" ? (
+          <Fact label="Số replica">
+            <ReplicaFact p={p} />
+          </Fact>
+        ) : null}
         {p.comment ? <Fact label="Ghi chú">{p.comment}</Fact> : null}
         {p.reject_reason ? <Fact label="Lý do từ chối">{p.reject_reason}</Fact> : null}
         {p.status === "pending" ? (
@@ -813,14 +1091,26 @@ function ApproveDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
   );
 }
 
-function RemediateDetail({ incident, ctx, p, onTab }: { incident: IncidentDetail; ctx: IncidentContext | null; p: Proposal | null; onTab: OnTab }) {
-  if (ran(p)) return <Execution incident={incident} ctx={ctx} p={p} onTab={onTab} />;
+function RemediateDetail({
+  incident,
+  ctx,
+  ctxError,
+  p,
+  onTab,
+}: {
+  incident: IncidentDetail;
+  ctx: IncidentContext | null;
+  ctxError: ApiError | null;
+  p: Proposal | null;
+  onTab: OnTab;
+}) {
+  if (ran(p)) return <Execution incident={incident} ctx={ctx} ctxError={ctxError} p={p} onTab={onTab} />;
   return (
     <>
       <p className="text-sm text-muted-foreground">
         {incident.status === "resolved" ? "Alert tự hết, không cần thao tác nào." : "Chưa có thao tác nào được chạy."}
       </p>
-      <RecoveryRows ctx={ctx} />
+      <RecoveryRows ctx={ctx} ctxError={ctxError} />
     </>
   );
 }
@@ -843,10 +1133,10 @@ function ReviewDetail({ incident, step, onTab }: { incident: IncidentDetail; ste
         Team Lead mở lại được.
       </p>
       {events.length ? (
-        <ul className="divide-y rounded-xl border">
+        <ul className="divide-y rounded-xl border bg-card">
           {events.map((e, i) => (
             <li key={`${e.at}-${i}`} className="flex gap-3 px-4 py-2.5 text-sm">
-              <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={formatDateTime(e.at)}>
+              <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(e.at)}>
                 {clock(e.at)}
               </span>
               <span className="min-w-0 wrap-break-word">{e.message}</span>
@@ -875,7 +1165,7 @@ function StepDetail({ step, ...props }: StageProps & { step: ProgressStepKey }) 
     case "approve":
       return <ApproveDetail incident={props.incident} p={p} onProposalChange={props.onProposalChange} onTab={props.onTab} />;
     case "remediate":
-      return <RemediateDetail incident={props.incident} ctx={props.ctx} p={p} onTab={props.onTab} />;
+      return <RemediateDetail incident={props.incident} ctx={props.ctx} ctxError={props.ctxError} p={p} onTab={props.onTab} />;
     case "review":
       return <ReviewDetail incident={props.incident} step={props.progress.steps.find((s) => s.key === "review")!} onTab={props.onTab} />;
   }
@@ -892,14 +1182,17 @@ function StageCard({
   const homeLabel = props.progress.focus ? "Bước hiện tại" : "Kết quả";
   return (
     // G5-36: không bọc card, nội dung nằm thẳng trên nền trang; mép trên tiêu đề thẳng mép trên card Tiến trình.
-    <section aria-label={`${step.label}${isHome ? ` (${homeLabel.toLowerCase()})` : ""}`} aria-live="polite" className="min-w-0 space-y-4">
+    <section aria-label={`${step.label}${isHome ? ` (${homeLabel.toLowerCase()})` : ""}`} aria-live="polite"
+      // Nút viền (outline) trong cột nội dung, kể cả nút của card Đề xuất dùng chung: nền theo card thay vì màu trang.
+      className="min-w-0 space-y-4 [&_[data-slot=button].bg-background]:bg-card"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl leading-8 font-semibold tracking-tight">
           {step.label}
           {isHome ? (
             <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary">{homeLabel}</span>
           ) : null}
-          {step.at ? <span className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums">{formatDateTime(step.at)}</span> : null}
+          {step.at ? <DateTime iso={step.at} className="text-sm font-normal tracking-normal text-muted-foreground tabular-nums" /> : null}
         </h2>
         {!isHome ? (
           <Button variant="ghost" size="sm" onClick={onBack}>
@@ -916,18 +1209,16 @@ function StageCard({
 // ---------------- ô hỏi nhanh ----------------
 
 /**
- * Câu hỏi gửi vào khung Trợ lý AI (cùng phiên chat của incident); chip gợi ý theo trạng thái (`chatChips`). Trang đặt
- * khối này dính đáy màn hình ở chế độ NicoSight; nút "Khung chat" thay cho nút nổi "Hỏi trợ lý AI" ở chế độ đó.
+ * Câu hỏi gửi vào khung Trợ lý AI (cùng phiên chat của incident); không chip gợi ý ở ô nhập (07/12, gợi ý chỉ còn ở
+ * màn trống của khung chat). Nằm dính đáy cột nội dung ở chế độ NicoSight; nút "Khung chat" thay cho nút nổi "Hỏi trợ lý AI" ở chế độ đó.
  * Giao diện là `AskBar`, dùng chung với ô nhập của khung chat (G5-36).
  */
 export function QuickAsk({
-  incident,
   onAsk,
   onOpenChat,
   chatOpen,
   chatButtonRef,
 }: {
-  incident: IncidentDetail;
   onAsk: (q: string) => void;
   onOpenChat: () => void;
   chatOpen: boolean;
@@ -943,7 +1234,6 @@ export function QuickAsk({
         onAsk(text);
         setQ("");
       }}
-      chips={chatChips(incident).slice(0, 3)}
       chatOpen={chatOpen}
       onToggleChat={onOpenChat}
       chatButtonRef={chatButtonRef}
@@ -954,13 +1244,22 @@ export function QuickAsk({
 export function ProgressOverview({
   incident,
   ctx,
+  ctxError = null,
   onProposalChange,
   onTab,
+  quickAsk,
+  quickAskHidden = false,
 }: {
   incident: IncidentDetail;
   ctx: IncidentContext | null;
+  /** Lỗi tải /context: báo tại chỗ thay vì ẩn dòng trước → sau. */
+  ctxError?: ApiError | null;
   onProposalChange: (p: Proposal) => void;
   onTab: OnTab;
+  /** Ô hỏi nhanh (QuickAsk) do trang truyền vào: đặt dính đáy, thẳng cột nội dung bên phải. */
+  quickAsk?: ReactNode;
+  /** Khung chat đang mở: ô hạ xuống, mờ đi, `inert` (vẫn dựng để giữ chữ đang gõ). */
+  quickAskHidden?: boolean;
 }) {
   const progress = incidentProgress(incident);
   const state = `${progress.steps.map((s) => s.state).join(",")}|${progress.proposal?.status ?? "-"}`;
@@ -973,12 +1272,13 @@ export function ProgressOverview({
   const viewing = picked && picked.at === state ? picked.key : home;
   const select = (k: ProgressStepKey) => setPicked(k === home ? null : { key: k, at: state });
   return (
-    <div className="@container space-y-4">
+    <div className="@container flex flex-1 flex-col gap-4">
       <div className="grid items-start gap-4 @[44rem]:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] @[44rem]:gap-6">
         <ProgressCard incident={incident} progress={progress} selected={viewing} onSelect={select} />
         <StageCard
           incident={incident}
           ctx={ctx}
+          ctxError={ctxError}
           progress={progress}
           onProposalChange={onProposalChange}
           onTab={onTab}
@@ -987,6 +1287,16 @@ export function ProgressOverview({
           onBack={() => setPicked(null)}
         />
       </div>
+      {/* Ô hỏi nhanh dính đáy màn hình, nằm trong cột nội dung bên phải (lùi đúng 22rem cột tiến trình + 1.5rem khe);
+          hẹp (một cột) thì rộng hết. Nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ trong tầm nhìn. */}
+      {quickAsk ? (
+        <div
+          inert={quickAskHidden}
+          className={cn("sticky bottom-4 z-20 mt-auto @[44rem]:ml-[23.5rem]", askMotion(!quickAskHidden, "translate-y-8"))}
+        >
+          {quickAsk}
+        </div>
+      ) : null}
     </div>
   );
 }

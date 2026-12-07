@@ -50,7 +50,7 @@ class Change(BaseModel):
     object: str = Field(default="", description="Kind/name, vd. Pod/cartservice-6d9f-abcde")
     message: str = Field(default="", max_length=300)
     count: int = Field(default=1, ge=1, description="Số lần (event gộp)")
-    source: str | None = Field(default=None, description="Sổ thay đổi (G5-26.1): k8s | cicd | hitl | manual")
+    source: str | None = Field(default=None, description="Sổ thay đổi (G5-26.1): k8s | cicd | hitl | manual; snapshot = ảnh chụp lúc chẩn đoán (G6-17)")
 
 
 class SourceCoverage(BaseModel):

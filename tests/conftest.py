@@ -10,7 +10,6 @@ from unittest.mock import AsyncMock
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from langgraph.checkpoint.memory import MemorySaver
 
 # Unit/API tests must not inherit a developer's runtime DB from .env.
 # Real Postgres tests opt in explicitly via TEST_DATABASE_URL fixtures.
@@ -37,6 +36,16 @@ def _reset_chat_rate_limit():
     chat_limiter.reset()
     yield
     chat_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
+def _reset_chat_history():
+    """G6-12: test không DB dùng store lịch sử chat trong bộ nhớ process; mỗi test bắt đầu không có cuộc nào."""
+    from src.services.chat_history import memory_store
+
+    memory_store().clear()
+    yield
+    memory_store().clear()
 
 
 class ScriptedChat:
@@ -93,8 +102,9 @@ def chat_context_factory(ds=None, **settings):
     return lambda: ChatContext(settings=s, datasource_factory=lambda: ds, clock=lambda: end)
 
 
-def make_test_graph(chat, *, ds=None, max_iterations: int = 6, checkpointer=None, **settings):
-    """Graph chat với LLM giả + datasource giả — helper dùng chung các test agent / route."""
+def make_test_graph(chat, *, ds=None, max_iterations: int = 6, **settings):
+    """Graph chat với LLM giả + datasource giả — helper dùng chung các test agent / route. Không checkpointer (G6-12):
+    `history` truyền qua input."""
     from src.config import Settings
 
     s = Settings(_env_file=None, **settings)
@@ -103,7 +113,6 @@ def make_test_graph(chat, *, ds=None, max_iterations: int = 6, checkpointer=None
         context_factory=chat_context_factory(ds),
         settings_fn=lambda: s,
         max_iterations=max_iterations,
-        checkpointer=checkpointer if checkpointer is not None else MemorySaver(),
     )
 
 

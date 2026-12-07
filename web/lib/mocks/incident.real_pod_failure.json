@@ -1,0 +1,681 @@
+{
+  "id": "inc-016e3985a6",
+  "status": "resolved",
+  "severity": "error",
+  "services": [
+    "recommendationservice",
+    "frontend"
+  ],
+  "root_cause": "recommendationservice",
+  "confidence": "medium",
+  "alert_ids": [
+    "3259a9a280a44496abf16c471e2b8406",
+    "bf88ba555f6c4356a03b107f59b68d00",
+    "44d5c67bbf1649aeb71a724e21e0ffbd",
+    "c52f1bc5d31f4db4b9aed9a90f20f190",
+    "c699beefb4544baeb47ec36b928c3c06"
+  ],
+  "opened_at": "2026-12-06T15:18:10.039000Z",
+  "last_alert_at": "2026-12-06T15:20:12.933000Z",
+  "resolved_at": "2026-12-06T15:24:55.039000Z",
+  "commander": "sre1",
+  "commander_since": "2026-12-06T15:20:05.874424Z",
+  "timeline": [
+    {
+      "at": "2026-12-06T15:18:20.106651Z",
+      "kind": "incident_opened",
+      "message": "Mở incident từ alertmanager: PodRestarting",
+      "alert_id": null
+    },
+    {
+      "at": "2026-12-06T15:18:20.106739Z",
+      "kind": "alert_firing",
+      "message": "[alertmanager] PodRestarting recommendationservice",
+      "alert_id": "3259a9a280a44496abf16c471e2b8406"
+    },
+    {
+      "at": "2026-12-06T15:18:20.185440Z",
+      "kind": "diagnosis_started",
+      "message": "Tự chẩn đoán incident mới",
+      "alert_id": null
+    },
+    {
+      "at": "2026-12-06T15:18:46.199504Z",
+      "kind": "rca_completed",
+      "message": "Chẩn đoán xong sau 25s: root cause recommendationservice (medium)",
+      "alert_id": null
+    },
+    {
+      "at": "2026-12-06T15:18:46.266760Z",
+      "kind": "diagnosis_finished",
+      "message": "Giao SRE: đã xác định nguyên nhân, không có thao tác an toàn (no_safe_action)",
+      "alert_id": null
+    },
+    {
+      "at": "2026-12-06T15:18:50.094186Z",
+      "kind": "alert_firing",
+      "message": "[alertmanager] PodNotReady recommendationservice",
+      "alert_id": "bf88ba555f6c4356a03b107f59b68d00"
+    },
+    {
+      "at": "2026-12-06T15:19:38.015462Z",
+      "kind": "alert_firing",
+      "message": "[alertmanager] ServiceLatencyP99High frontend",
+      "alert_id": "44d5c67bbf1649aeb71a724e21e0ffbd"
+    },
+    {
+      "at": "2026-12-06T15:20:03.429854Z",
+      "kind": "proposal_created",
+      "message": "sre1 tạo đề xuất rollout_restart recommendationservice (p_1e52d2e4)",
+      "alert_id": null
+    },
+    {
+      "at": "2026-12-06T15:20:05.874454Z",
+      "kind": "commander_assigned",
+      "message": "sre1 tự nhận Incident Commander khi gửi duyệt đề xuất",
+      "alert_id": null
+    },
+    {
+      "at": "2026-12-06T15:20:06.201198Z",
+      "kind": "proposal_submitted",
+      "message": "sre1 gửi duyệt rollout_restart recommendationservice (p_1e52d2e4)",
+      "alert_id": null
+    },
+    {
+      "at": "2026-12-06T15:20:16.210106Z",
+      "kind": "proposal_approved",
+      "message": "lead1 duyệt rollout_restart recommendationservice (p_1e52d2e4), đang thực thi",
+      "alert_id": null
+    },
+    {
+      "at": "2026-12-06T15:20:23.004029Z",
+      "kind": "alert_firing",
+      "message": "[alertmanager] ServiceLatencyP99High recommendationservice",
+      "alert_id": "c52f1bc5d31f4db4b9aed9a90f20f190"
+    },
+    {
+      "at": "2026-12-06T15:20:23.091184Z",
+      "kind": "alert_firing",
+      "message": "[alertmanager] ServiceErrorRateHigh recommendationservice",
+      "alert_id": "c699beefb4544baeb47ec36b928c3c06"
+    },
+    {
+      "at": "2026-12-06T15:20:28.378626Z",
+      "kind": "execution_finished",
+      "message": "rollout_restart recommendationservice: executed. restart recommendationservice: rollout xong, 1/1 replica available",
+      "alert_id": null
+    },
+    {
+      "at": "2026-12-06T15:20:38.308008Z",
+      "kind": "alert_resolved",
+      "message": "ServiceLatencyP99High",
+      "alert_id": "44d5c67bbf1649aeb71a724e21e0ffbd"
+    },
+    {
+      "at": "2026-12-06T15:20:50.103009Z",
+      "kind": "alert_resolved",
+      "message": "PodNotReady",
+      "alert_id": "bf88ba555f6c4356a03b107f59b68d00"
+    },
+    {
+      "at": "2026-12-06T15:21:23.193217Z",
+      "kind": "alert_resolved",
+      "message": "ServiceLatencyP99High",
+      "alert_id": "c52f1bc5d31f4db4b9aed9a90f20f190"
+    },
+    {
+      "at": "2026-12-06T15:22:53.003966Z",
+      "kind": "alert_resolved",
+      "message": "ServiceErrorRateHigh",
+      "alert_id": "c699beefb4544baeb47ec36b928c3c06"
+    },
+    {
+      "at": "2026-12-06T15:25:20.108353Z",
+      "kind": "alert_resolved",
+      "message": "PodRestarting",
+      "alert_id": "3259a9a280a44496abf16c471e2b8406"
+    },
+    {
+      "at": "2026-12-06T15:25:20.108372Z",
+      "kind": "incident_resolved",
+      "message": "Mọi alert đã resolved",
+      "alert_id": null
+    }
+  ],
+  "review_status": "pending",
+  "alerts": [
+    {
+      "id": "3259a9a280a44496abf16c471e2b8406",
+      "source": "alertmanager",
+      "dedup_key": "4205bdf30e07cf28",
+      "status": "resolved",
+      "acknowledged": false,
+      "service": "recommendationservice",
+      "name": "PodRestarting",
+      "severity": "warning",
+      "signal": "availability",
+      "summary": "recommendationservice restarted 1.0526315789473684 times in 5m",
+      "starts_at": "2026-12-06T15:18:10.039000Z",
+      "ends_at": "2026-12-06T15:24:55.039000Z",
+      "received_at": "2026-12-06T15:18:20.052338Z",
+      "labels": {
+        "pod": "recommendationservice-5977b6cb9f-hphm2",
+        "signal": "availability",
+        "service": "recommendationservice",
+        "severity": "warning",
+        "alertname": "PodRestarting",
+        "namespace": "boutique",
+        "prometheus": "monitoring/kps-prometheus"
+      },
+      "generator_url": null,
+      "incident_id": "inc-016e3985a6"
+    },
+    {
+      "id": "bf88ba555f6c4356a03b107f59b68d00",
+      "source": "alertmanager",
+      "dedup_key": "fbf7c5bb95030b59",
+      "status": "resolved",
+      "acknowledged": false,
+      "service": "recommendationservice",
+      "name": "PodNotReady",
+      "severity": "error",
+      "signal": "availability",
+      "summary": "recommendationservice pod recommendationservice-5977b6cb9f-hphm2 not ready",
+      "starts_at": "2026-12-06T15:18:40.039000Z",
+      "ends_at": "2026-12-06T15:20:40.039000Z",
+      "received_at": "2026-12-06T15:18:50.051330Z",
+      "labels": {
+        "pod": "recommendationservice-5977b6cb9f-hphm2",
+        "signal": "availability",
+        "service": "recommendationservice",
+        "severity": "error",
+        "alertname": "PodNotReady",
+        "namespace": "boutique",
+        "prometheus": "monitoring/kps-prometheus"
+      },
+      "generator_url": null,
+      "incident_id": "inc-016e3985a6"
+    },
+    {
+      "id": "44d5c67bbf1649aeb71a724e21e0ffbd",
+      "source": "alertmanager",
+      "dedup_key": "44fe008140317424",
+      "status": "resolved",
+      "acknowledged": false,
+      "service": "frontend",
+      "name": "ServiceLatencyP99High",
+      "severity": "error",
+      "signal": "latency",
+      "summary": "frontend p99 23.65s > 800ms",
+      "starts_at": "2026-12-06T15:19:27.933000Z",
+      "ends_at": "2026-12-06T15:20:12.933000Z",
+      "received_at": "2026-12-06T15:19:37.951526Z",
+      "labels": {
+        "signal": "latency",
+        "service": "frontend",
+        "severity": "error",
+        "alertname": "ServiceLatencyP99High",
+        "prometheus": "monitoring/kps-prometheus",
+        "service_name": "frontend"
+      },
+      "generator_url": null,
+      "incident_id": "inc-016e3985a6"
+    },
+    {
+      "id": "c699beefb4544baeb47ec36b928c3c06",
+      "source": "alertmanager",
+      "dedup_key": "6d0b079e57d16b49",
+      "status": "resolved",
+      "acknowledged": false,
+      "service": "recommendationservice",
+      "name": "ServiceErrorRateHigh",
+      "severity": "error",
+      "signal": "errors",
+      "summary": "recommendationservice error rate 100% > 1%",
+      "starts_at": "2026-12-06T15:20:12.933000Z",
+      "ends_at": "2026-12-06T15:22:27.933000Z",
+      "received_at": "2026-12-06T15:20:22.946893Z",
+      "labels": {
+        "server": "recommendationservice",
+        "signal": "errors",
+        "service": "recommendationservice",
+        "severity": "error",
+        "alertname": "ServiceErrorRateHigh",
+        "prometheus": "monitoring/kps-prometheus"
+      },
+      "generator_url": null,
+      "incident_id": "inc-016e3985a6"
+    },
+    {
+      "id": "c52f1bc5d31f4db4b9aed9a90f20f190",
+      "source": "alertmanager",
+      "dedup_key": "61e5e74acdb44fee",
+      "status": "resolved",
+      "acknowledged": false,
+      "service": "recommendationservice",
+      "name": "ServiceLatencyP99High",
+      "severity": "warning",
+      "signal": "latency",
+      "summary": "recommendationservice p99 26.12s > 250ms",
+      "starts_at": "2026-12-06T15:20:12.933000Z",
+      "ends_at": "2026-12-06T15:20:57.933000Z",
+      "received_at": "2026-12-06T15:20:22.946488Z",
+      "labels": {
+        "server": "recommendationservice",
+        "signal": "latency",
+        "service": "recommendationservice",
+        "severity": "warning",
+        "alertname": "ServiceLatencyP99High",
+        "prometheus": "monitoring/kps-prometheus"
+      },
+      "generator_url": null,
+      "incident_id": "inc-016e3985a6"
+    }
+  ],
+  "rca": {
+    "incident_id": "inc-016e3985a6",
+    "mode": "live",
+    "root_cause": "recommendationservice",
+    "fault_type": "pod_failure",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "top5": [
+      {
+        "service": "recommendationservice",
+        "score": 6802.0,
+        "rank": 1,
+        "first_anomaly_at": "2026-12-06T15:17:55.039000Z",
+        "per_method": {
+          "baro": 6802.0
+        }
+      },
+      {
+        "service": "adservice",
+        "score": 15.0,
+        "rank": 2,
+        "first_anomaly_at": "2026-12-06T15:16:10.039000Z",
+        "per_method": {
+          "baro": 15.0
+        }
+      },
+      {
+        "service": "productcatalogservice",
+        "score": 14.910448,
+        "rank": 3,
+        "first_anomaly_at": "2026-12-06T15:16:10.039000Z",
+        "per_method": {
+          "baro": 14.910448
+        }
+      },
+      {
+        "service": "checkoutservice",
+        "score": 4.0,
+        "rank": 4,
+        "first_anomaly_at": "2026-12-06T15:16:10.039000Z",
+        "per_method": {
+          "baro": 4.0
+        }
+      },
+      {
+        "service": "frontend",
+        "score": 2.422434,
+        "rank": 5,
+        "first_anomaly_at": "2026-12-06T15:16:10.039000Z",
+        "per_method": {
+          "baro": 2.422434
+        }
+      }
+    ],
+    "ranking": [
+      "recommendationservice",
+      "adservice",
+      "productcatalogservice",
+      "checkoutservice",
+      "frontend"
+    ],
+    "evidence": [
+      {
+        "id": "m-6",
+        "source": "metrics",
+        "service": "recommendationservice",
+        "text": "Alert PodRestarting (SEV2, firing) trên recommendationservice lúc 15:18:10: recommendationservice restarted 1.0526315789473684 times in 5m",
+        "observed_at": "2026-12-06T15:18:10.039000Z",
+        "ref": {
+          "tool": "alert",
+          "source": "alertmanager",
+          "dedup_key": "4205bdf30e07cf28"
+        }
+      },
+      {
+        "id": "m-42",
+        "source": "metrics",
+        "service": "recommendationservice",
+        "text": "recommendationservice restart 1 lần trong cửa sổ",
+        "observed_at": "2026-12-06T15:18:10.039000Z",
+        "ref": {
+          "tool": "metrics.resources",
+          "query": "sum(sum by (pod) (kube_pod_container_status_restarts_total{namespace=\"boutique\",pod=~\"recommendationservice|recommendationservice-[a-z0-9]{6,10}-[a-z0-9]{5}\"}))",
+          "signal": "restarts"
+        }
+      },
+      {
+        "id": "l-1",
+        "source": "logs",
+        "service": "recommendationservice",
+        "text": "Pod recommendationservice-5977b6cb9f-hphm2: ready=KHÔNG, container kết thúc lúc 15:18:08, lý do Error",
+        "observed_at": "2026-12-06T15:18:08Z",
+        "ref": {
+          "pod": "recommendationservice-5977b6cb9f-hphm2",
+          "tool": "k8s.pods"
+        }
+      },
+      {
+        "id": "l-11",
+        "source": "logs",
+        "service": "frontend",
+        "text": "frontend: 16/400 dòng log lỗi (200 dòng của container trước khi restart); ví dụ: {\"error\":\"rpc error: code = Unavailable desc = connection error: desc = \\\"transport: Error while dialing: dial tcp 10.43.123.184:8080: i/o timeout\\\"\",\"http.req.",
+        "observed_at": null,
+        "ref": {
+          "pods": [
+            "frontend-646dd9c548-zckng"
+          ],
+          "tool": "k8s.logs"
+        }
+      },
+      {
+        "id": "t-4",
+        "source": "traces",
+        "service": "frontend",
+        "text": "frontend: 8/20 trace gần nhất có span lỗi; thời lượng trung vị 6ms, chậm nhất 18847ms (GET)",
+        "observed_at": "2026-12-06T15:17:55.599499Z",
+        "ref": {
+          "tool": "jaeger.traces",
+          "error_trace_ids": [
+            "7fd5ade6de6615706c6ecbc689463b0a",
+            "7e7b1b1ea89dad53e0b7ed03be649b03",
+            "146c90820bf55f3e2264a751d251138a"
+          ],
+          "slowest_trace_id": "9f63d0637958ef80edba4e218ae6042b"
+        }
+      }
+    ],
+    "propagation_path": [
+      "recommendationservice",
+      "frontend"
+    ],
+    "ruled_out": [
+      {
+        "service": "adservice",
+        "reason": "Tỉ lệ lỗi, độ trễ, lưu lượng và tài nguyên đều ở mức nền; pod ready, không restart hoặc có log lỗi.",
+        "evidence_ids": [
+          "m-7",
+          "m-8",
+          "m-9",
+          "m-22",
+          "m-24",
+          "l-3",
+          "l-4"
+        ]
+      },
+      {
+        "service": "productcatalogservice",
+        "reason": "Tỉ lệ lỗi, độ trễ và tài nguyên bình thường; các pod ready, trace không có span lỗi.",
+        "evidence_ids": [
+          "m-16",
+          "m-17",
+          "m-34",
+          "m-36",
+          "l-5",
+          "l-6",
+          "t-2"
+        ]
+      },
+      {
+        "service": "checkoutservice",
+        "reason": "Tỉ lệ lỗi, độ trễ và tài nguyên bình thường; pod ready, không có log hoặc span lỗi.",
+        "evidence_ids": [
+          "m-10",
+          "m-11",
+          "m-26",
+          "m-28",
+          "l-8",
+          "l-9",
+          "t-3"
+        ]
+      },
+      {
+        "service": "frontend",
+        "reason": "Có log và trace lỗi, nhưng latency, CPU và memory gần nền; phù hợp hơn với triệu chứng ở caller. Không có bằng chứng trực tiếp rằng frontend là nguồn gốc.",
+        "evidence_ids": [
+          "m-13",
+          "m-14",
+          "m-30",
+          "m-32",
+          "l-11",
+          "t-4"
+        ]
+      }
+    ],
+    "summary": "recommendationservice là gốc khả dĩ nhất: có alert restart và pod được ghi nhận không Ready, container kết thúc với lý do Error. CPU và memory giảm chứ không cho thấy quá tải; frontend có log và trace lỗi nhưng là caller trực tiếp theo topology. Bằng chứng hiện có xác nhận lỗi pod/tiến trình nhưng chưa xác định nguyên nhân khiến container thoát.",
+    "references": [
+      "rb-06-pod-failure#trieu-chung",
+      "rb-06-pod-failure#khac-phuc"
+    ],
+    "citations": [
+      {
+        "source": "runbook",
+        "ref": "rb-06-pod-failure#trieu-chung",
+        "title": "Pod failure (pod bị kill hoặc ngừng phục vụ) · Triệu chứng",
+        "excerpt": "# Pod failure (pod bị kill hoặc ngừng phục vụ)\n\nMột hoặc nhiều pod của service bị kill hoặc không Ready. Nếu service chỉ có 1 replica, nó **không phục vụ được** cho tới khi pod mới Ready; mọi caller nhận lỗi.\n\n## Triệu chứng\n\n- Alert `PodNotReady` và / hoặc `PodRestarting` trên service; `ServiceTrafficDrop` (request rate tới service giảm mạnh).\n- Mọi caller của service báo lỗi (`UNAVAILABLE`, connection refused) cùng lúc.\n- Bị kill một lần thì lỗi ngắn rồi tự hết khi pod mới Ready; ngừng phục vụ kéo dài thì lỗi kéo dài.",
+        "location": "knowledge/runbooks/rb-06-pod-failure.md",
+        "score": 0.6451
+      },
+      {
+        "source": "runbook",
+        "ref": "rb-06-pod-failure#khac-phuc",
+        "title": "Pod failure (pod bị kill hoặc ngừng phục vụ) · Khắc phục (trong allowlist)",
+        "excerpt": "# Pod failure (pod bị kill hoặc ngừng phục vụ)\n\nMột hoặc nhiều pod của service bị kill hoặc không Ready. Nếu service chỉ có 1 replica, nó **không phục vụ được** cho tới khi pod mới Ready; mọi caller nhận lỗi.\n\n## Khắc phục (trong allowlist)\n\n- **Pod đã tự hồi phục** (bị kill một lần, pod mới Ready): không cần thao tác; ghi nhận và theo dõi.\n- **`rollout_restart`** khi pod kẹt không Ready mà không phải `CrashLoopBackOff` do cấu hình.\n- **`scale` lên 2–3 replica** để service còn phục vụ khi một pod chết (giảm thời gian gián đoạn lần sau).",
+        "location": "knowledge/runbooks/rb-06-pod-failure.md",
+        "score": 0.6017
+      }
+    ],
+    "recommendation": null,
+    "no_action": {
+      "reason": "no_safe_action",
+      "explanation": "Pod đã kết thúc với lý do Error nhưng chưa rõ nguyên nhân, và bằng chứng hợp lệ hiện có chưa xác nhận trạng thái CrashLoopBackOff hay pod còn kẹt. Restart hoặc xoá pod có thể chỉ lặp lại lỗi; scale không sửa nguyên nhân chưa biết.",
+      "suggested_steps": [
+        "Kiểm tra log container trước lần restart và sự kiện pod để tìm nguyên nhân thoát.",
+        "Đối chiếu image và cấu hình hiện tại của recommendationservice với bản đã biết hoạt động tốt.",
+        "Nếu xác định được thay đổi gây lỗi, đề xuất hoàn tác qua quy trình duyệt."
+      ],
+      "handoff": "team application / recommendationservice",
+      "source": "agent"
+    },
+    "changes": [],
+    "runs": [
+      {
+        "ranking": [
+          "recommendationservice",
+          "adservice",
+          "productcatalogservice",
+          "checkoutservice",
+          "frontend"
+        ],
+        "root_cause": "recommendationservice",
+        "fault_type": "pod_failure",
+        "propagation_path": [
+          "recommendationservice",
+          "frontend"
+        ],
+        "evidence_ids": [
+          "m-6",
+          "m-42",
+          "l-1",
+          "l-11",
+          "t-4"
+        ],
+        "ruled_out": [
+          {
+            "service": "adservice",
+            "reason": "Tỉ lệ lỗi, độ trễ, lưu lượng và tài nguyên đều ở mức nền; pod ready, không restart hoặc có log lỗi.",
+            "evidence_ids": [
+              "m-7",
+              "m-8",
+              "m-9",
+              "m-22",
+              "m-24",
+              "l-3",
+              "l-4"
+            ]
+          },
+          {
+            "service": "productcatalogservice",
+            "reason": "Tỉ lệ lỗi, độ trễ và tài nguyên bình thường; các pod ready, trace không có span lỗi.",
+            "evidence_ids": [
+              "m-16",
+              "m-17",
+              "m-34",
+              "m-36",
+              "l-5",
+              "l-6",
+              "t-2"
+            ]
+          },
+          {
+            "service": "checkoutservice",
+            "reason": "Tỉ lệ lỗi, độ trễ và tài nguyên bình thường; pod ready, không có log hoặc span lỗi.",
+            "evidence_ids": [
+              "m-10",
+              "m-11",
+              "m-26",
+              "m-28",
+              "l-8",
+              "l-9",
+              "t-3"
+            ]
+          },
+          {
+            "service": "frontend",
+            "reason": "Có log và trace lỗi, nhưng latency, CPU và memory gần nền; phù hợp hơn với triệu chứng ở caller. Không có bằng chứng trực tiếp rằng frontend là nguồn gốc.",
+            "evidence_ids": [
+              "m-13",
+              "m-14",
+              "m-30",
+              "m-32",
+              "l-11",
+              "t-4"
+            ]
+          }
+        ],
+        "summary": "recommendationservice là gốc khả dĩ nhất: có alert restart và pod được ghi nhận không Ready, container kết thúc với lý do Error. CPU và memory giảm chứ không cho thấy quá tải; frontend có log và trace lỗi nhưng là caller trực tiếp theo topology. Bằng chứng hiện có xác nhận lỗi pod/tiến trình nhưng chưa xác định nguyên nhân khiến container thoát.",
+        "references": [
+          "rb-06-pod-failure#trieu-chung",
+          "rb-06-pod-failure#khac-phuc"
+        ],
+        "recommendation": null,
+        "no_action": {
+          "reason": "no_safe_action",
+          "explanation": "Pod đã kết thúc với lý do Error nhưng chưa rõ nguyên nhân, và bằng chứng hợp lệ hiện có chưa xác nhận trạng thái CrashLoopBackOff hay pod còn kẹt. Restart hoặc xoá pod có thể chỉ lặp lại lỗi; scale không sửa nguyên nhân chưa biết.",
+          "suggested_steps": [
+            "Kiểm tra log container trước lần restart và sự kiện pod để tìm nguyên nhân thoát.",
+            "Đối chiếu image và cấu hình hiện tại của recommendationservice với bản đã biết hoạt động tốt.",
+            "Nếu xác định được thay đổi gây lỗi, đề xuất hoàn tác qua quy trình duyệt."
+          ],
+          "handoff": "team application / recommendationservice",
+          "source": "agent"
+        },
+        "cost_usd": 0.002814,
+        "tokens": 34432,
+        "iterations": 3
+      }
+    ],
+    "verification": {
+      "grounded_ids": [
+        "m-6",
+        "m-42",
+        "l-1",
+        "l-11",
+        "t-4"
+      ],
+      "ruled_out_grounded_ids": [],
+      "dropped": [],
+      "sources_counted": [
+        "logs",
+        "metrics",
+        "traces"
+      ],
+      "sources_required": 2,
+      "path_checked": true,
+      "path_valid": true,
+      "bad_edges": [],
+      "dropped_refs": [],
+      "rule_reason": null
+    },
+    "cost_usd": 0.002814,
+    "elapsed_s": 24.957,
+    "model": "gpt-6-luna",
+    "started_at": "2026-12-06T15:18:20.856207Z",
+    "finished_at": "2026-12-06T15:18:45.813110Z",
+    "trace_id": "14c352e6eff265bd67512dd8501e4c32",
+    "trace_url": "https://jp.cloud.langfuse.com/project/cmwndvxqd0164ad0g2tthmxdt/traces/14c352e6eff265bd67512dd8501e4c32"
+  },
+  "proposals": [
+    {
+      "action": "rollout_restart",
+      "target": "recommendationservice",
+      "replicas": null,
+      "pod": null,
+      "id": "p_1e52d2e4",
+      "incident_id": "inc-016e3985a6",
+      "namespace": "boutique",
+      "status": "executed",
+      "created_by": "sre1",
+      "rationale": "",
+      "previous_replicas": null,
+      "current_replicas": null,
+      "evidence_ids": [],
+      "diagnosed_at": null,
+      "from_revision": null,
+      "revision": null,
+      "undo_diff": "",
+      "dry_run": {
+        "ok": true,
+        "output": "deployment.apps/recommendationservice restarted (server dry run)",
+        "at": null,
+        "phase": null,
+        "code": null
+      },
+      "rollback": "Không cần hoàn tác: restart không đổi spec của recommendationservice. Theo dõi rollout tối đa 3 phút; pod mới không ready thì chuyển cho người xử lý (escalate).",
+      "blast_radius": {
+        "services": [
+          "frontend"
+        ],
+        "services_basis": "topology live (trace)",
+        "pods": 1,
+        "pods_after": null,
+        "disruption": "none",
+        "disruption_basis": "rollingUpdate maxSurge=1, maxUnavailable=0: pod mới Ready rồi pod cũ mới tắt (giả định readinessProbe phản ánh đúng; request đang chạy trên pod cũ có thể bị cắt nếu app không tắt êm)",
+        "estimate_seconds": 12,
+        "estimate_basis": "lần rollout gần nhất của recommendationservice (revision 4, 1 mẫu, đọc từ K8s)",
+        "estimate_samples": 1,
+        "computed_at": null
+      },
+      "requester": "sre1",
+      "approver": "lead1",
+      "comment": null,
+      "reject_reason": null,
+      "recheck": {
+        "policy": "pass",
+        "dry_run": "pass",
+        "reason": null
+      },
+      "execution_output": "restart recommendationservice: rollout xong, 1/1 replica available",
+      "error": null,
+      "created_at": "2026-12-06T15:20:03.320506Z",
+      "submitted_at": "2026-12-06T15:20:05.896632Z",
+      "expires_at": "2026-12-06T15:35:05.896632Z",
+      "decided_at": "2026-12-06T15:20:16.150809Z",
+      "finished_at": "2026-12-06T15:20:28.313546Z"
+    }
+  ]
+}

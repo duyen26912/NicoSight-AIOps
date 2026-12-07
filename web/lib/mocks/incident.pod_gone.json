@@ -1,0 +1,199 @@
+{
+  "id": "inc-3c4d5e6f70",
+  "status": "failed",
+  "severity": "warning",
+  "services": [
+    "cartservice"
+  ],
+  "root_cause": "cartservice",
+  "confidence": "medium",
+  "alert_ids": [
+    "al_8"
+  ],
+  "opened_at": "2026-11-20T00:01:00Z",
+  "last_alert_at": "2026-11-20T00:01:00Z",
+  "resolved_at": null,
+  "commander": null,
+  "commander_since": null,
+  "timeline": [
+    {
+      "at": "2026-11-20T00:01:00Z",
+      "kind": "incident_opened",
+      "message": "Mở incident từ alertmanager: PodRestarting",
+      "alert_id": null
+    },
+    {
+      "at": "2026-11-20T00:06:00Z",
+      "kind": "proposal_submitted",
+      "message": "sre1 gửi duyệt p_5e6f7a8b",
+      "alert_id": null
+    },
+    {
+      "at": "2026-11-20T00:16:00Z",
+      "kind": "execution_finished",
+      "message": "Không thực thi p_5e6f7a8b: dry-run lại thất bại, cần người xử lý",
+      "alert_id": null
+    }
+  ],
+  "review_status": "pending",
+  "alerts": [
+    {
+      "id": "al_8",
+      "source": "alertmanager",
+      "dedup_key": "fp8",
+      "status": "firing",
+      "acknowledged": false,
+      "service": "cartservice",
+      "name": "PodRestarting",
+      "severity": "warning",
+      "signal": "availability",
+      "summary": "PodRestarting trên cartservice",
+      "starts_at": "2026-11-20T00:01:00Z",
+      "ends_at": null,
+      "received_at": "2026-11-20T00:01:12Z",
+      "labels": {
+        "alertname": "PodRestarting",
+        "service": "cartservice",
+        "severity": "warning",
+        "namespace": "boutique"
+      },
+      "generator_url": "http://kps-prometheus.monitoring:9090/graph?g0.expr=ALERTS_FOR_STATE%7Balertname%3D%22PodRestarting%22%2Cservice%3D%22cartservice%22%7D%20%3E%200&g0.tab=1",
+      "incident_id": "inc-3c4d5e6f70"
+    }
+  ],
+  "rca": {
+    "incident_id": "inc-3c4d5e6f70",
+    "mode": "live",
+    "root_cause": "cartservice",
+    "fault_type": "pod_failure",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "top5": [
+      {
+        "service": "cartservice",
+        "score": 0.81,
+        "rank": 1,
+        "first_anomaly_at": "2026-11-20T02:00:30Z",
+        "per_method": {
+          "baro": 0.81
+        }
+      },
+      {
+        "service": "frontend",
+        "score": 0.3,
+        "rank": 2,
+        "first_anomaly_at": "2026-11-20T02:01:00Z",
+        "per_method": {
+          "baro": 0.3
+        }
+      }
+    ],
+    "ranking": [
+      "cartservice",
+      "frontend"
+    ],
+    "evidence": [
+      {
+        "id": "m-1",
+        "source": "metrics",
+        "service": "cartservice",
+        "text": "cartservice restarts: nền 0 → gần đây 3, đỉnh 3 lúc 00:03:00 [bất thường]",
+        "observed_at": "2026-11-20T00:02:00Z",
+        "ref": {
+          "tool": "metrics.resources",
+          "signal": "restarts"
+        }
+      },
+      {
+        "id": "l-1",
+        "source": "logs",
+        "service": "cartservice",
+        "text": "Pod cartservice-5f7b9c8d6-q8x2m: ready=KHÔNG, đang CrashLoopBackOff, container kết thúc lúc 00:01:30, lý do Error",
+        "observed_at": "2026-11-20T00:01:30Z",
+        "ref": {
+          "tool": "k8s.pods",
+          "pod": "cartservice-5f7b9c8d6-q8x2m",
+          "snapshot": {
+            "phase": "Running",
+            "ready": false,
+            "restarts": 3,
+            "waiting_reason": "CrashLoopBackOff",
+            "last_terminated_reason": "Error",
+            "last_terminated_at": "2026-11-20T00:01:30+00:00",
+            "created_at": "2026-11-19T02:00:00+00:00",
+            "started_at": "2026-11-20T00:02:00+00:00"
+          }
+        }
+      }
+    ],
+    "propagation_path": [
+      "cartservice",
+      "frontend"
+    ],
+    "ruled_out": [],
+    "summary": "Một pod cartservice crash lặp lại [l-1, m-1]; xoá pod cartservice-5f7b9c8d6-q8x2m để Deployment tạo pod mới.",
+    "references": [],
+    "citations": [],
+    "recommendation": null,
+    "no_action": null,
+    "changes": [],
+    "runs": [],
+    "verification": null,
+    "cost_usd": 0.004,
+    "elapsed_s": 48.0,
+    "model": "gpt-6-luna",
+    "started_at": "2026-11-20T00:03:00Z",
+    "finished_at": "2026-11-20T00:04:00Z",
+    "trace_id": null,
+    "trace_url": null
+  },
+  "proposals": [
+    {
+      "action": "delete_pod",
+      "target": "cartservice",
+      "replicas": null,
+      "pod": "cartservice-5f7b9c8d6-q8x2m",
+      "id": "p_5e6f7a8b",
+      "incident_id": "inc-3c4d5e6f70",
+      "namespace": "boutique",
+      "status": "escalated",
+      "created_by": "agent",
+      "rationale": "Pod crash lặp lại, các pod khác của Deployment bình thường",
+      "previous_replicas": null,
+      "current_replicas": null,
+      "evidence_ids": [
+        "l-1",
+        "m-1"
+      ],
+      "diagnosed_at": "2026-11-20T00:04:00Z",
+      "from_revision": null,
+      "revision": null,
+      "undo_diff": "",
+      "dry_run": {
+        "ok": false,
+        "output": "pod cartservice-5f7b9c8d6-q8x2m không còn trong deployment cartservice: đã bị xoá hoặc thay bằng pod mới (Deployment tự tạo lại khi pod crash / restart, hoặc một thao tác khác vừa chạy). Pod hiện có: cartservice-5f7b9c8d6-tz4kp",
+        "at": "2026-11-20T00:16:00Z",
+        "phase": "recheck",
+        "code": "pod_gone"
+      },
+      "rollback": "Không cần: Deployment tự tạo pod thay thế",
+      "blast_radius": null,
+      "requester": "sre1",
+      "approver": "lead1",
+      "comment": "OK, xoá pod lỗi",
+      "reject_reason": null,
+      "recheck": {
+        "policy": "pass",
+        "dry_run": "fail",
+        "reason": "pod cartservice-5f7b9c8d6-q8x2m không còn trong deployment cartservice: đã bị xoá hoặc thay bằng pod mới (Deployment tự tạo lại khi pod crash / restart, hoặc một thao tác khác vừa chạy). Pod hiện có: cartservice-5f7b9c8d6-tz4kp"
+      },
+      "execution_output": null,
+      "error": "Dry-run lại trước khi chạy thất bại: pod cartservice-5f7b9c8d6-q8x2m không còn trong deployment cartservice: đã bị xoá hoặc thay bằng pod mới (Deployment tự tạo lại khi pod crash / restart, hoặc một thao tác khác vừa chạy). Pod hiện có: cartservice-5f7b9c8d6-tz4kp",
+      "created_at": "2026-11-20T00:05:00Z",
+      "submitted_at": "2026-11-20T00:06:00Z",
+      "expires_at": "2026-11-20T00:21:00Z",
+      "decided_at": "2026-11-20T00:16:00Z",
+      "finished_at": "2026-11-20T00:16:00Z"
+    }
+  ]
+}

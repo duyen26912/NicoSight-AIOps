@@ -92,6 +92,7 @@ def alert_from_alertmanager(a: AMAlert) -> Alert:
         starts_at=a.starts_at or datetime.now(UTC),
         ends_at=ends_at,
         labels=a.labels,
+        generator_url=a.generator_url or None,
     )
 
 

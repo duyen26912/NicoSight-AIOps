@@ -1,0 +1,51 @@
+[
+ {
+  "id": "p_1e52d2e4",
+  "pod": null,
+  "error": null,
+  "action": "rollout_restart",
+  "status": "executed",
+  "target": "recommendationservice",
+  "comment": null,
+  "dry_run": {
+   "ok": true,
+   "output": "deployment.apps/recommendationservice restarted (server dry run)"
+  },
+  "recheck": {
+   "policy": "pass",
+   "dry_run": "pass"
+  },
+  "approver": "lead1",
+  "replicas": null,
+  "revision": null,
+  "rollback": "Không cần hoàn tác: restart không đổi spec của recommendationservice. Theo dõi rollout tối đa 3 phút; pod mới không ready thì chuyển cho người xử lý (escalate).",
+  "namespace": "boutique",
+  "rationale": "",
+  "requester": "sre1",
+  "undo_diff": "",
+  "created_at": "2026-12-06T15:20:03.320506Z",
+  "created_by": "sre1",
+  "decided_at": "2026-12-06T15:20:16.150809Z",
+  "expires_at": "2026-12-06T15:35:05.896632Z",
+  "finished_at": "2026-12-06T15:20:28.313546Z",
+  "incident_id": "inc-016e3985a6",
+  "blast_radius": {
+   "pods": 1,
+   "services": [
+    "frontend"
+   ],
+   "disruption": "none",
+   "pods_after": null,
+   "estimate_basis": "lần rollout gần nhất của recommendationservice (revision 4, 1 mẫu, đọc từ K8s)",
+   "services_basis": "topology live (trace)",
+   "disruption_basis": "rollingUpdate maxSurge=1, maxUnavailable=0: pod mới Ready rồi pod cũ mới tắt (giả định readinessProbe phản ánh đúng; request đang chạy trên pod cũ có thể bị cắt nếu app không tắt êm)",
+   "estimate_samples": 1,
+   "estimate_seconds": 12
+  },
+  "submitted_at": "2026-12-06T15:20:05.896632Z",
+  "from_revision": null,
+  "reject_reason": null,
+  "execution_output": "restart recommendationservice: rollout xong, 1/1 replica available",
+  "previous_replicas": null
+ }
+]

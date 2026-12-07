@@ -33,6 +33,25 @@ EvidenceSource = Literal["metrics", "logs", "traces", "topology", "changes"]
 # không tính: "vừa có thay đổi" là manh mối, không phải dấu hiệu service đang hỏng.
 SIGNAL_SOURCES: frozenset[str] = frozenset({"metrics", "logs", "traces"})
 
+# G6-17: evidence mang nguồn metrics nhưng không phải quan sát độc lập của agent, nên không tính vào luật ≥ 2 nguồn:
+# - `alert`: chính alert đã mở incident (điều cần giải thích, không phải bằng chứng cho lời giải thích);
+# - `rank_suspects`: điểm của tầng thống kê (trích nó để có "nguồn metrics" là lập luận vòng tròn);
+# - `fault_hint`: gợi ý loại lỗi suy ra từ metric, không phải quan sát.
+NON_OBSERVATION_TOOLS: frozenset[str] = frozenset({"alert", "rank_suspects", "fault_hint"})
+
+
+def signal_source(source: str, ref: dict | None) -> str | None:
+    """Nguồn tín hiệu mà một evidence được tính cho luật ≥ 2 nguồn; None = không tính.
+
+    Không tính: nguồn ngoài SIGNAL_SOURCES, tool trong NON_OBSERVATION_TOOLS, và quan sát "bình thường"
+    (`ref.normal`: không thấy log lỗi, pod không có sự kiện, metric không bất thường): chúng loại trừ giả thuyết,
+    không ủng hộ root cause.
+    """
+    ref = ref or {}
+    if source not in SIGNAL_SOURCES or ref.get("tool") in NON_OBSERVATION_TOOLS or ref.get("normal"):
+        return None
+    return source
+
 Confidence = Literal["high", "medium", "uncertain"]
 
 UncertainReason = Literal[
@@ -142,6 +161,9 @@ class Recommendation(BaseModel):
     expected_revision: int | None = Field(
         default=None, description="Chỉ rollout_undo, CODE điền (không phải LLM): revision của thay đổi được trích; "
         "Deployment không còn ở revision này thì đề xuất không gửi duyệt được (G5-28)")
+    change_evidence_id: str | None = Field(
+        default=None, description="Chỉ rollout_undo, CODE điền (G6-17): ID thay đổi c-N làm căn cứ, để người duyệt "
+        "thấy undo này hoàn tác thay đổi nào")
 
     @model_validator(mode="after")
     def _replicas_match_action(self) -> Recommendation:
@@ -180,6 +202,49 @@ class NoAction(BaseModel):
         if any(not s.strip() or len(s) > 200 for s in self.suggested_steps):
             raise ValueError("mỗi bước trong suggested_steps phải có nội dung và ≤ 200 ký tự")
         return self
+
+
+# ---------------- Kết quả Verifier (G6-17, chủ đề B) ----------------
+# Chỉ lưu lại điều Verifier (src/evidence/grounding.py) đã quyết, để UI cho thấy vì sao giữ / bỏ; không đổi quyết định.
+
+DropReason = Literal["missing", "out_of_window"]
+
+
+class DroppedEvidence(BaseModel):
+    id: str
+    reason: DropReason = Field(..., description="missing = không có trong sổ (bịa); out_of_window = có thật nhưng "
+                                                "thời điểm ngoài cửa sổ của incident")
+    scope: Literal["conclusion", "ruled_out"] = Field(
+        ..., description="ID agent trích cho kết luận (evidence_ids) hay cho lý do loại trừ (ruled_out)"
+    )
+
+
+class PathEdge(BaseModel):
+    """Cạnh gọi `caller → callee` mà propagation path cần (lỗi lan ngược chiều: callee → caller)."""
+
+    caller: str
+    callee: str
+
+
+class Verification(BaseModel):
+    grounded_ids: list[str] = Field(default_factory=list, description="ID của kết luận có trong sổ và trong cửa sổ")
+    ruled_out_grounded_ids: list[str] = Field(default_factory=list)
+    dropped: list[DroppedEvidence] = Field(default_factory=list)
+    sources_counted: list[str] = Field(
+        default_factory=list,
+        description="Nguồn tín hiệu được tính cho luật ≥ 2 nguồn (signal_source của evidence grounded nói về root "
+        "cause / service trên path)",
+    )
+    sources_required: int = Field(default=2, ge=1)
+    path_checked: bool = Field(default=False, description="False khi không có root_cause / path: path không được kiểm")
+    path_valid: bool = False
+    bad_edges: list[PathEdge] = Field(default_factory=list, description="Cạnh gọi không có trong topology")
+    dropped_refs: list[str] = Field(default_factory=list, description="Tài liệu RAG trích mà lượt chạy không tra ra")
+    rule_reason: UncertainReason | None = Field(
+        default=None,
+        description="Kết quả luật nguồn / path của Verifier (insufficient_sources | path_invalid); None = đạt. "
+        "Có thể khác `uncertain_reason` khi lý do khác chen vào (budget_exceeded, not_implemented)",
+    )
 
 
 class RunResult(BaseModel):
@@ -253,6 +318,11 @@ class RCAResult(BaseModel):
         description="Thay đổi trong cửa sổ (G5-26.2): liên quan tới kết luận hay đã loại; rỗng khi replay / không có sổ",
     )
     runs: list[RunResult] = Field(default_factory=list, description="1 bản, hoặc 3 bản khi bật self-consistency")
+    verification: Verification | None = Field(
+        default=None,
+        description="Kết quả Verifier của runs[0] (G6-17). None: RCA lưu trước G6-17, hoặc chẩn đoán dừng trước "
+        "Verifier (timeout / lỗi / không có nghi phạm)",
+    )
     cost_usd: float = Field(default=0.0, ge=0.0, description="Tổng chi phí LLM mọi lần chạy")
     elapsed_s: float = Field(default=0.0, ge=0.0)
     model: str = Field(default="mock", description="Model ID thật đã dùng (ghi vào file kết quả bench)")
@@ -277,6 +347,8 @@ class RCAResult(BaseModel):
                 raise ValueError("confidence high/medium đòi hỏi root_cause")
             if self.uncertain_reason is not None:
                 raise ValueError("uncertain_reason chỉ dùng khi confidence='uncertain'")
+            # Kiểm lỏng theo `source` (không dùng signal_source): RCAResult cũ trong DB (trước G6-17) phải nạp lại được.
+            # Luật chặt nằm ở Verifier (src/evidence/grounding.py).
             sources = {e.source for e in self.evidence} & SIGNAL_SOURCES
             if len(sources) < 2:
                 raise ValueError("kết luận high/medium cần evidence từ ≥ 2 nguồn (metrics/logs/traces)")

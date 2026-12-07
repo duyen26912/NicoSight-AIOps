@@ -19,7 +19,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { TablePagination, usePagination } from "@/components/table-pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { MetaLine, UpdateStatus } from "@/components/update-status";
 import { useAuth } from "@/lib/auth";
 import type { Incident, IncidentListItem } from "@/lib/types";
@@ -200,17 +199,8 @@ function IncidentRow({ inc, onOpen }: { inc: IncidentListItem; onOpen: () => voi
       <TableCell>
         <SeverityBadge severity={inc.severity} />
       </TableCell>
-      <TableCell className="text-center">
-        <Tooltip>
-          <TooltipTrigger
-            onClick={(e) => e.stopPropagation()}
-            className="rounded px-1.5 font-medium tabular-nums underline decoration-dotted underline-offset-4"
-          >
-            {inc.alert_ids.length}
-          </TooltipTrigger>
-          <TooltipContent>{inc.alert_ids.length ? inc.alert_ids.join(", ") : "Không có alert"}</TooltipContent>
-        </Tooltip>
-      </TableCell>
+      {/* Chỉ số lượng: alert_ids là id nội bộ (uuid), không có ích cho người xem; tên alert xem ở trang incident. */}
+      <TableCell className="text-center font-medium tabular-nums">{inc.alert_ids.length}</TableCell>
       <TableCell>
         {inc.confidence ? (
           <ConfidenceBadge confidence={inc.confidence} />

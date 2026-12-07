@@ -44,7 +44,7 @@ spec:
             , "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}")
           labels: { severity: error, signal: saturation }
           annotations:
-            summary: "{{ $labels.service }} OOMKilled ({{ $value }} restarts in 5m)"
+            summary: "{{ $labels.service }} OOMKilled (~{{ $value | printf \"%.0f\" }} restarts in 5m)"
 
         - alert: PodRestarting
           expr: |
@@ -53,7 +53,7 @@ spec:
             , "service", "$1", "pod", "(.+)-[a-z0-9]+-[a-z0-9]{5}")
           labels: { severity: warning, signal: availability }
           annotations:
-            summary: "{{ $labels.service }} restarted {{ $value }} times in 5m"
+            summary: "{{ $labels.service }} restarted ~{{ $value | printf \"%.0f\" }} times in 5m"
 
         - alert: PodNotReady
           expr: |

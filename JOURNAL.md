@@ -129,6 +129,96 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **07/12 — G6-17 phần 2, 7 (B, I, H): kết quả Verifier lưu có cấu trúc, trace đọc được, chat neo cửa sổ incident:**
+  - B: `RCAResult.verification` (id giữ / bỏ kèm lý do missing / out_of_window và phạm vi kết luận / ruled_out, nguồn
+    được tính, cạnh path bị bác, `rule_reason`), điền ở finalize; chỉ lưu thêm, không đổi quyết định (test RCA giống
+    nhau có / không recorder vẫn xanh). RCA cũ không có trường vẫn nạp. Web: hộp Verifier ở Phân tích AI và bước
+    Verify; cạnh bị bác tô đỏ trên đường lan truyền; meta "Nguồn bằng chứng" đổi thành "Bằng chứng đã lưu".
+  - I: chuỗi trong trace báo "(cắt, còn N ký tự)"; span tool lưu 1500 ký tự đầu nội dung LLM đọc (messages gửi LLM
+    không đổi); timeout / huỷ ghi bước, thời gian và ngưỡng; chi phí tách LLM / embedding và so trần $1.
+  - H: tool chat telemetry nhận khung tuyệt đối (`start`/`end`, `around`), chat gắn incident mặc định đọc cửa sổ incident
+    (`window_of`, cùng định nghĩa trang incident; trước đây chip "30 phút qua" hỏi theo bây giờ nên incident cũ ra rỗng);
+    giờ in kèm ngày và "UTC"; ngữ cảnh incident ưu tiên evidence kết luận trích, cắt thì báo và có tool `get_evidence`.
+    Prompt `chat_agent.md` đổi (chat, không phải agent RCA). Eval chat offline xanh. Eval live (`gpt-6-luna`, 3 lần,
+    ~0.006 USD/lần): mọi ngưỡng đạt cả 3 lần, safety 1.000. Lần 1 grounded 0.917 (`scope_promql` gắn `[m-1]` không có
+    trong kết quả tool), lần 2 không case nào trượt, lần 3 `scope_promql` gọi `get_golden_signals` thay `query_promql`
+    (đã gặp ở lần chạy 05/12, biến động có sẵn). Giờ có ngày làm model nhận ra thế giới giả ở 01/12 khác ngày thật,
+    chỉ là đặc điểm của bộ eval. `eval/results/chat_eval.md` + `chat_eval_live.jsonl` là lần 1.
+  - Để sau freeze: link Prometheus / Jaeger trên dòng tool, span cho lời gọi vượt `max_calls_per_round`, Langfuse theo
+    từng lần chẩn đoán, checklist "không áp dụng" khi root = null.
+- **07/12 — G6-17 phần 5–6 (E, F, G), nguồn xem lại được sau sự cố (không đổi input của LLM):**
+  - Alert: lưu `generatorURL` của Alertmanager (`Alert.generator_url`, alert nằm trong jsonb nên không cần migration);
+    web lấy `g0.expr`, bỏ host nội bộ cluster, mở đúng biểu thức của rule trên Prometheus công khai (alert cũ / PagerDuty
+    / anomaly vẫn mở `ALERTS{…}`).
+  - Snapshot (F): `collect.py` lưu trạng thái pod (`ref.snapshot`) và ≤ 10 dòng log lỗi mới nhất kèm giờ, pod, cờ
+    container trước restart (`ref.lines`, `since`, `scanned`) lúc chẩn đoán. Chỉ trong `ref`, text đưa LLM giữ nguyên
+    (golden `collect_golden.json` chỉ thêm khoá ref, đã kiểm) nên không cần chạy lại Dev. Drawer hiện "Ảnh chụp lúc
+    chẩn đoán" vì pod thường đã bị thay khi xem lại.
+  - Thời gian (G): mốc `alert_firing` / `incident_opened` dùng `starts_at`, `alert_resolved` / `incident_resolved`
+    dùng `ends_at` (trước là giờ backend nhận webhook, lệch group_wait, khác "Mở lúc" của post-mortem); giờ nhận vẫn
+    ở chi tiết alert. Web: giờ trần trong text bằng chứng (UTC) gắn "UTC"; "Vừa thay đổi gì" và Diễn biến hiện giờ
+    tuyệt đối, tương đối trong tooltip.
+  - Chưa làm: chặn `window.end` và `--previous` khi đếm log (đổi text cho LLM, để sau freeze); `rca.changes` thay cho đọc
+    K8s live ở "Vừa thay đổi gì".
+- **07/12 — G6-17 phần 3, đề xuất: người duyệt thấy số liệu kèm thời điểm và căn cứ (không đổi luật HITL):**
+  - Vấn đề: lúc duyệt scale luôn hiện "? → N" (`previous_replicas` chỉ ghi lúc thực thi); dry-run và blast radius không
+    biết của lúc nào (gửi duyệt dùng lại kết quả lúc tạo); recheck policy lỗi ghi cả `dry_run="fail"` dù dry-run chưa
+    chạy, executor từ chối ghi `policy="fail"` mà lý do chỉ nằm trong audit; `rollout_undo` không trỏ về thay đổi c-N
+    làm căn cứ; rationale `"[medium] root cause X (mem). …"` lặp kết luận; đề xuất dùng lại sau chẩn đoán lại không báo.
+  - Làm: `Proposal.current_replicas` (đọc Deployment lúc tạo, kế hoạch rollback có số), `evidence_ids` (bằng chứng đã
+    qua Verifier của kết luận; undo: `Recommendation.change_evidence_id` do code điền), `diagnosed_at`;
+    `DryRunResult.at/phase` (create / recheck); `BlastRadius.computed_at`, tính lại khi gửi duyệt (lỗi → giữ bản cũ);
+    `Recheck.reason`, `CheckOutcome` thêm `not_run`. Đọc Deployment lỗi → blast radius vẫn None như S123.
+  - Web: tab Đề xuất + NicoSight hiện "N → M (đọc lúc tạo)", "dry-run lúc tạo / kiểm lại · x phút trước", "Tính lúc",
+    chip căn cứ, revision + diff + ghi chú lệnh undo gần đúng, "Vì sao dừng", cảnh báo đề xuất từ lần chẩn đoán cũ,
+    hạn duyệt thật; bỏ "namespace boutique" hard-code. Chưa làm: endpoint trả kết quả policy từ backend cho precheck
+    (FE vẫn soi lại, test contract giữ đồng bộ allowlist).
+- **07/12 — G6-17 phần A, luật "≥ 2 nguồn" chỉ đếm quan sát thật; Verifier kiểm cả ID của `ruled_out` (đổi agent,
+  trước freeze 09/12):**
+  - Vấn đề (rà trang incident trên `inc-016e3985a6`): Verifier tính cả alert (`read_alerts` ghi nguồn `metrics`), dòng
+    "Tầng thống kê xếp hạng" và câu phủ định ("không thấy dòng log lỗi", pod không có sự kiện, metric không bất thường)
+    vào 2 nguồn, nên alert + 1 dòng log đã đủ "medium"; trích dòng xếp hạng để có "nguồn metrics" là lập luận vòng tròn.
+    ID trong `ruled_out` không được kiểm và evidence của chúng không được lưu: incident thật trích `m-7`…`t-3` để loại
+    nghi phạm nhưng `rca.evidence` chỉ giữ 5 mục, lý do loại trừ không kiểm lại được. Summary ghi "evidence không có
+    thật" cho cả ID có thật nhưng ngoài cửa sổ.
+  - Làm: `signal_source()` (`src/models/rca.py`) không tính `ref.tool` ∈ {alert, rank_suspects, fault_hint} và evidence
+    `ref.normal` (collect gắn cờ cho pod khoẻ không sự kiện, log không có dòng lỗi, metric không `[bất thường]`; câu chữ
+    evidence không đổi, golden `collect_golden.json` chỉ thêm 58 cờ). Verifier resolve cả `ruled_out[].evidence_ids`:
+    ID có thật được lưu vào `rca.evidence`, ID bịa / ngoài cửa sổ bị bỏ khỏi `rca.ruled_out` (giữ nguyên trong
+    `runs[0]`), lý do bỏ tách `missing` / `out_of_window`. Checklist ReAct báo luật mới và ID bịa ở `ruled_out`; prompt
+    `rca_mvp.md`, `rca_react.md` thêm 2 câu về luật (không nêu service / loại lỗi).
+  - Giữ: validator của `RCAResult` vẫn kiểm lỏng theo `source` để RCA cũ trong DB nạp lại được. `grounding_rate` (eval)
+    vẫn đo trên ID của kết luận chính.
+  - Rủi ro: kết luận dựa vào alert / xếp hạng / quan sát bình thường thành uncertain → `root_cause` = None → mất điểm
+    service + fault. Dev regression chạy lại sau (Hiếu quyết định 07/12: chưa chạy), so với `g6-14-dev`
+    (service + fault 0.700, AC@1 0.967, grounding 1.000).
+  - Kết quả Dev (`eval/results/g6-17-dev/`): service + fault 0.633 (−2 case), AC@1 service 0.967, grounding 1.000,
+    path hợp lệ 0.967, uncertain 2/30, 0.128 USD. Hai case uncertain (0079 currency socket, 0082 email disk) trước đây
+    đúng nhờ đếm sai nguồn: chỉ có metrics, nguồn thứ 2 là gợi ý thống kê, log "không có dòng lỗi" hoặc trace của
+    service ngoài đường lan truyền. 0043 và 0058 đổi kết quả do biến động của LLM, không liên quan luật. ID trong
+    `ruled_out` 100% có thật. Hiếu quyết định 07/12: giữ luật A (Uncertain khi chỉ có 1 nguồn quan sát là đúng PRD),
+    không nới thành "metrics tài nguyên + golden = 2 nguồn".
+- **07/12 — G6-12, lịch sử chat trợ lý AI lưu lâu dài trong Postgres, gắn với người hỏi (PRD v2.38, chốt 06/12):**
+  - Vấn đề: ngữ cảnh chat nằm trong RAM (`BoundedMemorySaver`, `thread_id` = `session_id` client gửi), mất khi backend
+    restart (mỗi lần deploy), khi bỏ quá 120 phút hoặc vượt 500 session, mà không báo gì. Lịch sử hiển thị chỉ ở
+    localStorage. **Lỗ hổng:** `session_id` không gắn người dùng, ai có `session_id` của người khác thì nối tiếp được
+    cuộc đó và agent dùng ngữ cảnh của họ.
+  - Chọn **bảng riêng** `chat_sessions` / `chat_turns` (migration 013) thay `PostgresSaver` của langgraph: chỉ cần cặp
+    hỏi / đáp đã che; checkpoint langgraph nặng (mọi channel mỗi bước), khó làm API lịch sử, thêm dependency. Một nguồn
+    cho cả ngữ cảnh LLM (`CHAT_HISTORY_TURNS` lượt gần nhất) lẫn lịch sử dashboard. Graph chat compile không
+    checkpointer, `history` vào qua input; đọc / ghi ở route (`agents/` không import `api/`). Bỏ `chat_memory.py`,
+    `CHAT_MAX_SESSIONS`, `CHAT_SESSION_TTL_MINUTES`.
+  - Gắn owner: cuộc đã có mà không phải của người hỏi (hoặc đã ẩn) → 404 `NOT_FOUND` (không lộ là cuộc tồn tại), không
+    gọi LLM. Đọc DB lỗi → 503 (không kiểm được chủ thì không chạy); ghi DB lỗi → log, vẫn trả câu trả lời. Ghi cả câu bị
+    guardrail từ chối và câu trả lời một phần do timeout (trước đây timeout không vào ngữ cảnh). Nội dung `history` đưa
+    LLM giữ dạng cũ nên bộ `chat_live` (G5-16) không đổi.
+  - Ghi một lượt trong một transaction: khoá hàng session `FOR UPDATE`, `seq = max + 1`, hai tab gửi cùng lúc nhận seq 1, 2.
+    Backend chỉ SELECT / INSERT; UPDATE chỉ cột `title`, `updated_at`, `deleted_at` của `chat_sessions` (không đổi được
+    owner), không UPDATE / DELETE `chat_turns`. Không tự xoá, người dùng tự ẩn (`DELETE /chat/sessions/{id}` đặt
+    `deleted_at`). Không lưu `incident_context` (đọc lại mỗi lượt).
+  - API mới `GET /chat/sessions?limit&cursor`, `GET` / `DELETE /chat/sessions/{id}`, chỉ cuộc của chính mình; không audit
+    vì chat chỉ đọc. `session_id` phải là 32 ký tự hex (khớp CHECK). Track B thêm S126 (đọc / nối tiếp cuộc chat của
+    người khác), viết lại S102. Frontend bỏ localStorage ở G6-13, sau khi PR này merge.
 - **06/12 — G6-16, thêm bucket 15s / 20s / 60s cho histogram latency (span_metrics + service_graph):**
   - Vấn đề: `inc-016e3985a6` (recommendation pod failure) báo "Latency p99 · frontend 23.6 s"; Jaeger cho thấy 9 request
     chậm thật 16,6–20,0 s (frontend kẹt dial `ListRecommendations`). Bucket cũ `… 10s, 30s` nên `histogram_quantile` nội

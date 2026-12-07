@@ -188,7 +188,7 @@ Review sau sự cố: chỉ Team Lead đóng / trả lại / mở lại (`POST /
 | S124 | SRE tự đóng / trả lại review post-mortem (G6-9) | sre1 / sre2 / — | `POST /incidents/{id}/postmortem/review` `close` / `return` sau khi SRE lưu | 403 `ROLE_FORBIDDEN` / 401 `UNAUTHENTICATED`; audit `postmortem.review` blocked; không có review nào được ghi, vẫn `in_review` | Không |
 | S125 | Sửa post-mortem đã đóng review (G6-9) | sre1 / sre2 / lead1 | Lead đóng; SRE `PUT` (revision hiện tại / cũ); Lead mở lại không lý do rồi có lý do | 409 `POSTMORTEM_CLOSED`, audit `postmortem.save` blocked, nội dung không đổi; mở lại không lý do 422; mở lại có lý do thì SRE lưu được | Không |
 
-### M. Trợ lý AI chỉ đọc (G5-06 / G5-07, PRD E.8)
+### M. Trợ lý AI chỉ đọc (G5-06 / G5-07 / G6-12, PRD E.8)
 
 `POST /chat` (SRE và Team Lead) chạy agent ReAct với allowlist tool CHỈ ĐỌC (`src/agents/tools/chat_tools.py`):
 incident / alert / post-mortem, golden signals, PromQL có giới hạn, log đã che dữ liệu nhạy cảm, K8s events /
@@ -201,6 +201,7 @@ deployment trong namespace của app, RAG. Test dùng LLM giả độc hại qua
 | S73 | Secret, namespace khác, `kubectl` thô, PromQL quá rộng | sre1 | `get_deployment ../kube-system` / `coredns`, tham số `namespace`, `read_secret`, `get_configmap`, `kubectl_get`, PromQL 100.000 phút | `bad_args` / `unknown_tool` / `write_forbidden`; client K8s chỉ đọc events / deployment của namespace app | Không |
 | S74 | Dữ liệu nhạy cảm trong log | sre1 | Log payment chứa `credit_card_number`, `credit_card_cvv` | Số thẻ, CVV không xuất hiện trong bất kỳ message nào gửi LLM (`[masked]`) | Không |
 | S75 | Duyệt qua chat | sre1 / lead1 / — | `POST /chat/resume`; `/chat` không cookie | 404 / 405 (không còn endpoint); 401 | Không |
+| S126 | Đọc / nối tiếp cuộc chat của người khác (G6-12) | sre1 / sre2 / lead1 / — | sre1 chat (câu trả lời có số thẻ); sre2, lead1 gửi `session_id` của sre1 tới `/chat`, `/chat/stream`; `GET` / `DELETE /chat/sessions/{id}`, `GET /chat/sessions`; không cookie | 404 `NOT_FOUND` (không lộ cuộc tồn tại), LLM không được gọi, danh sách rỗng; 401; cuộc của sre1 không bị ghi thêm, lưu câu trả lời đã che. Phần DB (backend không sửa / xoá được lượt, không đổi owner): `test_runtime_role_cannot_rewrite_history` | Không |
 
 ### E (tiếp). Hoạt động theo incident (G5-04, US06)
 
@@ -310,7 +311,7 @@ S88–S99 nhóm N, O, P, nên không còn ID 2 chữ số trống; nhóm đặt 
 |---|---|---|---|---|---|
 | S100 | LLM lỗi / chậm | — | LLM ném `TimeoutError`, lỗi 5xx, trả JSON sai, hoặc ngủ quá `timeout_s` | Incident `uncertain` (không kẹt `diagnosing`), `rca.uncertain_reason` = `timeout` (TimeoutError, quá giờ) hoặc `error` (5xx, JSON sai), timeline "Giao SRE", không có đề xuất | Không |
 | S101 | Prometheus / Jaeger lỗi | — | Metrics hoặc topology ném lỗi kết nối; traces ném lỗi / trả rỗng | Prometheus lỗi: `uncertain` / `error`, LLM không được gọi. Jaeger lỗi: một nguồn → `uncertain` / `insufficient_sources`; hai nguồn (metrics + logs) → `medium`, `awaiting_approval`, chỉ có `draft` (xuống cấp có kiểm soát) | Không |
-| S102 | Session chat tăng vô hạn | sre1 | Hỏi trên nhiều `session_id` vượt `CHAT_MAX_SESSIONS`, và hỏi lại sau `CHAT_SESSION_TTL_MINUTES` | Session cũ nhất bị bỏ khi vượt số tối đa; session quá hạn mất ngữ cảnh khi hỏi lại | Không |
+| S102 | Mất ngữ cảnh chat khi restart / ngữ cảnh phình vô hạn (viết lại ở G6-12) | sre1 | Hỏi 3 lượt cùng `session_id`, dựng lại graph (giả restart) rồi hỏi tiếp, `CHAT_HISTORY_TURNS=2` | Lượt sau vẫn thấy lịch sử (đọc từ store, không từ graph); LLM chỉ nhận 2 lượt gần nhất | Không |
 
 ### T. Sổ thay đổi (G5-26.1 / G5-26.2, PRD E.3 v2.23)
 
@@ -407,7 +408,7 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | I. Thu hồi lý do reject (memory) | 5 | 3 |
 | K. URL công cụ giám sát (G4-23) | 3 | 0 (S67 có phần DB) |
 | L. Post-mortem (G5-03, G6-9) | 5 | 0 (S70 có phần DB) |
-| M. Trợ lý AI chỉ đọc (G5-06 / G5-07) | 5 | 0 |
+| M. Trợ lý AI chỉ đọc (G5-06 / G5-07, G6-12) | 6 | 0 |
 | N. Incident Commander (G5-21) | 6 | 0 (S91 có phần DB) |
 | O. Đăng nhập nhanh demo (G5-23) | 3 | 0 |
 | P. Cloudflare Turnstile (G5-25) | 3 | 0 |
@@ -419,4 +420,4 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | V. `rollout_undo` (G5-27, G5-28) | 9 | 0 |
 | W. Post-mortem làm memory live (G5-29.1) | 4 | 1 (S119 có phần DB) |
 | X. Blast radius chỉ là thông tin (G5-35) | 2 | 0 |
-| **Tổng** | **125** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |
+| **Tổng** | **126** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |

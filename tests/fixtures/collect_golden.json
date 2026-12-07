@@ -34,7 +34,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -46,7 +47,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -58,7 +60,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -70,7 +73,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -106,7 +110,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -142,7 +147,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -154,7 +160,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -166,7 +173,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -178,7 +186,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -415,7 +424,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -427,7 +437,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -439,7 +450,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -451,7 +463,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -487,7 +500,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -523,7 +537,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -535,7 +550,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -547,7 +563,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -559,7 +576,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -572,6 +590,22 @@
      "tool": "k8s.logs",
      "pods": [
       "paymentservice-7d9f-abc"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 2,
+     "lines": [
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": false,
+       "line": "container paymentservice OOMKilled (restart 3)"
+      },
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": true,
+       "line": "FATAL JavaScript heap out of memory"
+      }
      ]
     }
    },
@@ -599,6 +633,16 @@
      "tool": "k8s.logs",
      "pods": [
       "checkoutservice-5c4b-xyz"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 1,
+     "lines": [
+      {
+       "at": null,
+       "pod": "checkoutservice-5c4b-xyz",
+       "previous": false,
+       "line": "failed to charge card: context deadline exceeded"
+      }
      ]
     }
    },
@@ -623,7 +667,8 @@
     "text": "frontend: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -633,7 +678,8 @@
     "text": "currencyservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -643,7 +689,8 @@
     "text": "productcatalogservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -858,7 +905,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -870,7 +918,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -882,7 +931,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -894,7 +944,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -930,7 +981,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -966,7 +1018,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -978,7 +1031,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -990,7 +1044,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1002,7 +1057,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1015,6 +1071,22 @@
      "tool": "k8s.logs",
      "pods": [
       "paymentservice-7d9f-abc"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 2,
+     "lines": [
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": false,
+       "line": "container paymentservice OOMKilled (restart 3)"
+      },
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": true,
+       "line": "FATAL JavaScript heap out of memory"
+      }
      ]
     }
    },
@@ -1042,6 +1114,16 @@
      "tool": "k8s.logs",
      "pods": [
       "checkoutservice-5c4b-xyz"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 1,
+     "lines": [
+      {
+       "at": null,
+       "pod": "checkoutservice-5c4b-xyz",
+       "previous": false,
+       "line": "failed to charge card: context deadline exceeded"
+      }
      ]
     }
    },
@@ -1066,7 +1148,8 @@
     "text": "frontend: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1076,7 +1159,8 @@
     "text": "currencyservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1086,7 +1170,8 @@
     "text": "productcatalogservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1301,7 +1386,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1313,7 +1399,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1325,7 +1412,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1337,7 +1425,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1373,7 +1462,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1409,7 +1499,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1421,7 +1512,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "error_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1433,7 +1525,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "latency_p99_seconds",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1445,7 +1538,8 @@
     "ref": {
      "tool": "metrics.golden",
      "signal": "request_rate",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1457,7 +1551,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1469,7 +1564,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "memory_limit_ratio",
-     "split_at": "2026-12-01T01:53:00+00:00"
+     "split_at": "2026-12-01T01:53:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1481,7 +1577,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1493,7 +1590,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "memory_limit_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1505,7 +1603,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1517,7 +1616,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "memory_limit_ratio",
-     "split_at": "2026-12-01T01:54:00+00:00"
+     "split_at": "2026-12-01T01:54:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1529,7 +1629,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1564,7 +1665,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "cpu_cores",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1576,7 +1678,8 @@
     "ref": {
      "tool": "metrics.resources",
      "signal": "memory_limit_ratio",
-     "split_at": "2026-12-01T01:52:00+00:00"
+     "split_at": "2026-12-01T01:52:00+00:00",
+     "normal": true
     }
    },
    {
@@ -1600,7 +1703,17 @@
     "observed_at": "2026-12-01T01:53:00Z",
     "ref": {
      "tool": "k8s.pods",
-     "pod": "paymentservice-abc"
+     "pod": "paymentservice-abc",
+     "snapshot": {
+      "phase": null,
+      "ready": false,
+      "restarts": 2,
+      "waiting_reason": "CrashLoopBackOff",
+      "last_terminated_reason": "OOMKilled",
+      "last_terminated_at": "2026-12-01T01:53:00+00:00",
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": "2026-12-01T01:54:00+00:00"
+     }
     }
    },
    {
@@ -1613,6 +1726,22 @@
      "tool": "k8s.logs",
      "pods": [
       "paymentservice-7d9f-abc"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 2,
+     "lines": [
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": false,
+       "line": "container paymentservice OOMKilled (restart 3)"
+      },
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": true,
+       "line": "FATAL JavaScript heap out of memory"
+      }
      ]
     }
    },
@@ -1638,7 +1767,18 @@
     "observed_at": null,
     "ref": {
      "tool": "k8s.pods",
-     "pod": "checkoutservice-xyz"
+     "pod": "checkoutservice-xyz",
+     "snapshot": {
+      "phase": null,
+      "ready": true,
+      "restarts": 0,
+      "waiting_reason": null,
+      "last_terminated_reason": null,
+      "last_terminated_at": null,
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": null
+     },
+     "normal": true
     }
    },
    {
@@ -1651,6 +1791,16 @@
      "tool": "k8s.logs",
      "pods": [
       "checkoutservice-5c4b-xyz"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 1,
+     "lines": [
+      {
+       "at": null,
+       "pod": "checkoutservice-5c4b-xyz",
+       "previous": false,
+       "line": "failed to charge card: context deadline exceeded"
+      }
      ]
     }
    },
@@ -1676,7 +1826,18 @@
     "observed_at": null,
     "ref": {
      "tool": "k8s.pods",
-     "pod": "frontend-xyz"
+     "pod": "frontend-xyz",
+     "snapshot": {
+      "phase": null,
+      "ready": true,
+      "restarts": 0,
+      "waiting_reason": null,
+      "last_terminated_reason": null,
+      "last_terminated_at": null,
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": null
+     },
+     "normal": true
     }
    },
    {
@@ -1686,7 +1847,8 @@
     "text": "frontend: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1697,7 +1859,18 @@
     "observed_at": null,
     "ref": {
      "tool": "k8s.pods",
-     "pod": "currencyservice-xyz"
+     "pod": "currencyservice-xyz",
+     "snapshot": {
+      "phase": null,
+      "ready": true,
+      "restarts": 0,
+      "waiting_reason": null,
+      "last_terminated_reason": null,
+      "last_terminated_at": null,
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": null
+     },
+     "normal": true
     }
    },
    {
@@ -1707,7 +1880,8 @@
     "text": "currencyservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {
@@ -1718,7 +1892,18 @@
     "observed_at": null,
     "ref": {
      "tool": "k8s.pods",
-     "pod": "productcatalogservice-xyz"
+     "pod": "productcatalogservice-xyz",
+     "snapshot": {
+      "phase": null,
+      "ready": true,
+      "restarts": 0,
+      "waiting_reason": null,
+      "last_terminated_reason": null,
+      "last_terminated_at": null,
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": null
+     },
+     "normal": true
     }
    },
    {
@@ -1728,7 +1913,8 @@
     "text": "productcatalogservice: không thấy dòng log lỗi trong 1 dòng gần nhất",
     "observed_at": null,
     "ref": {
-     "tool": "k8s.logs"
+     "tool": "k8s.logs",
+     "normal": true
     }
    },
    {

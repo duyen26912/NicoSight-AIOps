@@ -18,15 +18,12 @@ import {
 } from "lucide-react";
 import type { ReactNode } from "react";
 
-import {
-  EVIDENCE_SOURCE_LABEL,
-  formatDateTime,
-  relativeTime,
-} from "@/components/incident-display";
+import { DateTime } from "@/components/date-time";
+import { dateTimeTitle, formatDateTime, formatShortDateTime, relativeTime } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ApiError } from "@/lib/api";
-import type { IncidentContext, IncidentDetail } from "@/lib/types";
+import type { ImpactSeries, ImpactSignal, IncidentContext, IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { useNow } from "./hooks";
@@ -39,6 +36,8 @@ import {
   SOURCE_LABEL,
   topEvidence,
 } from "./overview";
+import { evidenceDisplayText, evidenceKindLabel, incidentWindowStart, impactView } from "./readable";
+import { EvidenceLinks, ImpactLinks } from "./source-links";
 import { Sparkline } from "./sparkline";
 import { buildTimeline } from "./timeline";
 
@@ -87,7 +86,103 @@ const Muted = ({ children }: { children: ReactNode }) => (
 );
 
 // ---------------- 2. Ảnh hưởng ----------------
-function Impact({ ctx, error, loading }: { ctx: IncidentContext | null; error: ApiError | null; loading: boolean }) {
+/** Tooltip: vì sao card là service đầu vào, và tín hiệu đo gì (dễ nhầm với "trace có span lỗi" của bằng chứng). */
+const ENTRY_HINT = "Service đầu vào (người dùng gọi trực tiếp): đo ảnh hưởng người dùng thấy, không phải service gây lỗi.";
+const SIGNAL_HINT: Record<ImpactSignal, string> = {
+  error_ratio: "Tỉ lệ request TỚI service này trả lỗi (span lỗi ở service nó gọi xuống không tính nếu request vẫn thành công).",
+  latency_p99_seconds: "Latency p99 của request tới service này.",
+  request_rate: "Số request mỗi giây tới service này.",
+};
+
+/**
+ * Card golden signal (G6-17): incident đã đóng / đã về nền thì hiện "đỉnh X → giờ Y" và nhãn tách "trong sự cố" với
+ * "giờ" (trước đây card đỏ "lệch rất mạnh" trong khi số lớn đã bình thường). "giờ" = điểm cuối cửa sổ (/context), ghi
+ * rõ đo lúc nào. Link Prometheus / Grafana dùng đúng PromQL + cửa sổ backend đã đọc.
+ */
+function ImpactCard({ s, ctx, resolved }: { s: ImpactSeries; ctx: IncidentContext; resolved: boolean }) {
+  const v = impactView(s, ctx.alert_time, resolved);
+  const bad = s.level > 0;
+  const critical = v.tone === "critical";
+  const fmt = (x: number | null) => formatSignal(s.signal, x);
+  const peakWord = v.direction === "down" ? "đáy" : "đỉnh";
+  return (
+    <div className={cn("rounded-lg border p-3", critical && "border-critical/40 bg-critical/5")}>
+      <div className="flex items-start justify-between gap-2 text-xs text-muted-foreground">
+        <span className="pt-0.5">
+          <span title={SIGNAL_HINT[s.signal]} className="cursor-help underline decoration-dotted underline-offset-2">
+            {SIGNAL_LABEL[s.signal]}
+          </span>{" "}
+          ·{" "}
+          <span className="cursor-help font-mono" title={ENTRY_HINT}>
+            {s.service}
+          </span>
+        </span>
+        <ImpactLinks series={s} range={{ start: ctx.window_start, end: ctx.window_end }} className="-mt-1 -mr-1.5" />
+      </div>
+      {/* Bỏ nhãn mức lệch ("lệch", "lệch rất mạnh") 07/12: viền đỏ + số đã đủ; chỉ giữ trạng thái về nền sau khi xử lý. */}
+      {bad && (v.tone === "recovered" || resolved) ? (
+        <p className={cn("mt-0.5 text-xs font-medium", v.tone === "recovered" ? "text-success" : "text-critical")}>
+          {v.tone === "recovered" ? "đã về nền" : "chưa về nền"}
+        </p>
+      ) : null}
+      {v.showPeakNow ? (
+        <p className="mt-1 text-xl font-semibold tabular-nums">
+          <span className="text-sm font-normal text-muted-foreground">{peakWord} </span>
+          <span className="text-critical" title={v.peakAt ? `lúc ${formatDateTime(v.peakAt)}` : undefined}>
+            {fmt(v.peak)}
+          </span>
+          <span className="text-sm font-normal text-muted-foreground"> → giờ </span>
+          <span className={v.back ? "text-success" : "text-critical"}>{fmt(v.last)}</span>
+        </p>
+      ) : (
+        <p className={cn("mt-1 text-xl font-semibold tabular-nums", critical && "text-critical")}>{fmt(s.current)}</p>
+      )}
+      {/* Gọn (07/12): chỉ "nền X"; tỉ lệ so với nền, lúc đỉnh, lúc đo giá trị cuối nằm trong tooltip; chi tiết xem ở
+          Prometheus / Grafana (icon góc phải). */}
+      <p className="text-xs text-muted-foreground tabular-nums">
+        {s.baseline === null ? (
+          "chưa đủ nền trước alert"
+        ) : (
+          <span
+            className="cursor-help"
+            title={[
+              "Nền = median 30 phút trước alert",
+              bad && v.ratioLabel ? v.ratioLabel : null,
+              v.peakAt ? `${peakWord} ${fmt(v.peak)} lúc ${formatDateTime(v.peakAt)}` : null,
+              v.lastAt ? `giá trị cuối đo lúc ${formatDateTime(v.lastAt)}` : null,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          >
+            nền {fmt(s.baseline)}
+          </span>
+        )}
+      </p>
+      <Sparkline
+        points={s.points}
+        baseline={s.baseline}
+        alertTime={ctx.alert_time}
+        bad={critical}
+        calm={s.signal === "request_rate"}
+        format={(x) => formatSignal(s.signal, x)}
+        label={`${SIGNAL_LABEL[s.signal]} ${s.service}: cuối cửa sổ ${fmt(s.current)}`}
+        className="mt-2"
+      />
+    </div>
+  );
+}
+
+function Impact({
+  ctx,
+  error,
+  loading,
+  resolved,
+}: {
+  ctx: IncidentContext | null;
+  error: ApiError | null;
+  loading: boolean;
+  resolved: boolean;
+}) {
   if (!ctx) {
     return <Muted>{loading ? "Đang đọc golden signals…" : `Không đọc được bối cảnh${error ? `: ${error.message}` : ""}.`}</Muted>;
   }
@@ -97,51 +192,30 @@ function Impact({ ctx, error, loading }: { ctx: IncidentContext | null; error: A
   }
   return (
     <div className="grid gap-3 @2xl:grid-cols-3">
-      {ctx.impact.map((s) => {
-        const bad = s.level > 0;
-        return (
-          <div key={`${s.service}-${s.signal}`} className={cn("rounded-lg border p-3", bad && "border-critical/40 bg-critical/5")}>
-            <p className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-              <span>
-                {SIGNAL_LABEL[s.signal]} · <span className="font-mono">{s.service}</span>
-              </span>
-              {s.level === 2 ? <span className="font-medium text-critical">lệch rất mạnh</span> : s.level === 1 ? <span className="font-medium text-critical">lệch</span> : null}
-            </p>
-            <p className={cn("mt-1 text-xl font-semibold tabular-nums", bad && "text-critical")}>{formatSignal(s.signal, s.current)}</p>
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {s.baseline === null ? "chưa đủ nền trước alert" : `nền ${formatSignal(s.signal, s.baseline)}`}
-              {s.ratio !== null && bad ? ` · TB sau alert ×${s.ratio}` : ""}
-            </p>
-            <Sparkline
-              points={s.points}
-              baseline={s.baseline}
-              alertTime={ctx.alert_time}
-              bad={bad}
-              label={`${SIGNAL_LABEL[s.signal]} ${s.service}: hiện ${formatSignal(s.signal, s.current)}`}
-              className="mt-2"
-            />
-          </div>
-        );
-      })}
+      {ctx.impact.map((s) => (
+        <ImpactCard key={`${s.service}-${s.signal}`} s={s} ctx={ctx} resolved={resolved} />
+      ))}
     </div>
   );
 }
 
 // ---------------- 4. Bằng chứng ----------------
-function TopEvidence({ incident }: { incident: IncidentDetail }) {
+function TopEvidence({ incident, windowStart }: { incident: IncidentDetail; windowStart: string | null }) {
   const items = topEvidence(incident.rca);
   if (!items.length) return <Muted>Chưa có bằng chứng.</Muted>;
   return (
     <ul className="space-y-2">
       {items.map((e) => (
         <li key={e.id} id={evidenceAnchor(e.id)} className="scroll-mt-24 rounded-lg border p-2.5 text-sm transition-shadow">
-          <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <code className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">{e.id}</code>
-            {EVIDENCE_SOURCE_LABEL[e.source]}
+            {evidenceKindLabel(e)}
             {e.service ? <span className="font-mono">{e.service}</span> : null}
-            {e.observed_at ? <span className="tabular-nums">{formatDateTime(e.observed_at)}</span> : null}
-          </p>
-          <p className="mt-1 leading-relaxed">{e.text}</p>
+            {e.observed_at ? <DateTime iso={e.observed_at} className="tabular-nums" /> : null}
+            {/* G6-17: link nguồn ngay trên dòng, không phải sang tab Bằng chứng */}
+            <EvidenceLinks ev={e} windowStart={windowStart} className="ml-auto -my-1" />
+          </div>
+          <p className="mt-1 leading-relaxed">{evidenceDisplayText(e.text)}</p>
         </li>
       ))}
     </ul>
@@ -168,8 +242,9 @@ function Changes({ ctx, nowMs }: { ctx: IncidentContext | null; nowMs: number })
     <ul className="divide-y rounded-lg border text-sm">
       {ctx.changes.slice(0, MAX_CHANGES).map((c, i) => (
         <li key={`${c.object}-${c.kind}-${i}`} className="flex gap-3 px-3 py-2">
-          <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={formatDateTime(c.at)}>
-            {relativeTime(c.at, nowMs)}
+          {/* G6-17 (G): giờ tuyệt đối (xem lại incident cũ "15 giờ trước" vô ích); tương đối trong tooltip */}
+          <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={`${relativeTime(c.at, nowMs)} · ${dateTimeTitle(c.at)}`}>
+            {formatShortDateTime(c.at)}
           </span>
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2">
@@ -198,8 +273,8 @@ function RecentTimeline({ incident, nowMs }: { incident: IncidentDetail; nowMs: 
     <ol className="space-y-1.5 text-sm">
       {rows.map((r, i) => (
         <li key={`${r.at}-${i}`} className="flex gap-3">
-          <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={formatDateTime(r.at)}>
-            {relativeTime(r.at, nowMs)}
+          <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={`${relativeTime(r.at, nowMs)} · ${dateTimeTitle(r.at)}`}>
+            {formatShortDateTime(r.at)}
           </span>
           <span className="min-w-0">
             <span className="font-medium">{r.label}</span>
@@ -217,8 +292,8 @@ function Coverage({ ctx, error }: { ctx: IncidentContext | null; error: ApiError
   return (
     <div className="space-y-2 text-sm">
       <p className="text-muted-foreground">
-        Cửa sổ <span className="tabular-nums">{formatDateTime(ctx.window_start)}</span> –{" "}
-        <span className="tabular-nums">{formatDateTime(ctx.window_end)}</span> · nền = 30 phút trước alert đầu tiên
+        Cửa sổ <DateTime iso={ctx.window_start} className="tabular-nums" /> –{" "}
+        <DateTime iso={ctx.window_end} className="tabular-nums" /> · nền = 30 phút trước alert đầu tiên
       </p>
       <ul className="flex flex-wrap gap-1.5">
         {ctx.coverage.map((c) => (
@@ -264,12 +339,12 @@ export function OverviewPanel({
   return (
     <div className="space-y-6 p-4">
       <Section title={`Ảnh hưởng người dùng${ctx?.impact_services.length ? ` · ${ctx.impact_services.join(", ")}` : ""}`} icon={ActivityIcon}>
-        <Impact ctx={ctx} error={ctxError} loading={ctxLoading} />
+        <Impact ctx={ctx} error={ctxError} loading={ctxLoading} resolved={incident.status === "resolved"} />
       </Section>
 
       <div className="grid gap-6 @4xl:grid-cols-2">
         <Section title="Bằng chứng mạnh nhất" icon={FileSearchIcon} action={<MoreLink onClick={() => onTab("evidence")}>Tất cả</MoreLink>}>
-          <TopEvidence incident={incident} />
+          <TopEvidence incident={incident} windowStart={incidentWindowStart(incident, ctx)} />
         </Section>
         <Section title="Vừa thay đổi gì" icon={HistoryIcon}>
           <Changes ctx={ctx} nowMs={nowMs} />

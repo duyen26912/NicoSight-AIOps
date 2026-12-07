@@ -49,6 +49,12 @@ class AgentTrace(BaseModel):
     finished_at: datetime | None = None
     duration_ms: int | None = Field(default=None, ge=0)
     cost_usd: float = Field(default=0.0, ge=0.0, description="Tổng chi phí các lời gọi LLM (bước `llm`)")
+    embedding_cost_usd: float = Field(
+        default=0.0, ge=0.0, description="Chi phí embedding của các lần tra RAG (bước `search_knowledge`, G6-17)"
+    )
+    budget_usd: float | None = Field(
+        default=None, description="Trần chi phí / incident Verifier đã áp (bước `grounding`); null khi chưa tới Verifier"
+    )
     tokens: int = Field(default=0, ge=0)
     llm_calls: int = Field(default=0, ge=0)
     tool_calls: int = Field(default=0, ge=0)

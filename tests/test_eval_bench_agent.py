@@ -22,9 +22,11 @@ from tests.fixtures.rcaeval_case import ROOT as ROOT_CAUSE  # noqa: E402
 def _confident():
     async def inv(ctx: InvestigationContext) -> RunResult:
         log = ctx.ledger.add("logs", "redis timeout", service=ROOT_CAUSE)
+        met = ctx.ledger.add("metrics", "cpu 95% [bất thường]", service=ROOT_CAUSE, ref={"tool": "metrics.resources"})
+        # m-1 = dòng xếp hạng thống kê: không tính vào 2 nguồn (G6-17), cần thêm một quan sát metric thật
         return RunResult(ranking=[ROOT_CAUSE, "checkoutservice"], root_cause=ROOT_CAUSE, fault_type="cpu",
                          propagation_path=[ROOT_CAUSE, "checkoutservice", "frontend"],
-                         evidence_ids=["m-1", log.id], cost_usd=0.002)
+                         evidence_ids=["m-1", met.id, log.id], cost_usd=0.002)
     return inv
 
 

@@ -1,7 +1,7 @@
 """State của agent chat chỉ đọc (G5-06, PRD E.8). Graph ở `chat_graph.py`.
 
-Checkpointer giữ state theo `thread_id` (= `session_id` của client), nên `history` (các lượt hỏi / đáp trước) sống qua
-nhiều câu hỏi; các trường còn lại là của MỘT câu hỏi và được `entry` đặt lại mỗi lượt.
+Graph không checkpointer (G6-12): `history` (các lượt hỏi / đáp trước của cuộc) do route đọc từ Postgres
+(`src/services/chat_history.py`) và đưa vào input mỗi câu hỏi; các trường còn lại là của MỘT câu hỏi, `entry` đặt.
 """
 
 from __future__ import annotations
@@ -23,12 +23,15 @@ StopReason = Literal["", "max_iterations", "budget", "bad_reply"]
 
 
 class AgentState(TypedDict, total=False):
-    # Qua nhiều lượt (checkpointer)
+    # Qua nhiều lượt (route nạp từ lịch sử chat lưu trong Postgres)
     history: list[dict]  # [{"role": "user" | "assistant", "content": ...}], cắt theo CHAT_HISTORY_TURNS
 
     # Một câu hỏi
     query: str
     incident_context: str  # G5-22: tóm tắt incident người dùng đang xem (rỗng = chat chung), route điền mỗi lượt
+    # G6-17 H: cửa sổ incident (`ChatAnchor.to_state`: incident_id, alert_time, start, end; ISO) để tool telemetry
+    # mặc định đọc lúc sự cố thay vì "N phút gần nhất". Rỗng / thiếu = chat chung.
+    incident_window: dict
     turn_id: str
     messages: list[dict]  # hội thoại LLM của lượt này (sau system + history + câu hỏi): reply + kết quả tool
     iteration_count: int

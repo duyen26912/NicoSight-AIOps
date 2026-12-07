@@ -6,7 +6,7 @@
 import { ArrowRightLeftIcon, HandIcon, LoaderCircleIcon, UserRoundCheckIcon, UserRoundXIcon } from "lucide-react";
 import { useState } from "react";
 
-import { formatDateTime } from "@/components/incident-display";
+import { dateTimeTitle } from "@/components/incident-display";
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -45,7 +45,7 @@ export function CommanderName({ incident, className }: { incident: Pick<Incident
   return (
     <span
       className={cn("inline-flex items-center gap-1", className)}
-      title={incident.commander_since ? `Từ ${formatDateTime(incident.commander_since)}` : undefined}
+      title={incident.commander_since ? `Từ ${dateTimeTitle(incident.commander_since)}` : undefined}
     >
       <UserRoundCheckIcon className="size-4 text-primary" aria-hidden />
       <span className="font-mono font-medium">{incident.commander}</span>

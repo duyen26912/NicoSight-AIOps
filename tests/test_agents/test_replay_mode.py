@@ -33,12 +33,13 @@ def test_ranking_uses_alert_time_when_present(tmp_path):
 def _confident_with_recommendation():
     async def investigator(ctx: InvestigationContext) -> RunResult:
         log = ctx.ledger.add("logs", "OOMKilled x3", service=ROOT_CAUSE)
+        met = ctx.ledger.add("metrics", "memory 95% [bất thường]", service=ROOT_CAUSE, ref={"tool": "metrics.resources"})
         return RunResult(
             ranking=[ROOT_CAUSE, "checkoutservice"],
             root_cause=ROOT_CAUSE,
             fault_type="mem",
             propagation_path=[ROOT_CAUSE, "checkoutservice", "frontend"],
-            evidence_ids=["m-1", log.id],
+            evidence_ids=["m-1", met.id, log.id],  # m-1 = dòng xếp hạng: không tính nguồn (G6-17)
             recommendation={"action": "rollout_restart", "target": ROOT_CAUSE, "replicas": None,
                             "rationale": "giải phóng memory"},
         )

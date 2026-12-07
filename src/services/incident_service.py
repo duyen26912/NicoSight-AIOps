@@ -241,7 +241,10 @@ class IncidentService:
             inc = Incident(severity=alert.severity, opened_at=alert.starts_at, last_alert_at=alert.starts_at)
             self._incidents[inc.id] = inc
             inc.timeline.append(
-                TimelineEvent(kind="incident_opened", message=f"Mở incident từ {alert.source}: {alert.name}")
+                # G6-17 (G): mốc của alert là giờ alert bắt đầu (starts_at), không phải giờ backend nhận webhook (trễ
+                # group_wait / scrape); giờ nhận vẫn xem ở chi tiết alert (received_at). Khớp opened_at và post-mortem.
+                TimelineEvent(at=alert.starts_at, kind="incident_opened",
+                              message=f"Mở incident từ {alert.source}: {alert.name}")
             )
         alert.incident_id = inc.id
         alert.status = "firing"
@@ -254,6 +257,7 @@ class IncidentService:
         self._bump_severity(inc, alert.severity)
         inc.timeline.append(
             TimelineEvent(
+                at=alert.starts_at,
                 kind="alert_firing",
                 message=f"[{alert.source}] {alert.name} {alert.service or ''}".strip(),
                 alert_id=alert.id,
@@ -265,11 +269,13 @@ class IncidentService:
         existing.status = "resolved"
         existing.ends_at = incoming.ends_at or utcnow()
         inc = self._incidents[existing.incident_id]
-        inc.timeline.append(TimelineEvent(kind="alert_resolved", message=existing.name, alert_id=existing.id))
+        inc.timeline.append(TimelineEvent(at=existing.ends_at, kind="alert_resolved", message=existing.name,
+                                          alert_id=existing.id))
         if all(self._alerts[a].status == "resolved" for a in inc.alert_ids):
             inc.status = "resolved"
             inc.resolved_at = existing.ends_at
-            inc.timeline.append(TimelineEvent(kind="incident_resolved", message="Mọi alert đã resolved"))
+            inc.timeline.append(TimelineEvent(at=inc.resolved_at, kind="incident_resolved",
+                                              message="Mọi alert đã resolved"))
             self._notice("resolved", inc, "Mọi alert đã resolved")
         return IngestResult("resolved", existing, inc)
 

@@ -262,3 +262,28 @@ async def test_same_dedup_key_in_different_sources_is_not_merged(api):
     await api.post("/api/v1/alerts/alertmanager", json=am_webhook(am_alert("ServiceErrorRateHigh", "paymentservice", fingerprint="k1")))
     await api.post("/api/v1/alerts/pagerduty", json=pd_event(dedup_key="k1"))
     assert len((await api.get("/api/v1/alerts")).json()) == 2
+
+
+def test_alertmanager_keeps_generator_url_g6_17():
+    """G6-17: generatorURL được lưu để web mở đúng biểu thức của rule; thiếu thì None."""
+    from src.api.alerts import AMAlert, alert_from_alertmanager
+
+    a = alert_from_alertmanager(AMAlert.model_validate(am_alert("HighErrorRate", "cartservice")))
+    assert a.generator_url == "http://prometheus/graph"
+    raw = am_alert("HighErrorRate", "cartservice")
+    raw.pop("generatorURL")
+    assert alert_from_alertmanager(AMAlert.model_validate(raw)).generator_url is None
+
+
+async def test_timeline_uses_alert_times_not_webhook_receipt_g6_17(api):
+    """G6-17 (G): mốc alert_firing / incident_opened = starts_at, alert_resolved / incident_resolved = ends_at."""
+    await api.post("/api/v1/alerts/alertmanager", json=am_webhook(am_alert("ServiceErrorRateHigh", "paymentservice")))
+    await api.post("/api/v1/alerts/alertmanager",
+                   json=am_webhook(am_alert("ServiceErrorRateHigh", "paymentservice", status="resolved")))
+    inc_id = (await api.get("/api/v1/incidents")).json()[0]["id"]
+    at = {e["kind"]: e["at"] for e in (await api.get(f"/api/v1/incidents/{inc_id}")).json()["timeline"]}
+    start, end = _iso(T0), _iso(T0 + timedelta(minutes=3))
+    assert at["incident_opened"].replace("+00:00", "Z") == start
+    assert at["alert_firing"].replace("+00:00", "Z") == start
+    assert at["alert_resolved"].replace("+00:00", "Z") == end
+    assert at["incident_resolved"].replace("+00:00", "Z") == end

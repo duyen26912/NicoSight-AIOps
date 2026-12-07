@@ -30,7 +30,7 @@ from src.app_profile import allowed_namespace, get_profile
 
 ProposalAction = Literal["rollout_restart", "scale", "delete_pod", "rollout_undo"]
 ProposalStatus = Literal["draft", "pending", "executing", "executed", "rejected", "expired", "rolled_back", "escalated"]
-CheckOutcome = Literal["pass", "fail"]
+CheckOutcome = Literal["pass", "fail", "not_run"]  # not_run (G6-17): bước sau không chạy vì bước trước đã chặn
 
 SCALE_MIN, SCALE_MAX = 1, 3
 APPROVAL_TTL_MINUTES = 15
@@ -79,18 +79,34 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+DryRunPhase = Literal["create", "recheck"]
+
+
+DryRunErrorCode = Literal["pod_gone", "pod_replaced"]
+
+
 class DryRunResult(BaseModel):
     """Kết quả `--dry-run=server` (patch với dryRun=All)."""
 
     ok: bool
     output: str = Field(default="", description="Thông điệp từ API server, vd. 'deployment.apps/paymentservice restarted (server dry run)'")
+    # G6-17: người duyệt cần biết kết quả này của lúc nào (lúc tạo đề xuất hay lần kiểm lại ngay trước khi chạy).
+    at: datetime | None = Field(default=None, description="Lúc chạy dry-run; null = đề xuất tạo trước G6-17")
+    phase: DryRunPhase | None = Field(default=None, description="create = lúc tạo đề xuất; recheck = lúc duyệt")
+    code: DryRunErrorCode | None = Field(
+        default=None,
+        description="Lỗi đã biết (do code gán, không lấy từ chữ): pod_gone = pod đã chốt không còn trong Deployment; "
+        "pod_replaced = trùng tên nhưng UID khác. UI dùng để gợi ý bước tiếp (tạo đề xuất mới chọn pod hiện tại)",
+    )
 
 
 class Recheck(BaseModel):
-    """Kiểm tra lại ngay trước khi thực thi (lúc approve)."""
+    """Kiểm tra lại ngay trước khi thực thi (lúc approve). Policy chặn thì dry-run `not_run` (không chạy)."""
 
     policy: CheckOutcome
     dry_run: CheckOutcome
+    reason: str | None = Field(default=None, max_length=1000, description="G6-17: vì sao bị chặn (policy / executor / "
+                               "dry-run); null khi đạt")
 
 
 Disruption = Literal["none", "brief", "unknown"]
@@ -112,6 +128,8 @@ class BlastRadius(BaseModel):
     estimate_basis: str = Field(default="", description="Cơ sở: median các lần trước qua HITL / lần rollout gần nhất "
                                 "(K8s) / ước lượng thô từ readinessProbe / thiếu dữ liệu")
     estimate_samples: int = Field(default=0, ge=0, description="Số lần chạy thật làm căn cứ (0 = ước lượng thô)")
+    computed_at: datetime | None = Field(default=None, description="G6-17: lúc tính (tạo đề xuất, tính lại khi gửi "
+                                         "duyệt); null = đề xuất tạo trước G6-17")
 
 
 class ProposalCreate(BaseModel):
@@ -153,6 +171,12 @@ class Proposal(ProposalCreate):
     created_by: str = Field(..., description="'agent' hoặc username của SRE tự tạo")
     rationale: str = Field(default="", max_length=2000, description="Vì sao đề xuất (lấy từ kết luận RCA)")
     previous_replicas: int | None = Field(default=None, description="Số replica trước khi scale, dùng để rollback")
+    current_replicas: int | None = Field(default=None, description="G6-17, chỉ scale: số replica đọc từ Deployment lúc "
+                                         "tạo đề xuất (người duyệt thấy \"N → M\"); previous_replicas ghi lúc thực thi")
+    evidence_ids: list[str] = Field(default_factory=list, description="G6-17: ID bằng chứng làm căn cứ (đề xuất của "
+                                    "agent: bằng chứng của kết luận; rollout_undo: thay đổi c-N được trích)")
+    diagnosed_at: datetime | None = Field(default=None, description="G6-17: lúc xong lần chẩn đoán sinh ra đề xuất; "
+                                          "chẩn đoán lại dùng lại đề xuất cũ thì khác rca.finished_at")
     # G5-27: chỉ với rollout_undo, do backend chốt lúc tạo (body không có các trường này: client không chọn revision).
     from_revision: int | None = Field(default=None, description="rollout_undo: revision hiện tại lúc tạo; thực thi chỉ "
                                       "khi Deployment vẫn ở revision này (JSON patch `test`)")

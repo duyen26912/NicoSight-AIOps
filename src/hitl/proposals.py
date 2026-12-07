@@ -208,15 +208,36 @@ class ProposalService:
                 logger.warning("Không đọc được topology live cho blast radius: %s", e)
         return with_known_edges(build_service_graph([], include_root=False)), False
 
-    def _blast_radius(self, p: Proposal, graph: tuple[ServiceGraph, bool]) -> BlastRadius | None:
-        """G5-35: chỉ thông tin cho người duyệt. Mọi lỗi → None (card ghi "chưa ước lượng"), không chặn tạo đề xuất."""
+    _NO_DEPLOYMENT = object()  # đọc Deployment lỗi (khác None = executor không có deployment_info)
+
+    def _deployment(self, target: str):
+        """Deployment hiện tại (replicas, strategy...), None nếu executor không đọc được loại này, `_NO_DEPLOYMENT` nếu
+        đọc lỗi. Lỗi đọc không chặn tạo / gửi đề xuất."""
+        info = getattr(self.executor, "deployment_info", None)
+        if info is None:
+            return None
         try:
-            info = getattr(self.executor, "deployment_info", None)
-            dep = info(p.target) if info is not None else None
-            return blast_radius.estimate(p, graph[0], dep, self.store.all(), live_topology=graph[1])
+            return info(target)
+        except Exception:
+            logger.exception("Không đọc được Deployment %s", target)
+            return self._NO_DEPLOYMENT
+
+    def _blast_radius(self, p: Proposal, graph: tuple[ServiceGraph, bool], dep=None) -> BlastRadius | None:
+        """G5-35: chỉ thông tin cho người duyệt. Mọi lỗi → None (card ghi "chưa ước lượng"), không chặn tạo đề xuất.
+        G6-17: ghi `computed_at` để người duyệt biết số liệu của lúc nào."""
+        try:
+            dep = dep if dep is not None else self._deployment(p.target)
+            if dep is self._NO_DEPLOYMENT:
+                return None
+            br = blast_radius.estimate(p, graph[0], dep, self.store.all(), live_topology=graph[1])
+            return br.model_copy(update={"computed_at": self._clock()}) if br is not None else None
         except Exception:
             logger.exception("Không tính được blast radius cho đề xuất %s", p.id)
             return None
+
+    def _dry_run(self, p: Proposal, phase: str) -> DryRunResult:
+        """Dry-run của executor, kèm thời điểm và giai đoạn (G6-17)."""
+        return self.executor.dry_run(p).model_copy(update={"at": self._clock(), "phase": phase})
 
     def _incident_status(self, incident_id: str) -> str | None:
         return self.incidents.incident_status(incident_id) if self.incidents else "new"
@@ -250,17 +271,20 @@ class ProposalService:
     # ---------------- tạo ----------------
     def create(
         self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = "",
-        expected_from_revision: int | None = None,
+        expected_from_revision: int | None = None, evidence_ids: list[str] | None = None,
+        diagnosed_at: datetime | None = None,
     ) -> Proposal:
         """`expected_from_revision` (chỉ agent, rollout_undo): revision của thay đổi agent trích làm căn cứ. Deployment
         không còn ở revision đó (đã có thay đổi khác, vd. bản undo HITL) → dry-run lỗi, không gửi duyệt được (G5-28)."""
         graph = self._blast_graph()  # đọc Prometheus NGOÀI lock / transaction DB
         with self._guard():
-            return self._create(incident_id, body, actor, role, rationale, expected_from_revision, graph)
+            return self._create(incident_id, body, actor, role, rationale, expected_from_revision, graph,
+                                evidence_ids=evidence_ids, diagnosed_at=diagnosed_at)
 
     def _create(
         self, incident_id: str, body: ProposalCreate, actor: str, role: str | None = None, rationale: str = "",
         expected_from_revision: int | None = None, graph: tuple[ServiceGraph, bool] | None = None,
+        evidence_ids: list[str] | None = None, diagnosed_at: datetime | None = None,
     ) -> Proposal:
         action = "proposal.create"
         self.expire_due()
@@ -281,14 +305,20 @@ class ProposalService:
             created_by=actor,
             rationale=rationale[:2000],
             created_at=self._clock(),
+            evidence_ids=list(dict.fromkeys(evidence_ids or [])),
+            diagnosed_at=diagnosed_at,
         )
+        dep = self._deployment(p.target)
+        if p.action == "scale" and dep is not None and dep is not self._NO_DEPLOYMENT:
+            p.current_replicas = getattr(dep, "replicas", None)  # G6-17: người duyệt thấy "N → M", rollback có số
         try:
             if p.action == "delete_pod" and p.pod is None:
                 p.pod = self.executor.select_pod(p.target)  # chốt pod lúc tạo: người duyệt thấy đúng pod bị xoá
             plan = self.executor.undo_plan(p.target) if p.action == "rollout_undo" else None
             if plan is not None:  # G5-27: chốt revision lúc tạo, người duyệt thấy đúng "rev N → M" + diff
                 p.from_revision, p.revision, p.undo_diff = plan.from_revision, plan.revision, plan.diff
-            p.rollback = rollback_plan(p.action, p.target, pod=p.pod, from_revision=p.from_revision)
+            p.rollback = rollback_plan(p.action, p.target, previous_replicas=p.current_replicas, pod=p.pod,
+                                       from_revision=p.from_revision)
             if p.action == "delete_pod" and p.pod is None:  # không có pod để xoá: không gửi duyệt được
                 p.dry_run = DryRunResult(ok=False, output=f"Deployment {p.target} không có pod nào để xoá")
             elif p.action == "rollout_undo" and plan is None:
@@ -299,10 +329,12 @@ class ProposalService:
                     f"Deployment {p.target} đang ở revision {p.from_revision}, nhưng thay đổi được trích làm căn cứ là "
                     f"revision {expected_from_revision}: đã có thay đổi mới hơn, undo lúc này không hoàn tác thay đổi đó"))
             else:
-                p.dry_run = self.executor.dry_run(p)
+                p.dry_run = self._dry_run(p, "create")
+            if p.dry_run.at is None:  # các nhánh không gọi executor vẫn ghi lúc kiểm
+                p.dry_run = p.dry_run.model_copy(update={"at": self._clock(), "phase": "create"})
         except ActionNotAllowedError as e:  # executor kiểm allowlist lần nữa
             raise self._fail(actor, role, action, incident_id, PolicyError(403, "ACTION_NOT_ALLOWED", str(e))) from e
-        p.blast_radius = self._blast_radius(p, graph or self._blast_graph())
+        p.blast_radius = self._blast_radius(p, graph or self._blast_graph(), dep)
         self._save(p)
         self.audit.append(
             actor,
@@ -329,6 +361,7 @@ class ProposalService:
     def submit(self, proposal_id: str, actor: str, role: str | None) -> Proposal:
         action = "proposal.submit"
         self.expire_due()
+        graph = self._blast_graph()  # G6-17: tính lại blast radius lúc gửi duyệt; đọc Prometheus NGOÀI lock
         with self._guard():
             p = self._load(actor, role, action, proposal_id)
             try:
@@ -347,6 +380,7 @@ class ProposalService:
             p.submitted_at = now
             p.expires_at = now + policy.APPROVAL_TTL
             p.approver = p.comment = p.decided_at = p.finished_at = None
+            p.blast_radius = self._blast_radius(p, graph) or p.blast_radius  # lỗi tính lại → giữ bản cũ (có computed_at)
             self._save(p)
             self.audit.append(
                 actor,
@@ -378,7 +412,8 @@ class ProposalService:
             try:
                 policy.check_ready(p)  # recheck allowlist ngay trước khi chạy
             except PolicyError as e:
-                p.recheck = Recheck(policy="fail", dry_run="fail")
+                # G6-17: dry-run chưa chạy (policy chặn trước) → not_run, lý do lưu ngay trên đề xuất
+                p.recheck = Recheck(policy="fail", dry_run="not_run", reason=str(e))
                 self._save(p)
                 raise self._fail(actor, role, action, p.id, e, recheck="policy") from e
             # Giữ chỗ trước khi nhả lock: hai Team Lead bấm cùng lúc thì người sau nhận 409.
@@ -389,7 +424,7 @@ class ProposalService:
             self._save(p)
 
         try:
-            dry = self.executor.dry_run(p)
+            dry = self._dry_run(p, "recheck")
         except ActionNotAllowedError as e:
             dry = None
             dry_error = str(e)
@@ -399,7 +434,9 @@ class ProposalService:
         with self._guard():
             p = self.store.get(proposal_id) or p
             if dry is None or not dry.ok:
-                p.recheck = Recheck(policy="pass" if dry is not None else "fail", dry_run="fail")
+                # Executor từ chối (lớp allowlist thứ hai) → policy fail, dry-run chưa chạy; dry-run lỗi → pass / fail
+                p.recheck = Recheck(policy="pass" if dry is not None else "fail",
+                                    dry_run="fail" if dry is not None else "not_run", reason=dry_error)
                 if dry is not None:
                     p.dry_run = dry
                 p.status = "escalated"

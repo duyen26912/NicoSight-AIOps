@@ -317,3 +317,58 @@ def test_every_call_writes_exactly_one_audit_record(env):
             pass
         assert len(env.audit) == before + 1
     assert env.audit.verify() is None
+
+
+# ---------------- G6-17: số liệu cho người duyệt có thời điểm, lý do chặn lưu trên đề xuất ----------------
+def test_scale_records_current_replicas_and_rollback_has_the_number(env):
+    p = env.svc.create("inc-1", SCALE, "sre1", "sre")
+    current = env.ex.deployment_info("cartservice").replicas
+    assert p.current_replicas == current and p.previous_replicas is None  # previous_replicas chỉ ghi lúc thực thi
+    assert str(current) in p.rollback
+
+
+def test_dry_run_and_blast_radius_carry_time_and_phase(env):
+    p = env.svc.create("inc-1", RESTART, "sre1", "sre")
+    created = env.clock()
+    assert (p.dry_run.phase, p.dry_run.at) == ("create", created)
+    assert p.blast_radius is not None and p.blast_radius.computed_at == created
+    env.clock.advance(minutes=3)
+    p = env.svc.submit(p.id, "sre1", "sre")
+    assert p.blast_radius.computed_at == env.clock()  # tính lại lúc gửi duyệt
+    env.clock.advance(minutes=1)
+    out = env.svc.approve(p.id, "lead1", "lead")
+    assert (out.dry_run.phase, out.dry_run.at) == ("recheck", env.clock())
+
+
+def test_policy_recheck_failure_keeps_reason_and_marks_dry_run_not_run(env):
+    p = env.pending(SCALE)
+    env.svc.store.put(p.model_copy(update={"replicas": 5}))
+    expect("ACTION_NOT_ALLOWED", 403, env.svc.approve, p.id, "lead1", "lead")
+    rc = env.svc.get(p.id).recheck
+    assert (rc.policy, rc.dry_run) == ("fail", "not_run") and rc.reason
+
+
+def test_dry_run_recheck_failure_keeps_reason(env):
+    p = env.pending()
+    env.ex.missing.add("paymentservice")
+    rc = env.svc.approve(p.id, "lead1", "lead").recheck
+    assert (rc.policy, rc.dry_run) == ("pass", "fail") and rc.reason
+
+
+def test_create_keeps_basis_evidence_and_diagnosis_time(env):
+    at = datetime(2026, 11, 20, 1, 58, tzinfo=UTC)
+    p = env.svc.create("inc-1", RESTART, "agent", None, rationale="r", evidence_ids=["m-2", "l-1", "m-2"],
+                       diagnosed_at=at)
+    assert p.evidence_ids == ["m-2", "l-1"] and p.diagnosed_at == at
+
+
+def test_delete_pod_recheck_when_pod_gone_escalates_with_code_g6_17(env):
+    """G6-17: pod chốt lúc tạo đã bị thay trước khi duyệt → escalated, dry_run.code = pod_gone, lý do nói pod hiện có."""
+    p = env.pending(ProposalCreate(action="delete_pod", target="paymentservice"))
+    assert p.pod == "paymentservice-fake-0"
+    env.ex.select_pod = lambda target: f"{target}-fake-1"  # Deployment đã tạo pod mới
+    out = env.svc.approve(p.id, "lead1", "lead")
+    assert out.status == "escalated" and out.recheck.dry_run == "fail"
+    assert out.dry_run.code == "pod_gone" and out.dry_run.phase == "recheck"
+    assert "Pod hiện có: paymentservice-fake-1" in out.recheck.reason
+    assert all(c[0] != "execute" for c in env.ex.calls)

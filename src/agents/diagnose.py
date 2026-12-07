@@ -255,14 +255,15 @@ def _check_recommendation(
     if rec is None:
         return None
     # `expected_revision` chỉ do code điền (từ thay đổi được trích), giá trị LLM tự khai luôn bị bỏ.
-    rec = rec.model_copy(update={"expected_revision": None})
+    rec = rec.model_copy(update={"expected_revision": None, "change_evidence_id": None})
     if rec.action == "rollout_undo":
         evidence = undo_evidence(rec, run, ledger) if run is not None else None
         if evidence is None:
             logger.info("Bỏ recommendation rollout_undo %s: không có thay đổi image / env / resources mới nhất được "
                         "trích trên root cause", rec.target)
             return None
-        rec = rec.model_copy(update={"expected_revision": _expected_revision(evidence)})
+        rec = rec.model_copy(update={"expected_revision": _expected_revision(evidence),
+                                     "change_evidence_id": evidence.id})
     known = (graph.nodes | {s.service for s in top5}) - {ROOT_CLIENT}
     if rec.target not in known:
         logger.info("Bỏ recommendation: target %s không có trong topology/top-5 (%s)", rec.target, allowed_namespace())

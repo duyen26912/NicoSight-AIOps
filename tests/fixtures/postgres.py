@@ -32,7 +32,7 @@ def persistence_db(persistence_urls):
         conn.execute("ALTER TABLE audit_log DISABLE TRIGGER audit_append_only")
         conn.execute("TRUNCATE audit_log, proposals, alerts, incidents, runbooks, train_incidents, rejection_retractions, "
                      "rejection_reasons, app_settings, postmortem_reviews, postmortems, llm_usage, change_events, "
-                     "agent_steps")
+                     "agent_steps, chat_turns, chat_sessions")
         conn.execute("ALTER TABLE audit_log ENABLE ALWAYS TRIGGER audit_append_only")
     database = Database(persistence_urls["TEST_DATABASE_URL"])
     yield database

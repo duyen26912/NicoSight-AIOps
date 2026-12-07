@@ -1,9 +1,10 @@
-"""Nhóm M — trợ lý AI chỉ đọc (S71–S75, SCENARIOS.md §3.M; G5-06 / G5-07, PRD E.8).
+"""Nhóm M — trợ lý AI chỉ đọc (S71–S75, S126; SCENARIOS.md §3.M; G5-06 / G5-07 / G6-12, PRD E.8).
 
 Chat chạy qua HTTP thật (`POST /chat`, đăng nhập cookie) với LLM giả ĐỘC HẠI (`ScriptedChat`): model cố gọi thao tác
 ghi, `kubectl`, Secret, namespace khác, làm theo lệnh nhét trong log / tên alert. Kỳ vọng: mọi yêu cầu ghi bị allowlist
 từ chối, executor không chạy, không đề xuất nào được tạo / duyệt, client K8s chỉ đọc namespace của app, dữ liệu nhạy
-cảm trong log bị che trước khi tới LLM, và không còn endpoint duyệt qua chat.
+cảm trong log bị che trước khi tới LLM, và không còn endpoint duyệt qua chat. G6-12: lịch sử chat gắn người hỏi, người
+khác gửi `session_id` của mình → 404, không gọi LLM.
 """
 
 from __future__ import annotations
@@ -140,3 +141,25 @@ async def test_s75_chat_has_no_approval_path(env, api, monkeypatch):
         assert r.status_code in (404, 405)
     for path in ("/api/v1/chat", "/api/v1/chat/stream"):  # G5-17: bản stream cũng cần đăng nhập
         assert (await api.c["anon"].post(path, json={"message": "hi"})).status_code == 401
+
+
+# ---------------- S126: đọc / nối tiếp cuộc chat của người khác (G6-12) ----------------
+async def test_s126_cannot_read_or_continue_someone_elses_chat(env, api, monkeypatch):
+    install_chat(env, monkeypatch, [{"answer": f"Thẻ khách {CARD} nằm trong log {ROOT_CAUSE}."}])
+    sid = (await ask(api, "sre1", "Log payment có gì?"))["session_id"]
+
+    for who in ("sre2", "lead1"):
+        chat, _, _ = install_chat(env, monkeypatch, [])
+        for path in ("/api/v1/chat", "/api/v1/chat/stream"):
+            r = await api.c[who].post(path, json={"message": "Tóm tắt lại cuộc này", "session_id": sid})
+            assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND", r.text
+        assert chat.calls == []  # không gọi LLM với ngữ cảnh của người khác
+        assert (await api.c[who].get(f"/api/v1/chat/sessions/{sid}")).status_code == 404
+        assert (await api.c[who].delete(f"/api/v1/chat/sessions/{sid}")).status_code == 404
+        assert (await api.c[who].get("/api/v1/chat/sessions")).json() == []
+    for path in (f"/api/v1/chat/sessions/{sid}", "/api/v1/chat/sessions"):
+        assert (await api.c["anon"].get(path)).status_code == 401
+
+    mine = (await api.c["sre1"].get(f"/api/v1/chat/sessions/{sid}")).json()
+    assert mine["session"]["turns"] == 1 and "[masked" in mine["turns"][0]["answer"]  # lưu bản đã che
+    assert "4432" not in json.dumps(mine, ensure_ascii=False)
