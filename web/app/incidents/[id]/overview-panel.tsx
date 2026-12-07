@@ -19,7 +19,7 @@ import {
 import type { ReactNode } from "react";
 
 import { DateTime } from "@/components/date-time";
-import { dateTimeTitle, formatDateTime, relativeTime } from "@/components/incident-display";
+import { dateTimeTitle, formatDateTime, formatShortDateTime, relativeTime } from "@/components/incident-display";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { ApiError } from "@/lib/api";
@@ -36,7 +36,7 @@ import {
   SOURCE_LABEL,
   topEvidence,
 } from "./overview";
-import { evidenceKindLabel, incidentWindowStart, impactView, tidyNumbers } from "./readable";
+import { evidenceDisplayText, evidenceKindLabel, incidentWindowStart, impactView } from "./readable";
 import { EvidenceLinks, ImpactLinks } from "./source-links";
 import { Sparkline } from "./sparkline";
 import { buildTimeline } from "./timeline";
@@ -215,7 +215,7 @@ function TopEvidence({ incident, windowStart }: { incident: IncidentDetail; wind
             {/* G6-17: link nguồn ngay trên dòng, không phải sang tab Bằng chứng */}
             <EvidenceLinks ev={e} windowStart={windowStart} className="ml-auto -my-1" />
           </div>
-          <p className="mt-1 leading-relaxed">{tidyNumbers(e.text)}</p>
+          <p className="mt-1 leading-relaxed">{evidenceDisplayText(e.text)}</p>
         </li>
       ))}
     </ul>
@@ -242,8 +242,9 @@ function Changes({ ctx, nowMs }: { ctx: IncidentContext | null; nowMs: number })
     <ul className="divide-y rounded-lg border text-sm">
       {ctx.changes.slice(0, MAX_CHANGES).map((c, i) => (
         <li key={`${c.object}-${c.kind}-${i}`} className="flex gap-3 px-3 py-2">
-          <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(c.at)}>
-            {relativeTime(c.at, nowMs)}
+          {/* G6-17 (G): giờ tuyệt đối (xem lại incident cũ "15 giờ trước" vô ích); tương đối trong tooltip */}
+          <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={`${relativeTime(c.at, nowMs)} · ${dateTimeTitle(c.at)}`}>
+            {formatShortDateTime(c.at)}
           </span>
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2">
@@ -272,8 +273,8 @@ function RecentTimeline({ incident, nowMs }: { incident: IncidentDetail; nowMs: 
     <ol className="space-y-1.5 text-sm">
       {rows.map((r, i) => (
         <li key={`${r.at}-${i}`} className="flex gap-3">
-          <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(r.at)}>
-            {relativeTime(r.at, nowMs)}
+          <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={`${relativeTime(r.at, nowMs)} · ${dateTimeTitle(r.at)}`}>
+            {formatShortDateTime(r.at)}
           </span>
           <span className="min-w-0">
             <span className="font-medium">{r.label}</span>

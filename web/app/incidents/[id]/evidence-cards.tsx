@@ -10,6 +10,7 @@ import {
   BoxIcon,
   ChartColumnIcon,
   ChevronRightIcon,
+  CameraIcon,
   CircleSlashIcon,
   ClockIcon,
   DatabaseIcon,
@@ -26,6 +27,7 @@ import {
   TagIcon,
   TerminalIcon,
   WaypointsIcon,
+  XIcon,
   type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
@@ -47,6 +49,7 @@ import {
   alertmanagerLink,
   alertMatcher,
   alertPrometheusLink,
+  alertRuleLink,
   errorTraceLinks,
   evidencePromQL,
   evidenceQuery,
@@ -57,6 +60,7 @@ import {
   kubectlLogsCommand,
   kubectlPodCommands,
   prometheusLink,
+  ruleExpr,
   type MonitoringUrls,
   type ToolLink,
 } from "@/lib/monitoring-links";
@@ -67,7 +71,8 @@ import { cn } from "@/lib/utils";
 import { CHANGE_RELATION_LABEL, changesWithoutEvidence } from "./evidence-refs";
 import { useNow } from "./hooks";
 import { evidenceAnchor } from "./overview";
-import { alertTiming, evidenceKindLabel, tidyNumbers } from "./readable";
+import { alertTiming, evidenceDisplayText, evidenceKindLabel, tidyNumbers } from "./readable";
+import { logSnapshot, podSnapshot, SNAPSHOT_REF_KEYS } from "./snapshot";
 import { ToolIconLink } from "./source-links";
 import { buildTimeline, TIMELINE_CATEGORY_LABEL, type TimelineCategory, type TimelineRow } from "./timeline";
 
@@ -85,6 +90,11 @@ export function PropagationPath({ incident }: { incident: IncidentDetail }) {
   const rca = incident.rca;
   const root = rca?.root_cause ?? null;
   const path = rca?.propagation_path.length ? rca.propagation_path : root ? [root] : incident.services;
+  // G6-17 (B): cạnh Verifier bác (không có trong topology); đường lan truyền đi từ service lỗi tới service người dùng
+  // thấy lỗi, nên cạnh a → b là lời gọi b gọi a (so cả hai chiều cho chắc).
+  const bad = rca?.verification?.bad_edges ?? [];
+  const isBad = (a: string, b: string) => bad.some((e) => (e.caller === b && e.callee === a) || (e.caller === a && e.callee === b));
+  const rejected = rca?.propagation_path.length ? rca.propagation_path.some((s, i) => i > 0 && isBad(rca.propagation_path[i - 1], s)) : false;
   return (
     <section>
       <SectionTitle
@@ -94,13 +104,22 @@ export function PropagationPath({ incident }: { incident: IncidentDetail }) {
             : "Chưa có đường lan truyền từ chẩn đoán; đang hiện các service có alert."
         }
       >
-        Đường lan truyền
+        {rejected ? "Đường lan truyền agent đề xuất (Verifier bác một phần)" : "Đường lan truyền"}
       </SectionTitle>
       {path.length ? (
         <ol className="flex flex-wrap items-center gap-2">
           {path.map((svc, i) => (
             <li key={`${svc}-${i}`} className="flex items-center gap-2">
-              {i > 0 ? <ArrowRightIcon className="size-4 text-muted-foreground" aria-label="lan tới" /> : null}
+              {i > 0 ? (
+                isBad(path[i - 1], svc) ? (
+                  <span className="inline-flex items-center gap-0.5 text-critical" title={`${svc} gọi ${path[i - 1]}: không có trong topology`}>
+                    <ArrowRightIcon className="size-4" aria-label="lan tới (cạnh không có trong topology)" />
+                    <XIcon className="size-3" aria-hidden />
+                  </span>
+                ) : (
+                  <ArrowRightIcon className="size-4 text-muted-foreground" aria-label="lan tới" />
+                )
+              ) : null}
               <span
                 className={cn(
                   "rounded-md border px-2.5 py-1 font-mono text-sm",
@@ -141,7 +160,9 @@ const HEAD = "text-xs text-muted-foreground";
 
 function AlertLinks({ alert, urls, nowMs }: { alert: Alert; urls: MonitoringUrls; nowMs: number }) {
   const am = alertmanagerLink(alert, urls);
-  const prom = alertPrometheusLink(alert, urls, nowMs);
+  // G6-17: có generatorURL thì mở đúng biểu thức của rule (thấy giá trị so với ngưỡng), không thì lịch sử ALERTS
+  const rule = alertRuleLink(alert, urls, nowMs);
+  const prom = rule ?? alertPrometheusLink(alert, urls, nowMs);
   const graf = alertGrafanaLink(alert, urls, nowMs);
   return (
     <span className="inline-flex items-center justify-center">
@@ -158,14 +179,15 @@ function AlertLinks({ alert, urls, nowMs }: { alert: Alert; urls: MonitoringUrls
           <ExternalLinkIcon aria-hidden />
         </a>
       ) : null}
-      <ToolIconLink tool="prometheus" link={prom} what={`lịch sử firing ALERTS${alertMatcher(alert)}`} />
+      <ToolIconLink tool="prometheus" link={prom} what={rule ? "biểu thức của rule đã bắn alert" : `lịch sử firing ALERTS${alertMatcher(alert)}`} />
       {graf.deep ? <ToolIconLink tool="grafana" link={graf} what={`dashboard ${alert.service}`} /> : null}
     </span>
   );
 }
 
-function AlertDetailRow({ alert, nowMs, colSpan }: { alert: Alert; nowMs: number; colSpan: number }) {
+function AlertDetailRow({ alert, nowMs, colSpan, urls }: { alert: Alert; nowMs: number; colSpan: number; urls: MonitoringUrls | null }) {
   const timing = alertTiming(alert, nowMs);
+  const expr = ruleExpr(alert.generator_url);
   const labels = Object.entries(alert.labels ?? {}).sort(([a], [b]) => a.localeCompare(b));
   return (
     <TableRow className="bg-muted/30 hover:bg-muted/30">
@@ -188,6 +210,21 @@ function AlertDetailRow({ alert, nowMs, colSpan }: { alert: Alert; nowMs: number
             <AlertFact label="Fingerprint">
               <span className="font-mono">{alert.dedup_key || "—"}</span>
             </AlertFact>
+            {expr ? (
+              <AlertFact label="Biểu thức rule">
+                <span className="font-mono text-xs break-all">{expr}</span>
+                {urls ? (
+                  <a
+                    href={alertPrometheusLink(alert, urls, nowMs).url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="ml-1.5 text-xs text-primary underline-offset-2 hover:underline"
+                  >
+                    lịch sử firing (ALERTS)
+                  </a>
+                ) : null}
+              </AlertFact>
+            ) : null}
             {alert.source === "alertmanager" && alert.status !== "firing" ? (
               <p className="flex items-start gap-1.5 pt-1 text-xs text-muted-foreground">
                 <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
@@ -308,7 +345,7 @@ export function AlertsTable({ alerts }: { alerts: Alert[] }) {
                         )}
                       </TableCell>
                     </TableRow>
-                    {expanded ? <AlertDetailRow alert={a} nowMs={nowMs} colSpan={8} /> : null}
+                    {expanded ? <AlertDetailRow alert={a} nowMs={nowMs} colSpan={8} urls={monitoring?.urls ?? null} /> : null}
                   </Fragment>
                 );
               })}
@@ -345,7 +382,7 @@ function refEntries(ref: Record<string, unknown>): [string, string][] {
  */
 function EvidenceCard({ ev, onOpen, note }: { ev: Evidence; onOpen: (ev: Evidence) => void; note?: ChangeNote }) {
   const meta = refEntries(ev.ref)
-    .filter(([k]) => k !== "query") // PromQL dài: xem trong drawer (Tham chiếu dữ liệu)
+    .filter(([k]) => k !== "query" && !SNAPSHOT_REF_KEYS.has(k)) // PromQL dài, ảnh chụp: xem trong drawer
     .map(([k, v]) => `${k}=${v}`)
     .join(" · ");
   const kind = evidenceKindLabel(ev);
@@ -370,7 +407,7 @@ function EvidenceCard({ ev, onOpen, note }: { ev: Evidence; onOpen: (ev: Evidenc
           <ClockIcon className="size-3.5 shrink-0" aria-hidden />
           <DateTime iso={ev.observed_at} className="tabular-nums" />
         </p>
-        <p className="text-sm leading-relaxed wrap-break-word whitespace-normal text-foreground">{tidyNumbers(ev.text)}</p>
+        <p className="text-sm leading-relaxed wrap-break-word whitespace-normal text-foreground">{evidenceDisplayText(ev.text)}</p>
         <div className="mt-auto flex w-full min-w-0 items-center gap-2 border-t pt-2">
           <span className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground" title={meta || undefined}>
             {meta || "Không có metadata"}
@@ -552,7 +589,7 @@ function InfoRow({ icon: Icon, label, children }: { icon: LucideIcon; label: str
 function ReferenceBox({ ev }: { ev: Evidence }) {
   const tool = strOf(ev.ref.tool);
   const query = evidenceQuery(ev);
-  const rest = refEntries(ev.ref).filter(([k]) => k !== "tool" && k !== query?.key);
+  const rest = refEntries(ev.ref).filter(([k]) => k !== "tool" && k !== query?.key && !SNAPSHOT_REF_KEYS.has(k));
   return (
     <div className={cn(DRAWER_CARD, REF_BOX_INSET, "space-y-2.5 bg-muted/30")}>
       <div className="grid grid-cols-[8rem_minmax(0,1fr)] items-center gap-x-3">
@@ -843,6 +880,78 @@ function MonitoringTools({ ev, windowStart }: { ev: Evidence; windowStart: strin
   );
 }
 
+/**
+ * G6-17 (F): ảnh chụp lưu lúc chẩn đoán (trạng thái pod, các dòng log lỗi nguyên văn). Pod thường đã bị xoá / thay khi
+ * xem lại, nên đây là bản kiểm chứng được; lệnh kubectl bên dưới chỉ đúng khi pod còn.
+ */
+function SnapshotSection({ ev }: { ev: Evidence }) {
+  const pod = podSnapshot(ev);
+  const logs = logSnapshot(ev);
+  if (!pod && !logs) return null;
+  return (
+    <DrawerSection icon={CameraIcon} title="Ảnh chụp lúc chẩn đoán">
+      {pod ? (
+        <dl className="space-y-1">
+          <InfoRow icon={BoxIcon} label="Trạng thái">
+            {[pod.phase, pod.ready === null ? null : pod.ready ? "ready" : "KHÔNG ready", pod.waiting_reason ? `đang ${pod.waiting_reason}` : null]
+              .filter(Boolean)
+              .join(" · ") || "—"}
+          </InfoRow>
+          <InfoRow icon={HistoryIcon} label="Restart">
+            {pod.restarts ?? "—"}
+            <span className="text-muted-foreground"> (tích luỹ cả đời pod)</span>
+          </InfoRow>
+          {pod.last_terminated_reason ? (
+            <InfoRow icon={CircleSlashIcon} label="Kết thúc gần nhất">
+              {pod.last_terminated_reason}
+              {pod.last_terminated_at ? (
+                <>
+                  {" "}
+                  lúc <DateTime iso={pod.last_terminated_at} />
+                </>
+              ) : null}
+            </InfoRow>
+          ) : null}
+          <InfoRow icon={ClockIcon} label="Pod tạo lúc">
+            {pod.created_at ? <DateTime iso={pod.created_at} /> : "—"}
+            {pod.started_at ? (
+              <span className="text-muted-foreground">
+                {" "}
+                · container chạy từ <DateTime iso={pod.started_at} />
+              </span>
+            ) : null}
+          </InfoRow>
+        </dl>
+      ) : null}
+      {logs ? (
+        <div className="space-y-1.5">
+          <p className="text-xs text-muted-foreground">
+            {logs.lines.length} dòng lỗi mới nhất
+            {logs.scanned !== null ? <> trong {logs.scanned} dòng đã đọc (tail mỗi pod)</> : null}
+            {logs.since ? (
+              <>
+                , từ <DateTime iso={logs.since} />
+              </>
+            ) : null}
+          </p>
+          <ol className="max-h-72 space-y-1 overflow-auto rounded-lg bg-muted/60 p-2 font-mono text-xs">
+            {logs.lines.map((l, i) => (
+              <li key={i} className="wrap-anywhere">
+                <span className="text-muted-foreground">
+                  {l.at ? <DateTime iso={l.at} /> : "?"} · {l.pod}
+                  {l.previous ? " · container trước restart" : ""}
+                </span>
+                <br />
+                {l.line}
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+    </DrawerSection>
+  );
+}
+
 /** Drawer bên phải (shadcn Sheet: overlay mờ phía sau, nút X góc phải có sẵn). */
 function EvidenceDrawer({
   ev,
@@ -895,7 +1004,7 @@ function EvidenceDrawer({
                   <DateTime iso={ev.observed_at} className="tabular-nums" />
                 </InfoRow>
                 <InfoRow icon={FileTextIcon} label="Mô tả">
-                  <span className="block rounded-lg bg-muted/60 px-2.5 py-1.5 leading-relaxed">{tidyNumbers(ev.text)}</span>
+                  <span className="block rounded-lg bg-muted/60 px-2.5 py-1.5 leading-relaxed">{evidenceDisplayText(ev.text)}</span>
                 </InfoRow>
               </dl>
             </DrawerSection>
@@ -903,6 +1012,8 @@ function EvidenceDrawer({
             <DrawerSection icon={Link2Icon} title="Tham chiếu dữ liệu">
               <ReferenceBox ev={ev} />
             </DrawerSection>
+
+            <SnapshotSection ev={ev} />
 
             {citedBy.length ? (
               <DrawerSection icon={CircleSlashIcon} title="Dùng để loại giả thuyết">

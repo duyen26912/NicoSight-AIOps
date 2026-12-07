@@ -65,7 +65,16 @@ from src.models.postmortem import (
     ReviewRequest,
 )
 from src.models.proposal import BlastRadius, DryRunResult, Proposal, ProposalCreate, Recheck
-from src.models.rca import Evidence, NoAction, RCAResult, Recommendation, Suspect
+from src.models.rca import (
+    DroppedEvidence,
+    Evidence,
+    NoAction,
+    PathEdge,
+    RCAResult,
+    Recommendation,
+    Suspect,
+    Verification,
+)
 from src.models.schemas import ChatIncidentRef, ChatRequest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -245,6 +254,9 @@ TS_TO_MODEL = {
     "Suspect": Suspect,
     "Evidence": Evidence,
     "RCAResult": RCAResult,
+    "Verification": Verification,  # G6-17
+    "DroppedEvidence": DroppedEvidence,
+    "PathEdge": PathEdge,
     "Recommendation": Recommendation,
     "NoAction": NoAction,
     "ProposalCreate": ProposalCreate,

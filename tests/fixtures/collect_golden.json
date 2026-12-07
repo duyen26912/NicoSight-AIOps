@@ -590,6 +590,22 @@
      "tool": "k8s.logs",
      "pods": [
       "paymentservice-7d9f-abc"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 2,
+     "lines": [
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": false,
+       "line": "container paymentservice OOMKilled (restart 3)"
+      },
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": true,
+       "line": "FATAL JavaScript heap out of memory"
+      }
      ]
     }
    },
@@ -617,6 +633,16 @@
      "tool": "k8s.logs",
      "pods": [
       "checkoutservice-5c4b-xyz"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 1,
+     "lines": [
+      {
+       "at": null,
+       "pod": "checkoutservice-5c4b-xyz",
+       "previous": false,
+       "line": "failed to charge card: context deadline exceeded"
+      }
      ]
     }
    },
@@ -1045,6 +1071,22 @@
      "tool": "k8s.logs",
      "pods": [
       "paymentservice-7d9f-abc"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 2,
+     "lines": [
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": false,
+       "line": "container paymentservice OOMKilled (restart 3)"
+      },
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": true,
+       "line": "FATAL JavaScript heap out of memory"
+      }
      ]
     }
    },
@@ -1072,6 +1114,16 @@
      "tool": "k8s.logs",
      "pods": [
       "checkoutservice-5c4b-xyz"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 1,
+     "lines": [
+      {
+       "at": null,
+       "pod": "checkoutservice-5c4b-xyz",
+       "previous": false,
+       "line": "failed to charge card: context deadline exceeded"
+      }
      ]
     }
    },
@@ -1651,7 +1703,17 @@
     "observed_at": "2026-12-01T01:53:00Z",
     "ref": {
      "tool": "k8s.pods",
-     "pod": "paymentservice-abc"
+     "pod": "paymentservice-abc",
+     "snapshot": {
+      "phase": null,
+      "ready": false,
+      "restarts": 2,
+      "waiting_reason": "CrashLoopBackOff",
+      "last_terminated_reason": "OOMKilled",
+      "last_terminated_at": "2026-12-01T01:53:00+00:00",
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": "2026-12-01T01:54:00+00:00"
+     }
     }
    },
    {
@@ -1664,6 +1726,22 @@
      "tool": "k8s.logs",
      "pods": [
       "paymentservice-7d9f-abc"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 2,
+     "lines": [
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": false,
+       "line": "container paymentservice OOMKilled (restart 3)"
+      },
+      {
+       "at": null,
+       "pod": "paymentservice-7d9f-abc",
+       "previous": true,
+       "line": "FATAL JavaScript heap out of memory"
+      }
      ]
     }
    },
@@ -1690,6 +1768,16 @@
     "ref": {
      "tool": "k8s.pods",
      "pod": "checkoutservice-xyz",
+     "snapshot": {
+      "phase": null,
+      "ready": true,
+      "restarts": 0,
+      "waiting_reason": null,
+      "last_terminated_reason": null,
+      "last_terminated_at": null,
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": null
+     },
      "normal": true
     }
    },
@@ -1703,6 +1791,16 @@
      "tool": "k8s.logs",
      "pods": [
       "checkoutservice-5c4b-xyz"
+     ],
+     "since": "2026-12-01T01:37:00+00:00",
+     "scanned": 1,
+     "lines": [
+      {
+       "at": null,
+       "pod": "checkoutservice-5c4b-xyz",
+       "previous": false,
+       "line": "failed to charge card: context deadline exceeded"
+      }
      ]
     }
    },
@@ -1729,6 +1827,16 @@
     "ref": {
      "tool": "k8s.pods",
      "pod": "frontend-xyz",
+     "snapshot": {
+      "phase": null,
+      "ready": true,
+      "restarts": 0,
+      "waiting_reason": null,
+      "last_terminated_reason": null,
+      "last_terminated_at": null,
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": null
+     },
      "normal": true
     }
    },
@@ -1752,6 +1860,16 @@
     "ref": {
      "tool": "k8s.pods",
      "pod": "currencyservice-xyz",
+     "snapshot": {
+      "phase": null,
+      "ready": true,
+      "restarts": 0,
+      "waiting_reason": null,
+      "last_terminated_reason": null,
+      "last_terminated_at": null,
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": null
+     },
      "normal": true
     }
    },
@@ -1775,6 +1893,16 @@
     "ref": {
      "tool": "k8s.pods",
      "pod": "productcatalogservice-xyz",
+     "snapshot": {
+      "phase": null,
+      "ready": true,
+      "restarts": 0,
+      "waiting_reason": null,
+      "last_terminated_reason": null,
+      "last_terminated_at": null,
+      "created_at": "2026-11-30T01:37:00+00:00",
+      "started_at": null
+     },
      "normal": true
     }
    },

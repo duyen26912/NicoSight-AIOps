@@ -57,6 +57,7 @@
         "severity": "critical",
         "namespace": "boutique"
       },
+      "generator_url": "http://kps-prometheus.monitoring:9090/graph?g0.expr=ALERTS_FOR_STATE%7Balertname%3D%22ServiceErrorRateHigh%22%2Cservice%3D%22frontend%22%7D%20%3E%200&g0.tab=1",
       "incident_id": "inc-9a0b1c2d3e"
     }
   ],
@@ -125,6 +126,7 @@
     "no_action": null,
     "changes": [],
     "runs": [],
+    "verification": null,
     "cost_usd": 0.03,
     "elapsed_s": 40.0,
     "model": "gpt-6-luna",

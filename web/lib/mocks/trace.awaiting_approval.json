@@ -9,6 +9,8 @@
   "finished_at": "2026-11-20T02:01:48Z",
   "duration_ms": 48000,
   "cost_usd": 0.04,
+  "embedding_cost_usd": 2e-06,
+  "budget_usd": 1.0,
   "tokens": 3600,
   "llm_calls": 3,
   "tool_calls": 2,
@@ -276,7 +278,8 @@
       },
       "metadata": null,
       "output": {
-        "hits": 2
+        "hits": 2,
+        "cost_usd": 2e-06
       },
       "model": null,
       "tokens": 0,
@@ -359,7 +362,8 @@
         "evidence_ids": [
           "l-1"
         ],
-        "references": []
+        "references": [],
+        "content": "[l-1] Pod paymentservice-6d9f7b8c4-x2k9p: restart 2 lần, lần cuối lý do OOMKilled (exit 137) lúc 02:00:41Z; Ready=False 38 s… (cắt, còn 412 ký tự)"
       },
       "model": null,
       "tokens": 0,
@@ -607,7 +611,18 @@
           "t-1"
         ],
         "dropped_ids": [],
+        "dropped_reasons": {},
+        "ruled_out_grounded": 1,
+        "ruled_out_dropped_ids": [],
         "bad_edges": [],
+        "sources": [
+          "logs",
+          "metrics",
+          "traces"
+        ],
+        "path_checked": true,
+        "path_valid": true,
+        "rule_reason": null,
         "citations": [
           "rb-02-memory-oom#phan-biet",
           "re1-ob-0002"

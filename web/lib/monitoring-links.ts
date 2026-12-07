@@ -354,10 +354,36 @@ export function alertRange(alert: Pick<Alert, "starts_at" | "ends_at">, nowMs: n
   return { startMs: s === null ? null : s - WINDOW_BEFORE_MS, endMs: s === null ? null : e + WINDOW_AFTER_MS };
 }
 
+/** Biểu thức PromQL của rule trong generatorURL (`…/graph?g0.expr=…`); host nội bộ cluster nên bỏ. Null nếu không có / lỗi. */
+export function ruleExpr(generatorUrl: string | null | undefined): string | null {
+  if (!generatorUrl) return null;
+  try {
+    const expr = new URL(generatorUrl).searchParams.get("g0.expr");
+    return expr?.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
 /** Lịch sử firing của alert trên Prometheus: `ALERTS{alertname, service}` quanh khoảng firing (còn sau khi resolved). */
 export function alertPrometheusLink(alert: Pick<Alert, "name" | "service" | "labels" | "starts_at" | "ends_at">, urls: MonitoringUrls, nowMs: number): ToolLink {
   const { startMs, endMs } = alertRange(alert, nowMs);
   return prometheusRangeLink(`ALERTS${alertMatcher(alert)}`, startMs, endMs, urls);
+}
+
+/**
+ * G6-17: biểu thức của rule đã bắn alert (từ generatorURL), cùng khoảng quanh alert: thấy giá trị so với ngưỡng, không chỉ
+ * "đã firing". Null khi alert không có generatorURL (alert cũ, PagerDuty, anomaly) → UI chỉ hiện link ALERTS.
+ */
+export function alertRuleLink(
+  alert: Pick<Alert, "generator_url" | "starts_at" | "ends_at">,
+  urls: MonitoringUrls,
+  nowMs: number,
+): ToolLink | null {
+  const expr = ruleExpr(alert.generator_url);
+  if (!expr) return null;
+  const { startMs, endMs } = alertRange(alert, nowMs);
+  return prometheusRangeLink(expr, startMs, endMs, urls);
 }
 
 export function alertGrafanaLink(alert: Pick<Alert, "service" | "starts_at" | "ends_at">, urls: MonitoringUrls, nowMs: number): ToolLink {

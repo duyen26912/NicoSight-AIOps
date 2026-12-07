@@ -25,7 +25,15 @@ from dataclasses import dataclass, field
 from src.datasources.base import TimeWindow
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.topology import ServiceGraph
-from src.models.rca import Confidence, RunResult, UncertainReason, signal_source
+from src.models.rca import (
+    Confidence,
+    DroppedEvidence,
+    PathEdge,
+    RunResult,
+    UncertainReason,
+    Verification,
+    signal_source,
+)
 
 
 @dataclass
@@ -103,6 +111,25 @@ def check_grounding(
     root_known = run.root_cause in graph.nodes or any(e.service == run.root_cause for e in found)
     report.path_valid = not report.bad_edges and root_known
     return report
+
+
+def to_verification(run: RunResult, report: GroundingReport) -> Verification:
+    """Kết quả Verifier có cấu trúc để lưu vào `RCAResult.verification` (G6-17): chỉ chép lại điều report đã quyết,
+    `rule_reason` tính bằng đúng luật của `decide_confidence` cho một lần chạy."""
+    def dropped(ids: list[str], scope: str) -> list[DroppedEvidence]:
+        return [DroppedEvidence(id=i, reason=report.dropped_reasons.get(i, "missing"), scope=scope) for i in ids]
+
+    return Verification(
+        grounded_ids=list(report.grounded_ids),
+        ruled_out_grounded_ids=list(report.ruled_out_grounded_ids),
+        dropped=dropped(report.dropped_ids, "conclusion") + dropped(report.ruled_out_dropped_ids, "ruled_out"),
+        sources_counted=sorted(report.sources),
+        path_checked=run.root_cause is not None and bool(run.propagation_path),
+        path_valid=report.path_valid,
+        bad_edges=[PathEdge(caller=c, callee=s) for c, s in report.bad_edges],
+        dropped_refs=list(report.dropped_refs),
+        rule_reason=_single(run, report)[1],
+    )
 
 
 def check_citations(references: list[str], retrieved: Collection[str] | None) -> tuple[list[str], list[str]]:

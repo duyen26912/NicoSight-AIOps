@@ -115,6 +115,11 @@ async def test_steps_cover_every_layer_as_a_tree(ledger):
     assert ranking.stage == "evidence" and ranking.output[0]["per_method"]
     grounding = next(s for s in steps if s.name == "grounding")
     assert grounding.stage == "verify" and grounding.output["grounded_ids"]
+    # G6-17: Verifier ghi nguồn được tính + kết quả luật; tool ghi phần đầu nội dung LLM đọc; header có budget
+    assert grounding.output["sources"] and grounding.output["path_checked"] is True
+    assert grounding.output["rule_reason"] is None
+    assert isinstance(tool.output["content"], str) and tool.output["content"]
+    assert trace.budget_usd == REACT.budget_usd and trace.embedding_cost_usd == 0.0
 
 
 def test_stage_of():
@@ -125,7 +130,7 @@ def test_stage_of():
 
 def test_compact_redacts_and_truncates():
     assert compact({"key": "sk-" + "a" * 30}) == {"key": "[REDACTED]"}
-    assert compact("x" * 5000, limit=10) == "x" * 10 + "…"
+    assert compact("x" * 5000, limit=10) == "x" * 10 + "… (cắt, còn 4990 ký tự)"  # G6-17: cắt có báo
     big = compact({"rows": list(range(5000))}, limit=100)
     assert big["_truncated"] is True and len(big["preview"]) == 101
     assert compact({"at": object()})["at"].startswith("<object")  # không JSON được → chuỗi
@@ -164,6 +169,32 @@ def test_exception_marks_step_error_and_is_reraised(ledger):
             raise ValueError("boom")
     step = ledger.steps("inc-e")[0]
     assert step.status == "error" and step.status_message == "ValueError: boom"
+
+
+def test_timeout_and_cancel_messages_have_context(ledger):
+    """G6-17: exception rỗng (TimeoutError / CancelledError) vẫn cho biết bước nào, sau bao lâu, ngưỡng nào."""
+    with use_ledger(ledger), run_scope("inc-to", 1):
+        with pytest.raises(TimeoutError), tracing.observe("investigate", metadata={"timeout_s": 150.0}):
+            raise TimeoutError()
+        with pytest.raises(asyncio.CancelledError), tracing.observe("tool:get_traces"):
+            raise asyncio.CancelledError()
+    agent_trace.flush()
+    inv, tool = ledger.steps("inc-to")
+    assert inv.status == "error" and inv.status_message.startswith("Quá thời gian ở bước investigate sau ")
+    assert "timeout_s = 150 s" in inv.status_message
+    assert tool.status_message.startswith("Bị huỷ ở bước tool:get_traces sau ")
+
+
+def test_trace_sums_embedding_cost_and_reads_budget(ledger):
+    with use_ledger(ledger), run_scope("inc-c", 1):
+        for cost in (0.000002, 0.000003):
+            with tracing.observe("search_knowledge", as_type="retriever") as sp:
+                sp.update(output={"hits": [], "cost_usd": cost})
+        with tracing.observe("grounding", as_type="guardrail") as sp:
+            sp.update(output={"budget_usd": 1.0, "cost_usd": 0.01})
+    agent_trace.flush()
+    trace = agent_trace.get_trace("inc-c", ledger=ledger)
+    assert trace.embedding_cost_usd == pytest.approx(0.000005) and trace.budget_usd == 1.0
 
 
 # ---------------- đọc khi đang chạy ----------------

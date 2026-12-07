@@ -505,7 +505,7 @@ def _pod_evidence(pods, svc: str, ledger: EvidenceSink, window: TimeWindow) -> N
             events.append(p.started_at)
         if not events:
             bits.append("không có pod mới / restart / container kết thúc trong cửa sổ")
-        ref: dict = {"tool": "k8s.pods", "pod": p.pod}
+        ref: dict = {"tool": "k8s.pods", "pod": p.pod, "snapshot": _pod_snapshot(p)}
         if not events and p.ready and not p.waiting_reason:
             ref["normal"] = True  # G6-17: pod khoẻ, không sự kiện → không tính vào luật ≥ 2 nguồn (signal_source)
         ledger.add(
@@ -515,6 +515,43 @@ def _pod_evidence(pods, svc: str, ledger: EvidenceSink, window: TimeWindow) -> N
             observed_at=min(events) if events else None,
             ref=ref,
         )
+
+
+def _iso(t: datetime | None) -> str | None:
+    return t.isoformat() if t else None
+
+
+def _pod_snapshot(p) -> dict:
+    """G6-17 (F): trạng thái pod đọc lúc chẩn đoán, lưu trong `ref` (không vào text, LLM không thấy) để xem lại khi pod
+    đã bị xoá / thay (rollout restart). Số restart / lý do kết thúc là tích luỹ cả đời pod, đi kèm mốc thời gian."""
+    return {
+        "phase": p.phase or None,
+        "ready": p.ready,
+        "restarts": p.restarts,
+        "waiting_reason": p.waiting_reason,
+        "last_terminated_reason": p.last_terminated_reason,
+        "last_terminated_at": _iso(p.last_terminated_at),
+        "created_at": _iso(p.created_at),
+        "started_at": _iso(p.started_at),
+    }
+
+
+LOG_SNAPSHOT_LINES = 10  # G6-17 (F): số dòng lỗi lưu nguyên văn trong ref (text cho LLM vẫn 2 mẫu)
+LOG_SNAPSHOT_CHARS = 400
+
+
+def _log_snapshot(errors: list[LogLine]) -> list[dict]:
+    """Các dòng lỗi mới nhất (giờ, pod, có phải log của container trước restart), lưu trong `ref` để kiểm lại sau khi pod
+    bị xoá; `kubectl logs` lúc xem lại thường NotFound."""
+    out = []
+    for ln in reversed(errors[-LOG_SNAPSHOT_LINES:]):
+        out.append({
+            "at": _iso(_line_time(ln.line)),
+            "pod": ln.pod,
+            "previous": ln.previous,
+            "line": _LEADING_TS.sub("", ln.line).strip()[:LOG_SNAPSHOT_CHARS],
+        })
+    return out
 
 
 def _line_time(line: str) -> datetime | None:
@@ -551,7 +588,8 @@ def _log_evidence(lines: list[LogLine], svc: str, ledger: EvidenceSink, window: 
         "logs",
         f"{svc}: {len(errors)}/{len(lines)} dòng log lỗi{prev_note}; ví dụ: " + " | ".join(samples),
         service=svc,
-        ref={"tool": "k8s.logs", "pods": sorted({ln.pod for ln in errors})},
+        ref={"tool": "k8s.logs", "pods": sorted({ln.pod for ln in errors}), "since": _iso(window.start),
+             "scanned": len(lines), "lines": _log_snapshot(errors)},
     )
 
 

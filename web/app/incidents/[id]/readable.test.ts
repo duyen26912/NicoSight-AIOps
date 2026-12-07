@@ -161,3 +161,14 @@ describe("alertTiming", () => {
     expect(alertTiming({ ...a, ends_at: null, status: "firing" }, now)).toEqual({ delay: "10 s", firing: "2 phút", ongoing: true });
   });
 });
+
+describe("markUtc / evidenceDisplayText (G6-17, G)", () => {
+  it("gắn UTC cho giờ trần, không đụng ISO / giờ đã có UTC", async () => {
+    const { markUtc, evidenceDisplayText } = await import("./readable");
+    expect(markUtc("đỉnh 8 lúc 08:21:27 [bất thường]")).toBe("đỉnh 8 lúc 08:21:27 UTC [bất thường]");
+    expect(markUtc("lúc 2026-12-06T15:00:00Z")).toBe("lúc 2026-12-06T15:00:00Z");
+    expect(markUtc("lúc 15:00:00 UTC")).toBe("lúc 15:00:00 UTC");
+    expect(markUtc("v0.10.7, 1:2:3")).toBe("v0.10.7, 1:2:3");
+    expect(evidenceDisplayText("restarted 1.0526315789473684 times lúc 09:01:00")).toBe("restarted 1.05 times lúc 09:01:00 UTC");
+  });
+});

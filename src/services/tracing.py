@@ -293,7 +293,7 @@ def traced_chat(chat: ChatFn, *, name: str = "llm", model: str = "") -> ChatFn:
             calls_out = getattr(reply, "tool_calls", ())  # G4-02: native tool calling
             output = reply.content if not calls_out else {
                 "content": reply.content,
-                "tool_calls": [{"name": c.name, "arguments": c.raw_arguments[:500]} for c in calls_out],
+                "tool_calls": [{"name": c.name, "arguments": agent_trace.clip(c.raw_arguments, 500)} for c in calls_out],
             }
             gen.update(
                 output=output,

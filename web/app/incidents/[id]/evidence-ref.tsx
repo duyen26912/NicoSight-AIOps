@@ -10,7 +10,7 @@ import type { RCAResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 import { resolveEvidenceRef, splitEvidenceText } from "./evidence-refs";
-import { tidyNumbers } from "./readable";
+import { evidenceDisplayText } from "./readable";
 
 interface EvidenceNav {
   rca: RCAResult | null;
@@ -30,11 +30,20 @@ const CHIP = "inline-flex items-center rounded px-1.5 py-0.5 font-mono text-xs f
  * `missing`: cách hiện id không có trong sổ. "strike" (mặc định) cho id mà một nhận định trích dẫn (kết luận, lý do
  * loại); "muted" cho id tool đã thu nhưng agent không trích / Verifier không giữ (không phải id bịa).
  */
-export function EvidenceRef({ id, missing = "strike" }: { id: string; missing?: "strike" | "muted" }) {
+export function EvidenceRef({
+  id,
+  missing = "strike",
+  missingTitle,
+}: {
+  id: string;
+  missing?: "strike" | "muted";
+  /** Tooltip riêng cho id không có trong sổ (vd. Verifier bỏ vì ngoài cửa sổ, G6-17). */
+  missingTitle?: string;
+}) {
   const nav = useContext(EvidenceNavContext);
   const target = resolveEvidenceRef(id, nav?.rca);
   if (target.kind === "missing") {
-    const title =
+    const title = missingTitle ? `${id}: ${missingTitle}` :
       missing === "strike"
         ? `${id}: không có trong sổ bằng chứng đã kiểm`
         : `${id}: không có trong sổ bằng chứng đã kiểm (agent không trích hoặc Verifier không giữ)`;
@@ -45,7 +54,7 @@ export function EvidenceRef({ id, missing = "strike" }: { id: string; missing?: 
       </span>
     );
   }
-  const title = target.kind === "evidence" ? tidyNumbers(target.evidence.text) : `Thay đổi: ${target.change.text}`;
+  const title = target.kind === "evidence" ? evidenceDisplayText(target.evidence.text) : `Thay đổi: ${target.change.text}`;
   if (!nav) return <span className={cn(CHIP, "bg-muted text-foreground")} title={title}>{id}</span>;
   return (
     <button
@@ -69,11 +78,13 @@ export function EvidenceRef({ id, missing = "strike" }: { id: string; missing?: 
 export function EvidenceRefs({
   ids,
   missing,
+  missingTitle,
   empty = null,
   className,
 }: {
   ids: string[];
   missing?: "strike" | "muted";
+  missingTitle?: string;
   empty?: ReactNode;
   className?: string;
 }) {
@@ -81,7 +92,7 @@ export function EvidenceRefs({
   return (
     <span className={cn("inline-flex flex-wrap items-center gap-1 align-middle", className)}>
       {ids.map((id) => (
-        <EvidenceRef key={id} id={id} missing={missing} />
+        <EvidenceRef key={id} id={id} missing={missing} missingTitle={missingTitle} />
       ))}
     </span>
   );

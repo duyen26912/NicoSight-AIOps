@@ -167,6 +167,7 @@
         "namespace": "boutique",
         "prometheus": "monitoring/kps-prometheus"
       },
+      "generator_url": null,
       "incident_id": "inc-016e3985a6"
     },
     {
@@ -192,6 +193,7 @@
         "namespace": "boutique",
         "prometheus": "monitoring/kps-prometheus"
       },
+      "generator_url": null,
       "incident_id": "inc-016e3985a6"
     },
     {
@@ -216,6 +218,7 @@
         "prometheus": "monitoring/kps-prometheus",
         "service_name": "frontend"
       },
+      "generator_url": null,
       "incident_id": "inc-016e3985a6"
     },
     {
@@ -240,6 +243,7 @@
         "alertname": "ServiceErrorRateHigh",
         "prometheus": "monitoring/kps-prometheus"
       },
+      "generator_url": null,
       "incident_id": "inc-016e3985a6"
     },
     {
@@ -264,6 +268,7 @@
         "alertname": "ServiceLatencyP99High",
         "prometheus": "monitoring/kps-prometheus"
       },
+      "generator_url": null,
       "incident_id": "inc-016e3985a6"
     }
   ],
@@ -584,6 +589,28 @@
         "iterations": 3
       }
     ],
+    "verification": {
+      "grounded_ids": [
+        "m-6",
+        "m-42",
+        "l-1",
+        "l-11",
+        "t-4"
+      ],
+      "ruled_out_grounded_ids": [],
+      "dropped": [],
+      "sources_counted": [
+        "logs",
+        "metrics",
+        "traces"
+      ],
+      "sources_required": 2,
+      "path_checked": true,
+      "path_valid": true,
+      "bad_edges": [],
+      "dropped_refs": [],
+      "rule_reason": null
+    },
     "cost_usd": 0.002814,
     "elapsed_s": 24.957,
     "model": "gpt-6-luna",

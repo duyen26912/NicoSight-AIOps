@@ -4,7 +4,8 @@
 // để backend nạp sẵn tóm tắt incident vào prompt (hỏi "incident này" là đủ, không phải dán ID).
 // - Một phiên đang mở cho mỗi (tài khoản, incident), lưu trên trình duyệt (localStorage): mở lại trang là tiếp tục cuộc cũ.
 //   Các cuộc trước của incident xem lại ở nút Lịch sử (cùng chat-history.ts / HistoryPanel với trang Trợ lý AI).
-// - Chip gợi ý theo trạng thái incident (overview.ts `chatChips`).
+// - Chip gợi ý theo trạng thái incident (overview.ts `chatChips`); chip theo cửa sổ incident gửi câu có mốc giờ
+//   tuyệt đối (`chipQuestion`, G6-17 H).
 // - ID bằng chứng `[m-1]` trong câu trả lời → nút dưới câu trả lời; bấm thì cuộn tới bằng chứng đó trên trang và tô sáng.
 import {
   ChevronRightIcon,
@@ -48,7 +49,7 @@ import { HistoryPanel } from "@/app/agent/history-panel";
 import { fromStored, newSessionId, toStored, useChatSession } from "@/app/agent/use-chat-session";
 
 import { knownEvidenceIds } from "./evidence-refs";
-import { chatChips, citedEvidence, incidentChatKey } from "./overview";
+import { chatChips, chipQuestion, citedEvidence, incidentChatKey } from "./overview";
 
 const MAX_STORED = 60; // tin gần nhất giữ lại cho mỗi incident
 
@@ -166,10 +167,11 @@ export function IncidentChat({
     }
   }, [messages, sending, live, open, docked, showHistory]);
 
+  // G6-17 H: chữ của chip theo cửa sổ incident → câu có mốc giờ tuyệt đối (ISO, UTC) cho tool telemetry của agent.
   const ask = (text: string) => {
     if (!text.trim() || sending) return;
     setInput("");
-    void send(text);
+    void send(chipQuestion(incident, text));
   };
 
   // Ô hỏi nhanh (G5-33): gửi sau khi phiên của incident đã nạp xong; đang trả lời câu khác thì để sẵn vào ô nhập.
@@ -179,10 +181,10 @@ export function IncidentChat({
     const t = setTimeout(() => {
       askedId.current = question.id; // đặt trong callback: effect chạy lại trước khi hẹn giờ chạy thì không mất câu hỏi
       if (sending) setInput(question.text);
-      else void send(question.text);
+      else void send(chipQuestion(incident, question.text));
     }, 0);
     return () => clearTimeout(t);
-  }, [question, loadedKey, key, sending, send]);
+  }, [question, loadedKey, key, sending, send, incident]);
 
   const focusInput = () => setTimeout(() => inputRef.current?.focus(), 0); // ô nhập vừa hiện lại sau khi đóng lịch sử
 

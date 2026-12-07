@@ -28,6 +28,19 @@ export function tidyNumbers(text: string): string {
   return text.replace(LONG_FLOAT, (m) => tidyNumber(Number(m)));
 }
 
+// Giờ trần "HH:MM:SS" trong text bằng chứng do backend in theo UTC (collect.py `%H:%M:%S`), trong khi trang hiện giờ
+// trình duyệt → gắn "UTC" để khỏi đọc nhầm (G6-17, G). ISO "…T15:00:00" không khớp (không có ranh giới từ trước số).
+const BARE_CLOCK = /\b([01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?\b(?! ?UTC)(?!Z)/g;
+
+export function markUtc(text: string): string {
+  return text.replace(BARE_CLOCK, (m) => `${m} UTC`);
+}
+
+/** Text bằng chứng để hiển thị: làm tròn số thực dài + đánh dấu giờ UTC. Không dùng cho text gửi LLM. */
+export function evidenceDisplayText(text: string): string {
+  return markUtc(tidyNumbers(text));
+}
+
 /** Tỉ lệ gần đúng để đọc: 453.5 → "450", 79.89 → "80", 3.24 → "3.2". */
 export function approxRatio(r: number): string {
   if (!Number.isFinite(r)) return "—";

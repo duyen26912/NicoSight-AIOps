@@ -43,7 +43,7 @@ describe("resolveEvidenceRef", () => {
 
   it("knownEvidenceIds gồm cả c-N, không trùng", () => {
     const rca = { ...base(), changes: [change("c-1", "x"), change("c-1", "x")] };
-    expect(knownEvidenceIds(rca)).toEqual(["m-1", "l-1", "t-1", "c-1"]);
+    expect(knownEvidenceIds(rca)).toEqual(["m-1", "l-1", "l-2", "t-1", "c-1"]);
     expect(knownEvidenceIds(null)).toEqual([]);
   });
 

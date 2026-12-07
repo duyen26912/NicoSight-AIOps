@@ -70,6 +70,7 @@ export interface Alert {
   ends_at: string | null;
   received_at: string;
   labels: Record<string, string>;
+  generator_url: string | null; // G6-17: generatorURL của Alertmanager (host nội bộ cluster, web chỉ lấy g0.expr)
   incident_id: string | null;
 }
 
@@ -222,6 +223,8 @@ export interface RCAResult {
   // G5-26.2: rỗng khi replay / không có sổ thay đổi. Tuỳ chọn vì RCA lưu trước G5-26.2 không có trường này.
   changes?: ChangeNote[];
   runs: unknown[]; // chi tiết từng lần chạy agent, dashboard MVP không cần
+  // G6-17: kết quả Verifier của runs[0]. Tuỳ chọn / null: RCA lưu trước G6-17 hoặc chẩn đoán dừng trước Verifier.
+  verification?: Verification | null;
   cost_usd: number;
   elapsed_s: number;
   model: string;
@@ -229,6 +232,32 @@ export interface RCAResult {
   finished_at: string | null;
   trace_id: string | null; // trace Langfuse của lần chẩn đoán (G3-14); null khi tracing tắt
   trace_url: string | null;
+}
+
+// ---------- Verifier (G6-17, src/models/rca.py) ----------
+export interface DroppedEvidence {
+  id: string;
+  reason: "missing" | "out_of_window"; // missing = không có trong sổ; out_of_window = có thật nhưng ngoài cửa sổ
+  scope: "conclusion" | "ruled_out";
+}
+
+/** Cạnh gọi caller → callee mà path cần (lỗi lan ngược chiều: callee → caller). */
+export interface PathEdge {
+  caller: string;
+  callee: string;
+}
+
+export interface Verification {
+  grounded_ids: string[];
+  ruled_out_grounded_ids: string[];
+  dropped: DroppedEvidence[];
+  sources_counted: string[]; // nguồn tính cho luật ≥ sources_required nguồn
+  sources_required: number;
+  path_checked: boolean; // false: không có root_cause / path nên không kiểm
+  path_valid: boolean;
+  bad_edges: PathEdge[];
+  dropped_refs: string[];
+  rule_reason: UncertainReason | null; // kết quả luật nguồn / path; null = đạt
 }
 
 // ---------- proposal ----------
@@ -939,7 +968,10 @@ export interface AgentTrace {
   started_at: string | null;
   finished_at: string | null;
   duration_ms: number | null;
-  cost_usd: number;
+  cost_usd: number; // chỉ lời gọi LLM
+  // G6-17: embedding của các lần tra RAG (tính vào rca.cost_usd) và trần chi phí Verifier đã áp. Tuỳ chọn: backend cũ.
+  embedding_cost_usd?: number;
+  budget_usd?: number | null;
   tokens: number;
   llm_calls: number;
   tool_calls: number;

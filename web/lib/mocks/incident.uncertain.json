@@ -45,6 +45,7 @@
         "severity": "warning",
         "namespace": "boutique"
       },
+      "generator_url": "http://kps-prometheus.monitoring:9090/graph?g0.expr=ALERTS_FOR_STATE%7Balertname%3D%22ServiceLatencyHigh%22%2Cservice%3D%22frontend%22%7D%20%3E%200&g0.tab=1",
       "incident_id": "inc-c41d0e9b52"
     }
   ],
@@ -102,8 +103,14 @@
       }
     ],
     "propagation_path": [],
-    "ruled_out": [],
-    "summary": "Chỉ có bằng chứng metrics, traces của currency không nối được (Node.js không truyền trace context). Cần SRE kiểm tra thêm.",
+    "ruled_out": [
+      {
+        "service": "checkoutservice",
+        "reason": "Không thấy log lỗi phía checkout",
+        "evidence_ids": []
+      }
+    ],
+    "summary": "Chỉ có bằng chứng metrics, traces của currency không nối được (Node.js không truyền trace context). Cần SRE kiểm tra thêm. (Verifier bỏ 1 evidence không có trong sổ: l-9) (Verifier bỏ 1 evidence ngoài cửa sổ của incident: t-3) (Verifier bỏ 1 ID ở lý do loại trừ không kiểm được: l-4)",
     "references": [],
     "citations": [],
     "recommendation": null,
@@ -120,12 +127,23 @@
         "fault_type": "cpu",
         "propagation_path": [
           "currencyservice",
+          "cartservice",
           "frontend"
         ],
         "evidence_ids": [
-          "m-1"
+          "m-1",
+          "t-3",
+          "l-9"
         ],
-        "ruled_out": [],
+        "ruled_out": [
+          {
+            "service": "checkoutservice",
+            "reason": "Không thấy log lỗi phía checkout",
+            "evidence_ids": [
+              "l-4"
+            ]
+          }
+        ],
         "summary": "currencyservice CPU throttled [m-1]; chưa có nguồn thứ hai.",
         "references": [],
         "recommendation": null,
@@ -135,6 +153,43 @@
         "iterations": 2
       }
     ],
+    "verification": {
+      "grounded_ids": [
+        "m-1"
+      ],
+      "ruled_out_grounded_ids": [],
+      "dropped": [
+        {
+          "id": "t-3",
+          "reason": "out_of_window",
+          "scope": "conclusion"
+        },
+        {
+          "id": "l-9",
+          "reason": "missing",
+          "scope": "conclusion"
+        },
+        {
+          "id": "l-4",
+          "reason": "missing",
+          "scope": "ruled_out"
+        }
+      ],
+      "sources_counted": [
+        "metrics"
+      ],
+      "sources_required": 2,
+      "path_checked": true,
+      "path_valid": false,
+      "bad_edges": [
+        {
+          "caller": "cartservice",
+          "callee": "currencyservice"
+        }
+      ],
+      "dropped_refs": [],
+      "rule_reason": "insufficient_sources"
+    },
     "cost_usd": 0.06,
     "elapsed_s": 95.4,
     "model": "gpt-6-luna",

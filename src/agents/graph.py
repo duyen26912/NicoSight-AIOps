@@ -27,7 +27,7 @@ from langgraph.graph import END, StateGraph
 from src.agents import diagnose as dg
 from src.agents.state import DiagnosisState
 from src.evidence.changes import classify_changes
-from src.evidence.grounding import GroundingReport, check_grounding, decide_confidence
+from src.evidence.grounding import GroundingReport, check_grounding, decide_confidence, to_verification
 from src.evidence.known_topology import with_known_edges
 from src.evidence.ledger import EvidenceLedger
 from src.evidence.ranking import rank_suspects
@@ -152,6 +152,7 @@ async def verify_node(state: DiagnosisState) -> dict:
         over_budget = run.cost_usd > config.budget_usd
         if over_budget:
             confidence, reason = "uncertain", "budget_exceeded"
+        verification = to_verification(run, report)
         sp.update(
             output={
                 "confidence": confidence,
@@ -163,6 +164,11 @@ async def verify_node(state: DiagnosisState) -> dict:
                 "ruled_out_grounded": len(report.ruled_out_grounded_ids),
                 "ruled_out_dropped_ids": report.ruled_out_dropped_ids,
                 "bad_edges": [f"{c}→{s}" for c, s in report.bad_edges],
+                # G6-17 (chủ đề B): nguồn được tính + kết quả luật, để tab Quá trình chẩn đoán hiện như rca.verification
+                "sources": verification.sources_counted,
+                "path_checked": verification.path_checked,
+                "path_valid": verification.path_valid,
+                "rule_reason": verification.rule_reason,
                 "citations": report.cited_refs,
                 "dropped_refs": report.dropped_refs,
                 "cost_usd": run.cost_usd,
@@ -230,6 +236,7 @@ async def finalize_node(state: DiagnosisState) -> dict:
         no_action=no_action,
         changes=classify_changes(state["ledger"], run, state["top5"], confidence != "uncertain"),
         runs=[run],
+        verification=to_verification(run, report),  # G6-17: chỉ lưu thêm, không đổi quyết định
         cost_usd=run.cost_usd,
     )}
 

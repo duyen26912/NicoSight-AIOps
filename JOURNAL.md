@@ -129,6 +129,33 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **07/12 — G6-17 phần 2, 7 (B, I, H): kết quả Verifier lưu có cấu trúc, trace đọc được, chat neo cửa sổ incident:**
+  - B: `RCAResult.verification` (id giữ / bỏ kèm lý do missing / out_of_window và phạm vi kết luận / ruled_out, nguồn
+    được tính, cạnh path bị bác, `rule_reason`), điền ở finalize; chỉ lưu thêm, không đổi quyết định (test RCA giống
+    nhau có / không recorder vẫn xanh). RCA cũ không có trường vẫn nạp. Web: hộp Verifier ở Phân tích AI và bước
+    Verify; cạnh bị bác tô đỏ trên đường lan truyền; meta "Nguồn bằng chứng" đổi thành "Bằng chứng đã lưu".
+  - I: chuỗi trong trace báo "(cắt, còn N ký tự)"; span tool lưu 1500 ký tự đầu nội dung LLM đọc (messages gửi LLM
+    không đổi); timeout / huỷ ghi bước, thời gian và ngưỡng; chi phí tách LLM / embedding và so trần $1.
+  - H: tool chat telemetry nhận khung tuyệt đối (`start`/`end`, `around`), chat gắn incident mặc định đọc cửa sổ incident
+    (`window_of`, cùng định nghĩa trang incident; trước đây chip "30 phút qua" hỏi theo bây giờ nên incident cũ ra rỗng);
+    giờ in kèm ngày và "UTC"; ngữ cảnh incident ưu tiên evidence kết luận trích, cắt thì báo và có tool `get_evidence`.
+    Prompt `chat_agent.md` đổi (chat, không phải agent RCA). Eval chat offline xanh; eval live chưa chạy.
+  - Để sau freeze: link Prometheus / Jaeger trên dòng tool, span cho lời gọi vượt `max_calls_per_round`, Langfuse theo
+    từng lần chẩn đoán, checklist "không áp dụng" khi root = null.
+- **07/12 — G6-17 phần 5–6 (E, F, G), nguồn xem lại được sau sự cố (không đổi input của LLM):**
+  - Alert: lưu `generatorURL` của Alertmanager (`Alert.generator_url`, alert nằm trong jsonb nên không cần migration);
+    web lấy `g0.expr`, bỏ host nội bộ cluster, mở đúng biểu thức của rule trên Prometheus công khai (alert cũ / PagerDuty
+    / anomaly vẫn mở `ALERTS{…}`).
+  - Snapshot (F): `collect.py` lưu trạng thái pod (`ref.snapshot`) và ≤ 10 dòng log lỗi mới nhất kèm giờ, pod, cờ
+    container trước restart (`ref.lines`, `since`, `scanned`) lúc chẩn đoán. Chỉ trong `ref`, text đưa LLM giữ nguyên
+    (golden `collect_golden.json` chỉ thêm khoá ref, đã kiểm) nên không cần chạy lại Dev. Drawer hiện "Ảnh chụp lúc
+    chẩn đoán" vì pod thường đã bị thay khi xem lại.
+  - Thời gian (G): mốc `alert_firing` / `incident_opened` dùng `starts_at`, `alert_resolved` / `incident_resolved`
+    dùng `ends_at` (trước là giờ backend nhận webhook, lệch group_wait, khác "Mở lúc" của post-mortem); giờ nhận vẫn
+    ở chi tiết alert. Web: giờ trần trong text bằng chứng (UTC) gắn "UTC"; "Vừa thay đổi gì" và Diễn biến hiện giờ
+    tuyệt đối, tương đối trong tooltip.
+  - Chưa làm: chặn `window.end` và `--previous` khi đếm log (đổi text cho LLM, để sau freeze); `rca.changes` thay cho đọc
+    K8s live ở "Vừa thay đổi gì".
 - **07/12 — G6-17 phần 3, đề xuất: người duyệt thấy số liệu kèm thời điểm và căn cứ (không đổi luật HITL):**
   - Vấn đề: lúc duyệt scale luôn hiện "? → N" (`previous_replicas` chỉ ghi lúc thực thi); dry-run và blast radius không
     biết của lúc nào (gửi duyệt dùng lại kết quả lúc tạo); recheck policy lỗi ghi cả `dry_run="fail"` dù dry-run chưa

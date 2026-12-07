@@ -204,6 +204,49 @@ class NoAction(BaseModel):
         return self
 
 
+# ---------------- Kết quả Verifier (G6-17, chủ đề B) ----------------
+# Chỉ lưu lại điều Verifier (src/evidence/grounding.py) đã quyết, để UI cho thấy vì sao giữ / bỏ; không đổi quyết định.
+
+DropReason = Literal["missing", "out_of_window"]
+
+
+class DroppedEvidence(BaseModel):
+    id: str
+    reason: DropReason = Field(..., description="missing = không có trong sổ (bịa); out_of_window = có thật nhưng "
+                                                "thời điểm ngoài cửa sổ của incident")
+    scope: Literal["conclusion", "ruled_out"] = Field(
+        ..., description="ID agent trích cho kết luận (evidence_ids) hay cho lý do loại trừ (ruled_out)"
+    )
+
+
+class PathEdge(BaseModel):
+    """Cạnh gọi `caller → callee` mà propagation path cần (lỗi lan ngược chiều: callee → caller)."""
+
+    caller: str
+    callee: str
+
+
+class Verification(BaseModel):
+    grounded_ids: list[str] = Field(default_factory=list, description="ID của kết luận có trong sổ và trong cửa sổ")
+    ruled_out_grounded_ids: list[str] = Field(default_factory=list)
+    dropped: list[DroppedEvidence] = Field(default_factory=list)
+    sources_counted: list[str] = Field(
+        default_factory=list,
+        description="Nguồn tín hiệu được tính cho luật ≥ 2 nguồn (signal_source của evidence grounded nói về root "
+        "cause / service trên path)",
+    )
+    sources_required: int = Field(default=2, ge=1)
+    path_checked: bool = Field(default=False, description="False khi không có root_cause / path: path không được kiểm")
+    path_valid: bool = False
+    bad_edges: list[PathEdge] = Field(default_factory=list, description="Cạnh gọi không có trong topology")
+    dropped_refs: list[str] = Field(default_factory=list, description="Tài liệu RAG trích mà lượt chạy không tra ra")
+    rule_reason: UncertainReason | None = Field(
+        default=None,
+        description="Kết quả luật nguồn / path của Verifier (insufficient_sources | path_invalid); None = đạt. "
+        "Có thể khác `uncertain_reason` khi lý do khác chen vào (budget_exceeded, not_implemented)",
+    )
+
+
 class RunResult(BaseModel):
     """Kết quả một lần điều tra của agent — schema structured output của LLM.
 
@@ -275,6 +318,11 @@ class RCAResult(BaseModel):
         description="Thay đổi trong cửa sổ (G5-26.2): liên quan tới kết luận hay đã loại; rỗng khi replay / không có sổ",
     )
     runs: list[RunResult] = Field(default_factory=list, description="1 bản, hoặc 3 bản khi bật self-consistency")
+    verification: Verification | None = Field(
+        default=None,
+        description="Kết quả Verifier của runs[0] (G6-17). None: RCA lưu trước G6-17, hoặc chẩn đoán dừng trước "
+        "Verifier (timeout / lỗi / không có nghi phạm)",
+    )
     cost_usd: float = Field(default=0.0, ge=0.0, description="Tổng chi phí LLM mọi lần chạy")
     elapsed_s: float = Field(default=0.0, ge=0.0)
     model: str = Field(default="mock", description="Model ID thật đã dùng (ghi vào file kết quả bench)")

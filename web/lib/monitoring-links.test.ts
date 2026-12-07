@@ -6,6 +6,8 @@ import {
   alertmanagerLink,
   alertMatcher,
   alertPrometheusLink,
+  alertRuleLink,
+  ruleExpr,
   errorTraceLinks,
   evidencePromQL,
   evidenceQuery,
@@ -293,6 +295,7 @@ describe("alert links (G6-17)", () => {
     ends_at: "2026-12-06T15:24:55Z",
     received_at: "2026-12-06T15:18:20Z",
     labels: { alertname: "PodRestarting", service: "recommendationservice" },
+    generator_url: null,
     incident_id: "inc-1",
   };
   it("matcher from real labels, quotes escaped", () => {
@@ -319,5 +322,22 @@ describe("alert links (G6-17)", () => {
     expect(u.searchParams.get("g0.end_input")).toBe("2026-12-06 15:50:10");
     const g = new URL(alertGrafanaLink({ ...alert, ends_at: null }, URLS, now).url);
     expect(g.searchParams.get("to")).toBe(String(now + 30 * 60 * 1000));
+  });
+});
+
+describe("ruleExpr / alertRuleLink (G6-17)", () => {
+  const urls = { prometheus: "https://prom.example", grafana: "https://graf.example", jaeger: "https://jaeger.example", alertmanager: "https://am.example" } as unknown as MonitoringUrls;
+  const gen = "http://kps-prometheus.monitoring:9090/graph?g0.expr=histogram_quantile%280.99%2C+x%29+%3E+0.5&g0.tab=1";
+  it("lấy g0.expr, bỏ host nội bộ", () => {
+    expect(ruleExpr(gen)).toBe("histogram_quantile(0.99, x) > 0.5");
+    expect(ruleExpr(null)).toBeNull();
+    expect(ruleExpr("không phải url")).toBeNull();
+  });
+  it("link về Prometheus công khai với biểu thức của rule; không có generatorURL thì null", () => {
+    const l = alertRuleLink({ generator_url: gen, starts_at: "2026-12-06T15:18:00Z", ends_at: null }, urls, Date.parse("2026-12-06T15:30:00Z"));
+    expect(l?.url.startsWith("https://prom.example")).toBe(true);
+    expect(new URL(l!.url).searchParams.get("g0.expr")).toBe("histogram_quantile(0.99, x) > 0.5");
+    expect(l!.url).not.toContain("kps-prometheus");
+    expect(alertRuleLink({ generator_url: null, starts_at: "2026-12-06T15:18:00Z", ends_at: null }, urls, 0)).toBeNull();
   });
 });

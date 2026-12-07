@@ -22,6 +22,8 @@ import { PropagationPath, SectionTitle } from "./evidence-cards";
 import { EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { firstRun, MODE_LABEL, uncertainLean } from "./evidence-refs";
 import { formatDuration } from "./trace";
+import { verifierFromRca } from "./verifier";
+import { VerifierBox } from "./verifier-box";
 
 // ---------------- Tab Phân tích AI ----------------
 
@@ -48,7 +50,8 @@ function DiagnosisInfo({ rca }: { rca: RCAResult }) {
     <section className="min-w-0">
       <SectionTitle>Thông tin chẩn đoán</SectionTitle>
       <dl className="divide-y rounded-lg border">
-        <Meta label="Nguồn bằng chứng">
+        {/* G6-17: mọi loại bằng chứng đã lưu; nguồn được tính cho độ tin cậy xem hộp Verifier */}
+        <Meta label="Bằng chứng đã lưu">
           {sources.length ? (
             <>
               {sources.map((s) => EVIDENCE_SOURCE_LABEL[s].toLowerCase()).join(", ")}
@@ -223,6 +226,8 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
         </p>
       ) : null}
       <PropagationPath incident={incident} />
+      {/* G6-17 (chủ đề B): RCA cũ / dừng trước Verifier không có verification → ẩn hộp. */}
+      {rca.verification ? <VerifierBox view={verifierFromRca(rca.verification)} /> : null}
       <div className="max-w-xl">
         <DiagnosisInfo rca={rca} />
       </div>

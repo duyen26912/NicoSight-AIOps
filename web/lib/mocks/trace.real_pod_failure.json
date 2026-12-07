@@ -9,6 +9,8 @@
   "finished_at": "2026-12-06T15:18:46.281738Z",
   "duration_ms": 25498,
   "cost_usd": 0.002803,
+  "embedding_cost_usd": 1.112e-05,
+  "budget_usd": 1.0,
   "tokens": 34432,
   "llm_calls": 3,
   "tool_calls": 4,

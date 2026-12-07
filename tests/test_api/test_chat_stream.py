@@ -221,6 +221,18 @@ async def test_incident_context_is_preloaded_into_prompt_each_turn(client, monke
 
 
 @pytest.mark.asyncio
+async def test_incident_chat_anchors_telemetry_window(client, monkeypatch, as_sre, one_incident):
+    """G6-17 H: chat cạnh trang incident → prompt nói tool telemetry mặc định đọc cửa sổ incident; chat chung thì không."""
+    chat = ScriptedChat([{"answer": "ok"}, {"answer": "ok"}])
+    monkeypatch.setattr(routes, "agent", make_test_graph(chat))
+    await stream(client, {"message": "Golden signals?", "session_id": SCTX, "context": {"incident_id": one_incident}})
+    assert f"gắn với incident {one_incident}" in chat.calls[0][0]["content"]
+    assert routes.incident_window(one_incident)["incident_id"] == one_incident
+    await client.post("/api/v1/chat", json={"message": "Còn gì khác?", "session_id": SCTX})
+    assert "gắn với incident" not in chat.calls[-1][0]["content"]
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize(("context", "status"), [({"incident_id": "inc-khongco"}, 404),
                                                  ({"incident_id": "../etc"}, 422),
                                                  ({"incident_id": "inc-abc", "x": 1}, 422)])

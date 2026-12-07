@@ -54,7 +54,7 @@ from src.agents.tools.observability import ToolResult, refusal, render_tool_cata
 from src.agents.tools.rag import retrieve_for_prompt
 from src.evidence.grounding import check_grounding
 from src.models.rca import RunResult
-from src.services import tracing
+from src.services import agent_trace, tracing
 
 logger = logging.getLogger("itops.agents.react")
 
@@ -342,7 +342,10 @@ async def _run_one(ctx: InvestigationContext, call: ToolCall, round_no: int) -> 
                 content=f"LỖI THAM SỐ: arguments không phải object JSON: {call.raw_arguments[:200]}")
         else:
             res = await asyncio.to_thread(run_tool, ctx, call.name, call.arguments)
-        sp.update(output=res.to_trace(), level="DEFAULT" if res.ok else "WARNING",
+        # G6-17: kèm phần đầu nội dung tool (đúng chữ LLM đọc) để tab Quá trình chẩn đoán cho thấy tool trả gì; chỉ là
+        # output của span, không đổi `ctx.tool_trace` hay messages gửi LLM.
+        sp.update(output={**res.to_trace(), "content": agent_trace.clip(res.content or "", agent_trace.TOOL_CONTENT_CHARS)},
+                  level="DEFAULT" if res.ok else "WARNING",
                   **({} if res.ok else {"status_message": res.error}))
     return res
 
