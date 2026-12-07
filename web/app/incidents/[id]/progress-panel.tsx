@@ -60,7 +60,7 @@ import type { DetailTab } from "./detail-view";
 import { EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { firstRun, uncertainLean } from "./evidence-refs";
 import { useNow } from "./hooks";
-import { dryRunWhen, recheckReason, replicaChange, staleDiagnosis } from "./proposal-facts";
+import { dryRunWhen, podGoneHint, recheckReason, replicaChange, staleDiagnosis } from "./proposal-facts";
 import { reviewStatusOf } from "./postmortem";
 import {
   durationLabel,
@@ -426,7 +426,7 @@ function RootCause({ incident }: { incident: IncidentDetail }) {
   }
   const path = rca.propagation_path.length > 1 ? rca.propagation_path : null;
   return (
-    <div className="rounded-xl border bg-muted/40 p-4">
+    <div className="rounded-xl border bg-card p-4">
       <Label>Nguyên nhân gốc</Label>
       <p className="mt-1 text-lg leading-snug">
         <span className="font-semibold text-primary">{rca.root_cause}</span>
@@ -462,7 +462,7 @@ function ProposedFix({ incident, p }: { incident: IncidentDetail; p: Proposal | 
     return na ? <NoActionBox rca={incident.rca!} incidentId={incident.id} /> : null;
   }
   return (
-    <div className={cn("rounded-xl border p-4", ai && "border-warning/40")}>
+    <div className={cn("rounded-xl border bg-card p-4", ai && "border-warning/40")}>
       {ai ? (
         // G6-15: tách rõ AI kết luận gì và người làm gì thay.
         <div className="mb-3 rounded-lg bg-muted/60 p-2.5 text-sm">
@@ -503,12 +503,34 @@ function DecisionRow({ incident, p, onProposalChange, onTab }: { incident: Incid
 
 type RunStepState = "done" | "fail" | "running" | "waiting" | "skipped";
 
+/** Nút tròn của một bước thực thi (nhỏ hơn StepDot bên trái một bậc); đang chạy: chỉ viền màu chủ đạo + icon quay. */
 function RunIcon({ state }: { state: RunStepState }) {
-  if (state === "done") return <CircleCheckIcon className="size-4.5 shrink-0 text-primary" aria-label="đạt" />;
-  if (state === "fail") return <XIcon className="size-4.5 shrink-0 text-critical" aria-label="không đạt" />;
-  if (state === "running") return <LoaderCircleIcon className="size-4.5 shrink-0 animate-spin text-primary" aria-label="đang chạy" />;
-  if (state === "skipped") return <MinusIcon className="size-4.5 shrink-0 text-muted-foreground" aria-label="bỏ qua" />;
-  return <span className="size-4.5 shrink-0 rounded-full border-2 border-border" aria-label="chờ" />;
+  const base = "relative z-10 flex size-5 shrink-0 items-center justify-center rounded-full";
+  if (state === "done")
+    return (
+      <span className={cn(base, "bg-primary text-primary-foreground")} aria-label="đạt">
+        <CheckIcon className="size-3" strokeWidth={3} aria-hidden />
+      </span>
+    );
+  if (state === "fail")
+    return (
+      <span className={cn(base, "bg-critical text-critical-foreground")} aria-label="không đạt">
+        <XIcon className="size-3" strokeWidth={3} aria-hidden />
+      </span>
+    );
+  if (state === "running")
+    return (
+      <span className={cn(base, "border-2 border-primary bg-card text-primary")} aria-label="đang chạy">
+        <LoaderCircleIcon className="size-3 animate-spin motion-reduce:animate-none" strokeWidth={3} aria-hidden />
+      </span>
+    );
+  if (state === "skipped")
+    return (
+      <span className={cn(base, "bg-muted text-muted-foreground")} aria-label="bỏ qua">
+        <MinusIcon className="size-3" strokeWidth={3} aria-hidden />
+      </span>
+    );
+  return <span className={cn(base, "border-2 border-border bg-card")} aria-label="chờ" />;
 }
 
 /** Các bước sau khi duyệt, cùng nguồn với card Đề xuất (recheck, status, execution_output). */
@@ -529,12 +551,14 @@ function runSteps(p: Proposal): { label: string; state: RunStepState }[] {
 /** Executor chỉ chờ rollout xong / pod Ready (src/hitl/executor.py), không đo lại triệu chứng → nhãn nói đúng vậy. */
 const doneLabel = (p: Proposal) => (p.action === "delete_pod" ? "Pod đã tạo lại (Ready)" : "Rollout hoàn tất (pod Ready)");
 
-function RunBox({ p }: { p: Proposal }) {
+function RunBox({ p, onTab }: { p: Proposal; onTab?: OnTab }) {
+  const reason = recheckReason(p);
+  const hint = podGoneHint(p);
   const ok = p.status === "executed";
   const running = p.status === "executing";
   const took = durationLabel(p.decided_at, p.finished_at);
   return (
-    <div className={cn("rounded-xl border-2 p-4", ok || running ? "border-primary/50" : "border-critical/50")}>
+    <div className={cn("rounded-xl border-2 bg-card p-4", ok || running ? "border-primary/50" : "border-critical/50")}>
       <p className="font-semibold">Executor của NicoSight</p>
       <p className="font-mono text-xs text-muted-foreground">{describeAction(p)}</p>
       <span
@@ -551,11 +575,28 @@ function RunBox({ p }: { p: Proposal }) {
         {running ? "Đang chạy" : ok ? doneLabel(p) : p.status === "rolled_back" ? "Thất bại · đã hoàn tác" : "Dừng · chuyển người xử lý"}
         {took ? ` · ${took}` : ""}
       </span>
-      <ol className="mt-3 space-y-2">
-        {runSteps(p).map((s) => (
-          <li key={s.label} className="flex items-center gap-2.5 text-sm">
-            <RunIcon state={s.state} />
-            <span className={cn(s.state === "waiting" && "text-muted-foreground")}>{s.label}</span>
+      <ol className="mt-3">
+        {/* Nối thành thanh tiến trình như cột bên trái: đoạn nối sau bước đã đạt tô màu chủ đạo. */}
+        {runSteps(p).map((s, i, all) => (
+          <li key={s.label} className="relative flex gap-3 pb-3 last:pb-0">
+            <div className="relative flex w-5 flex-none justify-center pt-px">
+              {i < all.length - 1 ? (
+                <span
+                  className={cn("absolute top-5 -bottom-3 w-[2.5px] rounded-full", s.state === "done" ? "bg-primary" : "bg-border")}
+                  aria-hidden
+                />
+              ) : null}
+              <RunIcon state={s.state} />
+            </div>
+            {/* Bước đang chạy / đã chạy (đạt hoặc lỗi) đậm; chưa chạy hoặc bị bỏ qua thì mờ, chữ thường. */}
+            <span
+              className={cn(
+                "min-h-5 text-sm leading-5",
+                s.state === "waiting" || s.state === "skipped" ? "font-normal text-muted-foreground opacity-70" : "font-medium text-foreground",
+              )}
+            >
+              {s.label}
+            </span>
           </li>
         ))}
       </ol>
@@ -570,13 +611,17 @@ function RunBox({ p }: { p: Proposal }) {
       {ok ? (
         <p className="mt-2 text-xs text-muted-foreground">Chỉ xác nhận pod đã Ready; triệu chứng đã hết hay chưa xem ở dòng trước → sau.</p>
       ) : null}
-      {recheckReason(p) ? (
+      {reason ? (
         <p className="mt-3 rounded-lg bg-critical/10 p-2.5 text-xs text-critical">
           <span className="font-semibold">Vì sao dừng: </span>
-          {recheckReason(p)}
+          {reason}
         </p>
       ) : null}
-      {p.error ? <p className="mt-3 rounded-lg bg-critical/10 p-2.5 font-mono text-xs break-all text-critical">{p.error}</p> : null}
+      {hint ? <PodGoneHint hint={hint} onTab={onTab} /> : null}
+      {/* p.error = "Dry-run lại … thất bại: <lý do>": đã có ở "Vì sao dừng" thì không lặp. */}
+      {p.error && !(reason && p.error.endsWith(reason)) ? (
+        <p className="mt-3 rounded-lg bg-critical/10 p-2.5 font-mono text-xs break-all text-critical">{p.error}</p>
+      ) : null}
     </div>
   );
 }
@@ -597,7 +642,7 @@ function RecoveryRows({ ctx, ctxError }: { ctx: IncidentContext | null; ctxError
   return (
     <ul className="space-y-2">
       {rows.map((r) => (
-        <li key={r.label} className="rounded-xl border px-4 py-2.5 text-sm">
+        <li key={r.label} className="rounded-xl border bg-card px-4 py-2.5 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="flex items-center gap-1.5 text-muted-foreground">
               {r.label}
@@ -683,7 +728,7 @@ function Diagnosing({ incident }: { incident: IncidentDetail }) {
           : "Chẩn đoán không cho kết quả. SRE xem Ảnh hưởng và Vừa thay đổi gì ở tab Tổng quan bên dưới."}
       </p>
       {running ? (
-        <div className="space-y-2.5 rounded-xl border bg-muted/40 p-4" aria-hidden>
+        <div className="space-y-2.5 rounded-xl border bg-card p-4" aria-hidden>
           <Skeleton className="h-3 w-24" />
           <Skeleton className="h-5 w-3/4" />
           <Skeleton className="h-1.5 w-full" />
@@ -714,7 +759,7 @@ function Execution({
         <span className="font-semibold text-primary">{actionSentence(p)}</span>
         {p.approver ? <span className="text-muted-foreground"> · {p.approver} duyệt</span> : null}
       </p>
-      <RunBox p={p} />
+      <RunBox p={p} onTab={onTab} />
       <RecoveryRows ctx={ctx} ctxError={ctxError} />
       {resolved ? (
         <Banner tone="success" icon={CircleCheckIcon}>
@@ -776,11 +821,22 @@ function CurrentStage({ incident, ctx, ctxError, progress, onProposalChange, onT
   );
 }
 
-function CreateProposalLink({ onTab }: { onTab: OnTab }) {
+/** G6-17: đề xuất xoá pod dừng vì pod đã không còn: nói chuyện gì xảy ra và bước tiếp theo. */
+function PodGoneHint({ hint, onTab }: { hint: { title: string; next: string }; onTab?: OnTab }) {
+  return (
+    <div className="mt-3 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+      <p className="font-medium">{hint.title}</p>
+      <p className="text-muted-foreground">{hint.next}</p>
+      {onTab ? <CreateProposalLink onTab={onTab} label="Tạo đề xuất mới" /> : null}
+    </div>
+  );
+}
+
+function CreateProposalLink({ onTab, label = "Tự tạo đề xuất" }: { onTab: OnTab; label?: string }) {
   return (
     <Button variant="outline" onClick={() => onTab("proposals")}>
       <WrenchIcon aria-hidden />
-      Tự tạo đề xuất
+      {label}
     </Button>
   );
 }
@@ -815,7 +871,7 @@ function DetectDetail({ incident, onTab }: { incident: IncidentDetail; onTab: On
           ? `NicoSight gom ${n} alert có cùng nguyên nhân (gần nhau về thời gian, các service gọi nhau) thành 1 incident, nên chỉ cần xử lý một lần.`
           : "Incident mở từ 1 alert."}
       </p>
-      <ul className="divide-y rounded-xl border">
+      <ul className="divide-y rounded-xl border bg-card">
         {alerts.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
             <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(a.starts_at)}>
@@ -854,7 +910,7 @@ function DiagnoseDetail({ incident, onTab }: { incident: IncidentDetail; onTab: 
   return (
     <>
       <RootCause incident={incident} />
-      <dl className="rounded-xl border px-4">
+      <dl className="rounded-xl border bg-card px-4">
         <Fact label="Nghi phạm đã xét">{rca.top5.length} service</Fact>
         <Fact label="Đã loại có lý do">{rca.ruled_out.length} service</Fact>
         <Fact label="Bằng chứng">{rca.evidence.length}</Fact>
@@ -949,7 +1005,7 @@ function ProposeDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
   return (
     <>
       <ProposedFix incident={incident} p={p} />
-      <dl className="rounded-xl border px-4">
+      <dl className="rounded-xl border bg-card px-4">
         <Fact label="Tạo bởi">
           {p.created_by === "agent"
             ? "NicoSight (từ kết luận chẩn đoán)"
@@ -1006,7 +1062,7 @@ function ApproveDetail({ incident, p, onProposalChange, onTab }: { incident: Inc
       <p className="text-base">
         <span className="font-semibold text-primary">{actionSentence(p)}</span>
       </p>
-      <dl className="rounded-xl border px-4">
+      <dl className="rounded-xl border bg-card px-4">
         <Fact label="Gửi duyệt">{p.requester ? `${p.requester} · ${formatDateTime(p.submitted_at)}` : "Chưa gửi"}</Fact>
         <Fact label="Người duyệt">
           {p.approver ? `${p.approver} · ${formatDateTime(p.decided_at)}` : p.status === "pending" ? "Đang chờ Team Lead" : "—"}
@@ -1077,7 +1133,7 @@ function ReviewDetail({ incident, step, onTab }: { incident: IncidentDetail; ste
         Team Lead mở lại được.
       </p>
       {events.length ? (
-        <ul className="divide-y rounded-xl border">
+        <ul className="divide-y rounded-xl border bg-card">
           {events.map((e, i) => (
             <li key={`${e.at}-${i}`} className="flex gap-3 px-4 py-2.5 text-sm">
               <span className="w-12 shrink-0 text-xs text-muted-foreground tabular-nums" title={dateTimeTitle(e.at)}>
@@ -1126,7 +1182,10 @@ function StageCard({
   const homeLabel = props.progress.focus ? "Bước hiện tại" : "Kết quả";
   return (
     // G5-36: không bọc card, nội dung nằm thẳng trên nền trang; mép trên tiêu đề thẳng mép trên card Tiến trình.
-    <section aria-label={`${step.label}${isHome ? ` (${homeLabel.toLowerCase()})` : ""}`} aria-live="polite" className="min-w-0 space-y-4">
+    <section aria-label={`${step.label}${isHome ? ` (${homeLabel.toLowerCase()})` : ""}`} aria-live="polite"
+      // Nút viền (outline) trong cột nội dung, kể cả nút của card Đề xuất dùng chung: nền theo card thay vì màu trang.
+      className="min-w-0 space-y-4 [&_[data-slot=button].bg-background]:bg-card"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xl leading-8 font-semibold tracking-tight">
           {step.label}

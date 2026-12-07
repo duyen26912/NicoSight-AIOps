@@ -463,7 +463,8 @@
         "ok": true,
         "output": "deployment.apps/paymentservice restarted (server dry run)",
         "at": "2026-11-20T02:01:48Z",
-        "phase": "create"
+        "phase": "create",
+        "code": null
       },
       "rollback": "Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
       "blast_radius": {

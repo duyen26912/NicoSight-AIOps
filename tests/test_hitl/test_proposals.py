@@ -360,3 +360,15 @@ def test_create_keeps_basis_evidence_and_diagnosis_time(env):
     p = env.svc.create("inc-1", RESTART, "agent", None, rationale="r", evidence_ids=["m-2", "l-1", "m-2"],
                        diagnosed_at=at)
     assert p.evidence_ids == ["m-2", "l-1"] and p.diagnosed_at == at
+
+
+def test_delete_pod_recheck_when_pod_gone_escalates_with_code_g6_17(env):
+    """G6-17: pod chốt lúc tạo đã bị thay trước khi duyệt → escalated, dry_run.code = pod_gone, lý do nói pod hiện có."""
+    p = env.pending(ProposalCreate(action="delete_pod", target="paymentservice"))
+    assert p.pod == "paymentservice-fake-0"
+    env.ex.select_pod = lambda target: f"{target}-fake-1"  # Deployment đã tạo pod mới
+    out = env.svc.approve(p.id, "lead1", "lead")
+    assert out.status == "escalated" and out.recheck.dry_run == "fail"
+    assert out.dry_run.code == "pod_gone" and out.dry_run.phase == "recheck"
+    assert "Pod hiện có: paymentservice-fake-1" in out.recheck.reason
+    assert all(c[0] != "execute" for c in env.ex.calls)

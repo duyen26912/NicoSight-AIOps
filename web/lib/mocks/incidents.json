@@ -339,6 +339,45 @@
     "review_status": "in_review"
   },
   {
+    "id": "inc-3c4d5e6f70",
+    "status": "failed",
+    "severity": "warning",
+    "services": [
+      "cartservice"
+    ],
+    "root_cause": "cartservice",
+    "confidence": "medium",
+    "alert_ids": [
+      "al_8"
+    ],
+    "opened_at": "2026-11-20T00:01:00Z",
+    "last_alert_at": "2026-11-20T00:01:00Z",
+    "resolved_at": null,
+    "commander": null,
+    "commander_since": null,
+    "timeline": [
+      {
+        "at": "2026-11-20T00:01:00Z",
+        "kind": "incident_opened",
+        "message": "Mở incident từ alertmanager: PodRestarting",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-20T00:06:00Z",
+        "kind": "proposal_submitted",
+        "message": "sre1 gửi duyệt p_5e6f7a8b",
+        "alert_id": null
+      },
+      {
+        "at": "2026-11-20T00:16:00Z",
+        "kind": "execution_finished",
+        "message": "Không thực thi p_5e6f7a8b: dry-run lại thất bại, cần người xử lý",
+        "alert_id": null
+      }
+    ],
+    "review_status": "pending"
+  },
+  {
     "id": "inc-0a1b2c3d4e",
     "status": "expired",
     "severity": "warning",

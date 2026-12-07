@@ -82,6 +82,9 @@ def utcnow() -> datetime:
 DryRunPhase = Literal["create", "recheck"]
 
 
+DryRunErrorCode = Literal["pod_gone", "pod_replaced"]
+
+
 class DryRunResult(BaseModel):
     """Kết quả `--dry-run=server` (patch với dryRun=All)."""
 
@@ -90,6 +93,11 @@ class DryRunResult(BaseModel):
     # G6-17: người duyệt cần biết kết quả này của lúc nào (lúc tạo đề xuất hay lần kiểm lại ngay trước khi chạy).
     at: datetime | None = Field(default=None, description="Lúc chạy dry-run; null = đề xuất tạo trước G6-17")
     phase: DryRunPhase | None = Field(default=None, description="create = lúc tạo đề xuất; recheck = lúc duyệt")
+    code: DryRunErrorCode | None = Field(
+        default=None,
+        description="Lỗi đã biết (do code gán, không lấy từ chữ): pod_gone = pod đã chốt không còn trong Deployment; "
+        "pod_replaced = trùng tên nhưng UID khác. UI dùng để gợi ý bước tiếp (tạo đề xuất mới chọn pod hiện tại)",
+    )
 
 
 class Recheck(BaseModel):

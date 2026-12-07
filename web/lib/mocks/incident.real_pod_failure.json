@@ -642,7 +642,8 @@
         "ok": true,
         "output": "deployment.apps/recommendationservice restarted (server dry run)",
         "at": null,
-        "phase": null
+        "phase": null,
+        "code": null
       },
       "rollback": "Không cần hoàn tác: restart không đổi spec của recommendationservice. Theo dõi rollout tối đa 3 phút; pod mới không ready thì chuyển cho người xử lý (escalate).",
       "blast_radius": {

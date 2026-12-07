@@ -25,6 +25,7 @@ import expired from "./incident.expired.json";
 import noAction from "./incident.no_action.json";
 import resolved from "./incident.resolved.json";
 import uncertain from "./incident.uncertain.json";
+import podGone from "./incident.pod_gone.json";
 import realPodFailure from "./incident.real_pod_failure.json";
 import incidents from "./incidents.json";
 import knowledgeRejections from "./knowledge.rejections.json";
@@ -44,7 +45,7 @@ import traceEmpty from "./trace.empty.json";
 import traceRealPodFailure from "./trace.real_pod_failure.json";
 
 // G6-17: realPodFailure = inc-016e3985a6, dữ liệu thật của testing (06/12) để review chất lượng evidence.
-const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved, expired, realPodFailure] as unknown as IncidentDetail[];
+const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved, expired, realPodFailure, podGone] as unknown as IncidentDetail[];
 
 export const mocks = {
   incidents: incidents as unknown as IncidentListItem[], // kèm review_status (G6-9)

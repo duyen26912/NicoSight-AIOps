@@ -67,7 +67,7 @@ import { SectionTitle } from "./evidence-cards";
 import { useLoginRedirect, useNow } from "./hooks";
 import { preChecks, type CheckState } from "./prechecks";
 import { EvidenceRefs } from "./evidence-ref";
-import { CHECK_OUTCOME_LABEL, dryRunWhen, recheckReason, replicaChange, staleDiagnosis, undoCommandNote } from "./proposal-facts";
+import { CHECK_OUTCOME_LABEL, dryRunWhen, podGoneHint, recheckReason, replicaChange, staleDiagnosis, undoCommandNote } from "./proposal-facts";
 import { mainProposal, primaryProposals } from "./proposal-select";
 import { NoActionBox } from "./rca-panel";
 
@@ -221,6 +221,7 @@ function ExecutionSteps({ p }: { p: Proposal }) {
   const check = (v: CheckOutcome | undefined): StepState =>
     v === "pass" ? "done" : v === "fail" ? "fail" : v === "not_run" ? "skipped" : p.status === "executing" ? "running" : "waiting";
   const reason = recheckReason(p);
+  const hint = podGoneHint(p);
 
   const execState: StepState =
     p.status === "executing"
@@ -259,7 +260,14 @@ function ExecutionSteps({ p }: { p: Proposal }) {
         {steps.map((s, i) => (
           <li key={s.label} className="flex items-center gap-2.5 px-3 py-1.5 text-sm">
             <span className="w-4 text-xs text-muted-foreground tabular-nums">{i + 1}.</span>
-            <span className="flex-1">{s.label}</span>
+            <span
+              className={cn(
+                "flex-1",
+                s.state === "waiting" || s.state === "skipped" ? "font-normal text-muted-foreground opacity-70" : "font-medium text-foreground",
+              )}
+            >
+              {s.label}
+            </span>
             {s.note ? <span className="text-xs text-muted-foreground">{s.note}</span> : null}
             <StepIcon state={s.state} />
           </li>
@@ -271,10 +279,16 @@ function ExecutionSteps({ p }: { p: Proposal }) {
           {reason}
         </p>
       ) : null}
+      {hint ? (
+        <div className="space-y-1 rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+          <p className="font-medium">{hint.title}</p>
+          <p className="text-muted-foreground">{hint.next} Tạo ở mục &quot;Tạo đề xuất&quot; bên dưới.</p>
+        </div>
+      ) : null}
       {p.execution_output ? (
         <pre className="max-h-32 overflow-auto rounded-lg bg-muted p-2.5 font-mono text-xs whitespace-pre-wrap">{p.execution_output}</pre>
       ) : null}
-      {p.error ? (
+      {p.error && !(reason && p.error.endsWith(reason)) ? (
         <pre className="max-h-32 overflow-auto rounded-lg bg-critical/10 p-2.5 font-mono text-xs whitespace-pre-wrap text-critical">
           {p.error}
         </pre>

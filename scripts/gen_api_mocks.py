@@ -18,6 +18,7 @@ from urllib.parse import quote
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from src.hitl.executor import pod_gone_message  # noqa: E402
 from src.models.agent_trace import AgentStep, AgentTrace  # noqa: E402
 from src.models.audit import GENESIS_HASH, AuditLog, AuditRecord, record_hash  # noqa: E402
 from src.models.auth import DemoLoginInfo, TurnstileInfo, User  # noqa: E402
@@ -364,6 +365,52 @@ def incident_resolved() -> IncidentDetail:
     )
 
 
+# ---------------- G6-17: đề xuất xoá pod dừng vì pod đã bị thay trước khi duyệt ----------------
+def incident_pod_gone() -> IncidentDetail:
+    inc_id = "inc-3c4d5e6f70"
+    old_pod, new_pod = "cartservice-5f7b9c8d6-q8x2m", "cartservice-5f7b9c8d6-tz4kp"
+    ev = [
+        Evidence(id="m-1", source="metrics", service="cartservice", observed_at=t(-118),
+                 text="cartservice restarts: nền 0 → gần đây 3, đỉnh 3 lúc 00:03:00 [bất thường]",
+                 ref={"tool": "metrics.resources", "signal": "restarts"}),
+        Evidence(id="l-1", source="logs", service="cartservice", observed_at=t(-118.5),
+                 text=f"Pod {old_pod}: ready=KHÔNG, đang CrashLoopBackOff, container kết thúc lúc 00:01:30, lý do Error",
+                 ref={"tool": "k8s.pods", "pod": old_pod,
+                      "snapshot": {"phase": "Running", "ready": False, "restarts": 3, "waiting_reason": "CrashLoopBackOff",
+                                   "last_terminated_reason": "Error", "last_terminated_at": t(-118.5).isoformat(),
+                                   "created_at": t(-60 * 24).isoformat(), "started_at": t(-118).isoformat()}}),
+    ]
+    rca = RCAResult(
+        incident_id=inc_id, mode="live", root_cause="cartservice", fault_type="pod_failure", confidence="medium",
+        top5=suspects(("cartservice", 0.81), ("frontend", 0.3)), ranking=["cartservice", "frontend"], evidence=ev,
+        propagation_path=["cartservice", "frontend"],
+        summary=f"Một pod cartservice crash lặp lại [l-1, m-1]; xoá pod {old_pod} để Deployment tạo pod mới.",
+        cost_usd=0.004, elapsed_s=48.0, model="gpt-6-luna", started_at=t(-117), finished_at=t(-116),
+    )
+    reason = pod_gone_message(old_pod, "cartservice", [new_pod])
+    proposal = Proposal(
+        id="p_5e6f7a8b", incident_id=inc_id, action="delete_pod", target="cartservice", pod=old_pod, status="escalated",
+        created_by="agent", rationale="Pod crash lặp lại, các pod khác của Deployment bình thường",
+        evidence_ids=["l-1", "m-1"], diagnosed_at=t(-116),
+        dry_run=DryRunResult(ok=False, output=reason, at=t(-104), phase="recheck", code="pod_gone"),
+        rollback="Không cần: Deployment tự tạo pod thay thế",
+        requester="sre1", approver="lead1", comment="OK, xoá pod lỗi",
+        recheck=Recheck(policy="pass", dry_run="fail", reason=reason),
+        error=f"Dry-run lại trước khi chạy thất bại: {reason}",
+        created_at=t(-115), submitted_at=t(-114), expires_at=t(-99), decided_at=t(-104), finished_at=t(-104),
+    )
+    alerts = [alert("8", "PodRestarting", "cartservice", "warning", "availability", -119, inc_id)]
+    return IncidentDetail(
+        id=inc_id, status="failed", severity="warning", services=["cartservice"], root_cause="cartservice",
+        confidence="medium", alert_ids=["al_8"], opened_at=t(-119), last_alert_at=t(-119),
+        timeline=[TimelineEvent(at=t(-119), kind="incident_opened", message="Mở incident từ alertmanager: PodRestarting"),
+                  TimelineEvent(at=t(-114), kind="proposal_submitted", message="sre1 gửi duyệt p_5e6f7a8b"),
+                  TimelineEvent(at=t(-104), kind="execution_finished",
+                                message="Không thực thi p_5e6f7a8b: dry-run lại thất bại, cần người xử lý")],
+        alerts=alerts, rca=rca, proposals=[proposal],
+    )
+
+
 RETURN_REASON = "Phần nguyên nhân gốc còn trống, bổ sung bằng chứng từ log frontend trước khi đóng"
 
 
@@ -691,6 +738,7 @@ def build() -> dict[str, object]:
         "incident.resolved": incident_resolved(),
         "incident.expired": incident_expired(),
         "incident.real_pod_failure": incident_real(),  # G6-17: inc-016e3985a6 (dữ liệu thật của testing)
+        "incident.pod_gone": incident_pod_gone(),  # G6-17: xoá pod dừng vì pod đã bị thay trước khi duyệt
     }
     for d in details.values():  # G6-9: incident chưa có post-mortem → not_ended / pending (tính như backend)
         if d.review_status is None:

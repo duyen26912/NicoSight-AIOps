@@ -298,7 +298,9 @@ export interface DryRunResult {
   output: string;
   at?: string | null; // null = đề xuất tạo trước G6-17
   phase?: DryRunPhase | null;
+  code?: DryRunErrorCode | null; // G6-17: lỗi đã biết, UI gợi ý bước tiếp
 }
+export type DryRunErrorCode = "pod_gone" | "pod_replaced";
 export type CheckOutcome = "pass" | "fail" | "not_run";
 export interface Recheck {
   policy: CheckOutcome;

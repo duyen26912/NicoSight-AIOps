@@ -48,3 +48,20 @@ export function undoCommandNote(p: Proposal): string | null {
   if (p.action !== "rollout_undo") return null;
   return `Lệnh gần đúng. Hệ thống chạy JSON patch có kiểm revision ${p.from_revision ?? "?"} (đã có thay đổi khác thì từ chối), không phải kubectl rollout undo.`;
 }
+
+/**
+ * G6-17: đề xuất xoá pod dừng vì pod đã chốt không còn (Deployment đã tạo pod khác). Gợi ý bước tiếp; null nếu không phải
+ * trường hợp này. Dựa vào `dry_run.code` do backend gán, không đoán theo chữ.
+ */
+export function podGoneHint(p: Proposal): { title: string; next: string } | null {
+  if (p.status !== "escalated" || p.action !== "delete_pod") return null;
+  const code = p.dry_run?.code;
+  if (code !== "pod_gone" && code !== "pod_replaced") return null;
+  return {
+    title:
+      code === "pod_gone"
+        ? `Pod ${p.pod ?? "đã chọn"} không còn: Deployment đã xoá / thay pod này trước khi kịp chạy.`
+        : `Pod ${p.pod ?? "đã chọn"} đã bị thay bằng pod mới trùng tên.`,
+    next: "Không có gì bị xoá. Pod mới thường đã chạy lại sạch: xem triệu chứng (dòng trước → sau, alert) còn không; nếu còn, tạo đề xuất mới, hệ thống sẽ chọn pod hiện tại.",
+  };
+}

@@ -192,7 +192,8 @@
         "ok": true,
         "output": "deployment.apps/productcatalogservice scaled (server dry run)",
         "at": "2026-11-20T02:32:00Z",
-        "phase": "create"
+        "phase": "create",
+        "code": null
       },
       "rollback": "Scale productcatalogservice về 1 replica",
       "blast_radius": null,

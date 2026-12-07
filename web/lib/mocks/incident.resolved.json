@@ -158,7 +158,8 @@
         "ok": true,
         "output": "deployment.apps/cartservice restarted (server dry run)",
         "at": "2026-11-20T01:06:00Z",
-        "phase": "recheck"
+        "phase": "recheck",
+        "code": null
       },
       "rollback": "Không cần: restart không đổi spec; theo dõi rollout, lỗi thì escalate",
       "blast_radius": null,

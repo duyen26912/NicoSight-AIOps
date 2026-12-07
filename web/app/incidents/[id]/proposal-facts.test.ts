@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Proposal, RCAResult } from "@/lib/types";
 
-import { computedWhen, dryRunWhen, recheckReason, replicaChange, staleDiagnosis, undoCommandNote } from "./proposal-facts";
+import { computedWhen, dryRunWhen, podGoneHint, recheckReason, replicaChange, staleDiagnosis, undoCommandNote } from "./proposal-facts";
 
 const base = {
   id: "p_1",
@@ -75,5 +75,21 @@ describe("undoCommandNote", () => {
   it("chỉ với rollout_undo", () => {
     expect(undoCommandNote(base)).toBeNull();
     expect(undoCommandNote({ ...base, action: "rollout_undo", from_revision: 5, revision: 4 })).toContain("revision 5");
+  });
+});
+
+describe("podGoneHint (G6-17)", () => {
+  const gone = {
+    ...base,
+    action: "delete_pod",
+    pod: "cart-0",
+    status: "escalated",
+    dry_run: { ok: false, output: "x", code: "pod_gone" },
+  } as unknown as Proposal;
+  it("chỉ khi xoá pod bị dừng vì pod không còn / bị thay", () => {
+    expect(podGoneHint(gone)?.title).toContain("cart-0");
+    expect(podGoneHint({ ...gone, dry_run: { ok: false, output: "x", code: "pod_replaced" } })?.title).toContain("thay");
+    expect(podGoneHint({ ...gone, status: "executed" })).toBeNull();
+    expect(podGoneHint({ ...gone, dry_run: { ok: false, output: "403" } })).toBeNull();
   });
 });
