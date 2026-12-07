@@ -8,7 +8,8 @@
 // "Về bước hiện tại" quay lại. Tiến trình đổi (WebSocket) thì tự quay về bước hiện tại để không bỏ lỡ việc cần làm.
 // Ô hỏi nhanh (QuickAsk, trang đặt dính đáy màn hình): gửi câu hỏi vào khung Trợ lý AI bên phải (cùng phiên chat của incident).
 // Chi tiết kỹ thuật (lệnh, dry-run, top-5, bằng chứng…) vẫn ở các tab bên dưới. Dữ liệu: progress.ts (thuần, có test).
-// Nút Duyệt / Gửi duyệt là ProposalButtons của card Đề xuất (cùng hộp thoại, cùng API; backend vẫn chặn sai vai trò).
+// Nút Duyệt / Gửi duyệt là ProposalButtons của card Đề xuất (cùng hộp thoại, cùng API); chỉ hiện cho vai trò được làm,
+// vai trò khác thấy ProposalRoleNote ("Đã gửi duyệt · chờ Team Lead"...). Backend vẫn chặn sai vai trò.
 // Màu: màu chủ đạo (primary, đổi ở Cài đặt) cho tiến trình / nhấn mạnh; success / warning / critical chỉ cho trạng thái.
 // G6-17: id bằng chứng trong kết luận bấm được; hiện dry_run.output, phạm vi ảnh hưởng đủ cơ sở ở bước Duyệt,
 // execution_output + giờ xong của Executor, no_action đủ lý do / bước / nguồn, Không chắc kèm summary + Langfuse, lỗi
@@ -53,6 +54,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ApiError } from "@/lib/api";
 import type { CheckOutcome, IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
+import { useAuth } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 
 import { BlastRadiusView } from "./blast-radius";
@@ -77,7 +79,8 @@ import {
   type ProgressStepKey,
   type ProgressStepState,
 } from "./progress";
-import { ActionError, ProposalButtons, useProposalAction } from "./proposal-panel";
+import { ActionError, ProposalButtons, ProposalRoleNote, useProposalAction } from "./proposal-panel";
+import { canCreateProposal } from "./role-actions";
 import { tidyNumbers } from "./readable";
 import { ImpactLinks } from "./source-links";
 import { formatDuration } from "./trace";
@@ -489,6 +492,7 @@ function DecisionRow({ incident, p, onProposalChange, onTab }: { incident: Incid
   const action = useProposalAction(onProposalChange);
   return (
     <div className="space-y-3">
+      {p ? <ProposalRoleNote p={p} incident={incident} /> : null}
       <div className="grid gap-2 sm:auto-cols-fr sm:grid-flow-col [&>button]:w-full">
         {p ? <ProposalButtons p={p} incident={incident} action={action} /> : null}
         <Button variant="outline" size="lg" className="px-3" onClick={() => onTab("evidence")}>
@@ -833,7 +837,10 @@ function PodGoneHint({ hint, onTab }: { hint: { title: string; next: string }; o
   );
 }
 
+/** Chỉ SRE tạo được đề xuất (backend ROLE_FORBIDDEN với vai trò khác) → Team Lead không thấy nút. */
 function CreateProposalLink({ onTab, label = "Tự tạo đề xuất" }: { onTab: OnTab; label?: string }) {
+  const { user } = useAuth();
+  if (!canCreateProposal(user)) return null;
   return (
     <Button variant="outline" onClick={() => onTab("proposals")}>
       <WrenchIcon aria-hidden />

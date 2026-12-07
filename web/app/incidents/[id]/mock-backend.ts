@@ -50,6 +50,16 @@ for (const inc of mocks.incidents) {
   const detail = mocks.incidentById[inc.id];
   store.set(inc.id, structuredClone(detail ?? { ...inc, alerts: [], rca: null, proposals: [] }));
 }
+// File mock ghi giờ cố định (11/2026) nên đề xuất chờ duyệt hết hạn ngay lần đọc đầu: dời về "vừa gửi 2 phút trước"
+// để mock xem được màn chờ duyệt (đếm ngược, "Đã gửi duyệt · chờ Team Lead").
+for (const inc of store.values()) {
+  for (const p of inc.proposals) {
+    if (p.status !== "pending") continue;
+    const sent = Date.now() - 2 * 60_000;
+    p.submitted_at = new Date(sent).toISOString();
+    p.expires_at = new Date(sent + 15 * 60_000).toISOString();
+  }
+}
 
 let actor: User | null = null;
 /** Màn chi tiết gọi khi user đổi: mock kiểm vai trò / SoD theo user này (như cookie session ở backend thật). */

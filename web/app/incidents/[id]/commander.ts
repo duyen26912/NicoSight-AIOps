@@ -1,5 +1,5 @@
 // Incident Commander (G5-21): ai được nhận / chuyển IC, gợi ý khi gửi duyệt. Chỉ để HIỂN THỊ — luật thật ở backend
-// (src/hitl/policy.py); bấm vẫn gửi lên backend để kiểm tra và ghi audit.
+// (src/hitl/policy.py); backend vẫn chặn và ghi audit nếu gọi sai.
 import type { Incident, User } from "@/lib/types";
 
 /** Tài khoản SRE cố định (src/services/auth.py ACCOUNTS): người nhận khi chuyển IC. */
@@ -24,23 +24,4 @@ export function commanderView(incident: Pick<Incident, "commander">, user: Pick<
     isMe,
     targets: SRE_ACCOUNTS.filter((u) => u !== incident.commander),
   };
-}
-
-/**
- * Gợi ý dưới nút Gửi duyệt: chỉ IC gửi duyệt; chưa có IC thì người gửi thành IC. Không áp dụng cho Team Lead
- * (đã có gợi ý "Chỉ SRE gửi duyệt").
- */
-export function submitCommanderHint(
-  incident: Pick<Incident, "commander">,
-  user: Pick<User, "username" | "role"> | null,
-): { blocked: boolean; text: string } | null {
-  if (user?.role !== "sre") return null;
-  if (!incident.commander) return { blocked: false, text: "Gửi duyệt sẽ nhận bạn làm Incident Commander của incident này." };
-  if (incident.commander !== user.username) {
-    return {
-      blocked: true,
-      text: `Chỉ Incident Commander (${incident.commander}) được gửi duyệt; bấm vẫn gửi lên backend để kiểm tra.`,
-    };
-  }
-  return null;
 }
