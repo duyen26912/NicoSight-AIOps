@@ -4,6 +4,14 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Lịch sử trợ lý AI lưu lâu dài trong Postgres, gắn với tài khoản: agent nhớ ngữ cảnh cuộc cũ cả sau khi deploy lại; API `GET /chat/sessions`, `GET` / `DELETE /chat/sessions/{id}` (chỉ cuộc của mình) cho dashboard (G6-12).
+
+### An toàn
+
+- Không nối tiếp được cuộc chat của người khác: `session_id` không phải của mình hoặc đã xoá → 404, không gọi model (G6-12).
+
 ## [v2.11.0] – 07/12/2026
 
 ### Thêm

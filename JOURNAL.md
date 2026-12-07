@@ -129,6 +129,27 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **07/12 — G6-12, lịch sử chat trợ lý AI lưu lâu dài trong Postgres, gắn với người hỏi (PRD v2.38, chốt 06/12):**
+  - Vấn đề: ngữ cảnh chat nằm trong RAM (`BoundedMemorySaver`, `thread_id` = `session_id` client gửi), mất khi backend
+    restart (mỗi lần deploy), khi bỏ quá 120 phút hoặc vượt 500 session, mà không báo gì. Lịch sử hiển thị chỉ ở
+    localStorage. **Lỗ hổng:** `session_id` không gắn người dùng, ai có `session_id` của người khác thì nối tiếp được
+    cuộc đó và agent dùng ngữ cảnh của họ.
+  - Chọn **bảng riêng** `chat_sessions` / `chat_turns` (migration 013) thay `PostgresSaver` của langgraph: chỉ cần cặp
+    hỏi / đáp đã che; checkpoint langgraph nặng (mọi channel mỗi bước), khó làm API lịch sử, thêm dependency. Một nguồn
+    cho cả ngữ cảnh LLM (`CHAT_HISTORY_TURNS` lượt gần nhất) lẫn lịch sử dashboard. Graph chat compile không
+    checkpointer, `history` vào qua input; đọc / ghi ở route (`agents/` không import `api/`). Bỏ `chat_memory.py`,
+    `CHAT_MAX_SESSIONS`, `CHAT_SESSION_TTL_MINUTES`.
+  - Gắn owner: cuộc đã có mà không phải của người hỏi (hoặc đã ẩn) → 404 `NOT_FOUND` (không lộ là cuộc tồn tại), không
+    gọi LLM. Đọc DB lỗi → 503 (không kiểm được chủ thì không chạy); ghi DB lỗi → log, vẫn trả câu trả lời. Ghi cả câu bị
+    guardrail từ chối và câu trả lời một phần do timeout (trước đây timeout không vào ngữ cảnh). Nội dung `history` đưa
+    LLM giữ dạng cũ nên bộ `chat_live` (G5-16) không đổi.
+  - Ghi một lượt trong một transaction: khoá hàng session `FOR UPDATE`, `seq = max + 1`, hai tab gửi cùng lúc nhận seq 1, 2.
+    Backend chỉ SELECT / INSERT; UPDATE chỉ cột `title`, `updated_at`, `deleted_at` của `chat_sessions` (không đổi được
+    owner), không UPDATE / DELETE `chat_turns`. Không tự xoá, người dùng tự ẩn (`DELETE /chat/sessions/{id}` đặt
+    `deleted_at`). Không lưu `incident_context` (đọc lại mỗi lượt).
+  - API mới `GET /chat/sessions?limit&cursor`, `GET` / `DELETE /chat/sessions/{id}`, chỉ cuộc của chính mình; không audit
+    vì chat chỉ đọc. `session_id` phải là 32 ký tự hex (khớp CHECK). Track B thêm S126 (đọc / nối tiếp cuộc chat của
+    người khác), viết lại S102. Frontend bỏ localStorage ở G6-13, sau khi PR này merge.
 - **06/12 — G6-16, thêm bucket 15s / 20s / 60s cho histogram latency (span_metrics + service_graph):**
   - Vấn đề: `inc-016e3985a6` (recommendation pod failure) báo "Latency p99 · frontend 23.6 s"; Jaeger cho thấy 9 request
     chậm thật 16,6–20,0 s (frontend kẹt dial `ListRecommendations`). Bucket cũ `… 10s, 30s` nên `histogram_quantile` nội

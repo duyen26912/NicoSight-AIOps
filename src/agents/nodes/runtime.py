@@ -1,6 +1,6 @@
 """Phần dùng chung của các node agent chat (G5-06): model, cấu hình, context tool của từng lượt, prompt.
 
-Không đặt trong state: `ChatContext` giữ client datasource / kho tri thức, không serialize được vào checkpointer.
+Không đặt trong state: `ChatContext` giữ client datasource / kho tri thức, không serialize được.
 Mỗi lượt có một context riêng (khoá `turn_id`), node `finalize` bỏ đi khi xong.
 """
 
