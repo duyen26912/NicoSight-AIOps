@@ -2,7 +2,7 @@
 // Dùng để dựng UI khi backend chưa có endpoint (đang trả 501), vd. bật bằng NEXT_PUBLIC_USE_MOCKS=1.
 import type {
   AgentTrace, AuditLog, ChaosScenario, DemoLoginInfo, EvalSummary, TurnstileInfo, ChaosStatus, FinOpsSummary, IncidentContext, IncidentDetail, IncidentListItem, User, ApiErrorBody,
-  ErrorCode,
+  ErrorCode, ChatSessionSummary, ChatSessionDetail,
   KnowledgeSummary, PostMortem, PostMortemMemoryPage, RejectionPage, RunbookDetail, RunbookSummary,
 } from "../types";
 
@@ -15,6 +15,8 @@ import audit from "./audit.json";
 import chaosScenarios from "./chaos.scenarios.json";
 import chaosStatus from "./chaos.status.json";
 import contextAwaitingApproval from "./context.awaiting_approval.json";
+import chatSessions from "./chat.sessions.json";
+import chatSessionDetail from "./chat.session.detail.json";
 import errors from "./errors.json";
 import evalSummary from "./eval.summary.json";
 import finopsSummary from "./finops.summary.json";
@@ -43,6 +45,8 @@ import traceEmpty from "./trace.empty.json";
 const details = [awaitingApproval, draftProposal, uncertain, noAction, resolved, expired] as unknown as IncidentDetail[];
 
 export const mocks = {
+  /** GET /chat/sessions và GET /chat/sessions/{id} (G6-12): ví dụ contract; chế độ mock chat mặc định không có lịch sử. */
+  chatHistory: { sessions: chatSessions as unknown as ChatSessionSummary[], detail: chatSessionDetail as unknown as ChatSessionDetail },
   incidents: incidents as unknown as IncidentListItem[], // kèm review_status (G6-9)
   /** Chi tiết theo id: awaiting_approval (proposal pending), draft_proposal, uncertain, no_action (G5-20), resolved. */
   incidentById: Object.fromEntries(details.map((d) => [d.id, d])) as Record<string, IncidentDetail>,

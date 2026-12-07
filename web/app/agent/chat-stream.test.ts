@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api";
 import type { ChatResponse, ChatStreamEvent, ChatToolCall } from "@/lib/types";
 
-import { parseConversations, toConversation, upsertConversation } from "./chat-history";
+import { conversationFromDetail } from "./chat-history";
 import {
   failStream,
   initialStreamState,
@@ -218,15 +218,12 @@ describe("mockChatStream", () => {
   });
 });
 
-describe("history keeps finished, stopped and failed messages", () => {
-  it("round-trips a stopped message and an error message with the tools received so far", () => {
-    const at = "2026-12-02T09:00:00.000Z";
-    const conv = toConversation("s1", [
-      { role: "user", text: "hỏi", at },
-      { role: "agent", text: "Đã dừng: agent chưa trả lời xong.", at, toolCalls: [tool] },
-      { role: "error", text: "Agent gặp lỗi (LLM_FAILED): x", at, toolCalls: [tool] },
-    ]);
-    const back = parseConversations(JSON.stringify(upsertConversation([], conv)));
-    expect(back[0].messages.map((m) => m.toolCalls?.length ?? 0)).toEqual([0, 1, 1]);
+describe("history is reconstructed from backend turns", () => {
+  it("keeps tool calls, partial state and cost from the API", () => {
+    const conv = conversationFromDetail({
+      session: { id: "a".repeat(32), title: "hỏi", incident_id: null, created_at: "2026-12-02T09:00:00.000Z", updated_at: "2026-12-02T09:00:00.000Z", turns: 1 },
+      turns: [{ seq: 1, question: "hỏi", answer: "Đã dừng: agent chưa trả lời xong.", at: "2026-12-02T09:00:00.000Z", tool_calls: [tool], partial: true, cost_usd: 0.02 }],
+    });
+    expect(conv.messages[1]).toMatchObject({ role: "agent", toolCalls: [tool], partial: true, costUsd: 0.02 });
   });
 });

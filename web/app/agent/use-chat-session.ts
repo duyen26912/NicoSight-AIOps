@@ -26,7 +26,7 @@ export interface ChatMessage {
   costUsd?: number;
 }
 
-/** Output tool lưu trên trình duyệt (G5-36): cắt ngắn để lịch sử chat không làm đầy localStorage (~5 MB). */
+/** Output tool giới hạn khi hiển thị trong lịch sử chat. */
 export const STORED_OUTPUT_CHARS = 1500;
 
 const trimOutput = (c: ChatToolCall): ChatToolCall =>
