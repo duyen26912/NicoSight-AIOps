@@ -4,13 +4,10 @@
 // cách chấm, CI 95%, McNemar p — và luôn so với baseline MẠNH NHẤT. Chỉ đọc: GET /eval/summary.
 // Có số Test thì Test là số chính; chưa có thì hiện Dev kèm nhãn "Số phát triển".
 import {
-  BadgeCheckIcon,
-  CircleDollarSignIcon,
   CircleHelpIcon,
   FileSearchIcon,
   GitBranchIcon,
   RefreshCwIcon,
-  RouteIcon,
   ShieldCheckIcon,
   TimerIcon,
   TriangleAlertIcon,
@@ -97,7 +94,7 @@ function Loading() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Đang tải số đánh giá">
       <Skeleton className="h-96 rounded-xl" />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
         {Array.from({ length: 5 }, (_, i) => (
           <Skeleton key={i} className="h-30 rounded-xl" />
         ))}
@@ -282,41 +279,31 @@ function Beyond({ data, head }: { data: EvalSummary; head: Headline }) {
         nói &quot;Uncertain&quot; khi thiếu bằng chứng.
       </p>
       {q ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5">
           <StatCard
             label="Grounding"
-            icon={BadgeCheckIcon}
-            tone={(q.grounding_mean ?? 0) >= TARGET.grounding ? "success" : "warning"}
             value={formatPct(q.grounding_mean)}
-            footnote={`Mục tiêu ≥ ${formatPct(TARGET.grounding)}`}
+            hint={`Mục tiêu ≥ ${formatPct(TARGET.grounding)}`}
           />
           <StatCard
             label="Path hợp lệ"
-            icon={RouteIcon}
-            tone={(q.path_valid_rate ?? 0) >= TARGET.path ? "success" : "warning"}
             value={formatPct(q.path_valid_rate)}
-            footnote={`Mục tiêu ≥ ${formatPct(TARGET.path)}`}
+            hint={`Mục tiêu ≥ ${formatPct(TARGET.path)}`}
           />
           <StatCard
             label="Tỉ lệ Uncertain"
-            icon={CircleHelpIcon}
-            tone="info"
             value={formatPct(q.uncertain_rate)}
-            footnote={`${uncertainCount(q)}/${q.n} case giao lại SRE`}
+            hint={`${uncertainCount(q)}/${q.n} case giao lại SRE`}
           />
           <StatCard
             label="Chi phí LLM p50"
-            icon={CircleDollarSignIcon}
-            tone={(q.cost_usd_p50 ?? Infinity) <= TARGET.costP50 ? "success" : "critical"}
             value={formatUsd(q.cost_usd_p50)}
-            footnote={`p90 ${formatUsd(q.cost_usd_p90)} · mục tiêu ≤ $0.10`}
+            hint={`p90 ${formatUsd(q.cost_usd_p90)} · mục tiêu ≤ $0.10`}
           />
           <StatCard
             label="Thời gian p50"
-            icon={TimerIcon}
-            tone="neutral"
             value={formatSeconds(q.elapsed_s_p50)}
-            footnote={`p90 ${formatSeconds(q.elapsed_s_p90)} (replay)`}
+            hint={`p90 ${formatSeconds(q.elapsed_s_p90)} (replay)`}
           />
         </div>
       ) : null}
@@ -474,7 +461,7 @@ function MetricLine({ label, display, target, ok }: { label: string; display: st
 
 // ---------------- bảng đầy đủ ----------------
 const HEAD =
-  "bg-muted/60 [&_th]:h-10 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th:first-child]:pl-4 [&_th:last-child]:pr-4";
+  "[&_th:first-child]:pl-4 [&_th:last-child]:pr-4";
 const NUM = "text-right font-mono tabular-nums";
 
 function FullTable({ data }: { data: EvalSummary }) {

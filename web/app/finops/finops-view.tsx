@@ -4,19 +4,14 @@
 // top incident, chat theo người hỏi, p50 / p90. Chỉ đọc: GET /finops/summary. Khoảng thời gian giữ trên URL.
 import {
   CalendarIcon,
-  CircleDollarSignIcon,
-  CoinsIcon,
-  HashIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
-  TimerIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
 import { EmptyState } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
@@ -34,17 +29,16 @@ import {
   dayPoints,
   DEFAULT_DAYS,
   formatCount,
-  formatMs,
   formatPercent,
   formatUsd,
   kindLabel,
   parseDays,
   RANGE_DAYS,
   RANGE_LABEL,
-  totalTokens,
   type DailyBudgetView,
   type RangeDays,
 } from "./display";
+import { SummaryCards } from "./summary-cards";
 import { BreakdownCard, ChatByUserCard, DistributionCard, TopIncidentsCard } from "./panels";
 import { useFinOps } from "./use-finops";
 
@@ -68,7 +62,7 @@ export function FinOpsView() {
         actions={
           <>
             <Select value={`${days}`} onValueChange={(v) => v && setDays(parseDays(v))} items={RANGE_LABEL}>
-              <SelectTrigger className="w-44 bg-card data-[size=default]:h-9" aria-label="Khoảng thời gian">
+              <SelectTrigger className="w-44 bg-card" aria-label="Khoảng thời gian">
                 <CalendarIcon className="text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
@@ -108,9 +102,9 @@ export function FinOpsView() {
 function Loading() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Đang tải chi phí LLM">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-30 rounded-xl" />
+          <Skeleton key={i} className="h-40 rounded-xl" />
         ))}
       </div>
       <Skeleton className="h-96 rounded-xl" />
@@ -137,7 +131,7 @@ function budgetDescription(view: DailyBudgetView | null): string {
 }
 
 function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabel: string; onWiden?: () => void }) {
-  const { totals, budget, llm_latency_ms: latency } = data;
+  const { totals } = data;
   const view = dailyBudgetView(data);
   return (
     <>
@@ -150,41 +144,7 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
         </Notice>
       ) : null}
 
-      <section aria-label="Tóm tắt chi phí" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Tổng chi"
-          icon={CircleDollarSignIcon}
-          tone="info"
-          value={formatUsd(totals.cost_usd)}
-          footnote={`${formatCount(totals.calls)} lượt gọi, ${formatCount(totals.failed_calls)} lỗi`}
-        />
-        <StatCard
-          label="Chi hôm nay"
-          icon={budget.over_budget ? TriangleAlertIcon : CoinsIcon}
-          tone={budget.over_budget ? "critical" : "success"}
-          value={formatUsd(budget.today_cost_usd)}
-          valueClassName={cn(budget.over_budget && "text-critical")}
-          footnote={
-            budget.today_ratio === null
-              ? "Chưa đặt ngân sách ngày"
-              : `${budget.over_budget ? "Vượt: " : ""}${formatPercent(budget.today_ratio)} của ${formatUsd(budget.daily_budget_usd)}`
-          }
-        />
-        <StatCard
-          label="Tổng token"
-          icon={HashIcon}
-          tone="neutral"
-          value={formatCount(totalTokens(totals))}
-          footnote={`Vào ${formatCount(totals.input_tokens)}, ra ${formatCount(totals.output_tokens)}`}
-        />
-        <StatCard
-          label="Độ trễ LLM p50"
-          icon={TimerIcon}
-          tone="warning"
-          value={latency.count ? formatMs(latency.p50) : "—"}
-          footnote={latency.count ? `p90 ${formatMs(latency.p90)}` : "Chưa có lượt gọi thành công"}
-        />
-      </section>
+      <SummaryCards data={data} />
 
       {totals.calls === 0 ? (
         <Card>

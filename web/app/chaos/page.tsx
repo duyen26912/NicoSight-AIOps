@@ -113,7 +113,7 @@ function FilterSelect({
         {label}
       </Label>
       <Select value={value} onValueChange={(v) => v && onChange(v)} items={items}>
-        <SelectTrigger id={id} className="w-full bg-card data-[size=default]:h-9">
+        <SelectTrigger id={id} className="w-full bg-card">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -415,14 +415,13 @@ export default function ChaosPage() {
         </div>
       )}
 
-      <section aria-label="Trạng thái chaos" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Trạng thái chaos" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
-          layout="figure"
           label="Sự cố đang chạy"
           loading={!status && !loadError}
           value={(running ? 1 : 0) + external.length}
           valueClassName={cn((running || external.length > 0) && "text-critical")}
-          footnote={
+          hint={
             running
               ? `${activeTitle} — ${active?.target}${finished ? ", lỗi đã kết thúc, chờ dọn" : ""}`
               : external.length > 0
@@ -431,29 +430,26 @@ export default function ChaosPage() {
           }
         />
         <StatCard
-          layout="figure"
           label="Tự xoá sau"
           loading={!status && !loadError}
           value={<span className="font-mono">{running ? mmss(activeLeft) : "—"}</span>}
-          footnote={
+          hint={
             running && active
               ? `bởi ${active.started_by} lúc ${new Date(active.started_at).toLocaleTimeString()}`
               : "Mỗi sự cố tự xoá sau 10 phút"
           }
         />
         <StatCard
-          layout="figure"
           label="Lượt tạo tiếp theo"
           loading={!status && !loadError}
           value={cooldownLeft > 0 ? <span className="font-mono">{mmss(cooldownLeft)}</span> : "Sẵn sàng"}
-          footnote={cooldownLeft > 0 ? "Tài khoản của bạn được tạo sự cố tiếp sau" : "Mỗi tài khoản 1 lần / 5 phút"}
+          hint={cooldownLeft > 0 ? "Tài khoản của bạn được tạo sự cố tiếp sau" : "Mỗi tài khoản 1 lần / 5 phút"}
         />
         <StatCard
-          layout="figure"
           label="Kịch bản"
           loading={loading}
           value={scenarios.length}
-          footnote={`${Object.keys(faultItems).length - 1} loại lỗi trong namespace boutique`}
+          hint={`${Object.keys(faultItems).length - 1} loại lỗi trong namespace boutique`}
         />
       </section>
 
@@ -480,7 +476,7 @@ export default function ChaosPage() {
                 aria-label="Tìm kịch bản"
                 className="h-9 bg-card pr-9 pl-9"
               />
-              <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+              <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-xs text-muted-foreground">
                 /
               </kbd>
             </div>
@@ -504,7 +500,7 @@ export default function ChaosPage() {
         </div>
 
         <Table>
-          <TableHeader className="bg-muted/60">
+          <TableHeader>
             <TableRow className="hover:bg-transparent">
               {["Kịch bản", "Service đích", "Loại lỗi", "Mô tả", "Trạng thái", ""].map((h, i) => (
                 <TableHead
