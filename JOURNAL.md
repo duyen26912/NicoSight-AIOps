@@ -189,7 +189,14 @@
     `q2`. Nếu PR khai báo chưa merge kịp thì cho chạy khi commit khai báo đã push và Hiếu đã đọc; ghi SHA nhánh vào
     mục kết quả. Nguồn: JOURNAL 06/12 (cấu hình chính / phụ), 08/12 G6-19 (`agent-noA`), 08/12 G6-21 (script), PRD §9
     (ngưỡng 12 điểm), comment G6-20 trên ClickUp (A.1 / A.3, trần).
-  - Dev ×2 `agent-norag` (kiểm đường chạy), nếu chạy, sẽ ghi bổ sung; không dùng để chỉnh.
+  - **Kiểm đường chạy Dev ×2 `agent-norag`** (08/12 tối, trước Test; chỉ kiểm, không dùng để chỉnh hay kết luận về
+    RAG): k3s-docker, bản clone riêng `~/doan/bench-g620-dev` từ tag `v2.14.0` (`git describe` sạch, data symlink tới
+    `bench-g544`), `gpt-6-luna`, Langfuse tắt, `run_bench.py --split dev --method agent-norag --budget-usd-total 1`,
+    `eval/results/g6-20-dev/`. Summary: `config.use_rag = False` (0 tài liệu RAG được trích), `investigator = react`,
+    `diagnose_react_hint_rule = True`, git `21ebf7b`. Hai lượt: hợp lệ 30/30, 0 lỗi, AC@1 service 0.967 / 1.000,
+    service + loại lỗi 0.700 / 0.733, 0.098 / 0.086 USD. Nằm trong biên 4 lượt freeze `react + RAG + A`
+    (0.700–0.733): Dev không phân biệt được hai cấu hình, đúng lý do chạy ablation trên Test. Đường chạy không lỗi,
+    ~0.003 USD / case nên trần 0.5 USD cho 60 case Test đủ.
 - **08/12 — G6-21, release freeze `v2.14.0`:** PR release #282 (`develop` → `main`, gồm #274 → #281), tag `v2.14.0` trên
   `21ebf7b`, release.yml xanh. Production (`doan-prod`) chạy backend + web `v2.14.0` (`/api/v1/version` → `21ebf7b`,
   `env production`). k3s-docker (không CD): backend + web apply tay từ manifest của tag theo đúng cách deploy.yml
