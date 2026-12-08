@@ -240,7 +240,7 @@ function StepRow({
         <span className={cn("text-[15px] font-semibold", LABEL_CLASS[s.state])}>{s.label}</span>
         <span className="sr-only">: {STATE_LABEL[s.state]}</span>
         {s.state === "override" ? (
-          <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-warning" aria-hidden>
+          <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-warning" aria-hidden>
             {STATE_LABEL.override}
           </span>
         ) : null}

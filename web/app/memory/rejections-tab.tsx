@@ -139,7 +139,7 @@ export function RejectionsTab({
       </CardContent>
 
       <Table>
-        <TableHeader className="bg-muted/60 [&_th]:h-11 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
+        <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="pl-4 md:pl-6">Từ chối lúc</TableHead>
             <TableHead>Hành động</TableHead>

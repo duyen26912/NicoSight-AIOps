@@ -153,7 +153,7 @@ export function CommandPalette({ incidents }: { incidents: Incident[] | null }) 
   const group = (title: string, list: Command[], offset: number) =>
     list.length ? (
       <div role="group" aria-label={title}>
-        <p className="px-3 pt-3 pb-1 text-[11px] font-semibold tracking-wider text-primary uppercase" aria-hidden>
+        <p className="px-3 pt-3 pb-1 text-xs font-semibold tracking-wider text-primary uppercase" aria-hidden>
           {title}
         </p>
         {list.map((command, i) => {
@@ -182,10 +182,10 @@ export function CommandPalette({ incidents }: { incidents: Incident[] | null }) 
     <Dialog.Root open={open} onOpenChange={setPaletteOpen}>
       <Dialog.Trigger
         aria-label={`Tìm kiếm (${shortcut})`}
-        className="flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-lg border bg-background px-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:max-w-90"
+        className="flex size-10 shrink-0 items-center justify-center gap-2.5 rounded-lg border bg-background sm:h-9 sm:w-auto sm:min-w-0 sm:flex-1 sm:justify-start sm:px-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:max-w-90"
       >
         <SearchIcon className="size-4 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-left">{PLACEHOLDER}</span>
+        <span className="hidden min-w-0 flex-1 truncate text-left sm:block">{PLACEHOLDER}</span>
         <kbd className={cn(KBD, "hidden sm:inline")}>{shortcut}</kbd>
       </Dialog.Trigger>
       <Dialog.Portal>

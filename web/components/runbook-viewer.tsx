@@ -137,7 +137,7 @@ function RunbookBody({ target, onNavigate }: { target: string; onNavigate: (targ
                 <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
                   <FileTextIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
                   {s.heading}
-                  <Badge variant="outline" className="font-mono text-[11px] font-normal text-muted-foreground">
+                  <Badge variant="outline" className="font-mono text-xs font-normal text-muted-foreground">
                     #{s.section}
                   </Badge>
                 </h3>
