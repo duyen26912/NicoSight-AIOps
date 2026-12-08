@@ -147,6 +147,16 @@
     đọc dữ liệu tìm được sửa như bug và ghi tiếp vào đây.
   - Bảng A.2 report: `re3-ob` không có điểm service + loại lỗi (f1–f5, chỉ chấm service). Mốc freeze chưa đổi
     (chờ BTC chốt).
+  - Kết quả smoke (`eval/results/g6-19/smoke_generalization.json`, laptop, key OpenAI / Langfuse để trống): 120/120
+    case chạy không lỗi, 120/120 output hợp lệ, 0 tool lỗi (7 tool × 5 nghi phạm mỗi case); RE2-TT đủ metrics / logs /
+    traces, dùng profile `train-ticket`; RE3-OB dùng `online-boutique`; 8.8 s / case (RE2-TT), 1.9 s (RE3-OB). Không
+    có bug đọc dữ liệu cần sửa.
+  - Dev ×2 trên k3s-docker (commit `02fd1cd`, cấu hình freeze `react + RAG + A`, `gpt-6-luna`, Langfuse tắt;
+    `eval/results/g6-19/`): AC@1 service 1.000 / 1.000, service + loại lỗi 0.733 / 0.700, hợp lệ 30/30, grounding
+    1.000, path hợp lệ 1.000 / 0.967, 0.004 USD / case, p90 58 / 56 s. Nằm trong biên 4 lượt freeze (0.700–0.733,
+    29–30/30): đổi profile không đụng case Online Boutique, đúng như dự kiến. Trước khi chạy, kho tri thức trên
+    k3s-docker lệch 3 chunk `rb-06-pod-failure` (G6-14, 06/12): đã chạy lại `scripts/ingest_knowledge.py` (ghi 3,
+    không đổi 247), nên lượt Test trên k3s-docker cũng sẽ dùng kho đúng code.
 - **08/12 — PRD v2.41: giao diện chỉ hiện thao tác đúng vai trò (UC4, F7):**
   - Trước đây nút sai vai trò cố ý vẫn hiện (PRD cũ: "SRE bấm Approve thì backend chặn, không chỉ ẩn nút"): SRE gửi
     duyệt xong vẫn thấy Duyệt / Từ chối, bấm thì mở hộp thoại, nhận 403 và để lại một bản ghi `blocked` trong audit;
