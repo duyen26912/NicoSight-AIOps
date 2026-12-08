@@ -10,6 +10,10 @@ vì file predictions được commit. Prompt không sửa theo kết quả Dev t
 G4-02: investigator chọn theo `config.investigator` ("single" | "react"); `extra` ghi thêm `investigator`, `iterations`
 (số lời gọi LLM) và `tool_calls` / `tool_errors` (đếm từ `ctx.tool_trace`, không do LLM khai) cho harness so sánh.
 `src.*` chỉ import trong hàm để `import agent` nhẹ.
+
+G6-19: app profile chọn theo bộ dữ liệu của từng case (`DATASET_PROFILES`, qua `use_profile`), vì một đợt có thể lẫn
+nhiều app (Generalization = RE2-TT + RE3-OB). Bộ không có trong bảng (re1-ob, re2-ob, re3-ob) giữ profile của process
+(mặc định `online-boutique`), nên Dev / Test không đổi. `extra.app_profile` ghi profile đã dùng.
 """
 
 from __future__ import annotations
@@ -27,6 +31,10 @@ INVESTIGATOR = None
 # Biến thể của method agent (G4-08): `agent` = cấu hình mặc định (RAG theo RAG_ENABLED, mặc định bật);
 # `agent-norag` = cùng agent, tắt RAG (ablation F9). Tên khác nhau để report giữ cả hai dòng.
 METHODS: dict[str, dict] = {"agent": {}, "agent-norag": {"use_rag": False}}
+
+
+# Bộ dữ liệu RCAEval không phải Online Boutique → app profile (profiles/<tên>.yaml). Thiếu = profile của process.
+DATASET_PROFILES: dict[str, str] = {"re2-tt": "train-ticket", "re2-ss": "sock-shop"}
 
 
 def default_config(method: str = "agent"):
@@ -94,18 +102,25 @@ def run_extra(rca, raw: dict, trace: list[dict], config) -> dict:
 def make_method(*, split: str, config=None) -> Callable[[Path], baselines.CaseResult]:
     def method(case: Path) -> baselines.CaseResult:
         import asyncio
+        from contextlib import nullcontext
 
         import src.agents.diagnose as diagnose_mod
+        from src.app_profile import get_profile, use_profile
         from src.datasources.replay import ReplayDataSource
 
+        dataset = baselines._task(case)["dataset"]
+        ref = DATASET_PROFILES.get(dataset)
         ds = ReplayDataSource.load(case)
         trace: list[dict] = []
-        rca = asyncio.run(diagnose_mod.diagnose(
-            ds, incident_id=ds.case_id, mode="replay", split=split, config=config,
-            investigator=_counting(_investigator(config), trace)))
+        with use_profile(ref) if ref else nullcontext():
+            profile = get_profile().name
+            rca = asyncio.run(diagnose_mod.diagnose(
+                ds, incident_id=ds.case_id, mode="replay", split=split, config=config,
+                investigator=_counting(_investigator(config), trace)))
         raw = rca.model_dump(mode="json")
-        ranks = metrics.agent_ranks(raw, baselines._task(case)["dataset"])
-        return baselines.CaseResult(ranks=ranks, extra=run_extra(rca, raw, trace, config), raw=raw)
+        ranks = metrics.agent_ranks(raw, dataset)
+        extra = run_extra(rca, raw, trace, config) | {"app_profile": profile}
+        return baselines.CaseResult(ranks=ranks, extra=extra, raw=raw)
 
     return method
 

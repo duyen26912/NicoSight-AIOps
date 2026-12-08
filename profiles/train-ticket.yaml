@@ -1,0 +1,17 @@
+# App profile cho bench replay RCAEval (G6-19): case của bộ RE2-TT chạy với profile này thay cho
+# `online-boutique`, để prompt RCA không mô tả sai app. Chọn theo bộ dữ liệu trong eval/bench/agent.py
+# (`DATASET_PROFILES`), không đặt qua APP_PROFILE và không dùng cho live.
+# Cố ý chỉ có câu mô tả app: không cạnh bù, không node ảo, không đoạn telemetry, vì viết những thứ đó cần xem dữ liệu
+# của bộ Generalization (giữ kín). Agent chỉ dựa vào telemetry đo được, như profile `generic`.
+
+name: train-ticket
+namespace: train-ticket
+pod_label_selector: "app={service}"
+app_description: "ứng dụng microservice Train Ticket (namespace `{namespace}`)"
+uninstrumented: []
+static_edges: []
+known_edges: []
+protected_targets: {}
+stateful_targets: []
+telemetry_notes: ""
+chaos: false

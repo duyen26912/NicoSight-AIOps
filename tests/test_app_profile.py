@@ -172,3 +172,18 @@ def test_unknown_profile_name_fails_closed():
 def test_shipped_profiles_load():
     for path in PROFILES_DIR.glob("*.yaml"):
         assert parse_profile(yaml.safe_load(path.read_text()), namespace_override="shop").name == path.stem
+
+
+def test_use_profile_overrides_then_restores():
+    """G6-19: bench replay chọn profile theo bộ dữ liệu; hết khối `with` thì về profile của process."""
+    import asyncio
+
+    from src.app_profile import use_profile
+
+    before = get_profile().name
+    with use_profile("train-ticket") as p:
+        assert p.name == "train-ticket" and get_profile() is p
+        assert "Train Ticket" in p.describe_app() and not p.telemetry_notes and not p.uninstrumented
+        # asyncio.run + to_thread (đường của investigator) kế thừa contextvar
+        assert asyncio.run(asyncio.to_thread(lambda: get_profile().name)) == "train-ticket"
+    assert get_profile().name == before
