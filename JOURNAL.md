@@ -158,6 +158,11 @@
     G6-20 A.1; Huan chốt). Tuần tự, `--confirm-test`, trần từng bước; bước nào trả mã khác 0 thì dừng cả lượt; từ chối
     chạy khi cây dirty, thiếu key hoặc có lượt đo khác. Nhật ký `eval/results/heldout/<ts>.json` (SHA, tag, biến môi
     trường không kèm key, lệnh, giờ, mã thoát, file predictions).
+  - Kiểm Dev `agent-noA` ×1 trên k3s-docker (commit `1fd7fe1`, cây sạch: venv gọi bằng đường dẫn tuyệt đối; `gpt-6-luna`,
+    RAG bật, kho trên Postgres k3s-docker; Langfuse tắt; `eval/results/g6-21/`): hợp lệ 30/30, 0 lỗi, AC@1 service
+    1.000, service + loại lỗi 0.667, grounding 1.000, path hợp lệ 1.000, 0.15 USD. Summary ghi
+    `diagnose_react_hint_rule: false`. Thấp hơn biên cấu hình freeze có A (0.700–0.733) đúng hướng; đây là lượt kiểm
+    đường chạy, không dùng để chỉnh gì.
 - **08/12 — G6-19, chuẩn bị Generalization Test (trước lượt Test chính thức; Hiếu duyệt kế hoạch):**
   - Lỗi: bench không đặt `APP_PROFILE` nên 90 case RE2-TT chạy với profile mặc định `online-boutique`: prompt RCA
     mô tả app là Online Boutique, kèm ghi chú telemetry của Online Boutique. Sửa: chọn profile theo bộ dữ liệu của
