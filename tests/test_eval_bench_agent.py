@@ -172,3 +172,62 @@ def test_agent_method_picks_profile_by_dataset(tmp_path, monkeypatch):
     r_ob, r_tt = method(ob), method(tt)
     assert r_ob.extra["app_profile"] == "online-boutique" and "Online Boutique" in seen[0]
     assert r_tt.extra["app_profile"] == "train-ticket" and "Train Ticket" in seen[1]
+
+
+def test_agent_single_and_noa_variants():
+    """G6-21: cấu hình phụ có tên method riêng (khoá tập giữ kín kiểm theo (split, method))."""
+    assert agent.default_config("agent-single").investigator == "single"
+    assert agent.default_config("agent-noA").investigator == "react"
+    assert agent.SETTINGS["agent-noA"] == {"diagnose_react_hint_rule": False}
+    assert "agent" not in agent.SETTINGS
+
+
+def test_agent_noa_turns_hint_rule_off_only_while_running(tmp_path, monkeypatch):
+    from src.agents.react_investigator import _fault_hint_rule
+    from src.config import get_settings
+
+    seen = []
+
+    async def inv(ctx):
+        seen.append((get_settings().diagnose_react_hint_rule, _fault_hint_rule()))
+        return await _confident()(ctx)
+    monkeypatch.setattr(agent, "INVESTIGATOR", inv)
+    before = get_settings().diagnose_react_hint_rule
+    agent.make_method(split="dev", config=DiagnoseConfig(), settings=agent.SETTINGS["agent-noA"])(make_case(tmp_path))
+    assert seen == [(False, "")]
+    assert get_settings().diagnose_react_hint_rule == before  # trả lại sau case
+
+
+def test_run_meta_records_hint_rule():
+    cfg = DiagnoseConfig()
+    assert agent.run_meta(cfg, agent.SETTINGS["agent-noA"])["diagnose_react_hint_rule"] is False
+    meta = agent.run_meta(cfg)
+    from src.config import get_settings
+
+    assert meta["diagnose_react_hint_rule"] is get_settings().diagnose_react_hint_rule
+    assert set(agent.SETTINGS_RECORDED) == set(meta["settings"])
+
+
+def test_run_bench_agent_noa_summary_has_flag(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "INVESTIGATOR", _confident())
+    monkeypatch.setattr(agent, "default_config", lambda method="agent": DiagnoseConfig(model="fake-model"))
+    monkeypatch.setattr(agent, "require_knowledge", lambda config: None)
+    make_case(tmp_path)
+    args, out, report = _split_env(tmp_path)
+    args[args.index("agent")] = "agent-noA"
+    assert run_bench.main(args) == 0
+    s = json.loads(next(out.glob("dev-agent-noA-*.summary.json")).read_text(encoding="utf-8"))
+    assert s["method"] == "agent-noA" and s["diagnose_react_hint_rule"] is False
+    assert "| dev | agent-noA | re2-ob | 1 |" in report.read_text(encoding="utf-8")
+
+
+def test_held_out_lock_is_per_exact_method(tmp_path):
+    """`test-agent-noA-*` không được khoá method `agent` (và ngược lại)."""
+    out = tmp_path / "pred"
+    out.mkdir()
+    (out / "test-agent-noA-20261210T010203.summary.json").write_text("{}", encoding="utf-8")
+    assert run_bench.held_out_problem("test", "agent", out, confirm=True, limit=None) is None
+    assert run_bench.held_out_problem("test", "agent-noA", out, confirm=True, limit=None)
+    (out / "test-agent-20261210T010203-2.summary.json").write_text("{}", encoding="utf-8")
+    assert run_bench.held_out_problem("test", "agent", out, confirm=True, limit=None)
+    assert run_bench.held_out_problem("test", "agent-single", out, confirm=True, limit=None) is None

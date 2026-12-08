@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import time
@@ -80,7 +81,10 @@ def held_out_problem(split: str, method: str, out: Path, *, confirm: bool, limit
                 "Thêm --confirm-test nếu đúng là lúc đó.")
     if limit is not None:
         return f"Không chạy thử --limit trên tập giữ kín {split}."
-    done = [f.name for f in out.glob(f"{split}-{method}-*.summary.json")] if out.exists() else []
+    # Khớp đúng tên method: glob `test-agent-*` cũng bắt `test-agent-noA-*` (G6-21), nên lọc theo dấu thời gian.
+    stem = re.compile(rf"{re.escape(split)}-{re.escape(method)}-\d{{8}}T\d{{6}}(-\d+)?\.summary\.json")
+    done = sorted(f.name for f in out.glob(f"{split}-{method}-*.summary.json") if stem.fullmatch(f.name)) \
+        if out.exists() else []
     if done and not force_rerun:
         return (f"{split} / {method} đã chạy ({done[0]}): tập giữ kín chỉ chạy 1 lần. Dùng --force-rerun và ghi "
                 "lý do vào JOURNAL nếu lần trước hỏng vì lỗi môi trường.")
@@ -111,7 +115,9 @@ def run(split: str, method: str, *, answers: dict[str, dict], blind: Path, out: 
         raise PermissionError(problem)
     if method in agent.METHODS and fn is None:  # chỗ duy nhất dựng method agent (cần split + config)
         config = config or agent.default_config(method)
-        fn, raw, meta = agent.make_method(split=split, config=config), True, {**agent.run_meta(config), **(meta or {})}
+        overrides = agent.SETTINGS.get(method)
+        fn, raw = agent.make_method(split=split, config=config, settings=overrides), True
+        meta = {**agent.run_meta(config, overrides), **(meta or {})}
     if method == reference_agent.NAME and fn is None:
         fn = reference_agent.make_method()
     fn = fn or baselines.METHODS[method]
