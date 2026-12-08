@@ -129,6 +129,67 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **08/12 — G6-20, khai báo trước lượt Test chính + Generalization (một lần, tag `v2.14.0`; trước khi chạy):**
+  - **Mốc + điều kiện:** tag `v2.14.0` (`21ebf7b`), clone `~/doan/bench-v2.14.0` cây sạch, venv gọi bằng đường dẫn
+    tuyệt đối, `gpt-6-luna`, `max_iterations` 12, RAG trên Postgres k3s-docker, Langfuse `ncs-bench` bật
+    (`LANGFUSE_TRACING_ENVIRONMENT=bench`). Kho tri thức so khớp với tag trước khi chạy (C.2); kết quả so ghi vào đây
+    hoặc mục kết quả.
+  - **Cấu hình:** chính `agent` = `react` + RAG + A (JOURNAL 06/12, PRD v2.36); phụ `agent-single` = `single` + RAG;
+    ablation `agent-norag` (react + A, tắt RAG) **chỉ Test**; `agent-noA` (react + RAG, tắt A) **chỉ Generalization**
+    (JOURNAL 08/12 G6-19); baseline `baro`, `baro-rcaeval`, `mmbaro`, `reference-agent`.
+  - **Thứ tự** (theo `run_heldout.plan()`): mỗi split baseline → `reference-agent` → `agent` → `agent-single` →
+    `agent-noA` (Gen) / `agent-norag` (Test). Test chạy trước Gen. Tổng 14 bước (JOURNAL 08/12 G6-21).
+  - **Lệnh + trần chi phí:** hai lần `run_heldout.py` nối bằng `&&`, mỗi lần đúng một split (ghi nguyên văn):
+
+        $PY eval/bench/run_heldout.py --splits test --budget reference-agent=0.5 --budget agent=0.5 --budget agent-single=0.5 --budget agent-norag=0.5 && $PY eval/bench/run_heldout.py --splits generalization --budget reference-agent=1.5 --budget agent=1.5 --budget agent-single=1.5 --budget agent-noA=1.5
+
+    `--norag-splits` để mặc định `test` nên Gen không có bước norag (đã kiểm `plan()`). Baseline giữ trần mặc định
+    1 USD (không gọi LLM). Trần tổng phần LLM 8 USD (4 × 0.5 + 4 × 1.5), ước tính thật < 3 USD (comment G6-20).
+    Trước khi chạy: `--dry-run` cùng cờ, xem bảng trần từng bước; `git -C ~/doan/bench-v2.14.0 describe --tags --dirty`
+    = `v2.14.0` và `git diff v2.14.0 --stat -- src eval/bench prompts knowledge` rỗng.
+  - **Khi một bước trả mã ≠ 0:** dừng cả lượt ngay tại bước đó, các bước sau chưa chạy. Mọi lần dừng / chạy tiếp ghi
+    JOURNAL kèm tên file `heldout/<ts>.json` của từng lần.
+    - Mã 5 (chạm trần): bước đó đã có `.summary.json` (`stopped: budget`), tính là **đã chạy xong một lần**; không
+      chạy bù, không `--force-rerun`; báo `covered/n`. Chạy tiếp các bước còn lại bằng cùng lệnh + `--skip-done`.
+    - Mã 3 (môi trường: thiếu key → agent chạy stub mock, hoặc `SetupError` kho RAG): không còn file predictions /
+      summary nào của bước (thiếu key thì dừng trước khi tạo file; `SetupError` giữa chừng thì `run_bench` xoá file),
+      chưa có điểm nào. Sửa môi trường rồi chạy lại bước đó từ đầu bằng `--skip-done`; không tính là lần chạy thứ
+      hai. Ghi giờ + nguyên nhân vào JOURNAL.
+    - Mã khác (2 = từ chối, crash, Ctrl+C, máy khởi động lại): dừng, không chạy tiếp, ghi JOURNAL và hỏi Hiếu. Bước
+      bị ngắt giữa chừng chỉ có `.jsonl` dở, không có `.summary.json` (chưa có điểm): được chạy lại từ đầu bằng
+      `--skip-done` sau khi rõ nguyên nhân (khoá "chạy một lần" chỉ xét `.summary.json`, nên **không** cần và không
+      dùng `--force-rerun`); file dở giữ lại, ghi tên + lý do vào JOURNAL.
+    - Hai lệnh nối bằng `&&`: Test dừng thì Gen **chưa chạy**; xử lý Test theo các quy tắc trên rồi mới chạy Gen, để
+      không chạy Gen trên môi trường đang lỗi. Thiếu thời gian thì Gen chạy hôm sau, báo Hiếu dời b2.
+  - **Quy tắc diễn giải (chốt trước khi thấy số):**
+    - Chính (PRD §9): AC@1 service của `agent` vs 4 baseline cố định (`baro`, `baro-rcaeval`, `mmbaro`,
+      `reference-agent`), McNemar exact, Holm sinh tự động trong summary. "Tốt hơn" chỉ khi p Holm < 0.05 và chênh
+      ≥ 12 điểm. Baseline bị code loại khỏi phép so (`vs_rejected` hoặc `vs_missing`; ví dụ có case lỗi kỹ
+      thuật, hoặc `reference-agent` dừng vì trần) thì báo "không so được" kèm lý do; **không** tính tay thay vào,
+      không đổi họ Holm. `agent-single` chỉ báo kèm, không thay số chính sau khi thấy kết quả. Cột p vs baseline của dòng phụ / ablation chỉ để tham khảo.
+    - A.1 ablation RAG (Test): **một phép kết luận duy nhất** trên AC@1 service + fault; McNemar exact hai phía
+      `agent` vs `agent-norag`; họ phép so riêng, không Holm; kết luận chỉ khi p < 0.05 **và** |chênh| ≥ 12 điểm,
+      ngược lại "không phát hiện khác biệt". AC@1 service chỉ báo số (mô tả, không rút kết luận), vì đã bão hoà trên
+      Dev.
+    - A.3 noA (Gen): hai phép, không Holm: RE2-TT (90) trên service + fault, RE3-OB (30) trên service; cùng quy tắc
+      p < 0.05 và ≥ 12 điểm; chỉ báo cáo.
+    - Các phép ngoài summary tính bằng `eval/bench/stats.mcnemar_exact` (code ở tag) trên đúng / sai AC@1 từng case
+      đọc từ `.jsonl`, ghép theo `case_id` trên **toàn bộ n case của split**; case lỗi / thiếu / bị dừng vì trần của
+      một bên **tính là sai** (như code chấm AC@1: "tính là trượt"). Phân tích phụ (chỉ báo cáo): cùng phép trên các
+      case cả hai bên đều hợp lệ.
+    - File dùng: mỗi (split, method) chỉ dùng file predictions có tên trong `steps[].predictions` của
+      `heldout/<ts>.json` của **lần chạy sinh ra bước đó** (lần chạy tiếp ghi bước cũ là `skipped`). Riêng bước mã 5
+      (script không ghi `predictions`): dùng file có `.summary.json` `stopped: budget` của (split, method) đó, ghi tên
+      file vào JOURNAL. Cả hai trường hợp: trường `git` bắt đầu bằng `21ebf7b` và không có hậu tố `-dirty`.
+    - Kết quả thế nào cũng không đổi cấu hình chính; sửa bug sau Test thì báo cả hai số + lý do (hard rule).
+  - **Tiêu chí xong:** mỗi cấu hình chạy đúng 1 lần / split; output hợp lệ Gen ≥ 95%, không đạt thì vẫn báo số, ghi
+    là chưa đạt tiêu chí, không chạy lại; số chuyển G6-25.
+  - **Commit kết quả + điều kiện chạy:** commit `.jsonl`, `.summary.json`, `eval/results/heldout/<ts>.json` (+ log
+    từng bước nếu không chứa URL nội bộ); **không** commit `.rca.jsonl` (có `trace_url`). Không chạy cùng lúc `b2` /
+    `q2`. Nếu PR khai báo chưa merge kịp thì cho chạy khi commit khai báo đã push và Hiếu đã đọc; ghi SHA nhánh vào
+    mục kết quả. Nguồn: JOURNAL 06/12 (cấu hình chính / phụ), 08/12 G6-19 (`agent-noA`), 08/12 G6-21 (script), PRD §9
+    (ngưỡng 12 điểm), comment G6-20 trên ClickUp (A.1 / A.3, trần).
+  - Dev ×2 `agent-norag` (kiểm đường chạy), nếu chạy, sẽ ghi bổ sung; không dùng để chỉnh.
 - **08/12 — G6-21, release freeze `v2.14.0`:** PR release #282 (`develop` → `main`, gồm #274 → #281), tag `v2.14.0` trên
   `21ebf7b`, release.yml xanh. Production (`doan-prod`) chạy backend + web `v2.14.0` (`/api/v1/version` → `21ebf7b`,
   `env production`). k3s-docker (không CD): backend + web apply tay từ manifest của tag theo đúng cách deploy.yml
