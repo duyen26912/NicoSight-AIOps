@@ -6,6 +6,7 @@
 import {
   AlertTriangleIcon,
   ChevronRightIcon,
+  ClockIcon,
   CloudOffIcon,
   CompassIcon,
   FlaskConicalIcon,
@@ -432,6 +433,9 @@ export default function ChaosPage() {
       <section aria-label="Trạng thái chaos" data-tour="chaos-status" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Sự cố đang chạy"
+          icon={AlertTriangleIcon}
+          tone="critical"
+          note={running ? `Trên ${active?.target}` : external.length > 0 ? "Tạo ngoài dashboard" : "Không có sự cố nào"}
           loading={!status && !loadError}
           value={(running ? 1 : 0) + external.length}
           valueClassName={cn((running || external.length > 0) && "text-critical")}
@@ -445,6 +449,9 @@ export default function ChaosPage() {
         />
         <StatCard
           label="Tự xoá sau"
+          icon={TimerIcon}
+          tone="high"
+          note={running && active ? `Tạo bởi ${active.started_by}` : "Mỗi sự cố tối đa 10 phút"}
           loading={!status && !loadError}
           value={<span className="font-mono">{running ? mmss(activeLeft) : "—"}</span>}
           hint={`Thời gian còn lại trước khi sự cố đang chạy tự được xoá (mỗi sự cố tối đa 10 phút).${
@@ -453,12 +460,27 @@ export default function ChaosPage() {
         />
         <StatCard
           label="Lượt tạo tiếp theo"
+          icon={ClockIcon}
+          tone="success"
+          note={cooldownLeft > 0 ? "Chờ hết thời gian để tạo" : "Mỗi người 1 lần / 5 phút"}
           loading={!status && !loadError}
-          value={cooldownLeft > 0 ? <span className="font-mono">{mmss(cooldownLeft)}</span> : "Sẵn sàng"}
+          value={
+            cooldownLeft > 0 ? (
+              <span className="font-mono">{mmss(cooldownLeft)}</span>
+            ) : (
+              <span className="inline-flex items-center gap-2 rounded-full bg-success/10 px-3 py-1.5 align-middle text-base leading-5 font-semibold tracking-normal text-success">
+                <span className="size-2 rounded-full bg-success" aria-hidden />
+                Sẵn sàng
+              </span>
+            )
+          }
           hint="Thời gian bạn phải chờ trước khi tạo sự cố tiếp theo. Mỗi tài khoản được tạo 1 lần trong 5 phút."
         />
         <StatCard
           label="Kịch bản"
+          icon={FlaskConicalIcon}
+          tone="info"
+          note={`${Object.keys(faultItems).length - 1} loại lỗi`}
           loading={loading}
           value={scenarios.length}
           hint={`Số kịch bản sự cố giả lập có sẵn, thuộc ${Object.keys(faultItems).length - 1} loại lỗi trong namespace boutique.`}
@@ -474,8 +496,7 @@ export default function ChaosPage() {
             </span>
           </CardTitle>
           <CardDescription>
-            Tiêm 1 trong {scenarios.length || 7} kịch bản vào Online Boutique (namespace boutique). Mỗi lúc 1 sự cố, mỗi tài khoản 1
-            lần / 5 phút, tự xoá sau 10 phút.
+            Tạo lỗi thử trên Online Boutique. Mỗi lúc 1 sự cố, tự xoá sau 10 phút.
           </CardDescription>
           <CardAction className="col-start-1 row-span-1 row-start-3 w-full justify-self-stretch sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:w-80">
             <div className="relative">
