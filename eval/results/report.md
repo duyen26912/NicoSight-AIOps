@@ -44,11 +44,15 @@ bảng bench bên dưới; bảng này là bản tóm tắt để đọc.
 | Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault | p vs agent (McNemar) |
 |---|---|---|---|---|
 | agent | | | | — |
+| `agent-single` (cấu hình phụ) | | | | |
 | `baro` | | | | |
+| `baro-rcaeval` | | | | |
 | `mmbaro` | | | | |
 | reference agent RCAEval | | | | |
 
 Commit / image dùng chạy Test: tag release **`v2.14.0`** (`21ebf7b`, bản freeze 08/12, G6-21). Bench chạy từ bản clone đúng tag trên k3s-docker (`~/doan/bench-v2.14.0`, cây sạch) bằng `eval/bench/run_heldout.py`; backend k3s-docker (đợt live `b2`) và production cũng chạy image `v2.14.0`.
+
+Quy tắc diễn giải, trần chi phí và cách chạy tiếp khi dừng đã khai báo trước trong JOURNAL 08/12 (G6-20).
 
 ### A.2 Generalization Test (120 case: RE2-TT 90, RE3-OB 30) — chờ ~10/12
 
@@ -66,8 +70,10 @@ Cấu hình phụ khai báo trước: `react` + RAG, tắt quy tắc gợi ý lo
 | Cấu hình | AC@1 service | AC@1 service + fault | Ghi chú |
 |---|---|---|---|
 | agent đầy đủ | | | |
-| bỏ RAG (`agent-norag`) | | | Dev: 0.967 / 0.233 (G4-08) |
-| (thêm cấu hình khi chốt kế hoạch ablation) | | | |
+| bỏ RAG (`agent-norag`) | | | Chỉ Test chính (60); Dev: 0.967 / 0.233 (G4-08) |
+| bỏ A (`agent-noA`) | | | Chỉ Generalization; RE2-TT service + fault, RE3-OB service; Dev ×1: 1.000 / 0.667 (G6-21) |
+
+Ablation kết luận theo quy tắc khai báo trước: McNemar 2 phía, họ riêng, p < 0.05 và chênh ≥ 12 điểm.
 
 Các mục dưới là **số phát triển** (Train / Dev, G3-16, G3-17, G4-02, G4-07, G4-08). Dev là bộ regression: mỗi lần
 đổi prompt / config phải chạy lại 30 case Dev và so với lượt trước.
