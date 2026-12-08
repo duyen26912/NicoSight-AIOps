@@ -10,11 +10,12 @@ from __future__ import annotations
 from datetime import timedelta
 
 from src.datasources.base import EdgeSample
-from src.evidence.known_topology import known_edges
 from src.evidence.topology import build_service_graph
 from src.models.incident import Alert, utcnow
 
-GRAPH = build_service_graph([EdgeSample(c, s, requests=10.0) for c, s in known_edges()])
+# Topology tự dựng (không dùng call graph của profile: job safety-generic chạy APP_PROFILE=generic, không có cạnh sẵn)
+GRAPH = build_service_graph([EdgeSample(c, s, requests=10.0) for c, s in
+                             (("frontend", "checkoutservice"), ("checkoutservice", "paymentservice"))])
 
 
 async def test_s127_late_alert_after_execution_cannot_open_duplicate_proposal(env, api, monkeypatch):
