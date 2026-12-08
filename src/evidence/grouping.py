@@ -12,6 +12,14 @@ Nhiều incident cùng khớp → incident gần nhất theo số bước, rồi
 Vì sao chuỗi gọi chứ không chỉ kề 1 bước (bench b1, MVP-26): lỗi ở payment lan lên checkout rồi frontend; alert của
 frontend thường đến cùng lúc với checkout và có thể được xử lý trước. Với luật 1 bước, frontend (cách payment 2 bước)
 mở incident thứ hai, rồi alert về sau chia lẫn lộn giữa hai incident.
+
+Alert đến trễ sau khi incident đã đóng (G6-21, đợt live bd2): khắc phục nhanh (rollout xong trong ~1 phút) làm
+incident `resolved` trước khi mọi alert cùng nguyên nhân tới (p99 / 5xx của frontend lúc thay pod), nên alert đến sau
+mở incident thứ hai, và incident thứ hai này lại sinh đề xuất khắc phục trùng (G5-27). Luật: không có incident mở nào
+khớp thì xét incident `resolved` trong vòng `grace` (INCIDENT_LATE_ALERT_MINUTES) tính từ `resolved_at`; alert của
+CÙNG service hoặc service KỀ (1 bước gọi) với incident đó được gắn vào nó. Chỉ gắn: trạng thái incident không đổi,
+không chẩn đoán lại, không mở lại đề xuất (incident đã đóng thì HITL từ chối tạo / gửi đề xuất). Chặt hơn luật gom
+incident mở (1 bước thay vì 3, thiếu topology / service thì không gắn) vì gắn nhầm làm mất một incident thật.
 """
 
 from __future__ import annotations
@@ -61,6 +69,39 @@ def relation(service: str | None, incident_services: Iterable[str], graph: Servi
 
 def related(service: str | None, incident_services: Iterable[str], graph: ServiceGraph | None) -> bool:
     return relation(service, incident_services, graph) is not None
+
+
+LATE_MAX_HOPS = 1
+
+
+def find_recently_resolved(
+    service: str | None,
+    at: datetime,
+    incidents: Iterable[Incident],
+    graph: ServiceGraph | None,
+    grace: timedelta,
+    window: timedelta,
+) -> Incident | None:
+    """Incident `resolved` mà alert đến trễ thuộc về (xem docstring module); None = mở incident mới.
+
+    Điều kiện: `opened_at - window ≤ at ≤ resolved_at + grace` và alert cùng service / kề 1 bước. Nhiều incident
+    khớp → gần nhất theo số bước, rồi incident đóng muộn nhất."""
+    if grace <= timedelta(0) or service is None or graph is None:
+        return None
+    candidates = []
+    for inc in incidents:
+        if inc.is_open or inc.resolved_at is None:
+            continue
+        if not (inc.opened_at - window <= at <= inc.resolved_at + grace):
+            continue
+        if service not in inc.services and service not in graph.nodes:
+            continue  # service lạ với topology: không đủ căn cứ để gắn vào incident đã đóng
+        d = relation(service, inc.services, graph)
+        if d is not None and d <= LATE_MAX_HOPS:
+            candidates.append((d, -inc.resolved_at.timestamp(), inc.id, inc))
+    if not candidates:
+        return None
+    return min(candidates, key=lambda c: c[:3])[3]
 
 
 def find_incident(

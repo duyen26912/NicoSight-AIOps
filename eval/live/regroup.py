@@ -1,12 +1,16 @@
 """Phát lại alert của một đợt bench qua `IncidentService` (gom alert) — offline, không cần cluster (MVP-26).
 
-    python eval/live/regroup.py eval/live/runs/<batch> [--raw-topology]
+    python eval/live/regroup.py eval/live/runs/<batch> [--raw-topology] [--late-minutes N]
 
 Lấy mọi alert trong `cases/*.json`, mốc trigger / resolve lấy từ timeline incident (lúc backend nhận;
 `received_at` bị ghi đè khi Alertmanager gửi lặp, `ends_at` sớm hơn lúc resolve đến), sắp theo thời gian, đưa
 qua `IncidentService.ingest` với topology lấy từ recording đầu tiên của đợt. Đếm số incident mở trong cửa sổ của
 mỗi lần tiêm → `detection.one_incident_rate` theo luật gom hiện tại. Dùng để thử luật gom mới trên dữ liệu thật
 mà không phải tiêm lại.
+
+G6-21: phát lại cả mốc khắc phục thành công (`execution_finished` … `executed` → incident `resolved`, như HITL),
+vì incident đóng sớm lúc alert còn cháy là nguồn tách incident ở bd2. `--late-minutes 0` = luật trước G6-21 (alert
+đến trễ sau khi incident đóng mở incident mới); mặc định = INCIDENT_LATE_ALERT_MINUTES.
 
 Giới hạn: snapshot chỉ chứa alert thuộc incident mở trong cửa sổ các lần tiêm; alert ngoài cửa sổ không có.
 """
@@ -29,6 +33,8 @@ from src.evidence.topology import build_service_graph  # noqa: E402
 from src.models.incident import Alert  # noqa: E402
 from src.services.incident_service import IncidentService  # noqa: E402
 
+SETTLE = timedelta(minutes=5)  # = eval/live/run_bench.py SETTLE (yên tối thiểu giữa hai case)
+
 
 def _ts(s: str):
     return Alert.model_validate({"source": "alertmanager", "dedup_key": "t", "name": "t", "starts_at": s}).starts_at
@@ -49,6 +55,8 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("batch", type=Path)
     ap.add_argument("--raw-topology", action="store_true", help="Không bù cạnh Online Boutique (như trước MVP-26)")
+    ap.add_argument("--late-minutes", type=int, default=None,
+                    help="cửa sổ gắn alert đến trễ vào incident vừa đóng (0 = tắt, như trước G6-21)")
     args = ap.parse_args(argv)
 
     snaps = [json.loads(p.read_text(encoding="utf-8")) for p in sorted((args.batch / "cases").glob("*.json"))]
@@ -68,21 +76,34 @@ def main(argv: list[str] | None = None) -> int:
                                               **({"ends_at": None} if firing else {})})
                 at = _ts(ev["at"])
                 events.append((at, 0 if firing else 1, "trigger" if firing else "resolve", alert))
+            for ev in inc.get("timeline", []):
+                # Khắc phục thành công → HITL đặt incident `resolved` (proposals.INCIDENT_STATUS_FOR["executed"]).
+                if ev["kind"] == "execution_finished" and ": executed" in (ev.get("message") or "") and alerts:
+                    events.append((_ts(ev["at"]), 2, "executed", set(alerts)))
     events.sort(key=lambda e: (e[0], e[1]))
 
     # Snapshot chụp lúc cửa sổ đóng: resolve đến sau đó không có. Runner chỉ tiêm khi mọi incident đã resolved,
     # nên trước lần tiêm kế tiếp, resolve mọi alert còn cháy (không thì alert cùng fingerprint dính incident cũ).
     starts = sorted(_ts(s["chaos"]["started_at"]) for s in snaps)
-    marks = [(t, -1, "flush", None) for t in starts[1:]]
+    # Mốc flush = start − SETTLE: runner chỉ tiêm sau ≥ 5 phút yên kể từ khi mọi incident resolved (run_bench.SETTLE),
+    # nên incident của case trước đóng muộn nhất lúc đó (flush đúng lúc tiêm làm luật alert trễ gắn nhầm case sau).
+    marks = [(t - SETTLE, -1, "flush", None) for t in starts[1:]]
     events = sorted(events + marks, key=lambda e: (e[0], e[1]))
 
     graph = load_topology(args.batch, args.raw_topology)
-    svc = IncidentService(topology_provider=lambda: graph, topology_cache_seconds=0)
-    for _, _, action, alert in events:
+    late = None if args.late_minutes is None else timedelta(minutes=args.late_minutes)
+    svc = IncidentService(topology_provider=lambda: graph, topology_cache_seconds=0, late_grace=late)
+    for at, _, action, alert in events:
+        if action == "executed":  # incident đang chứa alert của incident gốc
+            for inc in svc.list_incidents():
+                if inc.is_open and alert & set(inc.alert_ids):
+                    svc.apply_proposal_event(inc.id, "resolved", "execution_finished", "phát lại: executed")
+            continue
         if action == "flush":
             for a in svc.list_alerts(10_000):
                 if a.status == "firing":
-                    svc.ingest(a.model_copy(update={"status": "resolved"}), "resolve")
+                    # ends_at = mốc flush (không để utcnow(): resolved_at nằm ở tương lai làm hỏng luật alert trễ)
+                    svc.ingest(a.model_copy(update={"status": "resolved", "ends_at": at}), "resolve")
             continue
         svc.ingest(alert, action)
     incidents = svc.list_incidents()
@@ -96,7 +117,8 @@ def main(argv: list[str] | None = None) -> int:
         one += len(mine) == 1
         print(f"{s['case']['id']:<5} {s['case']['scenario']:<28} {len(mine):<5} {[i.services for i in mine]}")
     print(f"detection.one_incident_rate = {one}/{len(snaps)} = {one / len(snaps):.3f}"
-          f" (topology {'thô' if args.raw_topology else 'bù cạnh OB'}, {len(graph.edges) if graph else 0} cạnh)")
+          f" (topology {'thô' if args.raw_topology else 'bù cạnh OB'}, {len(graph.edges) if graph else 0} cạnh, "
+          f"gắn alert trễ {svc._late_grace.total_seconds() / 60:g} phút)")
     return 0
 
 

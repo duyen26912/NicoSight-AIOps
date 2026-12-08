@@ -75,3 +75,74 @@ def test_find_incident_respects_window():
     late = T0 + timedelta(minutes=11)
     assert find_incident("frontend", late, [inc], GRAPH, timedelta(minutes=10)) is None
     assert find_incident("frontend", T0 + timedelta(minutes=9), [inc], GRAPH, timedelta(minutes=10)) is inc
+
+
+# ---------------- G6-21: alert đến trễ sau khi incident đã đóng ----------------
+def _executed(svc: IncidentService, service: str, at: datetime):
+    """Incident của `service` được khắc phục xong lúc `at` (HITL: executed → resolved) khi alert vẫn còn cháy."""
+    inc = svc.ingest(_alert(service, at - timedelta(minutes=2), "ServiceErrorRateHigh")).incident
+    svc.apply_proposal_event(inc.id, "resolved", "execution_finished", "rollout_undo: executed")
+    svc._incidents[inc.id].resolved_at = at  # đồng hồ thật của apply_proposal_event → mốc của test
+    return inc
+
+
+def test_late_alert_same_service_attaches_to_resolved_incident_without_reopening():
+    # bd2 c02: rollout_undo xong 09:45:06, FrontendErrorBudgetBurn frontend bắt đầu 09:46:13 → trước đây incident mới
+    svc = IncidentService(topology_provider=lambda: GRAPH, topology_cache_seconds=0, late_grace=timedelta(minutes=3))
+    inc = _executed(svc, "frontend", T0)
+    r = svc.ingest(_alert("frontend", T0 + timedelta(seconds=67), "FrontendErrorBudgetBurn"))
+    assert r.outcome == "grouped" and r.incident.id == inc.id  # "grouped": API không tự chẩn đoán lại
+    assert r.incident.status == "resolved" and len(svc.list_incidents()) == 1
+    assert "đến sau khi incident đã đóng" in r.incident.timeline[-1].message
+
+
+def test_late_alert_adjacent_attaches_two_hops_does_not():
+    svc = IncidentService(topology_provider=lambda: GRAPH, topology_cache_seconds=0, late_grace=timedelta(minutes=3))
+    inc = _executed(svc, "productcatalogservice", T0)
+    assert svc.ingest(_alert("frontend", T0 + timedelta(minutes=1))).incident.id == inc.id  # frontend → catalog
+    # catalog + frontend trong incident; paymentservice cách frontend 2 bước, không kề → incident mới
+    svc2 = IncidentService(topology_provider=lambda: GRAPH, topology_cache_seconds=0, late_grace=timedelta(minutes=3))
+    _executed(svc2, "frontend", T0)
+    r = svc2.ingest(_alert("paymentservice", T0 + timedelta(minutes=1)))
+    assert r.outcome == "created"
+
+
+def test_late_alert_after_grace_or_grace_off_opens_new_incident():
+    for grace, at in ((timedelta(minutes=3), T0 + timedelta(minutes=4)), (timedelta(0), T0 + timedelta(seconds=30))):
+        svc = IncidentService(topology_provider=lambda: GRAPH, topology_cache_seconds=0, late_grace=grace)
+        inc = _executed(svc, "frontend", T0)
+        r = svc.ingest(_alert("frontend", at, "FrontendErrorBudgetBurn"))
+        assert r.outcome == "created" and r.incident.id != inc.id
+
+
+def test_late_alert_needs_topology_and_service():
+    for provider, service in ((lambda: None, "frontend"), (lambda: GRAPH, None), (lambda: GRAPH, "newservice")):
+        svc = IncidentService(topology_provider=provider, topology_cache_seconds=0, late_grace=timedelta(minutes=3))
+        _executed(svc, "frontend", T0)
+        alert = _alert("frontend", T0 + timedelta(seconds=30), "Other")
+        alert.service = service
+        assert svc.ingest(alert).outcome == "created"
+
+
+def test_open_incident_wins_over_resolved_one():
+    svc = IncidentService(topology_provider=lambda: GRAPH, topology_cache_seconds=0, late_grace=timedelta(minutes=3))
+    pay = svc.ingest(_alert("paymentservice", T0 - timedelta(minutes=1), "ServiceErrorRateHigh")).incident
+    email = _executed(svc, "emailservice", T0)  # email là anh em của payment → incident riêng
+    assert email.id != pay.id
+    # checkout kề cả payment (đang mở) lẫn email (vừa đóng) → vào incident đang mở
+    r = svc.ingest(_alert("checkoutservice", T0 + timedelta(seconds=30)))
+    assert r.incident.id == pay.id and r.incident.is_open
+
+
+def test_late_alert_resolving_does_not_notify_resolved_twice():
+    notices = []
+    svc = IncidentService(topology_provider=lambda: GRAPH, topology_cache_seconds=0, late_grace=timedelta(minutes=3),
+                          notify=notices.extend)
+    inc = _executed(svc, "frontend", T0)
+    first = svc.ingest(_alert("frontend", T0 - timedelta(minutes=2), "ServiceErrorRateHigh"))  # cập nhật, vẫn cháy
+    late = svc.ingest(_alert("frontend", T0 + timedelta(seconds=67), "FrontendErrorBudgetBurn")).alert
+    before = [n.kind for n in notices].count("resolved")
+    for a in (first.alert, late):
+        svc.ingest(a.model_copy(update={"status": "resolved", "ends_at": T0 + timedelta(minutes=5)}), "resolve")
+    assert [n.kind for n in notices].count("resolved") == before
+    assert svc.get_incident(inc.id).status == "resolved"
