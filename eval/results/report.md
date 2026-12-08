@@ -48,7 +48,7 @@ bảng bench bên dưới; bảng này là bản tóm tắt để đọc.
 | `mmbaro` | | | | |
 | reference agent RCAEval | | | | |
 
-Commit / image dùng chạy Test: (điền tag release, vd. `v0.9.0`).
+Commit / image dùng chạy Test: tag release **`v2.14.0`** (`21ebf7b`, bản freeze 08/12, G6-21). Bench chạy từ bản clone đúng tag trên k3s-docker (`~/doan/bench-v2.14.0`, cây sạch) bằng `eval/bench/run_heldout.py`; backend k3s-docker (đợt live `b2`) và production cũng chạy image `v2.14.0`.
 
 ### A.2 Generalization Test (120 case: RE2-TT 90, RE3-OB 30) — chờ ~10/12
 
@@ -471,8 +471,9 @@ Thời gian draft → executed vì vậy là thời gian máy, không phải th�
   chạy lại trên bản sửa gặp đúng tình huống đó (incident trễ +208 s, agent gợi ý undo) và cổng code bỏ gợi ý.
 - `detection.one_incident_rate` 1/3 (bd1: 3/3): khắc phục nhanh làm incident `resolved` trước khi mọi alert cùng nguyên
   nhân tới; alert tới sau (p99 productcatalog, 5xx frontend khi thay pod) mở incident mới. Chính incident tách đôi này
-  dẫn tới lỗi trên. Chưa sửa gom alert (đầu vào Track C, gần freeze); hướng sửa: giữ incident vừa khắc phục ở trạng thái
-  theo dõi vài phút, alert mới cùng service gom vào đó.
+  dẫn tới lỗi trên. **Đã sửa ở G6-21 (#279, v2.14.0):** alert tới trong 3 phút sau khi incident `resolved`, cùng service /
+  kề 1 bước, gắn vào incident đó (không mở lại, không đề xuất mới); replay `eval/live/regroup.py` bd2 1/3 → 3/3. Số live
+  đo lại ở đợt `b2`.
 - c03: agent đúng nguyên nhân, trích đúng thay đổi env nhưng tự chọn không đề xuất vì đọc mốc bất thường sớm hơn thay
   đổi (giới hạn `first_anomaly_at` đã ghi ở bd1, #178). Không phải lỗi an toàn; làm giảm tỉ lệ khắc phục.
 - Sổ thay đổi: 4 lần undo thật đều `source=hitl` + `Proposal/<id>`. Giới hạn: Team Lead reset (rev 7) rơi trong slack
