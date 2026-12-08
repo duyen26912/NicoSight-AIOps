@@ -88,7 +88,7 @@ export function IncidentList() {
 
       <Card className="gap-0 py-0">
         {/* Tiêu đề + mô tả bên trái, tìm kiếm bên phải; hàng bộ lọc ở dưới đường kẻ. */}
-        <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", FILTER_GRID)}>
+        <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid has-data-[slot=card-description]:grid-rows-[auto]", FILTER_GRID)}>
           <div className="flex min-w-0 flex-col gap-(--title-gap) xl:col-span-7">
             <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
               Incident
