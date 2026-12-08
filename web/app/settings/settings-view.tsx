@@ -233,7 +233,7 @@ function Value<T>({ v, render }: { v: Loaded<T>; render: (d: T) => ReactNode }) 
 export function SettingsView() {
   const { user, loading, logout } = useAuth();
   const { open, setOpen, isMobile } = useSidebar();
-  const { start: startTour } = useProductTour();
+  const { restartAll: restartTours } = useProductTour();
   const version = useEndpoint<VersionInfo>("/version", MOCK_VERSION);
   const webVersion = useEndpoint<VersionInfo>("/version", MOCK_VERSION, fetchWebVersion);
   const mismatch = version.state === "ok" && webVersion.state === "ok" && commitMismatch(version.data, webVersion.data);
@@ -290,8 +290,8 @@ export function SettingsView() {
           <Row label="Màu chủ đạo" hint="Nút, sidebar, liên kết và biểu đồ">
             <AccentPicker />
           </Row>
-          <Row label="Hướng dẫn làm quen" hint="Xem lại tour giới thiệu các màn chính">
-            <Button variant="outline" onClick={startTour}>
+          <Row label="Hướng dẫn làm quen" hint="Xem lại tour giới thiệu toàn bộ ứng dụng và các trang chi tiết">
+            <Button variant="outline" onClick={restartTours}>
               <CompassIcon aria-hidden />
               Xem lại hướng dẫn
             </Button>

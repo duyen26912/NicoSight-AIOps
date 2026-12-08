@@ -7,6 +7,7 @@ import {
   AlertTriangleIcon,
   ChevronRightIcon,
   CloudOffIcon,
+  CompassIcon,
   FlaskConicalIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
@@ -22,6 +23,7 @@ import { toApiError } from "@/app/incidents/[id]/detail-api";
 import { useLoginRedirect } from "@/app/incidents/[id]/hooks";
 import { BADGE_BASE } from "@/components/incident-badges";
 import { PageHeader } from "@/components/page-header";
+import { usePageTour, useProductTour } from "@/components/product-tour";
 import { StatCard } from "@/components/stat-card";
 import { EmptyTableRow } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
@@ -129,6 +131,7 @@ function FilterSelect({
 }
 
 export default function ChaosPage() {
+  const { start: startTour } = useProductTour();
   const [scenarios, setScenarios] = useState<ChaosScenario[]>(USE_MOCKS ? mocks.chaosScenarios : []);
   const [scenariosLoaded, setScenariosLoaded] = useState(USE_MOCKS);
   const [status, setStatus] = useState<ChaosStatus | null>(USE_MOCKS ? mocks.chaosStatus : null);
@@ -335,6 +338,7 @@ export default function ChaosPage() {
   }
 
   const loading = !scenariosLoaded;
+  usePageTour("chaos", !loading);
 
   // Badge trạng thái (dòng bảng + header drawer) và nút tạo sự cố (chỉ trong drawer chi tiết, G5-36).
   const statusBadge = (s: ChaosScenario) =>
@@ -382,11 +386,21 @@ export default function ChaosPage() {
               Làm mới
             </Button>
             {me?.role === "lead" && (
-              <Button variant="destructive" size="lg" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
+              <Button data-tour="chaos-reset" variant="destructive" size="lg" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
                 {busy === "reset" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <RotateCcwIcon aria-hidden />}
                 {busy === "reset" ? "Đang khôi phục…" : "Khôi phục môi trường"}
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="icon-lg"
+              className="bg-card"
+              onClick={() => startTour("chaos")}
+              aria-label="Xem hướng dẫn trang này"
+              title="Xem hướng dẫn trang này"
+            >
+              <CompassIcon aria-hidden />
+            </Button>
           </>
         }
       />
@@ -415,7 +429,7 @@ export default function ChaosPage() {
         </div>
       )}
 
-      <section aria-label="Trạng thái chaos" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Trạng thái chaos" data-tour="chaos-status" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           layout="figure"
           label="Sự cố đang chạy"
@@ -487,7 +501,7 @@ export default function ChaosPage() {
           </CardAction>
         </CardHeader>
 
-        <div className="flex flex-wrap items-end gap-3 border-b px-4 py-4 md:px-6">
+        <div data-tour="chaos-filters" className="flex flex-wrap items-end gap-3 border-b px-4 py-4 md:px-6">
           <FilterSelect id="filter-fault" label="Loại lỗi" value={fault} onChange={setFault} items={faultItems} />
           <FilterSelect id="filter-target" label="Service" value={target} onChange={setTarget} items={targetItems} />
           <FilterSelect
@@ -503,6 +517,7 @@ export default function ChaosPage() {
           </Button>
         </div>
 
+        <div data-tour="chaos-table">
         <Table>
           <TableHeader className="bg-muted/60">
             <TableRow className="hover:bg-transparent">
@@ -618,6 +633,7 @@ export default function ChaosPage() {
             )}
           </TableBody>
         </Table>
+        </div>
 
         {filtered.length > 0 ? (
           <TablePagination {...pager} shown={pageRows.length} unit="kịch bản">

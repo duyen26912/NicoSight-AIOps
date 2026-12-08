@@ -56,6 +56,7 @@ function AccountMenu({ active, onNavigate, onOpenVersion }: { active: boolean; o
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        data-tour={SETTINGS_NAV.href}
         aria-label={`Tài khoản ${user.username}`}
         className={cn(
           "flex h-12 w-full items-center gap-2.5 rounded-xl bg-background p-1.5 pr-3 text-left ring-1 ring-sidebar-border transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent",

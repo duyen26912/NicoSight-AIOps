@@ -6,6 +6,7 @@ import {
   CalendarIcon,
   CircleDollarSignIcon,
   CoinsIcon,
+  CompassIcon,
   HashIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
@@ -16,6 +17,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
+import { usePageTour, useProductTour } from "@/components/product-tour";
 import { StatCard } from "@/components/stat-card";
 import { EmptyState } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
@@ -51,10 +53,12 @@ import { useFinOps } from "./use-finops";
 export function FinOpsView() {
   const router = useRouter();
   const pathname = usePathname();
+  const { start: startTour } = useProductTour();
   const days = parseDays(useSearchParams().get("days"));
   const setDays = (d: RangeDays) => router.replace(d === DEFAULT_DAYS ? pathname : `${pathname}?days=${d}`, { scroll: false });
   const { data, error, loading, fetching, updatedAt, pollMs, refresh } = useFinOps(days);
   const rangeLabel = RANGE_LABEL[`${days}`];
+  usePageTour("finops", Boolean(data));
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
@@ -67,22 +71,34 @@ export function FinOpsView() {
         }
         actions={
           <>
-            <Select value={`${days}`} onValueChange={(v) => v && setDays(parseDays(v))} items={RANGE_LABEL}>
-              <SelectTrigger className="w-44 bg-card data-[size=default]:h-9" aria-label="Khoảng thời gian">
-                <CalendarIcon className="text-muted-foreground" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {RANGE_DAYS.map((d) => (
-                  <SelectItem key={d} value={`${d}`}>
-                    {RANGE_LABEL[`${d}`]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div data-tour="finops-range">
+              <Select value={`${days}`} onValueChange={(v) => v && setDays(parseDays(v))} items={RANGE_LABEL}>
+                <SelectTrigger className="w-44 bg-card data-[size=default]:h-9" aria-label="Khoảng thời gian">
+                  <CalendarIcon className="text-muted-foreground" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {RANGE_DAYS.map((d) => (
+                    <SelectItem key={d} value={`${d}`}>
+                      {RANGE_LABEL[`${d}`]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={loading}>
               <RefreshCwIcon className={cn(loading && "animate-spin")} aria-hidden />
               Làm mới
+            </Button>
+            <Button
+              variant="outline"
+              size="icon-lg"
+              className="bg-card"
+              onClick={() => startTour("finops")}
+              aria-label="Xem hướng dẫn trang này"
+              title="Xem hướng dẫn trang này"
+            >
+              <CompassIcon aria-hidden />
             </Button>
           </>
         }
@@ -150,7 +166,7 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
         </Notice>
       ) : null}
 
-      <section aria-label="Tóm tắt chi phí" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Tóm tắt chi phí" data-tour="finops-kpi" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard
           label="Tổng chi"
           icon={CircleDollarSignIcon}
@@ -203,7 +219,7 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
         </Card>
       ) : (
         <>
-          <Card>
+          <Card data-tour="finops-daily">
             <CardHeader>
               <CardTitle className="text-base font-semibold">Chi tiêu theo ngày</CardTitle>
               <CardDescription>{budgetDescription(view)}</CardDescription>
@@ -213,7 +229,7 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
             </CardContent>
           </Card>
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div data-tour="finops-breakdown" className="grid gap-4 lg:grid-cols-3">
             <BreakdownCard title="Theo thành phần" groups={data.by_component} total={totals.cost_usd} labelOf={componentLabel} />
             <BreakdownCard title="Theo loại" groups={data.by_kind} total={totals.cost_usd} labelOf={kindLabel} />
             <BreakdownCard title="Theo model" groups={data.by_model} total={totals.cost_usd} labelOf={(k) => k} />
@@ -221,7 +237,7 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
 
           <DistributionCard data={data} />
 
-          <div className="grid gap-4 2xl:grid-cols-2">
+          <div data-tour="finops-tables" className="grid gap-4 2xl:grid-cols-2">
             <TopIncidentsCard items={data.top_incidents} />
             <ChatByUserCard items={data.chat_by_user} />
           </div>
