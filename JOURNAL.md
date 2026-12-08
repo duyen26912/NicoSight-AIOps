@@ -129,6 +129,12 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **08/12 — G6-21, release freeze `v2.14.0`:** PR release #282 (`develop` → `main`, gồm #274 → #281), tag `v2.14.0` trên
+  `21ebf7b`, release.yml xanh. Production (`doan-prod`) chạy backend + web `v2.14.0` (`/api/v1/version` → `21ebf7b`,
+  `env production`). k3s-docker (không CD): backend + web apply tay từ manifest của tag theo đúng cách deploy.yml
+  (`APP_ENV=testing`; `kubectl diff` trước khi apply chỉ khác image + `APP_VERSION`), `/health` DB OK; bản clone bench
+  `~/doan/bench-v2.14.0` (git bundle, checkout tag, cây sạch, data symlink tới `bench-g544`), `run_heldout.py --dry-run`
+  đủ 14 bước, chưa có kết quả tập giữ kín nào. Đây là mốc freeze: G6-20, G6-22, G6-23, G6-24 chạy trên tag này.
 - **08/12 — G6-21, gom alert đến trễ sau khi incident đã đóng (PRD v2.42, F1; trước release freeze):**
   - Vấn đề: đợt live `b1` gom incident 0,786 (< 0,8); `bd2` `one_incident_rate` 1/3. Đọc timeline bd2: `rollout_undo`
     thực thi xong ~1 phút sau khi mở incident, HITL đặt incident `resolved` ngay (alert vẫn cháy), rồi alert cùng nguyên

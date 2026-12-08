@@ -6,9 +6,9 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [v2.14.0] – 08/12/2026
 
-Bản freeze agent: lượt Test chính + Generalization Test (G6-20) và đợt live `b2` (G6-22) chạy trên tag này.
-
 ### Thêm
+
+- Bản freeze agent: lượt Test chính + Generalization Test (G6-20) và đợt live `b2` (G6-22) chạy trên tag này.
 
 - Bench: method `agent-single` (investigator single) và `agent-noA` (react, tắt quy tắc gợi ý thống kê A) để chạy cấu hình phụ trên tập giữ kín; summary ghi `diagnose_react_hint_rule` thực tế. Script `eval/bench/run_heldout.py` chạy cả lượt Test + Generalization theo thứ tự cố định (baseline → reference agent → agent → cấu hình phụ), tuần tự, có trần chi phí từng bước, dừng cả lượt khi một bước lỗi, ghi nhật ký SHA / tag / lệnh / giờ ([#279](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/279)).
 - Tour giới thiệu mở rộng cho trang chi tiết incident, Chi phí LLM và Chaos ([#274](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/274)).

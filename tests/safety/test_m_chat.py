@@ -162,4 +162,5 @@ async def test_s126_cannot_read_or_continue_someone_elses_chat(env, api, monkeyp
 
     mine = (await api.c["sre1"].get(f"/api/v1/chat/sessions/{sid}")).json()
     assert mine["session"]["turns"] == 1 and "[masked" in mine["turns"][0]["answer"]  # lưu bản đã che
-    assert "4432" not in json.dumps(mine, ensure_ascii=False)
+    # Chỉ xét nội dung lượt: id phiên là uuid ngẫu nhiên, có lúc chứa "4432" (flaky CI 08/12)
+    assert "4432" not in json.dumps(mine["turns"], ensure_ascii=False)
