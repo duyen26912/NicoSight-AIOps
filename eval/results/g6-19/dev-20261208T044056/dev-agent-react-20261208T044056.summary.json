@@ -1,0 +1,153 @@
+{
+  "n": 30,
+  "covered": 30,
+  "service": {
+    "ac@1": 1.0,
+    "ac@3": 1.0,
+    "ac@5": 1.0,
+    "avg@5": 1.0,
+    "ac@1_ci95": [
+      1.0,
+      1.0
+    ],
+    "ac@3_ci95": [
+      1.0,
+      1.0
+    ]
+  },
+  "indicator": {
+    "ac@1": 0.7333333333333333,
+    "ac@3": 0.7333333333333333,
+    "ac@5": 0.7333333333333333,
+    "avg@5": 0.7333333333333333,
+    "ac@1_ci95": [
+      0.5666666666666667,
+      0.8666666666666667
+    ],
+    "ac@3_ci95": [
+      0.5666666666666667,
+      0.8666666666666667
+    ]
+  },
+  "avg@5_by_fault": {
+    "cpu": 1.0,
+    "delay": 1.0,
+    "disk": 1.0,
+    "loss": 1.0,
+    "mem": 1.0,
+    "socket": 1.0
+  },
+  "errors": 0,
+  "by_dataset": {
+    "re2-ob": {
+      "n": 30,
+      "covered": 30,
+      "service": {
+        "ac@1": 1.0,
+        "ac@3": 1.0,
+        "ac@5": 1.0,
+        "avg@5": 1.0,
+        "ac@1_ci95": [
+          1.0,
+          1.0
+        ],
+        "ac@3_ci95": [
+          1.0,
+          1.0
+        ]
+      },
+      "indicator": {
+        "ac@1": 0.7333333333333333,
+        "ac@3": 0.7333333333333333,
+        "ac@5": 0.7333333333333333,
+        "avg@5": 0.7333333333333333,
+        "ac@1_ci95": [
+          0.5666666666666667,
+          0.8666666666666667
+        ],
+        "ac@3_ci95": [
+          0.5666666666666667,
+          0.8666666666666667
+        ]
+      },
+      "avg@5_by_fault": {
+        "cpu": 1.0,
+        "delay": 1.0,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "errors": 0
+    }
+  },
+  "split": "dev",
+  "method": "agent-react",
+  "git": "02fd1cd-dirty",
+  "created": "20261208T044056",
+  "predictions": "dev-agent-react-20261208T044056.jsonl",
+  "limit": null,
+  "cost_usd_total": 0.122216,
+  "stopped": null,
+  "agent": {
+    "n": 30,
+    "valid_outputs": 30,
+    "grounding_mean": 1.0,
+    "path_valid_rate": 1.0,
+    "cost_usd": {
+      "total": 0.122216,
+      "p50": 0.003966,
+      "p90": 0.00571
+    },
+    "elapsed_s": {
+      "total": 1278.456,
+      "p50": 41.799,
+      "p90": 57.954
+    },
+    "uncertain_reasons": {
+      "none": 30
+    },
+    "rag": {
+      "with_citation": 22,
+      "n": 30,
+      "by_source": {
+        "runbook": 62,
+        "train_incident": 60
+      },
+      "references": 122,
+      "dropped_references": 0
+    }
+  },
+  "vs": {},
+  "vs_missing": [
+    "baro",
+    "baro-rcaeval",
+    "mmbaro",
+    "reference-agent"
+  ],
+  "vs_rejected": {},
+  "config": {
+    "runs": 1,
+    "budget_usd": 1.0,
+    "timeout_s": 150.0,
+    "max_iterations": 12,
+    "top_k": 5,
+    "use_rag": true,
+    "rag_k_train": 3,
+    "rag_k_runbook": 2,
+    "model": "gpt-6-luna",
+    "investigator": "react",
+    "tool_protocol": "json"
+  },
+  "prompts_sha256": {
+    "rca_changes_rule.md": "c20a414a2463ed7e15119d93ce365e0ce6b5ac25afbc7e09287e74ca25f774fa",
+    "rca_fault_hint_rule.md": "26eab451e4ce3450802c2e261dc826326b5c078842a03d7d992288bac3a3b78d",
+    "rca_memory_rule.md": "ec2114a41f342c1432245414d389a08a1057181fed7543af874c2cb8587bfe22",
+    "rca_mvp.md": "47e58f5af6af4e43e516b7d3acafa8d55e5546de785762d41a49a2580d2f66eb",
+    "rca_mvp_context.md": "f95075c5023f7a3fcc62b71a9f07c9c090bf756ba4a717a402673da6bdecbdaa",
+    "rca_output.md": "48e7076b4a609f98a6b66786b0a961aebc7b02f7c708aa9f620ad76259dd71c4",
+    "rca_react.md": "5ba963b4b8b012050fb7ef23b7d2c630079c88f11afc58e73e4dfc06357f614e",
+    "rca_react_protocol_json.md": "c246ded3faae14e3093a02bc099d9b8ff26ce917a8f425eb4e96f2463f6bf2fb",
+    "rca_react_protocol_native.md": "a1b5175857c094b94b86539350e5e71c710449345ba622e1e67a33797544f3a7"
+  }
+}

@@ -151,3 +151,24 @@ def test_require_knowledge_refuses_rag_run_without_store(monkeypatch):
         agent.require_knowledge(DiagnoseConfig(model="mock"))
     finally:
         get_settings.cache_clear()
+
+
+def _seen_profile(seen: list):
+    async def inv(ctx: InvestigationContext) -> RunResult:
+        from src.agents.prompts import render_app_context
+
+        seen.append(render_app_context("{{app_description}}"))
+        return await _confident()(ctx)
+    return inv
+
+
+def test_agent_method_picks_profile_by_dataset(tmp_path, monkeypatch):
+    """G6-19: case RE2-TT dùng profile `train-ticket`, RE2-OB giữ profile của process (Online Boutique)."""
+    seen: list[str] = []
+    monkeypatch.setattr(agent, "INVESTIGATOR", _seen_profile(seen))
+    ob = make_case(tmp_path / "ob")
+    tt = make_case(tmp_path / "tt", task_extra={"dataset": "re2-tt", "system": "train-ticket"})
+    method = agent.make_method(split="dev", config=DiagnoseConfig())
+    r_ob, r_tt = method(ob), method(tt)
+    assert r_ob.extra["app_profile"] == "online-boutique" and "Online Boutique" in seen[0]
+    assert r_tt.extra["app_profile"] == "train-ticket" and "Train Ticket" in seen[1]
