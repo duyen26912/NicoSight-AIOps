@@ -25,8 +25,8 @@ export function KpiCards({ incidents, loading = incidents === null }: { incident
           valueClassName={STAT_VALUE}
           loading={loading && !k}
           value={k?.open ?? "—"}
-          note={k ? (k.awaiting ? `${k.awaiting} đang chờ duyệt` : "Không có đề xuất chờ duyệt") : undefined}
-          hint={k ? `Incident chưa xử lý xong, ${k.newToday} incident mới hôm nay.` : undefined}
+          note={k ? (k.awaiting ? `${k.awaiting} đang chờ duyệt` : "Không có gì chờ duyệt") : undefined}
+          hint={`Incident còn đang mở: chưa được xử lý, chưa bị từ chối, hết hạn hay thất bại.${k ? ` Hôm nay có ${k.newToday} incident được tạo, tính cả incident đã đóng.` : ""}`}
         />
         <StatCard
           label="Service ảnh hưởng"
@@ -36,7 +36,7 @@ export function KpiCards({ incidents, loading = incidents === null }: { incident
           loading={loading && !k}
           value={k?.services.length ?? "—"}
           note={k ? (k.services.length ? "Của incident đang mở" : "Không có service nào") : undefined}
-          hint={k ? (k.services.length ? k.services.join(", ") : "Không có incident đang mở") : undefined}
+          hint={`Số service có alert hoặc được xác định là nguyên nhân gốc trong các incident đang mở.${k?.services.length ? ` Gồm: ${k.services.join(", ")}.` : ""}`}
         />
         <StatCard
           label="Chờ review"
@@ -66,7 +66,7 @@ export function KpiCards({ incidents, loading = incidents === null }: { incident
           loading={loading && !k}
           value={k?.resolvedToday ?? "—"}
           note={k ? (k.failed ? `${k.failed} thất bại cần xem lại` : "Không có incident thất bại") : undefined}
-          hint="Incident chuyển sang trạng thái đã xử lý trong ngày hôm nay."
+          hint="Incident được xử lý xong trong ngày hôm nay. Dòng bên dưới đếm mọi incident thất bại, không riêng hôm nay."
         />
       </section>
     </div>

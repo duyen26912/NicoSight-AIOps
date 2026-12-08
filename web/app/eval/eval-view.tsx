@@ -283,27 +283,27 @@ function Beyond({ data, head }: { data: EvalSummary; head: Headline }) {
           <StatCard
             label="Grounding"
             value={formatPct(q.grounding_mean)}
-            hint={`Mục tiêu ≥ ${formatPct(TARGET.grounding)}`}
+            hint={`Tỷ lệ bằng chứng agent trích dẫn vượt qua bước kiểm chứng, lấy trung bình trên các case. Mục tiêu ≥ ${formatPct(TARGET.grounding)}.`}
           />
           <StatCard
             label="Path hợp lệ"
             value={formatPct(q.path_valid_rate)}
-            hint={`Mục tiêu ≥ ${formatPct(TARGET.path)}`}
+            hint={`Tỷ lệ kết quả hợp lệ có đường lan truyền lỗi khớp với sơ đồ service. Mục tiêu ≥ ${formatPct(TARGET.path)}.`}
           />
           <StatCard
             label="Tỉ lệ Uncertain"
             value={formatPct(q.uncertain_rate)}
-            hint={`${uncertainCount(q)}/${q.n} case giao lại SRE`}
+            hint={`Tỷ lệ case agent kết luận Uncertain (chưa đủ bằng chứng). ${uncertainCount(q)}/${q.n} case giao lại SRE.`}
           />
           <StatCard
             label="Chi phí LLM p50"
             value={formatUsd(q.cost_usd_p50)}
-            hint={`p90 ${formatUsd(q.cost_usd_p90)} · mục tiêu ≤ $0.10`}
+            hint={`Chi phí model cho một case, p50 là mức giữa. p90 (90% số case thấp hơn mức này): ${formatUsd(q.cost_usd_p90)}. Mục tiêu p50 ≤ $0.10.`}
           />
           <StatCard
             label="Thời gian p50"
             value={formatSeconds(q.elapsed_s_p50)}
-            hint={`p90 ${formatSeconds(q.elapsed_s_p90)} (replay)`}
+            hint={`Thời gian agent chạy một case trên dữ liệu phát lại (replay), p50 là mức giữa. p90: ${formatSeconds(q.elapsed_s_p90)}.`}
           />
         </div>
       ) : null}

@@ -117,7 +117,7 @@ export function MemoryView() {
             }
             valueClassName={STAT_VALUE}
             note="Tra được theo ngữ nghĩa"
-            hint="Số bản ghi đã tạo vector (embedding) trên tổng số bản ghi trong kho; nhờ vector, agent tìm được nội dung gần nghĩa dù khác từ."
+            hint="Số bản ghi đã tạo vector (embedding) trên tổng số mục runbook, sự cố Train và lý do từ chối (không gồm post-mortem). Nhờ vector, agent tìm được nội dung gần nghĩa dù khác từ."
           />
           <StatCard
             label={MEMORY_VI.postmortems}

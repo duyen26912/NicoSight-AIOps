@@ -140,7 +140,7 @@ export function SummaryCards({ data }: { data: FinOpsSummary }) {
         title="Độ trễ LLM p50"
         icon={TimerIcon}
         iconClassName="bg-warning/10 text-warning"
-        hint="Độ trễ là thời gian chờ model trả lời một lượt gọi. p50 là mức giữa: một nửa số lượt nhanh hơn mức này. p90: 90% số lượt nhanh hơn mức này."
+        hint="Độ trễ là thời gian chờ model trả lời một lượt gọi thành công. p50 là mức giữa: một nửa số lượt nhanh hơn mức này. p90: 90% số lượt nhanh hơn mức này."
         value={latency.count ? formatMs(latency.p50) : "—"}
         bars={latencyBars}
         active={0}
