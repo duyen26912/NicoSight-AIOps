@@ -204,6 +204,7 @@ Copy rồi sửa: `cp .env.example .env`. Đầy đủ và chú thích từng bi
 <tr><td rowspan="6" align="center"><b>Nguồn dữ liệu</b></td><td><code>DATASOURCE_MODE</code></td><td><code>none</code></td><td><code>none</code> (local, không tự chẩn đoán) · <code>live</code> (k3s) · <code>replay</code> (RCAEval)</td></tr>
 <tr><td><code>PROMETHEUS_URL</code><br><code>JAEGER_URL</code></td><td>DNS trong cluster</td><td>Laptop: NodePort qua Tailscale (<code>make -C infra urls</code>)</td></tr>
 <tr><td><code>INCIDENT_WINDOW_MINUTES</code></td><td><code>10</code></td><td>Cửa sổ gom alert</td></tr>
+<tr><td><code>INCIDENT_LATE_ALERT_MINUTES</code></td><td><code>3</code></td><td>Alert đến trễ trong N phút sau khi incident đóng (cùng service / kề 1 bước) gắn vào incident đó, không mở incident mới; 0 = tắt</td></tr>
 <tr><td><code>TOPOLOGY_CACHE_SECONDS</code></td><td><code>60</code></td><td>Cache topology từ Prometheus</td></tr>
 <tr><td><code>APP_PROFILE</code></td><td><code>online-boutique</code></td><td>Kiến thức riêng của app (G4-20, <code>profiles/*.yaml</code>): cạnh bù topology, service không tracing, target cấm, ghi chú telemetry trong prompt, chaos. <code>generic</code> = không gì cả (k3s của khách); hoặc đường dẫn file <code>.yaml</code></td></tr>
 <tr><td><code>APP_NAMESPACE</code></td><td>rỗng = theo profile (<code>boutique</code>)</td><td>Namespace app được giám sát = allowlist namespace của HITL. Tên cũ <code>BOUTIQUE_NAMESPACE</code> vẫn đọc</td></tr>
