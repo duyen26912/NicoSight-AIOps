@@ -120,7 +120,7 @@ export function AuditView() {
           icon={BanIcon}
           tone="critical"
           note="Sai quyền, ngoài allowlist"
-          hint="Thao tác bị hệ thống từ chối trước khi chạy. Tự duyệt là người đề xuất tự phê duyệt đề xuất của mình (vi phạm SoD, tách vai trò). Allowlist là danh sách thao tác được phép."
+          hint="Thao tác bị hệ thống từ chối trước khi chạy, ví dụ sai quyền, tự duyệt hoặc ngoài allowlist. Tự duyệt là người đề xuất tự phê duyệt đề xuất của mình (vi phạm SoD, tách vai trò). Allowlist là danh sách thao tác được phép."
         />
         <StatCard
           label="Lỗi"

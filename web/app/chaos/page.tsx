@@ -435,35 +435,33 @@ export default function ChaosPage() {
           loading={!status && !loadError}
           value={(running ? 1 : 0) + external.length}
           valueClassName={cn((running || external.length > 0) && "text-critical")}
-          hint={
+          hint={`Số sự cố giả lập đang tác động lên hệ thống thử nghiệm.${
             running
-              ? `${activeTitle} — ${active?.target}${finished ? ", lỗi đã kết thúc, chờ dọn" : ""}`
+              ? ` Đang chạy: ${activeTitle} trên ${active?.target}${finished ? ", lỗi đã kết thúc, chờ dọn" : ""}.`
               : external.length > 0
-                ? `Tạo ngoài dashboard: ${external.join(", ")}`
-                : "Không có sự cố nào đang chạy"
-          }
+                ? ` Tạo ngoài dashboard: ${external.join(", ")}.`
+                : ""
+          }`}
         />
         <StatCard
           label="Tự xoá sau"
           loading={!status && !loadError}
           value={<span className="font-mono">{running ? mmss(activeLeft) : "—"}</span>}
-          hint={
-            running && active
-              ? `bởi ${active.started_by} lúc ${new Date(active.started_at).toLocaleTimeString()}`
-              : "Mỗi sự cố tự xoá sau 10 phút"
-          }
+          hint={`Thời gian còn lại trước khi sự cố đang chạy tự được xoá (mỗi sự cố tối đa 10 phút).${
+            running && active ? ` Tạo bởi ${active.started_by} lúc ${new Date(active.started_at).toLocaleTimeString()}.` : ""
+          }`}
         />
         <StatCard
           label="Lượt tạo tiếp theo"
           loading={!status && !loadError}
           value={cooldownLeft > 0 ? <span className="font-mono">{mmss(cooldownLeft)}</span> : "Sẵn sàng"}
-          hint={cooldownLeft > 0 ? "Tài khoản của bạn được tạo sự cố tiếp sau" : "Mỗi tài khoản 1 lần / 5 phút"}
+          hint="Thời gian bạn phải chờ trước khi tạo sự cố tiếp theo. Mỗi tài khoản được tạo 1 lần trong 5 phút."
         />
         <StatCard
           label="Kịch bản"
           loading={loading}
           value={scenarios.length}
-          hint={`${Object.keys(faultItems).length - 1} loại lỗi trong namespace boutique`}
+          hint={`Số kịch bản sự cố giả lập có sẵn, thuộc ${Object.keys(faultItems).length - 1} loại lỗi trong namespace boutique.`}
         />
       </section>
 
