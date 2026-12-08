@@ -4,6 +4,27 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.14.0] – 08/12/2026
+
+Bản freeze agent: lượt Test chính + Generalization Test (G6-20) và đợt live `b2` (G6-22) chạy trên tag này.
+
+### Thêm
+
+- Bench: method `agent-single` (investigator single) và `agent-noA` (react, tắt quy tắc gợi ý thống kê A) để chạy cấu hình phụ trên tập giữ kín; summary ghi `diagnose_react_hint_rule` thực tế. Script `eval/bench/run_heldout.py` chạy cả lượt Test + Generalization theo thứ tự cố định (baseline → reference agent → agent → cấu hình phụ), tuần tự, có trần chi phí từng bước, dừng cả lượt khi một bước lỗi, ghi nhật ký SHA / tag / lệnh / giờ ([#279](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/279)).
+- Tour giới thiệu mở rộng cho trang chi tiết incident, Chi phí LLM và Chaos ([#274](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/274)).
+
+### Thay đổi
+
+- Gom alert: alert đến trong 3 phút sau khi incident đã `resolved` (vd. 5xx lúc thay pod sau khi khắc phục xong), cùng service hoặc kề 1 bước gọi, được gắn vào incident đó thay vì mở incident mới; không đổi trạng thái, không chẩn đoán lại, không tạo đề xuất mới. Cấu hình `INCIDENT_LATE_ALERT_MINUTES` (0 = tắt) (PRD v2.42, [#279](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/279)).
+- Bench Generalization: case TrainTicket / Sock Shop dùng app profile theo bộ dữ liệu thay vì mô tả Online Boutique; smoke test đọc dữ liệu 120 case ([#278](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/278)).
+- Giao diện: đồng bộ nút, ô nhập, bảng, card thống kê có chú thích ⓘ; trang Incident 5 card, Chi phí LLM 4 card mới; card trang Chaos theo form chung ([#275](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/275), [#276](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/276), [#277](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/277)).
+
+### Sửa lỗi
+
+- Khoá "tập giữ kín chỉ chạy 1 lần" khớp đúng tên method (trước đây `test-agent-*` khớp cả `test-agent-noA-*`) ([#279](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/279)).
+- Alert gắn trễ vào incident đã đóng resolve sau đó không gửi lại thông báo "Incident kết thúc" ([#279](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/279)).
+- Huy hiệu % quá lớn ở Tổng quan (vd. +32696%) chỉ còn mũi tên kèm giá trị kỳ trước; sửa lời giải thích ⓘ sai ở nhiều card; ô tìm kiếm trang Phê duyệt không còn bị bóp ([#275](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/275), [#276](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/276)).
+
 ## [v2.13.0] – 08/12/2026
 
 ### Thay đổi
