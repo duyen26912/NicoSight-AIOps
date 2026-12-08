@@ -1,0 +1,91 @@
+{
+  "source": "RCAEval dev",
+  "split": "dev",
+  "created": "20261208T050221",
+  "git": "02fd1cd-dirty",
+  "n": 30,
+  "limit": null,
+  "mock_llm": false,
+  "stopped": null,
+  "investigators": {
+    "react": {
+      "n": 30,
+      "errors": 0,
+      "ac@1": {
+        "value": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 30
+      },
+      "ac@3": {
+        "value": 1.0,
+        "ci95": [
+          1.0,
+          1.0
+        ],
+        "n": 30
+      },
+      "ac@1_fault": {
+        "value": 0.7333333333333333,
+        "ci95": [
+          0.5666666666666667,
+          0.8666666666666667
+        ],
+        "n": 30
+      },
+      "valid_outputs": 30,
+      "grounding_mean": 1.0,
+      "path_valid_rate": 1.0,
+      "uncertain_rate": 0.0,
+      "uncertain_reasons": {
+        "none": 30
+      },
+      "cost_usd": {
+        "median": 0.003994,
+        "max": 0.007408,
+        "total": 0.122216
+      },
+      "elapsed_s": {
+        "median": 41.8,
+        "p90": 57.954
+      },
+      "iterations_median": 5.0,
+      "tool_calls": {
+        "median": 12.0,
+        "total": 373,
+        "refused_or_failed": 0
+      },
+      "predictions": "dev-agent-react-20261208T044056.jsonl"
+    }
+  },
+  "pairs": {},
+  "decision": null,
+  "configs": {
+    "react": {
+      "runs": 1,
+      "budget_usd": 1.0,
+      "timeout_s": 150.0,
+      "max_iterations": 12,
+      "top_k": 5,
+      "use_rag": true,
+      "rag_k_train": 3,
+      "rag_k_runbook": 2,
+      "model": "gpt-6-luna",
+      "investigator": "react",
+      "tool_protocol": "json"
+    }
+  },
+  "prompts_sha256": {
+    "rca_changes_rule.md": "c20a414a2463ed7e15119d93ce365e0ce6b5ac25afbc7e09287e74ca25f774fa",
+    "rca_fault_hint_rule.md": "26eab451e4ce3450802c2e261dc826326b5c078842a03d7d992288bac3a3b78d",
+    "rca_memory_rule.md": "ec2114a41f342c1432245414d389a08a1057181fed7543af874c2cb8587bfe22",
+    "rca_mvp.md": "47e58f5af6af4e43e516b7d3acafa8d55e5546de785762d41a49a2580d2f66eb",
+    "rca_mvp_context.md": "f95075c5023f7a3fcc62b71a9f07c9c090bf756ba4a717a402673da6bdecbdaa",
+    "rca_output.md": "48e7076b4a609f98a6b66786b0a961aebc7b02f7c708aa9f620ad76259dd71c4",
+    "rca_react.md": "5ba963b4b8b012050fb7ef23b7d2c630079c88f11afc58e73e4dfc06357f614e",
+    "rca_react_protocol_json.md": "c246ded3faae14e3093a02bc099d9b8ff26ce917a8f425eb4e96f2463f6bf2fb",
+    "rca_react_protocol_native.md": "a1b5175857c094b94b86539350e5e71c710449345ba622e1e67a33797544f3a7"
+  }
+}

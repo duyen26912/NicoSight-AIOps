@@ -227,6 +227,9 @@ class Settings(BaseSettings):
 
     # ---- Gom alert → incident (evidence/grouping.py) ----
     incident_window_minutes: int = Field(default=10, ge=1, le=120)
+    # G6-21: alert đến trong N phút sau khi incident resolved, cùng service / kề 1 bước → gắn vào incident đó (không
+    # đổi trạng thái, không chẩn đoán lại) thay vì mở incident mới. 0 = tắt.
+    incident_late_alert_minutes: int = Field(default=3, ge=0, le=60)
     topology_cache_seconds: int = Field(default=60, ge=0)
 
     @field_validator("auth_demo_login_until", mode="before")

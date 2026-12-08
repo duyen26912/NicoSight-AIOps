@@ -56,6 +56,7 @@ function AccountMenu({ active, onNavigate, onOpenVersion }: { active: boolean; o
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
+        data-tour={SETTINGS_NAV.href}
         aria-label={`Tài khoản ${user.username}`}
         className={cn(
           "flex h-12 w-full items-center gap-2.5 rounded-xl bg-background p-1.5 pr-3 text-left ring-1 ring-sidebar-border transition-colors outline-none hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring data-popup-open:bg-sidebar-accent",
@@ -159,7 +160,7 @@ function NavGroups({ counts, search, onNavigate }: { counts: Counts; search: URL
     <div key={group.label ?? "home"}>
       <SidebarGroup className={cn("px-3 py-1 group-data-[collapsible=icon]:py-0", !group.label && "-mb-3 group-data-[collapsible=icon]:mb-0", RAIL_PX)}>
         {group.label ? (
-          <SidebarGroupLabel className="px-3 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase group-data-[collapsible=icon]:hidden">
+          <SidebarGroupLabel className="px-3 text-xs font-semibold tracking-wider text-muted-foreground uppercase group-data-[collapsible=icon]:hidden">
             {group.label}
           </SidebarGroupLabel>
         ) : null}

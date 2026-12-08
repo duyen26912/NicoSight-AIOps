@@ -129,6 +129,68 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **08/12 — G6-21, gom alert đến trễ sau khi incident đã đóng (PRD v2.42, F1; trước release freeze):**
+  - Vấn đề: đợt live `b1` gom incident 0,786 (< 0,8); `bd2` `one_incident_rate` 1/3. Đọc timeline bd2: `rollout_undo`
+    thực thi xong ~1 phút sau khi mở incident, HITL đặt incident `resolved` ngay (alert vẫn cháy), rồi alert cùng nguyên
+    nhân bắt đầu 67–74 s sau đó (FrontendHTTP5xxRateHigh / FrontendErrorBudgetBurn frontend lúc thay pod) không còn
+    incident mở để gom nên mở incident thứ hai; incident thứ hai chẩn đoán lại và sinh đề xuất thứ hai (nguồn của G5-27).
+  - Sửa (`src/evidence/grouping.py`, `find_recently_resolved`): không có incident mở nào khớp thì xét incident
+    `resolved` trong `INCIDENT_LATE_ALERT_MINUTES` (mặc định 3) kể từ `resolved_at`; alert cùng service hoặc kề 1 bước
+    gọi được **gắn** vào đó. Chọn "chỉ gắn" thay "mở lại": trạng thái không đổi nên không thêm trạng thái vào F3; outcome
+    `grouped` nên webhook không tự chẩn đoán; incident đã đóng thì HITL từ chối tạo / gửi duyệt đề xuất (S127). Chặt hơn
+    luật gom incident mở (1 bước thay 3; thiếu topology / service thì không gắn) vì gắn nhầm làm mất một sự cố thật.
+    Alert gắn trễ resolve sau đó không gửi lại thông báo "Incident kết thúc".
+  - Chọn 3 phút: alert trễ quan sát được ở bd2 tới sau 67–74 s; cửa sổ ngắn hơn giảm rủi ro nuốt sự cố mới thật trên
+    cùng service / service kề ngay sau khi khắc phục (giới hạn đã ghi ở PRD F1). Runner live chờ ≥ 5 phút yên sau khi
+    mọi incident resolved mới tiêm (`SETTLE`), nên lần tiêm sau không rơi vào cửa sổ.
+  - Kiểm bằng `eval/live/regroup.py` (nay phát lại cả mốc `execution_finished … executed` → `resolved`, flush trước mỗi
+    lần tiêm đặt ở start − 5 phút thay vì `utcnow()`), `--late-minutes 0` (luật cũ) so với 3: **bd2 1/3 → 3/3**, bd1
+    3/3 → 3/3, b1 12/14 → 12/14 (c08 3 → 2 incident, c12 vẫn 2: hai case này tách vì lý do khác, không phải alert trễ;
+    replay b1 cho 0,857 chứ không 0,786 như lúc chấm live vì snapshot thiếu alert ngoài cửa sổ). Chưa đo live: đợt `b2`
+    (G6-22) chạy trên bản freeze có luật này.
+- **08/12 — G6-21, method bench cho cấu hình phụ + script chạy tập giữ kín (cho G6-20):**
+  - Thêm method `agent-single` (investigator single) và `agent-noA` (react, `DIAGNOSE_REACT_HINT_RULE` tắt) vì khoá
+    "tập giữ kín chỉ chạy 1 lần" kiểm theo (split, method). Cờ A không thuộc `DiagnoseConfig` nên summary ghi thêm
+    `diagnose_react_hint_rule` và khối `settings` (giá trị thực lúc chạy). Sửa luôn khoá: glob `test-agent-*` bắt cả
+    `test-agent-noA-*`, nay khớp đúng tên method.
+  - `eval/bench/run_heldout.py`: mỗi split baseline (`baro`, `baro-rcaeval`, `mmbaro`) → `reference-agent` → `agent` →
+    `agent-single` → `agent-noA` (chỉ Generalization) → `agent-norag` (`--norag-splits`, mặc định chỉ Test, theo đề xuất
+    G6-20 A.1; Huan chốt). Tuần tự, `--confirm-test`, trần từng bước; bước nào trả mã khác 0 thì dừng cả lượt; từ chối
+    chạy khi cây dirty, thiếu key hoặc có lượt đo khác. Nhật ký `eval/results/heldout/<ts>.json` (SHA, tag, biến môi
+    trường không kèm key, lệnh, giờ, mã thoát, file predictions).
+  - Kiểm Dev `agent-noA` ×1 trên k3s-docker (commit `1fd7fe1`, cây sạch: venv gọi bằng đường dẫn tuyệt đối; `gpt-6-luna`,
+    RAG bật, kho trên Postgres k3s-docker; Langfuse tắt; `eval/results/g6-21/`): hợp lệ 30/30, 0 lỗi, AC@1 service
+    1.000, service + loại lỗi 0.667, grounding 1.000, path hợp lệ 1.000, 0.15 USD. Summary ghi
+    `diagnose_react_hint_rule: false`. Thấp hơn biên cấu hình freeze có A (0.700–0.733) đúng hướng; đây là lượt kiểm
+    đường chạy, không dùng để chỉnh gì.
+- **08/12 — G6-19, chuẩn bị Generalization Test (trước lượt Test chính thức; Hiếu duyệt kế hoạch):**
+  - Lỗi: bench không đặt `APP_PROFILE` nên 90 case RE2-TT chạy với profile mặc định `online-boutique`: prompt RCA
+    mô tả app là Online Boutique, kèm ghi chú telemetry của Online Boutique. Sửa: chọn profile theo bộ dữ liệu của
+    từng case (`DATASET_PROFILES` trong `eval/bench/agent.py`, `use_profile()` dùng contextvar vì một đợt lẫn
+    re2-tt và re3-ob). Profile mới `train-ticket`, `sock-shop` chỉ có câu mô tả app (không ghi chú telemetry,
+    không cạnh bù): viết thêm cần xem dữ liệu giữ kín. re1/re2/re3-ob giữ `online-boutique` nên Dev / Test không đổi;
+    kiểm lại bằng Dev ×2 trên k3s-docker. Đây là sửa lỗi phát hiện bằng đọc code, không dựa trên kết quả nào của
+    tập giữ kín.
+  - Quy tắc gợi ý loại lỗi A (ngưỡng fit trên Train = Online Boutique + Sock Shop): **không sửa**, vì Train không có
+    TrainTicket để fit lại và Dev chỉ có Online Boutique để chọn. **Khai báo trước:** lượt Generalization chạy thêm
+    cấu hình phụ `react` + RAG, tắt A (`DIAGNOSE_REACT_HINT_RULE=0`), chỉ báo cáo, để đo A giúp hay hại trên TT.
+  - Smoke test đọc dữ liệu Generalization (`scripts/smoke_generalization.py`), chạy trên cả 120 case trước lượt Test:
+    đường bench thật, investigator giả gọi 7 tool chỉ đọc với từng nghi phạm, **không gọi LLM, không đọc
+    `answers/`** (bộ dữ liệu suy từ case ID), chỉ in thông số cấu trúc (lỗi, file, số cạnh / nghi phạm, tool lỗi,
+    output hợp lệ, thời gian), không in nghi phạm / ranking. Không cho biết đúng sai nên không phải tinh chỉnh; bug
+    đọc dữ liệu tìm được sửa như bug và ghi tiếp vào đây.
+  - Bảng A.2 report: `re3-ob` không có điểm service + loại lỗi (f1–f5, chỉ chấm service). Mốc freeze chưa đổi
+    (chờ BTC chốt).
+  - Kết quả smoke (`eval/results/g6-19/smoke_generalization.json`, laptop, key OpenAI / Langfuse để trống): 120/120
+    case chạy không lỗi, 120/120 output hợp lệ, 0 tool lỗi (7 tool × 5 nghi phạm mỗi case); RE2-TT đủ metrics / logs /
+    traces, dùng profile `train-ticket`; RE3-OB dùng `online-boutique`; 8.8 s / case (RE2-TT), 1.9 s (RE3-OB). Không
+    có bug đọc dữ liệu cần sửa.
+  - Dev ×2 trên k3s-docker (commit `02fd1cd`, cấu hình freeze `react + RAG + A`, `gpt-6-luna`, Langfuse tắt;
+    `eval/results/g6-19/`): AC@1 service 1.000 / 1.000, service + loại lỗi 0.733 / 0.700, hợp lệ 30/30, grounding
+    1.000, path hợp lệ 1.000 / 0.967, 0.004 USD / case, p90 58 / 56 s. Nằm trong biên 4 lượt freeze (0.700–0.733,
+    29–30/30): đổi profile không đụng case Online Boutique, đúng như dự kiến. Trước khi chạy, kho tri thức trên
+    k3s-docker lệch 3 chunk `rb-06-pod-failure` (G6-14, 06/12): đã chạy lại `scripts/ingest_knowledge.py` (ghi 3,
+    không đổi 247), nên lượt Test trên k3s-docker cũng sẽ dùng kho đúng code.
 - **08/12 — PRD v2.41: giao diện chỉ hiện thao tác đúng vai trò (UC4, F7):**
   - Trước đây nút sai vai trò cố ý vẫn hiện (PRD cũ: "SRE bấm Approve thì backend chặn, không chỉ ẩn nút"): SRE gửi
     duyệt xong vẫn thấy Duyệt / Từ chối, bấm thì mở hộp thoại, nhận 403 và để lại một bản ghi `blocked` trong audit;

@@ -70,7 +70,7 @@ export function Sparkline({
           </rect>
         ))}
       </svg>
-      <div className="mt-0.5 flex items-baseline justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+      <div className="mt-0.5 flex items-baseline justify-between gap-2 text-xs text-muted-foreground tabular-nums">
         <time dateTime={points[0][0]} title={dateTimeTitle(points[0][0])}>
           {hhmm(x0)}
         </time>

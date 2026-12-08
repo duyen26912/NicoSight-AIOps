@@ -5,14 +5,13 @@
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  InfoIcon,
-} from "lucide-react";
+  } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
+import { InfoHint } from "@/components/info-hint";
 import { Card } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -22,26 +21,6 @@ export const KPI_CARD =
   "gap-0 rounded-[22px] p-4 ring-kpi-border shadow-[0_1px_2px_rgb(15_23_42/0.04),0_4px_16px_rgb(15_23_42/0.04)]";
 const VALUE = "font-bold tracking-tight whitespace-nowrap text-kpi-text tabular-nums";
 
-/** Nút ⓘ: rê chuột, bấm hoặc chạm đều mở lời giải thích. */
-function InfoHint({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Popover>
-      <PopoverTrigger
-        openOnHover
-        delay={100}
-        aria-label={`Giải thích: ${title}`}
-        className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-kpi-muted outline-none hover:text-kpi-text focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <InfoIcon className="size-4" aria-hidden />
-      </PopoverTrigger>
-      {/* Luôn mở xuống dưới, mép trái thẳng nút ⓘ và trải sang phải; sát mép màn hình thì chỉ dịch ngang. */}
-      <PopoverContent align="start" side="bottom" collisionAvoidance={{ side: "none", align: "shift" }} className="w-72 rounded-xl p-3 text-sm leading-relaxed">
-        {children}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 /** Tiêu đề thẻ kèm nút ⓘ, luôn đúng một dòng (dài quá thì cắt "…") để các thẻ không lệch hàng. */
 export function CardHeading({ title, hint }: { title: string; hint: ReactNode }) {
   return (
@@ -49,7 +28,9 @@ export function CardHeading({ title, hint }: { title: string; hint: ReactNode })
       <h2 className="min-w-0 truncate text-base leading-6 font-semibold text-kpi-text" title={title}>
         {title}
       </h2>
-      <InfoHint title={title}>{hint}</InfoHint>
+      <InfoHint title={title} className="text-kpi-muted hover:text-kpi-text">
+        {hint}
+      </InfoHint>
     </div>
   );
 }
@@ -59,7 +40,7 @@ export function CardHeading({ title, hint }: { title: string; hint: ReactNode })
  * là xấu: tăng đỏ, giảm xanh lá, 0% xám.
  * Kỳ trước bằng 0 mà kỳ này có → "Mới"; không so được → "—" xám, không bao giờ tự điền tỉ lệ.
  */
-function ChangeBadge({ data }: { data: Compared }) {
+function ChangeBadge({ data, arrowOnly = false }: { data: Compared; arrowOnly?: boolean }) {
   const base = "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-sm leading-none font-semibold tabular-nums @max-[13.5rem]:px-1.5";
   if (data.pct === null && !data.isNew) {
     return (
@@ -75,18 +56,32 @@ function ChangeBadge({ data }: { data: Compared }) {
     <span className={cn(base, dir === 0 ? "bg-muted text-muted-foreground" : dir > 0 ? "bg-kpi-bad-bg text-kpi-bad" : "bg-kpi-good-bg text-kpi-good")}>
       {Icon ? <Icon className="size-3.5" aria-hidden /> : null}
       <span className="sr-only">{dir > 0 ? "tăng" : dir < 0 ? "giảm" : "không đổi"} </span>
-      {data.isNew ? "Mới" : `${Math.abs(data.pct!)}%`}
+      {arrowOnly ? null : data.isNew ? "Mới" : `${Math.abs(data.pct!)}%`}
     </span>
   );
 }
 
-/** Dòng dưới con số của thẻ nhỏ: luôn đúng một dòng. Huy hiệu rồi tới mốc so sánh; không có số trong kỳ thì chỉ có câu báo. */
-function Comparison({ data, period }: { data: Compared; period: string | null }) {
-  const note = data.value === null ? "Chưa có dữ liệu trong kỳ" : period === null ? "Không có kỳ trước để so" : `so với ${period} trước`;
+/** Tăng quá mức này (hơn gấp 4) thì con số % chỉ gây hoảng: thay bằng giá trị của kỳ trước. */
+const MAX_PCT_SHOWN = 300;
+
+/**
+ * Dòng dưới con số của thẻ nhỏ: luôn đúng một dòng. Huy hiệu rồi tới mốc so sánh; không có số trong kỳ thì chỉ có câu báo.
+ * Tăng quá `MAX_PCT_SHOWN` thì huy hiệu chỉ còn mũi tên, mốc so sánh ghi thẳng giá trị kỳ trước.
+ */
+function Comparison({ data, period, format }: { data: Compared; period: string | null; format: (v: number) => string }) {
+  const huge = period !== null && data.pct !== null && data.pct > MAX_PCT_SHOWN && data.prev !== null;
+  const note =
+    data.value === null
+      ? "Chưa có dữ liệu trong kỳ"
+      : period === null
+        ? "Không có kỳ trước để so"
+        : huge
+          ? `${period} trước: ${format(data.prev!)}`
+          : `so với ${period} trước`;
   return (
     // Thẻ hẹp (desktop nhỏ): siết khoảng cách và lấn 8px lề phải để huy hiệu và chữ vẫn chung một dòng.
     <p className="flex min-w-0 items-center gap-x-2 text-sm font-normal text-muted-foreground @max-[13.5rem]:-mr-2 @max-[13.5rem]:gap-x-1">
-      {data.value === null ? null : <ChangeBadge data={data} />}
+      {data.value === null ? null : <ChangeBadge data={data} arrowOnly={huge} />}
       <span className="truncate" title={note}>
         {note}
       </span>
@@ -113,17 +108,16 @@ function TotalCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <CardHeading
           title="Tổng Incidents"
-          hint="Tổng số incident được tạo trong khoảng thời gian đã chọn, so với khoảng thời gian trước đó. Hiển thị “Mới” nếu trước đó chưa có incident. Mỗi điểm trên biểu đồ tương ứng 1 giờ (khi chọn 24 giờ qua) hoặc 24 giờ. “Toàn bộ” không có kỳ trước nên không hiển thị so sánh."
+          hint="Tổng số incident được tạo trong khoảng thời gian đã chọn, so với khoảng thời gian trước đó. Hiển thị “Mới” nếu trước đó chưa có incident. Mỗi điểm trên biểu đồ tương ứng 1 giờ (khi chọn 24 giờ qua) hoặc 24 giờ. “Toàn bộ” chỉ tính tối đa 90 ngày gần nhất và không có kỳ trước nên không so sánh."
         />
         <span className="pt-1 text-sm text-muted-foreground">{TOTAL_RANGE_LABEL[range]}</span>
       </div>
 
-      {/* Số lớn bên trái, huy hiệu sát mép phải, ngay dưới ô chọn kỳ. */}
-      {/* Từ sm ô chọn nằm cùng hàng tiêu đề và cao hơn 6px: kéo hàng số lên bù, huy hiệu vẫn cách ô chọn 12px. */}
-      <div className="flex min-h-13 items-start justify-between gap-4 sm:-mt-1.5">
+      {/* Số lớn bên trái, cách tiêu đề 8px; huy hiệu sát mép phải, ngay dưới nhãn kỳ. */}
+      <div className="mt-2 flex min-h-13 items-start justify-between gap-4">
         {loading ? <Skeleton className="h-10 w-28" /> : <span className={cn(VALUE, "text-[2.5rem]/none")}>{total ? total.value : "—"}</span>}
         {total && range !== "all" ? (
-          <span className="mt-3 flex sm:mt-4.5">
+          <span className="mt-1 flex">
             <ChangeBadge data={total} />
           </span>
         ) : null}
@@ -195,7 +189,7 @@ function SmallCard({
             <span className={cn(VALUE, "text-[2rem]/none", valueClassName)}>{format(data.value)}</span>
           )}
         </div>
-        {data ? <Comparison data={data} period={period} /> : null}
+        {data ? <Comparison data={data} period={period} format={format} /> : null}
       </div>
     </Card>
   );
@@ -236,14 +230,14 @@ export function KpiSection({
         <SmallCard
           {...shared}
           title="MTTR"
-          hint="Thời gian trung bình từ khi incident được tạo đến khi được xử lý hoàn tất, tính trên các incident đã đóng trong khoảng thời gian đã chọn."
+          hint="Thời gian trung bình từ khi incident được tạo đến khi được xử lý hoàn tất, tính trên các incident được xử lý xong trong khoảng thời gian đã chọn. Vì là số trung bình, một incident mở lâu rồi mới xong sẽ kéo số này lên. Kỳ trước có dưới 3 incident thì không so sánh."
           data={kpis?.mttr}
           format={formatShortDuration}
         />
         <SmallCard
           {...shared}
           title="MTTD-AI"
-          hint="Thời gian trung bình từ khi incident được tạo đến khi AI hoàn thành chẩn đoán lần đầu."
+          hint="Thời gian trung bình từ khi incident được tạo đến khi AI chẩn đoán xong lần đầu, tính trên incident được tạo trong khoảng thời gian đã chọn. Kỳ trước có dưới 3 incident thì không so sánh."
           data={kpis?.mttd}
           format={formatShortDuration}
         />

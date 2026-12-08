@@ -240,7 +240,7 @@ function StepRow({
         <span className={cn("text-[15px] font-semibold", LABEL_CLASS[s.state])}>{s.label}</span>
         <span className="sr-only">: {STATE_LABEL[s.state]}</span>
         {s.state === "override" ? (
-          <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap text-warning" aria-hidden>
+          <span className="rounded-full bg-warning/15 px-1.5 py-0.5 text-xs font-semibold whitespace-nowrap text-warning" aria-hidden>
             {STATE_LABEL.override}
           </span>
         ) : null}
@@ -325,7 +325,7 @@ function ProgressCard({
       ? `Đã xử lý lúc ${clock(incident.resolved_at)}${p?.approver ? ` · ${p.approver} duyệt` : ""}`
       : "SRE Agent · trên incident này";
   return (
-    <section aria-labelledby="progress-heading" className={CARD}>
+    <section aria-labelledby="progress-heading" data-tour="incident-progress" className={CARD}>
       <h2 id="progress-heading" className="sr-only">
         Tiến trình xử lý incident
       </h2>
@@ -1198,6 +1198,7 @@ function StageCard({
   return (
     // G5-36: không bọc card, nội dung nằm thẳng trên nền trang; mép trên tiêu đề thẳng mép trên card Tiến trình.
     <section aria-label={`${step.label}${isHome ? ` (${homeLabel.toLowerCase()})` : ""}`} aria-live="polite"
+      data-tour="incident-stage"
       // Nút viền (outline) trong cột nội dung, kể cả nút của card Đề xuất dùng chung: nền theo card thay vì màu trang.
       className="min-w-0 space-y-4 [&_[data-slot=button].bg-background]:bg-card"
     >
@@ -1306,6 +1307,7 @@ export function ProgressOverview({
           hẹp (một cột) thì rộng hết. Nội dung ngắn thì mt-auto đẩy xuống đáy, dài thì sticky giữ trong tầm nhìn. */}
       {quickAsk ? (
         <div
+          data-tour="incident-ask"
           inert={quickAskHidden}
           className={cn("sticky bottom-4 z-20 mt-auto @[44rem]:ml-[23.5rem]", askMotion(!quickAskHidden, "translate-y-8"))}
         >

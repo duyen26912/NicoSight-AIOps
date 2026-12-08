@@ -6,6 +6,8 @@ cấm của HITL, namespace `boutique`) và trong prompt. Giờ nằm trong `pro
 - `online-boutique` (mặc định): đúng hành vi cũ (server của nhóm, benchmark RCAEval).
 - `generic`: rỗng, cho app bất kỳ trên k3s của khách; namespace lấy từ `APP_NAMESPACE`.
 - đường dẫn tới một file `.yaml` (vd. ConfigMap mount vào pod): profile tự viết theo cùng schema.
+- `train-ticket`, `sock-shop` (G6-19): chỉ cho bench replay RCAEval, chọn theo bộ dữ liệu của từng case bằng
+  `use_profile()` (một đợt chạy có thể lẫn nhiều app), không đặt qua APP_PROFILE.
 
 Namespace hiệu lực = `APP_NAMESPACE` (tên cũ `BOUTIQUE_NAMESPACE`) nếu đặt, không thì `namespace` của profile. Đây
 cũng là allowlist namespace của HITL: policy vẫn là code (`src/hitl/policy.py`), vẫn đúng 1 namespace, chỉ giá trị
@@ -15,6 +17,9 @@ lấy từ cấu hình. Profile hỏng / thiếu namespace → lỗi ngay lúc n
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import Path
@@ -167,8 +172,26 @@ def load_profile(ref: str = DEFAULT_PROFILE, namespace_override: str = "") -> Ap
     return parse_profile(data, namespace_override=namespace_override, source=str(path))
 
 
+# Profile ghi đè trong một ngữ cảnh (G6-19, bench replay): asyncio task và asyncio.to_thread kế thừa contextvar,
+# nên cả lượt diagnose của một case thấy cùng profile.
+_OVERRIDE: ContextVar[AppProfile | None] = ContextVar("app_profile_override", default=None)
+
+
+@contextmanager
+def use_profile(ref: str) -> Iterator[AppProfile]:
+    """Dùng profile `ref` thay cho APP_PROFILE trong khối `with` (bench replay: mỗi case một app)."""
+    token = _OVERRIDE.set(load_profile(ref))
+    try:
+        yield _OVERRIDE.get()
+    finally:
+        _OVERRIDE.reset(token)
+
+
 def get_profile(settings: Settings | None = None) -> AppProfile:
-    """Profile hiệu lực theo cấu hình (APP_PROFILE, APP_NAMESPACE); mặc định cấu hình của process."""
+    """Profile hiệu lực: profile của `use_profile()` nếu đang trong khối đó (và không truyền `settings`); không thì
+    theo cấu hình (APP_PROFILE, APP_NAMESPACE) của process."""
+    if settings is None and (override := _OVERRIDE.get()) is not None:
+        return override
     s = settings or get_settings()
     return load_profile(s.app_profile or DEFAULT_PROFILE, s.app_namespace)
 

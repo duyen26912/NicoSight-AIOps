@@ -35,7 +35,7 @@ export function RunbooksTab({
         <CardDescription>Quy trình xử lý agent tra cứu khi chẩn đoán, bấm một runbook hoặc một mục để xem nội dung</CardDescription>
       </CardHeader>
       <Table>
-        <TableHeader className="bg-muted/60 [&_th]:h-11 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
+        <TableHeader>
           <TableRow className="hover:bg-transparent">
             <TableHead className="pl-4 md:pl-6">Runbook</TableHead>
             <TableHead>Loại lỗi</TableHead>

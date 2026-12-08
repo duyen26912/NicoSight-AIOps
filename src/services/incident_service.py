@@ -29,7 +29,7 @@ from functools import lru_cache
 from typing import Literal
 
 from src.config import get_settings
-from src.evidence.grouping import find_incident
+from src.evidence.grouping import find_incident, find_recently_resolved
 from src.evidence.topology import ServiceGraph
 from src.models.incident import Alert, Incident, IncidentDetail, TimelineEvent, utcnow
 from src.models.rca import NoAction, RCAResult
@@ -67,6 +67,7 @@ class IncidentService:
         self,
         topology_provider: Callable[[], ServiceGraph | None] | None = None,
         window: timedelta | None = None,
+        late_grace: timedelta | None = None,
         topology_cache_seconds: float | None = None,
         stale_diagnosis_s: float = 360.0,
         clock: Callable[[], float] = time.time,
@@ -76,6 +77,7 @@ class IncidentService:
         s = get_settings()
         self._topology_provider = topology_provider
         self._window = window or timedelta(minutes=s.incident_window_minutes)
+        self._late_grace = timedelta(minutes=s.incident_late_alert_minutes) if late_grace is None else late_grace
         self._cache_ttl = s.topology_cache_seconds if topology_cache_seconds is None else topology_cache_seconds
         self._cached: tuple[float, ServiceGraph | None] | None = None
         self._lock = threading.RLock()
@@ -235,7 +237,14 @@ class IncidentService:
 
     def _open_or_group(self, alert: Alert) -> IngestResult:
         open_incs = [i for i in self._incidents.values() if i.is_open]
-        inc = find_incident(alert.service, alert.starts_at, open_incs, self._topology(), self._window)
+        graph = self._topology()
+        inc = find_incident(alert.service, alert.starts_at, open_incs, graph, self._window)
+        late = False
+        if inc is None:  # G6-21: alert đến trễ của incident vừa đóng → gắn vào đó, không mở incident mới
+            closed = [i for i in self._incidents.values() if not i.is_open]
+            inc = find_recently_resolved(alert.service, alert.starts_at, closed, graph, self._late_grace,
+                                         self._window)
+            late = inc is not None
         created = inc is None
         if created:
             inc = Incident(severity=alert.severity, opened_at=alert.starts_at, last_alert_at=alert.starts_at)
@@ -259,10 +268,14 @@ class IncidentService:
             TimelineEvent(
                 at=alert.starts_at,
                 kind="alert_firing",
-                message=f"[{alert.source}] {alert.name} {alert.service or ''}".strip(),
+                message=f"[{alert.source}] {alert.name} {alert.service or ''}".strip()
+                + (" (đến sau khi incident đã đóng, chỉ gắn vào, không mở lại)" if late else ""),
                 alert_id=alert.id,
             )
         )
+        if late:
+            logger.info("Alert %s %s đến sau khi %s đã đóng: gắn vào, không mở incident mới", alert.name,
+                        alert.service, inc.id)
         return IngestResult("created" if created else "grouped", alert, inc)
 
     def _resolve(self, existing: Alert, incoming: Alert) -> IngestResult:
@@ -272,11 +285,13 @@ class IncidentService:
         inc.timeline.append(TimelineEvent(at=existing.ends_at, kind="alert_resolved", message=existing.name,
                                           alert_id=existing.id))
         if all(self._alerts[a].status == "resolved" for a in inc.alert_ids):
+            already = inc.status == "resolved"  # đã đóng (thực thi xong / alert đến trễ gắn vào): không báo lại
             inc.status = "resolved"
             inc.resolved_at = existing.ends_at
             inc.timeline.append(TimelineEvent(at=inc.resolved_at, kind="incident_resolved",
                                               message="Mọi alert đã resolved"))
-            self._notice("resolved", inc, "Mọi alert đã resolved")
+            if not already:
+                self._notice("resolved", inc, "Mọi alert đã resolved")
         return IngestResult("resolved", existing, inc)
 
     def _bump_severity(self, inc: Incident, severity: str) -> None:

@@ -1,5 +1,6 @@
-// Hình minh hoạ trong card tour (G5-39): khung cửa sổ trình duyệt thu nhỏ + bố cục đơn giản của từng màn,
-// vẽ bằng JSX với token màu (bg-primary, bg-muted, ...) nên đổi theo bảng màu xanh / đen / cam và chế độ tối.
+// Hình minh hoạ trong card tour (G5-39 + mở rộng toàn app và các trang chi tiết): khung cửa sổ trình duyệt thu nhỏ +
+// bố cục đơn giản của từng màn/khu vực, vẽ bằng JSX với token màu (bg-primary, bg-muted, ...) nên đổi theo bảng màu
+// xanh / đen / cam và chế độ tối.
 import type { ReactNode } from "react";
 
 import type { TourArt } from "@/lib/tour";
@@ -25,6 +26,8 @@ function Window({ children, className }: { children: ReactNode; className?: stri
     </div>
   );
 }
+
+// ---- Hình các mục sidebar ----
 
 function Dashboard() {
   return (
@@ -148,7 +151,338 @@ function Audit() {
   );
 }
 
-/** Lời chào: cụm máy chủ, cửa sổ dashboard có biểu đồ, thẻ cảnh báo và chip AI (phẳng, vẽ bằng token màu). */
+function FinOps() {
+  return (
+    <Window>
+      <div className="grid grid-cols-3 gap-1.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={cn("space-y-1.5 rounded-md border border-border p-1.5", i === 0 && "border-primary/40 bg-primary/5")}>
+            <span className={cn(line, "w-1/2")} />
+            <span className={cn(i === 0 ? accent : strong, "h-2 w-3/4")} />
+          </div>
+        ))}
+      </div>
+      <div className="relative flex h-14 items-end gap-1.5 rounded-md border border-border px-2 pt-3 pb-1.5">
+        <span className="pointer-events-none absolute inset-x-2 top-4 border-t border-dashed border-warning" />
+        {[35, 25, 50, 40, 82, 55, 68].map((h, i) => (
+          <span key={i} className={cn("w-full rounded-sm", i === 4 ? "bg-warning" : "bg-primary/35")} style={{ height: `${h}%` }} />
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function Chaos() {
+  return (
+    <Window>
+      <div className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5">
+        <span className="size-2 rounded-full bg-warning" />
+        <span className={cn(strong, "w-1/3")} />
+        <span className="ml-auto h-3.5 w-12 rounded-md bg-primary" />
+      </div>
+      <div className="space-y-1.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
+            <span className={cn("size-2 rounded-full", i === 0 ? "bg-success" : "bg-muted-foreground/40")} />
+            <span className={cn(strong, "w-1/4")} />
+            <span className={cn(line, "w-1/3")} />
+            <span className={cn(soft, "ml-auto w-7")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function Settings() {
+  return (
+    <Window>
+      <div className="space-y-1.5">
+        <div className="flex items-center justify-between rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5">
+          <span className={cn(strong, "w-1/3")} />
+          <div className="flex gap-1">
+            <span className="size-3 rounded-full bg-primary" />
+            <span className="size-3 rounded-full bg-foreground/60" />
+            <span className="size-3 rounded-full bg-warning" />
+          </div>
+        </div>
+        {[0, 1].map((i) => (
+          <div key={i} className="flex items-center justify-between rounded-md border border-border px-2 py-1.5">
+            <span className={cn(line, "w-2/5")} />
+            <span className="flex h-3.5 w-7 items-center rounded-full bg-primary/25 p-0.5">
+              <span className={cn("size-2.5 rounded-full", i === 0 ? "ml-auto bg-primary" : "bg-muted-foreground/50")} />
+            </span>
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+// ---- Hình chi tiết trang Incident Detail ----
+
+function IncidentCommander() {
+  return (
+    <Window>
+      <div className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 p-2">
+        <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/20">
+          <span className="size-2.5 rounded-full bg-primary" />
+        </span>
+        <div className="flex-1 space-y-1">
+          <span className={cn(strong, "w-1/2")} />
+          <span className={cn(line, "w-1/3")} />
+        </div>
+        <span className="h-5 w-16 rounded-md bg-primary" />
+      </div>
+      <div className="flex items-center gap-1.5">
+        <span className="h-3.5 w-10 rounded-full bg-critical/25" />
+        <span className="h-3.5 w-14 rounded-full bg-warning/25" />
+        <span className={cn(line, "ml-auto w-1/3")} />
+      </div>
+    </Window>
+  );
+}
+
+function IncidentViews() {
+  return (
+    <Window>
+      <div className="flex w-fit gap-1 rounded-md bg-muted p-1">
+        <span className="h-4 w-16 rounded-sm bg-primary" />
+        <span className="h-4 w-20 rounded-sm bg-card" />
+      </div>
+      <div className="grid grid-cols-4 gap-1">
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className={cn("h-3.5 rounded-sm", i === 0 ? "bg-primary/25" : "bg-muted")} />
+        ))}
+      </div>
+      <div className="space-y-1.5 rounded-md border border-border p-2">
+        <span className={cn(strong, "w-1/2")} />
+        <span className={cn(line, "w-full")} />
+        <span className={cn(line, "w-3/4")} />
+      </div>
+    </Window>
+  );
+}
+
+function IncidentProgress() {
+  const states = ["bg-primary", "bg-primary", "bg-warning", "bg-muted-foreground/30"];
+  return (
+    <Window>
+      <div className="space-y-2">
+        {states.map((dot, i) => (
+          <div key={i} className={cn("flex items-center gap-2 rounded-md px-1.5 py-1", i === 2 && "bg-primary/8 ring-1 ring-primary/30")}>
+            <span className={cn("size-2.5 shrink-0 rounded-full", dot)} />
+            <span className={cn(i <= 2 ? strong : line, "w-2/5")} />
+            <span className={cn(line, "ml-auto w-8")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function IncidentStage() {
+  return (
+    <Window>
+      <div className="space-y-1.5 rounded-md border border-primary/40 bg-primary/5 p-2">
+        <span className={cn(accent, "w-1/3")} />
+        <span className={cn(line, "w-5/6")} />
+        <div className="flex gap-1 pt-0.5">
+          <span className="h-1.5 flex-1 rounded-full bg-primary" />
+          <span className="h-1.5 flex-1 rounded-full bg-primary" />
+          <span className="h-1.5 flex-1 rounded-full bg-primary" />
+        </div>
+      </div>
+      <div className="flex gap-1.5">
+        <span className="h-5 flex-1 rounded-md bg-primary" />
+        <span className="h-5 flex-1 rounded-md border border-border" />
+      </div>
+    </Window>
+  );
+}
+
+// ---- Hình chi tiết trang FinOps ----
+
+function FinOpsRange() {
+  return (
+    <Window>
+      <div className="flex items-center justify-between gap-2">
+        <div className="space-y-1">
+          <span className={cn(strong, "w-20")} />
+          <span className={cn(line, "w-14")} />
+        </div>
+        <div className="flex gap-1.5">
+          <span className="h-5 w-16 rounded-md border border-primary/50 bg-primary/10" />
+          <span className="h-5 w-10 rounded-md border border-border" />
+        </div>
+      </div>
+      <div className="flex gap-1.5 pt-1">
+        {["7d", "14d", "30d"].map((k, i) => (
+          <span
+            key={k}
+            className={cn("flex h-5 flex-1 items-center justify-center rounded-md border text-[10px] font-mono", i === 0 ? "border-primary/40 bg-primary/10 text-primary" : "border-border text-muted-foreground")}
+          >
+            {k}
+          </span>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function FinOpsKpi() {
+  return (
+    <Window>
+      <div className="grid grid-cols-2 gap-1.5">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={cn("space-y-1.5 rounded-md border border-border p-2", i < 2 && "border-primary/35 bg-primary/5")}>
+            <span className={cn(line, "w-1/2")} />
+            <span className={cn(i === 0 ? accent : strong, "h-2.5 w-2/3")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function FinOpsDaily() {
+  return (
+    <Window>
+      <div className="flex items-center justify-between">
+        <span className={cn(strong, "w-1/3")} />
+        <span className="h-2.5 w-12 rounded-full bg-warning/30" />
+      </div>
+      <div className="relative flex h-16 items-end gap-1.5 rounded-md border border-border px-2 pt-4 pb-1.5">
+        <span className="pointer-events-none absolute inset-x-2 top-5 border-t border-dashed border-warning" />
+        {[42, 18, 56, 22, 30, 48, 86].map((h, i) => (
+          <span key={i} className={cn("w-full rounded-sm", i === 6 ? "bg-primary" : "bg-primary/30")} style={{ height: `${h}%` }} />
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function FinOpsBreakdown() {
+  const widths = ["78%", "52%", "24%"];
+  return (
+    <Window>
+      <div className="space-y-2">
+        {widths.map((w, i) => (
+          <div key={i} className="space-y-1">
+            <div className="flex justify-between">
+              <span className={cn(i === 0 ? strong : line, "w-1/3")} />
+              <span className={cn(line, "w-10")} />
+            </div>
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
+              <div className={cn("h-full rounded-full", i === 0 ? "bg-primary" : "bg-primary/45")} style={{ width: w }} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function FinOpsTables() {
+  return (
+    <Window>
+      <div className="space-y-1.5">
+        <div className="flex gap-2 border-b border-border pb-1">
+          <span className={cn(line, "w-1/3")} />
+          <span className={cn(line, "ml-auto w-8")} />
+          <span className={cn(line, "w-8")} />
+        </div>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={cn("flex items-center gap-2 rounded-md px-1.5 py-1", i === 0 && "bg-primary/5")}>
+            <span className={cn(i === 0 ? accent : strong, "w-1/3")} />
+            <span className={cn(line, "ml-auto w-8")} />
+            <span className={cn(soft, "w-8")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+// ---- Hình chi tiết trang Chaos ----
+
+function ChaosStatus() {
+  return (
+    <Window>
+      <div className="grid grid-cols-2 gap-1.5">
+        {[
+          { tone: "border-warning/40 bg-warning/5", barCls: "bg-warning" },
+          { tone: "border-border", barCls: "bg-foreground/55" },
+          { tone: "border-success/40 bg-success/5", barCls: "bg-success" },
+          { tone: "border-border", barCls: "bg-primary" },
+        ].map((item, i) => (
+          <div key={i} className={cn("space-y-1.5 rounded-md border p-2", item.tone)}>
+            <span className={cn(line, "w-1/2")} />
+            <span className={cn(bar, item.barCls, "h-2.5 w-2/3")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function ChaosFilters() {
+  return (
+    <Window>
+      <div className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5">
+        <span className="size-2.5 rounded-full border-2 border-primary" />
+        <span className={cn(line, "w-1/2")} />
+        <span className="ml-auto rounded border border-border px-1 font-mono text-[9px] text-muted-foreground">/</span>
+      </div>
+      <div className="grid grid-cols-3 gap-1.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center justify-between rounded-md border border-border px-2 py-1.5">
+            <span className={cn(line, "w-2/3")} />
+            <span className="size-1.5 rounded-full bg-muted-foreground/40" />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function ChaosTable() {
+  return (
+    <Window>
+      <div className="space-y-1.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={cn("flex items-center gap-2 rounded-md border border-border px-2 py-1.5", i === 0 && "border-primary/40 bg-primary/5")}>
+            <span className={cn(strong, "w-1/3")} />
+            <span className={cn(soft, "w-10")} />
+            <span className={cn("ml-auto h-3 w-10 rounded-full", i === 0 ? "bg-success/30" : "bg-muted")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function ChaosReset() {
+  return (
+    <Window>
+      <div className="flex items-center justify-between rounded-md border border-border p-2">
+        <div className="space-y-1">
+          <span className={cn(strong, "w-20")} />
+          <span className={cn(line, "w-14")} />
+        </div>
+        <span className="h-6 w-20 rounded-md bg-destructive/85" />
+      </div>
+      <div className="flex items-center gap-2 rounded-md border border-success/40 bg-success/10 px-2 py-1.5">
+        <span className="size-2 rounded-full bg-success" />
+        <span className={cn(line, "w-3/5")} />
+      </div>
+    </Window>
+  );
+}
+
+// ---- Hình lời chào SVG phẳng (480x176) ----
+
+/** Lời chào tour chính: cụm máy chủ, cửa sổ dashboard có biểu đồ, thẻ cảnh báo và chip AI. */
 function Welcome() {
   const card = "fill-card stroke-border";
   return (
@@ -216,6 +550,106 @@ function Welcome() {
   );
 }
 
+/** Lời chào Chi tiết incident: thẻ tiến trình bên trái + kết luận & nút duyệt bên phải. */
+function IncidentWelcome() {
+  const card = "fill-card stroke-border";
+  return (
+    <svg viewBox="0 0 480 176" role="presentation" className="mx-auto h-auto w-full max-w-md">
+      <ellipse cx={240} cy={154} rx={170} ry={13} className="fill-primary/10" />
+      {/* cột tiến trình trái */}
+      <rect x={84} y={24} width={118} height={122} rx={12} strokeWidth={1.5} className={card} />
+      <line x1={106} y1={50} x2={106} y2={122} strokeWidth={2.5} className="stroke-primary/35" />
+      {[48, 72, 96, 120].map((y, i) => (
+        <g key={y}>
+          <circle cx={106} cy={y} r={6} className={i < 2 ? "fill-primary" : i === 2 ? "fill-warning" : "fill-muted-foreground/30"} />
+          <rect x={120} y={y - 3} width={i === 2 ? 64 : 54} height={6} rx={3} className={i <= 2 ? "fill-foreground/55" : "fill-muted-foreground/30"} />
+        </g>
+      ))}
+      {/* thẻ kết luận phải */}
+      <rect x={218} y={24} width={178} height={82} rx={12} strokeWidth={1.5} className={card} />
+      <rect x={234} y={40} width={54} height={7} rx={3.5} className="fill-primary/40" />
+      <rect x={234} y={56} width={136} height={8} rx={4} className="fill-foreground/60" />
+      <rect x={234} y={72} width={104} height={6} rx={3} className="fill-muted-foreground/30" />
+      {/* thanh độ tin cậy */}
+      <rect x={234} y={88} width={44} height={5} rx={2.5} className="fill-primary" />
+      <rect x={282} y={88} width={44} height={5} rx={2.5} className="fill-primary" />
+      <rect x={330} y={88} width={44} height={5} rx={2.5} className="fill-primary/30" />
+      {/* thanh nút duyệt + chat */}
+      <g style={{ filter: "drop-shadow(0 4px 8px rgb(0 0 0 / 0.1))" }}>
+        <rect x={218} y={116} width={102} height={30} rx={9} className="fill-primary" />
+        <rect x={328} y={116} width={68} height={30} rx={9} strokeWidth={1.5} className={card} />
+      </g>
+      <rect x={242} y={128} width={54} height={6} rx={3} className="fill-primary-foreground/85" />
+      <rect x={344} y={128} width={36} height={6} rx={3} className="fill-primary/60" />
+    </svg>
+  );
+}
+
+/** Lời chào Chi phí LLM: thẻ KPI, biểu đồ cột theo ngày có đường ngân sách và chip $. */
+function FinOpsWelcome() {
+  const card = "fill-card stroke-border";
+  return (
+    <svg viewBox="0 0 480 176" role="presentation" className="mx-auto h-auto w-full max-w-md">
+      <ellipse cx={240} cy={154} rx={170} ry={13} className="fill-primary/10" />
+      {/* khung biểu đồ chính */}
+      <rect x={110} y={28} width={250} height={118} rx={12} strokeWidth={1.5} className={card} />
+      <rect x={128} y={44} width={76} height={7} rx={3.5} className="fill-foreground/55" />
+      <rect x={128} y={56} width={118} height={5} rx={2.5} className="fill-muted-foreground/30" />
+      {/* đường ngân sách nét đứt */}
+      <line x1={128} y1={82} x2={340} y2={82} strokeWidth={2} strokeDasharray="5 5" className="stroke-warning" />
+      {[
+        { x: 136, h: 32, cls: "fill-primary/30" },
+        { x: 164, h: 20, cls: "fill-primary/30" },
+        { x: 192, h: 44, cls: "fill-primary/40" },
+        { x: 220, h: 28, cls: "fill-primary/30" },
+        { x: 248, h: 64, cls: "fill-warning" },
+        { x: 276, h: 40, cls: "fill-primary/40" },
+        { x: 304, h: 52, cls: "fill-primary" },
+      ].map((b) => (
+        <rect key={b.x} x={b.x} y={134 - b.h} width={18} height={b.h} rx={4} className={b.cls} />
+      ))}
+      {/* thẻ $ nổi */}
+      <g style={{ filter: "drop-shadow(0 4px 8px rgb(0 0 0 / 0.12))" }}>
+        <rect x={330} y={20} width={58} height={58} rx={16} strokeWidth={1.5} className="fill-card stroke-primary/40" />
+      </g>
+      <text x={359} y={57} textAnchor="middle" fontSize={26} fontWeight={800} className="fill-primary font-sans">
+        $
+      </text>
+    </svg>
+  );
+}
+
+/** Lời chào Thử nghiệm Chaos: dịch vụ + tia thử nghiệm có vòng bảo vệ & đồng hồ tự hoàn tác. */
+function ChaosWelcome() {
+  const card = "fill-card stroke-border";
+  return (
+    <svg viewBox="0 0 480 176" role="presentation" className="mx-auto h-auto w-full max-w-md">
+      <ellipse cx={240} cy={154} rx={170} ry={13} className="fill-primary/10" />
+      {/* cụm service mục tiêu */}
+      {[34, 72, 110].map((y, i) => (
+        <g key={y}>
+          <rect x={92} y={y} width={116} height={28} rx={8} strokeWidth={1.5} className={card} />
+          <circle cx={110} cy={y + 14} r={4.5} className={i === 1 ? "fill-warning" : "fill-success"} />
+          <rect x={124} y={y + 11} width={62} height={6} rx={3} className="fill-foreground/50" />
+        </g>
+      ))}
+      {/* đường nối tới bảng kiểm soát */}
+      <line x1={208} y1={86} x2={266} y2={86} strokeWidth={2.5} strokeDasharray="5 4" className="stroke-primary" />
+      <circle cx={237} cy={86} r={14} className="fill-primary/15" />
+      <path d="M239 76 l-8 11 h7 l-2 9 l9 -12 h-7 z" className="fill-primary" />
+      {/* thẻ kịch bản + đồng hồ 10 phút */}
+      <rect x={266} y={32} width={128} height={108} rx={12} strokeWidth={1.5} className={card} />
+      <rect x={282} y={48} width={64} height={7} rx={3.5} className="fill-foreground/55" />
+      <rect x={282} y={62} width={94} height={6} rx={3} className="fill-muted-foreground/30" />
+      <rect x={282} y={80} width={94} height={22} rx={6} className="fill-primary/12" />
+      <circle cx={297} cy={91} r={5} className="fill-primary" />
+      <rect x={309} y={88} width={52} height={6} rx={3} className="fill-primary" />
+      <rect x={282} y={112} width={44} height={16} rx={6} className="fill-success/20" />
+      <rect x={332} y={112} width={44} height={16} rx={6} className="fill-destructive/20" />
+    </svg>
+  );
+}
+
 const ART: Record<TourArt, () => ReactNode> = {
   welcome: Welcome,
   dashboard: Dashboard,
@@ -224,6 +658,25 @@ const ART: Record<TourArt, () => ReactNode> = {
   agent: Agent,
   memory: Memory,
   audit: Audit,
+  finops: FinOps,
+  chaos: Chaos,
+  settings: Settings,
+  incidentWelcome: IncidentWelcome,
+  incidentCommander: IncidentCommander,
+  incidentViews: IncidentViews,
+  incidentProgress: IncidentProgress,
+  incidentStage: IncidentStage,
+  finopsWelcome: FinOpsWelcome,
+  finopsRange: FinOpsRange,
+  finopsKpi: FinOpsKpi,
+  finopsDaily: FinOpsDaily,
+  finopsBreakdown: FinOpsBreakdown,
+  finopsTables: FinOpsTables,
+  chaosWelcome: ChaosWelcome,
+  chaosStatus: ChaosStatus,
+  chaosFilters: ChaosFilters,
+  chaosTable: ChaosTable,
+  chaosReset: ChaosReset,
 };
 
 export function TourArtwork({ art, className }: { art: TourArt; className?: string }) {

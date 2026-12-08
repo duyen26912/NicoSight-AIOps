@@ -81,7 +81,7 @@ function Doughnut({ ai }: { ai: AiQuality }) {
         )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center" aria-hidden>
-        <span className="text-[2rem]/none font-bold tracking-tight text-kpi-text tabular-nums">{text}</span>
+        <span className="text-[2rem]/none font-semibold tracking-tight text-kpi-text tabular-nums">{text}</span>
         <span className="text-sm text-muted-foreground">{CONFIDENCE_LABEL.uncertain}</span>
       </div>
     </div>
@@ -94,7 +94,7 @@ export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase:
       <div className="flex flex-col gap-(--title-gap)">
         <CardHeading
           title="Chất lượng chẩn đoán AI"
-          hint="Mức độ tin cậy của AI khi chẩn đoán incident. Số ở giữa vòng tròn thể hiện tỷ lệ AI chưa chắc chắn."
+          hint="Mức độ tin cậy của AI khi chẩn đoán incident. Số ở giữa vòng tròn là tỷ lệ AI chưa chắc chắn, tính trên incident được tạo trong kỳ đã có kết luận."
         />
         <p className="text-sm text-muted-foreground">
           {ai.diagnosed} incident {rangePhrase}
@@ -290,7 +290,7 @@ function TabCount({ n }: { n: number | null }) {
   return (
     <Badge
       variant="secondary"
-      className="inline-flex h-5 min-w-5 items-center justify-center px-1.5 text-[11px] leading-none tabular-nums in-data-active:bg-active in-data-active:text-active-foreground"
+      className="inline-flex h-5 min-w-5 items-center justify-center px-1.5 text-xs leading-none tabular-nums in-data-active:bg-active in-data-active:text-active-foreground"
     >
       {n ?? "…"}
     </Badge>

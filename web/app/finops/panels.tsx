@@ -3,6 +3,7 @@
 // Các khối dưới biểu đồ của trang FinOps: tách theo nhóm, phân vị, top incident, chat theo người hỏi.
 import { MessageSquareIcon, TriangleAlertIcon } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { formatDateTime } from "@/components/incident-display";
@@ -14,7 +15,7 @@ import type { Distribution, FinOpsSummary, IncidentCost, UsageGroup, UserChatCos
 import { byCostDesc, formatCount, formatMs, formatPercent, formatUsd, share, totalTokens } from "./display";
 
 const HEAD =
-  "bg-muted/60 [&_th]:h-11 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase [&_th:first-child]:pl-4 md:[&_th:first-child]:pl-6 [&_th:last-child]:pr-4 md:[&_th:last-child]:pr-6";
+  "[&_th:first-child]:pl-4 md:[&_th:first-child]:pl-6 [&_th:last-child]:pr-4 md:[&_th:last-child]:pr-6";
 const BODY = "[&_td:first-child]:pl-4 md:[&_td:first-child]:pl-6 [&_td:last-child]:pr-4 md:[&_td:last-child]:pr-6";
 const NUM = "text-right tabular-nums";
 
@@ -110,6 +111,7 @@ export function DistributionCard({ data }: { data: FinOpsSummary }) {
 }
 
 export function TopIncidentsCard({ items }: { items: IncidentCost[] }) {
+  const router = useRouter();
   return (
     <TableCard title="Incident tốn chi phí nhất" description="Chi phí chẩn đoán RCA, tối đa 10 incident">
       <Table>
@@ -129,11 +131,13 @@ export function TopIncidentsCard({ items }: { items: IncidentCost[] }) {
             </EmptyTableRow>
           ) : (
             items.map((i) => (
-              <TableRow key={i.incident_id}>
+              // Bấm cả hàng để mở incident (như bảng ở trang Incident); mã vẫn là liên kết để dùng bàn phím / mở tab mới.
+              <TableRow key={i.incident_id} className="cursor-pointer" onClick={() => router.push(`/incidents/${encodeURIComponent(i.incident_id)}`)}>
                 <TableCell>
                   <Link
                     href={`/incidents/${encodeURIComponent(i.incident_id)}`}
-                    className="font-mono text-sm text-link"
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-mono text-sm font-medium text-foreground no-underline hover:underline"
                   >
                     {i.incident_id}
                   </Link>

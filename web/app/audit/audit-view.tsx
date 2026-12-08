@@ -3,9 +3,9 @@
 // Màn Audit log (MVP-16): cảnh báo khi hash chain bị phá + bộ lọc (giữ trên URL) + bảng bản ghi mới nhất trước + drawer chi tiết.
 // Chỉ đọc: GET /audit, không có thao tác sửa / xoá. Bố cục, bộ lọc, phân trang dùng chung với danh sách incident (MVP-11).
 import {
-  BanIcon,
-  CircleAlertIcon,
   CircleCheckIcon,
+  CircleAlertIcon,
+  BanIcon,
   CloudOffIcon,
   DownloadIcon,
   HistoryIcon,
@@ -102,39 +102,43 @@ export function AuditView() {
       ) : null}
 
       {/* Tóm tắt theo bộ lọc đang áp dụng: chỉ hiển thị, không bấm được. Lọc dùng hàng bộ lọc của bảng Bản ghi. */}
-      <section aria-label="Tóm tắt audit" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Tóm tắt audit" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Tổng sự kiện"
-          icon={ScrollTextIcon}
-          tone="info"
           loading={loading && !data}
           value={data ? summary.total : "—"}
-          footnote="Theo bộ lọc đang áp dụng"
+          icon={ScrollTextIcon}
+          tone="info"
+          note="Theo bộ lọc đang áp dụng"
+          hint="Sự kiện là một bản ghi audit log: ai làm gì, trên đối tượng nào, lúc nào và kết quả ra sao. Audit log chỉ đọc, dùng để truy vết."
         />
         <StatCard
           label="Bị chặn"
-          icon={BanIcon}
-          tone="critical"
           loading={loading && !data}
           value={data ? summary.blocked : "—"}
           valueClassName={cn(summary.blocked > 0 && "text-critical")}
-          footnote="Sai vai trò, tự duyệt, ngoài allowlist"
+          icon={BanIcon}
+          tone="critical"
+          note="Sai quyền, ngoài allowlist"
+          hint="Thao tác bị hệ thống từ chối trước khi chạy, ví dụ sai quyền, tự duyệt hoặc ngoài allowlist. Tự duyệt là người đề xuất tự phê duyệt đề xuất của mình (vi phạm SoD, tách vai trò). Allowlist là danh sách thao tác được phép."
         />
         <StatCard
           label="Lỗi"
-          icon={CircleAlertIcon}
-          tone="high"
           loading={loading && !data}
           value={data ? summary.error : "—"}
-          footnote="Thao tác gặp lỗi khi chạy"
+          icon={CircleAlertIcon}
+          tone="high"
+          note="Thao tác gặp lỗi khi chạy"
+          hint="Thao tác được phép nhưng thực hiện không thành công. Mở bản ghi tương ứng để xem lý do."
         />
         <StatCard
           label="Phê duyệt"
-          icon={CircleCheckIcon}
-          tone="success"
           loading={loading && !data}
           value={data ? summary.approvals : "—"}
-          footnote="Team Lead duyệt thành công"
+          icon={CircleCheckIcon}
+          tone="success"
+          note="Team Lead duyệt thành công"
+          hint="Số lần Team Lead duyệt đề xuất khắc phục thành công. Đây là bước HITL (Human-in-the-loop): con người xem xét trước khi thay đổi được thực hiện."
         />
       </section>
 
@@ -142,7 +146,7 @@ export function AuditView() {
       <ChainBroken data={data} />
 
       <Card className="gap-0 py-0">
-        <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid", AUDIT_FILTER_GRID)}>
+        <CardHeader className={cn("flex flex-wrap items-center justify-between gap-3 border-b py-4 md:px-6 xl:grid has-data-[slot=card-description]:grid-rows-[auto]", AUDIT_FILTER_GRID)}>
           <div className="flex min-w-0 flex-col gap-(--title-gap) xl:col-span-6">
             <CardTitle className="flex items-baseline gap-2 text-lg font-semibold">
               Bản ghi
@@ -175,7 +179,7 @@ export function AuditView() {
         </CardContent>
 
         <Table>
-          <TableHeader className="bg-muted/60 [&_th]:h-11 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
+          <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-16 pl-4 md:pl-6">ID</TableHead>
               <TableHead>Thời gian</TableHead>

@@ -97,7 +97,9 @@ export function Dashboard() {
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
+      {/* Từ xl cụm thao tác rộng đúng bằng một thẻ KPI nhỏ (1/4 hàng trừ 12px khe) để thẳng cột với "Incident đang mở". */}
       <PageHeader
+        className="xl:[&>div:last-child]:w-[calc(25%-0.75rem)]"
         title={user ? `Xin chào, ${accountName(user)}!` : "Tổng quan"}
         description={
           <MetaLine>
@@ -107,7 +109,7 @@ export function Dashboard() {
         actions={
           <>
             <Select value={range} onValueChange={(v) => v && setRange(v as RangeKey)} items={RANGE_LABEL}>
-              <SelectTrigger className="w-44 bg-card data-[size=default]:h-9" aria-label="Khoảng thời gian">
+              <SelectTrigger className="w-44 bg-card data-[size=default]:h-9 xl:w-auto xl:min-w-0 xl:flex-1" aria-label="Khoảng thời gian">
                 <CalendarIcon className="text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
@@ -121,7 +123,8 @@ export function Dashboard() {
             </Select>
             <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={firstLoad}>
               <RefreshCwIcon className={cn(firstLoad && "animate-spin")} aria-hidden />
-              Làm mới
+              {/* Màn xl hẹp: cột thẻ không đủ chỗ cho cả chữ, chỉ còn icon. */}
+              <span className="xl:max-[1440px]:sr-only">Làm mới</span>
             </Button>
           </>
         }

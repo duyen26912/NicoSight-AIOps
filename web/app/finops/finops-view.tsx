@@ -4,19 +4,16 @@
 // top incident, chat theo người hỏi, p50 / p90. Chỉ đọc: GET /finops/summary. Khoảng thời gian giữ trên URL.
 import {
   CalendarIcon,
-  CircleDollarSignIcon,
-  CoinsIcon,
-  HashIcon,
+  CompassIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
-  TimerIcon,
   TriangleAlertIcon,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
-import { StatCard } from "@/components/stat-card";
+import { usePageTour, useProductTour } from "@/components/product-tour";
 import { EmptyState } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
@@ -34,27 +31,28 @@ import {
   dayPoints,
   DEFAULT_DAYS,
   formatCount,
-  formatMs,
   formatPercent,
   formatUsd,
   kindLabel,
   parseDays,
   RANGE_DAYS,
   RANGE_LABEL,
-  totalTokens,
   type DailyBudgetView,
   type RangeDays,
 } from "./display";
+import { SummaryCards } from "./summary-cards";
 import { BreakdownCard, ChatByUserCard, DistributionCard, TopIncidentsCard } from "./panels";
 import { useFinOps } from "./use-finops";
 
 export function FinOpsView() {
   const router = useRouter();
   const pathname = usePathname();
+  const { start: startTour } = useProductTour();
   const days = parseDays(useSearchParams().get("days"));
   const setDays = (d: RangeDays) => router.replace(d === DEFAULT_DAYS ? pathname : `${pathname}?days=${d}`, { scroll: false });
   const { data, error, loading, fetching, updatedAt, pollMs, refresh } = useFinOps(days);
   const rangeLabel = RANGE_LABEL[`${days}`];
+  usePageTour("finops", Boolean(data));
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
@@ -67,22 +65,34 @@ export function FinOpsView() {
         }
         actions={
           <>
-            <Select value={`${days}`} onValueChange={(v) => v && setDays(parseDays(v))} items={RANGE_LABEL}>
-              <SelectTrigger className="w-44 bg-card data-[size=default]:h-9" aria-label="Khoảng thời gian">
-                <CalendarIcon className="text-muted-foreground" />
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {RANGE_DAYS.map((d) => (
-                  <SelectItem key={d} value={`${d}`}>
-                    {RANGE_LABEL[`${d}`]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div data-tour="finops-range">
+              <Select value={`${days}`} onValueChange={(v) => v && setDays(parseDays(v))} items={RANGE_LABEL}>
+                <SelectTrigger className="w-44 bg-card" aria-label="Khoảng thời gian">
+                  <CalendarIcon className="text-muted-foreground" />
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {RANGE_DAYS.map((d) => (
+                    <SelectItem key={d} value={`${d}`}>
+                      {RANGE_LABEL[`${d}`]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
             <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={loading}>
               <RefreshCwIcon className={cn(loading && "animate-spin")} aria-hidden />
               Làm mới
+            </Button>
+            <Button
+              variant="outline"
+              size="icon-lg"
+              className="bg-card"
+              onClick={() => startTour("finops")}
+              aria-label="Xem hướng dẫn trang này"
+              title="Xem hướng dẫn trang này"
+            >
+              <CompassIcon aria-hidden />
             </Button>
           </>
         }
@@ -108,9 +118,9 @@ export function FinOpsView() {
 function Loading() {
   return (
     <div className="space-y-6" aria-busy="true" aria-label="Đang tải chi phí LLM">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
         {Array.from({ length: 4 }, (_, i) => (
-          <Skeleton key={i} className="h-30 rounded-xl" />
+          <Skeleton key={i} className="h-40 rounded-xl" />
         ))}
       </div>
       <Skeleton className="h-96 rounded-xl" />
@@ -137,7 +147,7 @@ function budgetDescription(view: DailyBudgetView | null): string {
 }
 
 function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabel: string; onWiden?: () => void }) {
-  const { totals, budget, llm_latency_ms: latency } = data;
+  const { totals } = data;
   const view = dailyBudgetView(data);
   return (
     <>
@@ -150,41 +160,9 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
         </Notice>
       ) : null}
 
-      <section aria-label="Tóm tắt chi phí" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          label="Tổng chi"
-          icon={CircleDollarSignIcon}
-          tone="info"
-          value={formatUsd(totals.cost_usd)}
-          footnote={`${formatCount(totals.calls)} lượt gọi, ${formatCount(totals.failed_calls)} lỗi`}
-        />
-        <StatCard
-          label="Chi hôm nay"
-          icon={budget.over_budget ? TriangleAlertIcon : CoinsIcon}
-          tone={budget.over_budget ? "critical" : "success"}
-          value={formatUsd(budget.today_cost_usd)}
-          valueClassName={cn(budget.over_budget && "text-critical")}
-          footnote={
-            budget.today_ratio === null
-              ? "Chưa đặt ngân sách ngày"
-              : `${budget.over_budget ? "Vượt: " : ""}${formatPercent(budget.today_ratio)} của ${formatUsd(budget.daily_budget_usd)}`
-          }
-        />
-        <StatCard
-          label="Tổng token"
-          icon={HashIcon}
-          tone="neutral"
-          value={formatCount(totalTokens(totals))}
-          footnote={`Vào ${formatCount(totals.input_tokens)}, ra ${formatCount(totals.output_tokens)}`}
-        />
-        <StatCard
-          label="Độ trễ LLM p50"
-          icon={TimerIcon}
-          tone="warning"
-          value={latency.count ? formatMs(latency.p50) : "—"}
-          footnote={latency.count ? `p90 ${formatMs(latency.p90)}` : "Chưa có lượt gọi thành công"}
-        />
-      </section>
+      <div data-tour="finops-kpi">
+        <SummaryCards data={data} />
+      </div>
 
       {totals.calls === 0 ? (
         <Card>
@@ -203,7 +181,7 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
         </Card>
       ) : (
         <>
-          <Card>
+          <Card data-tour="finops-daily">
             <CardHeader>
               <CardTitle className="text-base font-semibold">Chi tiêu theo ngày</CardTitle>
               <CardDescription>{budgetDescription(view)}</CardDescription>
@@ -213,7 +191,7 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
             </CardContent>
           </Card>
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div data-tour="finops-breakdown" className="grid gap-4 lg:grid-cols-3">
             <BreakdownCard title="Theo thành phần" groups={data.by_component} total={totals.cost_usd} labelOf={componentLabel} />
             <BreakdownCard title="Theo loại" groups={data.by_kind} total={totals.cost_usd} labelOf={kindLabel} />
             <BreakdownCard title="Theo model" groups={data.by_model} total={totals.cost_usd} labelOf={(k) => k} />
@@ -221,7 +199,7 @@ function Content({ data, rangeLabel, onWiden }: { data: FinOpsSummary; rangeLabe
 
           <DistributionCard data={data} />
 
-          <div className="grid gap-4 2xl:grid-cols-2">
+          <div data-tour="finops-tables" className="grid gap-4 2xl:grid-cols-2">
             <TopIncidentsCard items={data.top_incidents} />
             <ChatByUserCard items={data.chat_by_user} />
           </div>

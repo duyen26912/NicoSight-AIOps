@@ -6,7 +6,9 @@
 import {
   AlertTriangleIcon,
   ChevronRightIcon,
+  ClockIcon,
   CloudOffIcon,
+  CompassIcon,
   FlaskConicalIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
@@ -22,6 +24,7 @@ import { toApiError } from "@/app/incidents/[id]/detail-api";
 import { useLoginRedirect } from "@/app/incidents/[id]/hooks";
 import { BADGE_BASE } from "@/components/incident-badges";
 import { PageHeader } from "@/components/page-header";
+import { usePageTour, useProductTour } from "@/components/product-tour";
 import { StatCard } from "@/components/stat-card";
 import { EmptyTableRow } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
@@ -113,7 +116,7 @@ function FilterSelect({
         {label}
       </Label>
       <Select value={value} onValueChange={(v) => v && onChange(v)} items={items}>
-        <SelectTrigger id={id} className="w-full bg-card data-[size=default]:h-9">
+        <SelectTrigger id={id} className="w-full bg-card">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -129,6 +132,7 @@ function FilterSelect({
 }
 
 export default function ChaosPage() {
+  const { start: startTour } = useProductTour();
   const [scenarios, setScenarios] = useState<ChaosScenario[]>(USE_MOCKS ? mocks.chaosScenarios : []);
   const [scenariosLoaded, setScenariosLoaded] = useState(USE_MOCKS);
   const [status, setStatus] = useState<ChaosStatus | null>(USE_MOCKS ? mocks.chaosStatus : null);
@@ -335,6 +339,7 @@ export default function ChaosPage() {
   }
 
   const loading = !scenariosLoaded;
+  usePageTour("chaos", !loading);
 
   // Badge trạng thái (dòng bảng + header drawer) và nút tạo sự cố (chỉ trong drawer chi tiết, G5-36).
   const statusBadge = (s: ChaosScenario) =>
@@ -382,11 +387,21 @@ export default function ChaosPage() {
               Làm mới
             </Button>
             {me?.role === "lead" && (
-              <Button variant="destructive" size="lg" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
+              <Button data-tour="chaos-reset" variant="destructive" size="lg" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
                 {busy === "reset" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <RotateCcwIcon aria-hidden />}
                 {busy === "reset" ? "Đang khôi phục…" : "Khôi phục môi trường"}
               </Button>
             )}
+            <Button
+              variant="outline"
+              size="icon-lg"
+              className="bg-card"
+              onClick={() => startTour("chaos")}
+              aria-label="Xem hướng dẫn trang này"
+              title="Xem hướng dẫn trang này"
+            >
+              <CompassIcon aria-hidden />
+            </Button>
           </>
         }
       />
@@ -415,45 +430,60 @@ export default function ChaosPage() {
         </div>
       )}
 
-      <section aria-label="Trạng thái chaos" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section aria-label="Trạng thái chaos" data-tour="chaos-status" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
-          layout="figure"
           label="Sự cố đang chạy"
+          icon={AlertTriangleIcon}
+          tone="critical"
+          note={running ? `Trên ${active?.target}` : external.length > 0 ? "Tạo ngoài dashboard" : "Không có sự cố nào"}
           loading={!status && !loadError}
           value={(running ? 1 : 0) + external.length}
           valueClassName={cn((running || external.length > 0) && "text-critical")}
-          footnote={
+          hint={`Số sự cố giả lập đang tác động lên hệ thống thử nghiệm.${
             running
-              ? `${activeTitle} — ${active?.target}${finished ? ", lỗi đã kết thúc, chờ dọn" : ""}`
+              ? ` Đang chạy: ${activeTitle} trên ${active?.target}${finished ? ", lỗi đã kết thúc, chờ dọn" : ""}.`
               : external.length > 0
-                ? `Tạo ngoài dashboard: ${external.join(", ")}`
-                : "Không có sự cố nào đang chạy"
-          }
+                ? ` Tạo ngoài dashboard: ${external.join(", ")}.`
+                : ""
+          }`}
         />
         <StatCard
-          layout="figure"
           label="Tự xoá sau"
+          icon={TimerIcon}
+          tone="high"
+          note={running && active ? `Tạo bởi ${active.started_by}` : "Mỗi sự cố tối đa 10 phút"}
           loading={!status && !loadError}
           value={<span className="font-mono">{running ? mmss(activeLeft) : "—"}</span>}
-          footnote={
-            running && active
-              ? `bởi ${active.started_by} lúc ${new Date(active.started_at).toLocaleTimeString()}`
-              : "Mỗi sự cố tự xoá sau 10 phút"
-          }
+          hint={`Thời gian còn lại trước khi sự cố đang chạy tự được xoá (mỗi sự cố tối đa 10 phút).${
+            running && active ? ` Tạo bởi ${active.started_by} lúc ${new Date(active.started_at).toLocaleTimeString()}.` : ""
+          }`}
         />
         <StatCard
-          layout="figure"
           label="Lượt tạo tiếp theo"
+          icon={ClockIcon}
+          tone="success"
+          note={cooldownLeft > 0 ? "Chờ hết thời gian để tạo" : "Mỗi người 1 lần / 5 phút"}
           loading={!status && !loadError}
-          value={cooldownLeft > 0 ? <span className="font-mono">{mmss(cooldownLeft)}</span> : "Sẵn sàng"}
-          footnote={cooldownLeft > 0 ? "Tài khoản của bạn được tạo sự cố tiếp sau" : "Mỗi tài khoản 1 lần / 5 phút"}
+          value={
+            cooldownLeft > 0 ? (
+              <span className="font-mono">{mmss(cooldownLeft)}</span>
+            ) : (
+              <span className="inline-flex items-center gap-2 rounded-full bg-success/10 px-3 py-1.5 align-middle text-base leading-5 font-semibold tracking-normal text-success">
+                <span className="size-2 rounded-full bg-success" aria-hidden />
+                Sẵn sàng
+              </span>
+            )
+          }
+          hint="Thời gian bạn phải chờ trước khi tạo sự cố tiếp theo. Mỗi tài khoản được tạo 1 lần trong 5 phút."
         />
         <StatCard
-          layout="figure"
           label="Kịch bản"
+          icon={FlaskConicalIcon}
+          tone="info"
+          note={`${Object.keys(faultItems).length - 1} loại lỗi`}
           loading={loading}
           value={scenarios.length}
-          footnote={`${Object.keys(faultItems).length - 1} loại lỗi trong namespace boutique`}
+          hint={`Số kịch bản sự cố giả lập có sẵn, thuộc ${Object.keys(faultItems).length - 1} loại lỗi trong namespace boutique.`}
         />
       </section>
 
@@ -466,8 +496,7 @@ export default function ChaosPage() {
             </span>
           </CardTitle>
           <CardDescription>
-            Tiêm 1 trong {scenarios.length || 7} kịch bản vào Online Boutique (namespace boutique). Mỗi lúc 1 sự cố, mỗi tài khoản 1
-            lần / 5 phút, tự xoá sau 10 phút.
+            Tạo lỗi thử trên Online Boutique. Mỗi lúc 1 sự cố, tự xoá sau 10 phút.
           </CardDescription>
           <CardAction className="col-start-1 row-span-1 row-start-3 w-full justify-self-stretch sm:col-start-2 sm:row-span-2 sm:row-start-1 sm:w-80">
             <div className="relative">
@@ -480,14 +509,14 @@ export default function ChaosPage() {
                 aria-label="Tìm kịch bản"
                 className="h-9 bg-card pr-9 pl-9"
               />
-              <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+              <kbd className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-xs text-muted-foreground">
                 /
               </kbd>
             </div>
           </CardAction>
         </CardHeader>
 
-        <div className="flex flex-wrap items-end gap-3 border-b px-4 py-4 md:px-6">
+        <div data-tour="chaos-filters" className="flex flex-wrap items-end gap-3 border-b px-4 py-4 md:px-6">
           <FilterSelect id="filter-fault" label="Loại lỗi" value={fault} onChange={setFault} items={faultItems} />
           <FilterSelect id="filter-target" label="Service" value={target} onChange={setTarget} items={targetItems} />
           <FilterSelect
@@ -503,8 +532,9 @@ export default function ChaosPage() {
           </Button>
         </div>
 
+        <div data-tour="chaos-table">
         <Table>
-          <TableHeader className="bg-muted/60">
+          <TableHeader>
             <TableRow className="hover:bg-transparent">
               {["Kịch bản", "Service đích", "Loại lỗi", "Mô tả", "Trạng thái", ""].map((h, i) => (
                 <TableHead
@@ -618,6 +648,7 @@ export default function ChaosPage() {
             )}
           </TableBody>
         </Table>
+        </div>
 
         {filtered.length > 0 ? (
           <TablePagination {...pager} shown={pageRows.length} unit="kịch bản">

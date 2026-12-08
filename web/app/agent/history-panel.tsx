@@ -79,7 +79,7 @@ export function HistoryPanel({
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Tìm trong lịch sử"
           aria-label="Tìm trong lịch sử trò chuyện"
-          className="h-8 pl-8"
+          className="pl-8"
         />
       </div>
 

@@ -5,13 +5,11 @@
 import {
   ArchiveXIcon,
   BookOpenIcon,
-  BrainIcon,
   ClockIcon,
   DatabaseIcon,
   FileTextIcon,
   FlaskConicalIcon,
   RefreshCwIcon,
-  SparklesIcon,
 } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -46,6 +44,9 @@ function trainFootnote(summary: KnowledgeSummary | undefined): string {
 function stat(summary: KnowledgeSummary | undefined, source: SourceStats["source"]): SourceStats | undefined {
   return summary?.sources.find((s) => s.source === source);
 }
+
+/** Cỡ số giữ như trang Nhật ký audit; chỉ thu lại khi cả hàng 5 thẻ bị hẹp. */
+const STAT_VALUE = "@max-[66rem]/stats:text-2xl";
 
 export function MemoryView() {
   const { user } = useAuth();
@@ -97,59 +98,80 @@ export function MemoryView() {
         <ErrorBanner error={error} what="kho tri thức" staleSince={updatedAt} hasData={data !== null} onRetry={refresh} retrying={fetching} />
       ) : null}
 
-      <section aria-label="Tổng quan kho tri thức" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-        <StatCard
-          label={MEMORY_VI.postmortems}
-          icon={FileTextIcon}
-          tone="success"
-          loading={busy}
-          value={summary ? summary.postmortems_saved : "—"}
-          footnote={summary ? `${summary.postmortems_in_memory} bản agent đang dùng` : "Số bản đã lưu"}
-          pressed={tab === "postmortems"}
-          onClick={() => setTab("postmortems")}
-        />
-        <StatCard
-          label={MEMORY_VI.rejections}
-          icon={BrainIcon}
-          tone="warning"
-          loading={busy}
-          value={summary ? summary.rejections_active : "—"}
-          footnote={summary ? `Còn hiệu lực, ${summary.rejections_retracted} đã thu hồi` : "Còn hiệu lực"}
-          pressed={tab === "rejections"}
-          onClick={() => setTab("rejections")}
-        />
-        <StatCard
-          label="Runbook"
-          icon={BookOpenIcon}
-          tone="info"
-          loading={busy}
-          value={summary ? summary.runbook_documents : "—"}
-          footnote={runbookStat ? `${runbookStat.count} mục tra cứu` : "Số tài liệu"}
-          pressed={tab === "runbooks"}
-          onClick={() => setTab("runbooks")}
-        />
-        <StatCard
-          label="Sự cố Train"
-          icon={FlaskConicalIcon}
-          tone="progress"
-          loading={busy}
-          value={trainStat ? trainStat.count : "—"}
-          footnote={trainFootnote(summary)}
-          pressed={tab === "train"}
-          onClick={() => setTab("train")}
-        />
-        <StatCard
-          label="Có vector"
-          icon={SparklesIcon}
-          tone="success"
-          loading={busy}
-          value={summary ? `${withVector}/${total}` : "—"}
-          footnote="Tra được theo ngữ nghĩa"
-        />
-      </section>
+      <div className="@container/stats">
+        <section aria-label="Tổng quan kho tri thức" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 min-[1400px]:gap-4">
+          <StatCard
+            label="Có vector"
+            icon={DatabaseIcon}
+            tone="info"
+            loading={busy}
+            value={
+              summary ? (
+                <>
+                  {withVector}
+                  <span className="text-base font-medium text-muted-foreground">/{total}</span>
+                </>
+              ) : (
+                "—"
+              )
+            }
+            valueClassName={STAT_VALUE}
+            note="Tra được theo ngữ nghĩa"
+            hint="Số bản ghi đã tạo vector (embedding) trên tổng số mục runbook, sự cố Train và lý do từ chối (không gồm post-mortem). Nhờ vector, agent tìm được nội dung gần nghĩa dù khác từ."
+          />
+          <StatCard
+            label={MEMORY_VI.postmortems}
+            icon={FileTextIcon}
+            valueClassName={STAT_VALUE}
+            tone="success"
+            loading={busy}
+            value={summary ? summary.postmortems_saved : "—"}
+            note={summary ? `${summary.postmortems_in_memory} bản agent đang dùng` : "Số bản đã lưu"}
+            hint="Post-mortem là bản tổng kết sau sự cố: nguyên nhân gốc, cách xử lý và bài học."
+            pressed={tab === "postmortems"}
+            onClick={() => setTab("postmortems")}
+          />
+          <StatCard
+            label={MEMORY_VI.rejections}
+            icon={ArchiveXIcon}
+            valueClassName={STAT_VALUE}
+            tone="critical"
+            loading={busy}
+            value={summary ? summary.rejections_active : "—"}
+            note={summary ? `Còn hiệu lực, ${summary.rejections_retracted} đã thu hồi` : "Còn hiệu lực"}
+            hint="Đề xuất xử lý đã bị người duyệt từ chối kèm lý do, được agent tra cứu khi chẩn đoán. Team Lead có thể thu hồi lý do sai."
+            pressed={tab === "rejections"}
+            onClick={() => setTab("rejections")}
+          />
+          <StatCard
+            label="Runbook"
+            icon={BookOpenIcon}
+            valueClassName={STAT_VALUE}
+            tone="high"
+            loading={busy}
+            value={summary ? summary.runbook_documents : "—"}
+            note={runbookStat ? `${runbookStat.count} mục tra cứu` : "Số tài liệu"}
+            hint="Runbook là tài liệu hướng dẫn từng bước để xử lý một loại sự cố."
+            pressed={tab === "runbooks"}
+            onClick={() => setTab("runbooks")}
+          />
+          <StatCard
+            label="Sự cố Train"
+            icon={FlaskConicalIcon}
+            valueClassName={STAT_VALUE}
+            tone="violet"
+            loading={busy}
+            value={trainStat ? trainStat.count : "—"}
+            note={trainFootnote(summary)}
+            hint="Thẻ sự cố mẫu dựng từ tập Train, giúp agent so khớp sự cố mới với sự cố đã biết."
+            pressed={tab === "train"}
+            onClick={() => setTab("train")}
+          />
+        </section>
+      </div>
 
       <Tabs value={tab} onValueChange={(v) => v && setTab(memoryTab(v))} className="gap-4">
-        <TabsList className="h-auto flex-wrap justify-start">
+        <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:h-8">
           <TabsTrigger value="postmortems" className="px-3">
             <FileTextIcon aria-hidden />
             {MEMORY_VI.postmortems}

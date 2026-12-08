@@ -16,6 +16,7 @@ import {
   ArrowLeftIcon,
   BellIcon,
   ClipboardListIcon,
+  CompassIcon,
   FileSearchIcon,
   HistoryIcon,
   LayoutDashboardIcon,
@@ -42,6 +43,7 @@ import {
 
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, dateTimeTitle, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
+import { usePageTour, useProductTour } from "@/components/product-tour";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ErrorBanner, errorMessage, ErrorState } from "@/components/states/error-state";
@@ -140,9 +142,11 @@ function Header({
   pollMs,
   onRefresh,
   onCommanderChange,
+  onOpenTour,
 }: {
   incident: IncidentDetail;
   onCommanderChange: () => void;
+  onOpenTour: () => void;
   updatedAt: Date | null;
   loading: boolean;
   fetching: boolean;
@@ -168,7 +172,7 @@ function Header({
             <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
           </div>
           {/* G5-21: Incident Commander — một người chịu trách nhiệm, chỉ IC gửi duyệt đề xuất. */}
-          <div className="ml-auto">
+          <div className="ml-auto" data-tour="incident-commander">
             <CommanderControl incident={incident} onChanged={onCommanderChange} />
           </div>
         </div>
@@ -189,6 +193,9 @@ function Header({
             <Button variant="ghost" size="icon-sm" onClick={onRefresh} aria-label="Làm mới" title="Làm mới" disabled={loading}>
               <RefreshCwIcon className={cn(fetching && !loading && "animate-spin")} aria-hidden />
             </Button>
+            <Button variant="ghost" size="icon-sm" onClick={onOpenTour} aria-label="Xem hướng dẫn trang này" title="Xem hướng dẫn trang này">
+              <CompassIcon aria-hidden />
+            </Button>
           </div>
         </div>
       </div>
@@ -200,7 +207,7 @@ function TabCount({ n }: { n: number }) {
   return (
     <Badge
       variant="secondary"
-      className="h-4.5 min-w-4.5 bg-background px-1.5 text-[11px] tabular-nums in-data-active:bg-active-foreground/20 in-data-active:text-active-foreground"
+      className="h-4.5 min-w-4.5 bg-background px-1.5 text-xs tabular-nums in-data-active:bg-active-foreground/20 in-data-active:text-active-foreground"
     >
       {n}
     </Badge>
@@ -369,7 +376,7 @@ function ViewSwitch({ view, onView }: { view: DetailView; onView: (v: DetailView
     </button>
   );
   return (
-    <div id="che-do" role="group" aria-label="Chế độ xem" className="flex scroll-mt-(--app-header-height) rounded-lg bg-muted p-1 sm:w-fit">
+    <div id="che-do" data-tour="incident-view-switch" role="group" aria-label="Chế độ xem" className="flex scroll-mt-(--app-header-height) rounded-lg bg-muted p-1 sm:w-fit">
       {item("nico", <SparklesIcon aria-hidden />, "NicoSight")}
       {item("tech", <WrenchIcon aria-hidden />, "Chi tiết kỹ thuật")}
     </div>
@@ -405,9 +412,11 @@ function focusEvidenceSoon(id: string, triesLeft = 15) {
 
 export function IncidentDetailView({ id }: { id: string }) {
   const { user } = useAuth();
+  const { start: startTour } = useProductTour();
   const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
   const { data, error, loading, fetching, updatedAt, pollMs, refresh, mutate } = useIncidentDetail(id);
   const context = useIncidentContext(id, contextVersion(data));
+  usePageTour("incident-detail", Boolean(data));
   // Chế độ + tab đọc từ URL (gửi link được); hash chỉ dùng cho link cũ #proposal-{id}, đọc sau khi mount.
   const router = useRouter();
   const pathname = usePathname();
@@ -575,6 +584,7 @@ export function IncidentDetailView({ id }: { id: string }) {
             pollMs={pollMs}
             onRefresh={refresh}
             onCommanderChange={refresh}
+            onOpenTour={() => startTour("incident-detail")}
           />
 
           {error ? (
@@ -623,6 +633,7 @@ export function IncidentDetailView({ id }: { id: string }) {
         {view === "tech" ? (
           <Button
             ref={chatButtonRef}
+            data-tour="incident-ask"
             size="lg"
             className={cn("fixed right-6 bottom-6 z-30 rounded-full shadow-lg", dockOpen && "hidden")}
             aria-expanded={chatOpen}

@@ -107,7 +107,7 @@ export function ApprovalList() {
       <Card className="gap-0 py-0">
         {/* Cùng lưới cột với hàng bộ lọc: mép trái ô tìm kiếm thẳng với dấu ✕ như ở danh sách incident. */}
         <div className={cn("flex flex-wrap items-center justify-between gap-3 border-b px-4 py-4 md:px-6 xl:grid", FILTER_GRID)}>
-          <Tabs className="min-w-0 xl:col-span-6" value={tab} onValueChange={(v) => setTab(v as ApprovalTab)}>
+          <Tabs className="min-w-0 xl:col-span-7" value={tab} onValueChange={(v) => setTab(v as ApprovalTab)}>
             <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto">
               {TABS.map((t) => (
                 <TabsTrigger key={t} value={t} className="h-8 flex-none px-3">
@@ -135,7 +135,7 @@ export function ApprovalList() {
 
         {/* Màn hẹp (tablet): bảng giữ độ rộng tối thiểu và cuộn ngang, không bóp cột; cột Thao tác ghim bên phải. */}
         <Table className="min-w-[69.5rem] table-fixed">
-          <TableHeader className="bg-muted/60 [&_th]:h-11 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
+          <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-44 pl-4 md:pl-6">Incident</TableHead>
               <TableHead className="w-[12%]">Service</TableHead>
@@ -145,7 +145,7 @@ export function ApprovalList() {
               <TableHead className="w-34 min-[1500px]:w-auto">Trạng thái</TableHead>
               <TableHead className="w-24">Người gửi</TableHead>
               <TableHead className="w-32">Thời gian gửi</TableHead>
-              <TableHead className="w-24 text-center max-2xl:sticky max-2xl:right-0 max-2xl:bg-muted">Thao tác</TableHead>
+              <TableHead className="w-24 text-center sm:max-2xl:sticky sm:max-2xl:right-0 sm:max-2xl:bg-muted">Thao tác</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -265,7 +265,7 @@ function Row({ row, nowMs, onOpen }: { row: ApprovalRow; nowMs: number; onOpen: 
       <TableCell className="tabular-nums" title={p.submitted_at ? formatDateTime(p.submitted_at) : undefined}>
         {relativeTime(p.submitted_at, nowMs)}
       </TableCell>
-      <TableCell className="text-center max-2xl:sticky max-2xl:right-0 max-2xl:bg-card">
+      <TableCell className="text-center sm:max-2xl:sticky sm:max-2xl:right-0 sm:max-2xl:bg-card">
         <Link
           href={href}
           onClick={(e) => e.stopPropagation()}

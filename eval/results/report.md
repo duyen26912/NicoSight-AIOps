@@ -55,7 +55,11 @@ Commit / image dùng chạy Test: (điền tag release, vd. `v0.9.0`).
 | Bộ | n | Output hợp lệ (mục tiêu ≥ 95%) | AC@1 service (chỉ báo cáo) | AC@1 service + fault |
 |---|---|---|---|---|
 | re2-tt | 90 | | | |
-| re3-ob | 30 | | | |
+| re3-ob | 30 | | | — (lỗi mức code f1–f5: chỉ chấm service) |
+
+Case RE2-TT chạy với app profile `train-ticket` (G6-19): prompt mô tả đúng app, không có ghi chú telemetry riêng.
+Cấu hình phụ khai báo trước: `react` + RAG, tắt quy tắc gợi ý loại lỗi A (`DIAGNOSE_REACT_HINT_RULE=0`), để đo A
+(ngưỡng fit trên Online Boutique + Sock Shop) giúp hay hại trên TrainTicket; chỉ báo cáo.
 
 ### A.3 Ablation (F12.3) — chờ ~10/12
 

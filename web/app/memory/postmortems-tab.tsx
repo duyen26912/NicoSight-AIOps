@@ -63,7 +63,7 @@ export function PostMortemsTab({ items, loading }: { items: PostMortemMemoryItem
         </div>
       </CardContent>
       <Table>
-        <TableHeader className="bg-muted/60 [&_th]:h-11 [&_th]:text-xs [&_th]:font-semibold [&_th]:tracking-wide [&_th]:text-muted-foreground [&_th]:uppercase">
+        <TableHeader>
           <TableRow className="hover:bg-transparent [&_th:first-child]:pl-4 md:[&_th:first-child]:pl-6 [&_th:last-child]:pr-4 md:[&_th:last-child]:pr-6">
             {HEADINGS.map((title) => <TableHead key={title}>{title}</TableHead>)}
           </TableRow>

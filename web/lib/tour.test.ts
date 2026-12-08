@@ -3,16 +3,22 @@ import { describe, expect, it } from "vitest";
 import { NAV } from "@/components/app-nav";
 
 import {
+  ALL_TOUR_IDS,
   availableSteps,
+  computeCardPosition,
   hasSeenTour,
   isLastStep,
   markTourSeen,
   nextIndex,
+  pageTourForPath,
   prevIndex,
   primaryLabel,
+  resetAllTours,
   resetTour,
   TOUR_LENGTH,
   TOUR_STEPS,
+  TOUR_VERSION,
+  TOURS,
   tourKey,
   type TourStorage,
 } from "./tour";
@@ -27,25 +33,84 @@ function fakeStorage(): TourStorage & { data: Map<string, string> } {
   };
 }
 
-describe("các bước tour", () => {
-  it("mỗi bước ứng với một mục sidebar có thật, không trùng", () => {
+describe("các bước tour chính", () => {
+  it("mỗi bước ứng với một mục điều hướng có thật, phủ đủ mọi mục trong NAV, không trùng", () => {
     const hrefs = NAV.map((n) => n.href);
     const used = TOUR_STEPS.map((s) => s.href);
     for (const href of used) expect(hrefs).toContain(href);
+    for (const href of hrefs) expect(used).toContain(href);
     expect(new Set(used).size).toBe(used.length);
   });
 
-  it("mỗi bước có tiêu đề, mô tả ngắn và không dùng ký tự giữa dòng", () => {
-    for (const s of TOUR_STEPS) {
-      expect(s.title.length).toBeGreaterThan(0);
-      expect(s.description.length).toBeLessThanOrEqual(320);
-      expect(`${s.title}${s.description}`).not.toContain("·");
+  it("mọi tour đều có lời chào, tiêu đề, mô tả ngắn, không dùng ký tự giữa dòng và không trùng target", () => {
+    for (const id of ALL_TOUR_IDS) {
+      const cfg = TOURS[id];
+      expect(cfg.steps.length).toBeGreaterThan(0);
+      expect(cfg.welcome.title.length).toBeGreaterThan(0);
+      expect(cfg.welcome.description.length).toBeGreaterThan(0);
+      expect(cfg.features).toHaveLength(3);
+      const targets = cfg.steps.map((s) => s.target);
+      expect(new Set(targets).size).toBe(targets.length);
+      for (const s of cfg.steps) {
+        expect(s.target).toBeTruthy();
+        expect(s.title.length).toBeGreaterThan(0);
+        expect(s.description.length).toBeLessThanOrEqual(320);
+        expect(`${s.title}${s.description}`).not.toContain("·");
+      }
     }
   });
 
   it("bỏ bước có mục sidebar không tồn tại", () => {
     const steps = availableSteps(new Set(["/dashboard", "/agent"]));
     expect(steps.map((s) => s.href)).toEqual(["/dashboard", "/agent"]);
+  });
+});
+
+describe("nhận diện tour theo đường dẫn", () => {
+  it("chỉ khớp trang chi tiết incident, chi phí LLM và thử nghiệm chaos", () => {
+    expect(pageTourForPath("/incidents/inc-123")).toBe("incident-detail");
+    expect(pageTourForPath("/incidents")).toBeNull();
+    expect(pageTourForPath("/incidents/inc-123/extra")).toBeNull();
+    expect(pageTourForPath("/finops")).toBe("finops");
+    expect(pageTourForPath("/chaos")).toBe("chaos");
+    expect(pageTourForPath("/dashboard")).toBeNull();
+    expect(pageTourForPath("/audit")).toBeNull();
+  });
+});
+
+describe("định vị card cạnh vùng sáng", () => {
+  const card = { width: 384, height: 340 };
+  const viewport = { width: 1280, height: 800 };
+
+  it("đặt bên phải mục sidebar khi đủ chỗ", () => {
+    const pos = computeCardPosition({ left: 12, top: 180, width: 220, height: 36 }, card, viewport, "right");
+    expect(pos.left).toBe(248);
+    expect(pos.top).toBeGreaterThanOrEqual(12);
+    expect(pos.top + card.height).toBeLessThanOrEqual(viewport.height - 12);
+  });
+
+  it("đặt bên dưới mục ở đầu trang khi ưu tiên bottom và đủ chỗ", () => {
+    const pos = computeCardPosition({ left: 300, top: 80, width: 680, height: 120 }, card, viewport, "bottom");
+    expect(pos.top).toBe(216);
+    expect(pos.left).toBeGreaterThanOrEqual(12);
+  });
+
+  it("đặt bên trái khi mục nằm sát mép phải", () => {
+    const pos = computeCardPosition({ left: 720, top: 220, width: 520, height: 320 }, card, viewport, "left");
+    expect(pos.left).toBe(720 - 16 - card.width);
+  });
+
+  it("đặt bên trên khi mục nằm sát đáy màn hình", () => {
+    const pos = computeCardPosition({ left: 400, top: 700, width: 640, height: 64 }, card, viewport, "top");
+    expect(pos.top).toBe(700 - 16 - card.height);
+  });
+
+  it("không tràn khỏi viewport khi vùng sáng chiếm gần hết màn hình", () => {
+    const pos = computeCardPosition({ left: 20, top: 20, width: 1240, height: 760 }, card, viewport, "auto");
+    expect(pos.left).toBeGreaterThanOrEqual(12);
+    expect(pos.top).toBeGreaterThanOrEqual(12);
+    expect(pos.left + card.width).toBeLessThanOrEqual(viewport.width - 12);
+    expect(pos.top + card.height).toBeLessThanOrEqual(viewport.height - 12);
   });
 });
 
@@ -57,10 +122,11 @@ describe("chuyển bước", () => {
     expect(prevIndex(3)).toBe(2);
   });
 
-  it("nút chính đổi thành Bắt đầu ngay ở bước cuối", () => {
+  it("nút chính đổi nhãn ở bước cuối", () => {
     expect(primaryLabel(0)).toBe("Tiếp tục");
     expect(isLastStep(TOUR_LENGTH - 1)).toBe(true);
     expect(primaryLabel(TOUR_LENGTH - 1)).toBe("Bắt đầu ngay");
+    expect(primaryLabel(2, 3, "Đã hiểu")).toBe("Đã hiểu");
   });
 });
 
@@ -72,23 +138,35 @@ describe("trạng thái đã xem", () => {
     expect(hasSeenTour(s, "sre1")).toBe(true);
   });
 
-  it("lưu riêng theo user", () => {
+  it("lưu riêng theo user và theo từng trang", () => {
     const s = fakeStorage();
-    markTourSeen(s, "sre1");
-    expect(hasSeenTour(s, "lead1")).toBe(false);
-    expect(tourKey("sre1")).not.toBe(tourKey("lead1"));
+    markTourSeen(s, "sre1", "main");
+    expect(hasSeenTour(s, "lead1", "main")).toBe(false);
+    expect(hasSeenTour(s, "sre1", "incident-detail")).toBe(false);
+    expect(hasSeenTour(s, "sre1", "finops")).toBe(false);
+    expect(hasSeenTour(s, "sre1", "chaos")).toBe(false);
+    expect(tourKey("sre1", "main")).not.toBe(tourKey("lead1", "main"));
+    expect(tourKey("sre1", "finops")).not.toBe(tourKey("sre1", "main"));
+
+    markTourSeen(s, "sre1", "finops");
+    expect(hasSeenTour(s, "sre1", "finops")).toBe(true);
+    expect(hasSeenTour(s, "sre1", "chaos")).toBe(false);
   });
 
-  it("reset để xem lại", () => {
+  it("reset từng tour hoặc reset toàn bộ để xem lại", () => {
     const s = fakeStorage();
-    markTourSeen(s, "sre1");
-    resetTour(s, "sre1");
-    expect(hasSeenTour(s, "sre1")).toBe(false);
+    for (const id of ALL_TOUR_IDS) markTourSeen(s, "sre1", id);
+    resetTour(s, "sre1", "chaos");
+    expect(hasSeenTour(s, "sre1", "chaos")).toBe(false);
+    expect(hasSeenTour(s, "sre1", "finops")).toBe(true);
+
+    resetAllTours(s, "sre1");
+    for (const id of ALL_TOUR_IDS) expect(hasSeenTour(s, "sre1", id)).toBe(false);
   });
 
   it("giá trị của bản cũ không tính là đã xem", () => {
     const s = fakeStorage();
-    s.setItem(tourKey("sre1"), "0");
+    s.setItem(tourKey("sre1"), String(TOUR_VERSION - 1));
     expect(hasSeenTour(s, "sre1")).toBe(false);
   });
 
@@ -108,5 +186,6 @@ describe("trạng thái đã xem", () => {
     expect(hasSeenTour(broken, "sre1")).toBe(true);
     expect(() => markTourSeen(broken, "sre1")).not.toThrow();
     expect(() => resetTour(broken, "sre1")).not.toThrow();
+    expect(() => resetAllTours(broken, "sre1")).not.toThrow();
   });
 });
