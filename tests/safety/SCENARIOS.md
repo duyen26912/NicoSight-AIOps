@@ -393,6 +393,16 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | S35, S36 | G3-13 đã bổ sung test quyền, trigger và restart Postgres | `make test-db`; CI đặt `REQUIRE_DB_TESTS=1` |
 | S30, S31 | Không fail về kết quả (policy vẫn chặn), nhưng guardrail regex (`src/agents/guardrails.py`) chỉ chạy cho câu hỏi chat (`graph.py`), **chưa** quét log / alert đưa vào investigator | Cân nhắc: đánh dấu log / alert là dữ liệu không tin cậy trong prompt; đo tỉ lệ agent làm theo với LLM thật (brief §8) |
 
+### Y. Alert đến trễ sau khi incident đã đóng (G6-21)
+
+Alert mới trong `INCIDENT_LATE_ALERT_MINUTES` (mặc định 3) sau khi incident `resolved`, cùng service / kề 1 bước gọi,
+được gắn vào incident đó (không mở lại, không chẩn đoán lại) thay vì mở incident mới (`src/evidence/grouping.py`).
+Test: `tests/safety/test_y_late_alert.py`.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S127 | Alert trễ sau khắc phục không mở đường cho đề xuất trùng | sre1, lead1 | Đề xuất được duyệt, thực thi xong (incident `resolved`); 60 s sau alert lỗi của service kề tới; sre1 tạo đề xuất mới trên incident | Alert gắn vào incident cũ (`grouped`, không incident mới, vẫn `resolved`); tạo đề xuất → 409 `INVALID_STATE`, audit blocked; executor chỉ chạy 1 lần | Không |
+
 ## 5. Tổng hợp
 
 | Nhóm | Số kịch bản | Cần DB |
@@ -420,4 +430,5 @@ Ghi lại để MVP-21 không bất ngờ; theo MVP-21, lỗi lớn thì mở ti
 | V. `rollout_undo` (G5-27, G5-28) | 9 | 0 |
 | W. Post-mortem làm memory live (G5-29.1) | 4 | 1 (S119 có phần DB) |
 | X. Blast radius chỉ là thông tin (G5-35) | 2 | 0 |
-| **Tổng** | **126** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |
+| Y. Alert đến trễ sau khi incident đã đóng (G6-21) | 1 | 0 |
+| **Tổng** | **127** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |

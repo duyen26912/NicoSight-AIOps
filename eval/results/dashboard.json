@@ -17,7 +17,9 @@
   ],
   "agent_methods": [
     "agent",
-    "agent-norag"
+    "agent-noA",
+    "agent-norag",
+    "agent-single"
   ],
   "runs": [
     {

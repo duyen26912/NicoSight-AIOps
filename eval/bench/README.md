@@ -4,6 +4,8 @@
 |---|---|
 | `python eval/bench/run_bench.py --split dev --method agent` | Một phương thức trên một split (G3-16 / G3-17), cập nhật bảng trong `eval/results/report.md` |
 | `python eval/bench/run_bench.py --split dev --method reference-agent` | Reference agent của RCAEval 1.12.0 làm baseline AI (G5-44): cùng model `gpt-6-luna`, cùng bộ chấm; cần `OPENAI_API_KEY` + `litellm` (chỉ `requirements-bench.txt`). Trajectory vào `data/ref-agent-trajectories/` |
+| `python eval/bench/run_bench.py --split dev --method agent-single` / `agent-noA` / `agent-norag` | Cấu hình phụ (G6-21): investigator `single`; react tắt quy tắc A (`DIAGNOSE_REACT_HINT_RULE=false`, ghi `diagnose_react_hint_rule` vào summary); tắt RAG. Tên method riêng nên khoá "tập giữ kín chạy 1 lần" tách theo cấu hình |
+| `/abs/.venv/bin/python eval/bench/run_heldout.py [--dry-run] [--norag-splits test]` | Cả lượt Test chính + Generalization (G6-21, chạy cho G6-20): baseline → `reference-agent` → `agent` → `agent-single` → `agent-noA` (chỉ Generalization) → `agent-norag`, tuần tự, `--confirm-test`, trần từng bước (`--budget METHOD=USD`); bước nào lỗi thì dừng cả lượt (`--skip-done` để chạy tiếp). Nhật ký SHA, tag, biến môi trường (không ghi key), lệnh, giờ: `eval/results/heldout/<ts>.json` |
 | `python eval/bench/compare.py --split dev --investigators single,react` | So sánh hai investigator trên cùng tập case (G4-02.4) |
 | `python eval/bench/export_dashboard.py` | Xuất `eval/results/dashboard.json` cho trang "Đánh giá" của dashboard (G5-45); chạy lại sau mỗi lần chạy bench đủ split rồi `python scripts/gen_api_mocks.py` (test kiểm file đã commit khớp predictions) |
 

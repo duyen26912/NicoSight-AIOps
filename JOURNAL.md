@@ -129,6 +129,35 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **08/12 — G6-21, gom alert đến trễ sau khi incident đã đóng (PRD v2.42, F1; trước release freeze):**
+  - Vấn đề: đợt live `b1` gom incident 0,786 (< 0,8); `bd2` `one_incident_rate` 1/3. Đọc timeline bd2: `rollout_undo`
+    thực thi xong ~1 phút sau khi mở incident, HITL đặt incident `resolved` ngay (alert vẫn cháy), rồi alert cùng nguyên
+    nhân bắt đầu 67–74 s sau đó (FrontendHTTP5xxRateHigh / FrontendErrorBudgetBurn frontend lúc thay pod) không còn
+    incident mở để gom nên mở incident thứ hai; incident thứ hai chẩn đoán lại và sinh đề xuất thứ hai (nguồn của G5-27).
+  - Sửa (`src/evidence/grouping.py`, `find_recently_resolved`): không có incident mở nào khớp thì xét incident
+    `resolved` trong `INCIDENT_LATE_ALERT_MINUTES` (mặc định 3) kể từ `resolved_at`; alert cùng service hoặc kề 1 bước
+    gọi được **gắn** vào đó. Chọn "chỉ gắn" thay "mở lại": trạng thái không đổi nên không thêm trạng thái vào F3; outcome
+    `grouped` nên webhook không tự chẩn đoán; incident đã đóng thì HITL từ chối tạo / gửi duyệt đề xuất (S127). Chặt hơn
+    luật gom incident mở (1 bước thay 3; thiếu topology / service thì không gắn) vì gắn nhầm làm mất một sự cố thật.
+    Alert gắn trễ resolve sau đó không gửi lại thông báo "Incident kết thúc".
+  - Chọn 3 phút: alert trễ quan sát được ở bd2 tới sau 67–74 s; cửa sổ ngắn hơn giảm rủi ro nuốt sự cố mới thật trên
+    cùng service / service kề ngay sau khi khắc phục (giới hạn đã ghi ở PRD F1). Runner live chờ ≥ 5 phút yên sau khi
+    mọi incident resolved mới tiêm (`SETTLE`), nên lần tiêm sau không rơi vào cửa sổ.
+  - Kiểm bằng `eval/live/regroup.py` (nay phát lại cả mốc `execution_finished … executed` → `resolved`, flush trước mỗi
+    lần tiêm đặt ở start − 5 phút thay vì `utcnow()`), `--late-minutes 0` (luật cũ) so với 3: **bd2 1/3 → 3/3**, bd1
+    3/3 → 3/3, b1 12/14 → 12/14 (c08 3 → 2 incident, c12 vẫn 2: hai case này tách vì lý do khác, không phải alert trễ;
+    replay b1 cho 0,857 chứ không 0,786 như lúc chấm live vì snapshot thiếu alert ngoài cửa sổ). Chưa đo live: đợt `b2`
+    (G6-22) chạy trên bản freeze có luật này.
+- **08/12 — G6-21, method bench cho cấu hình phụ + script chạy tập giữ kín (cho G6-20):**
+  - Thêm method `agent-single` (investigator single) và `agent-noA` (react, `DIAGNOSE_REACT_HINT_RULE` tắt) vì khoá
+    "tập giữ kín chỉ chạy 1 lần" kiểm theo (split, method). Cờ A không thuộc `DiagnoseConfig` nên summary ghi thêm
+    `diagnose_react_hint_rule` và khối `settings` (giá trị thực lúc chạy). Sửa luôn khoá: glob `test-agent-*` bắt cả
+    `test-agent-noA-*`, nay khớp đúng tên method.
+  - `eval/bench/run_heldout.py`: mỗi split baseline (`baro`, `baro-rcaeval`, `mmbaro`) → `reference-agent` → `agent` →
+    `agent-single` → `agent-noA` (chỉ Generalization) → `agent-norag` (`--norag-splits`, mặc định chỉ Test, theo đề xuất
+    G6-20 A.1; Huan chốt). Tuần tự, `--confirm-test`, trần từng bước; bước nào trả mã khác 0 thì dừng cả lượt; từ chối
+    chạy khi cây dirty, thiếu key hoặc có lượt đo khác. Nhật ký `eval/results/heldout/<ts>.json` (SHA, tag, biến môi
+    trường không kèm key, lệnh, giờ, mã thoát, file predictions).
 - **08/12 — G6-19, chuẩn bị Generalization Test (trước lượt Test chính thức; Hiếu duyệt kế hoạch):**
   - Lỗi: bench không đặt `APP_PROFILE` nên 90 case RE2-TT chạy với profile mặc định `online-boutique`: prompt RCA
     mô tả app là Online Boutique, kèm ghi chú telemetry của Online Boutique. Sửa: chọn profile theo bộ dữ liệu của

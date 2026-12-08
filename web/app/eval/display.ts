@@ -13,6 +13,8 @@ export const TARGET = { grounding: 0.95, path: 0.9, costP50: 0.1, validOutput: 0
 const METHOD_LABEL: Record<string, string> = {
   agent: "Agent (Nico AI)",
   "agent-norag": "Agent không RAG",
+  "agent-single": "Agent single (1 lời gọi LLM)",
+  "agent-noA": "Agent không quy tắc A",
   baro: "BARO (nhóm)",
   "baro-rcaeval": "BARO (RCAEval)",
   mmbaro: "MM-BARO",
