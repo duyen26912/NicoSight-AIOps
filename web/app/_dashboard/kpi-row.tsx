@@ -5,14 +5,13 @@
 import {
   ArrowDownIcon,
   ArrowUpIcon,
-  InfoIcon,
-} from "lucide-react";
+  } from "lucide-react";
 import { useId, type ReactNode } from "react";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 
+import { InfoHint } from "@/components/info-hint";
 import { Card } from "@/components/ui/card";
 import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
@@ -22,26 +21,6 @@ export const KPI_CARD =
   "gap-0 rounded-[22px] p-4 ring-kpi-border shadow-[0_1px_2px_rgb(15_23_42/0.04),0_4px_16px_rgb(15_23_42/0.04)]";
 const VALUE = "font-bold tracking-tight whitespace-nowrap text-kpi-text tabular-nums";
 
-/** Nút ⓘ: rê chuột, bấm hoặc chạm đều mở lời giải thích. */
-function InfoHint({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <Popover>
-      <PopoverTrigger
-        openOnHover
-        delay={100}
-        aria-label={`Giải thích: ${title}`}
-        className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-kpi-muted outline-none hover:text-kpi-text focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        <InfoIcon className="size-4" aria-hidden />
-      </PopoverTrigger>
-      {/* Luôn mở xuống dưới, mép trái thẳng nút ⓘ và trải sang phải; sát mép màn hình thì chỉ dịch ngang. */}
-      <PopoverContent align="start" side="bottom" collisionAvoidance={{ side: "none", align: "shift" }} className="w-72 rounded-xl p-3 text-sm leading-relaxed">
-        {children}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
 /** Tiêu đề thẻ kèm nút ⓘ, luôn đúng một dòng (dài quá thì cắt "…") để các thẻ không lệch hàng. */
 export function CardHeading({ title, hint }: { title: string; hint: ReactNode }) {
   return (
@@ -49,7 +28,9 @@ export function CardHeading({ title, hint }: { title: string; hint: ReactNode })
       <h2 className="min-w-0 truncate text-base leading-6 font-semibold text-kpi-text" title={title}>
         {title}
       </h2>
-      <InfoHint title={title}>{hint}</InfoHint>
+      <InfoHint title={title} className="text-kpi-muted hover:text-kpi-text">
+        {hint}
+      </InfoHint>
     </div>
   );
 }
@@ -118,12 +99,11 @@ function TotalCard({
         <span className="pt-1 text-sm text-muted-foreground">{TOTAL_RANGE_LABEL[range]}</span>
       </div>
 
-      {/* Số lớn bên trái, huy hiệu sát mép phải, ngay dưới ô chọn kỳ. */}
-      {/* Từ sm ô chọn nằm cùng hàng tiêu đề và cao hơn 6px: kéo hàng số lên bù, huy hiệu vẫn cách ô chọn 12px. */}
-      <div className="flex min-h-13 items-start justify-between gap-4 sm:-mt-1.5">
+      {/* Số lớn bên trái, cách tiêu đề 8px; huy hiệu sát mép phải, ngay dưới nhãn kỳ. */}
+      <div className="mt-2 flex min-h-13 items-start justify-between gap-4">
         {loading ? <Skeleton className="h-10 w-28" /> : <span className={cn(VALUE, "text-[2.5rem]/none")}>{total ? total.value : "—"}</span>}
         {total && range !== "all" ? (
-          <span className="mt-3 flex sm:mt-4.5">
+          <span className="mt-1 flex">
             <ChangeBadge data={total} />
           </span>
         ) : null}

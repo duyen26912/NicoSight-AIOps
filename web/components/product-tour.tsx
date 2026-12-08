@@ -408,7 +408,7 @@ function TourOverlay({
                 <SparklesIcon className="size-3.5" aria-hidden />
                 {config.badge}
               </p>
-              <h2 id={titleId} className="mt-3 text-2xl font-bold text-balance">
+              <h2 id={titleId} className="mt-3 text-2xl font-semibold text-balance">
                 {step.title}
               </h2>
               <p id={descId} className="mx-auto mt-2 max-w-lg text-sm text-balance text-muted-foreground">

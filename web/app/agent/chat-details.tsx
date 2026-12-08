@@ -69,7 +69,7 @@ function ToolIO({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <p className="mb-0.5 font-semibold text-foreground">{label}</p>
-      <pre className="max-h-60 overflow-auto rounded-md border bg-card px-2.5 py-2 font-mono text-[11px] leading-relaxed whitespace-pre-wrap break-all text-foreground">
+      <pre className="max-h-60 overflow-auto rounded-md border bg-card px-2.5 py-2 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all text-foreground">
         {value}
       </pre>
     </div>

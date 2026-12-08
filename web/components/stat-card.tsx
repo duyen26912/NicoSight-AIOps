@@ -1,16 +1,14 @@
-// Ô KPI dùng chung (Dashboard, Chaos, chi tiết incident): nhãn, giá trị, icon trong ô màu theo token, chú thích.
-// layout "figure" (Tổng quan): nhãn + icon nhỏ (16px, cùng icon / màu với badge trạng thái tương ứng, không ô nền),
-// con số, mức thay đổi kèm mốc so sánh — không sparkline.
+// Thẻ KPI dùng chung (Incident, Audit, Chi phí LLM, Kho tri thức, Đánh giá, Chaos) và ô icon theo tông màu.
 import type { LucideIcon } from "lucide-react";
-import { ArrowDownIcon, ArrowUpIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { InfoHint } from "@/components/info-hint";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
-export type Tone = "primary" | "info" | "success" | "warning" | "critical" | "high" | "progress" | "neutral";
+export type Tone = "primary" | "info" | "success" | "warning" | "critical" | "high" | "progress" | "violet" | "neutral";
 
 /** Ô icon nền nhạt + chữ đậm cùng tông (template: ô vuông bo góc chứa icon). */
 const TONE_TILE: Record<Tone, string> = {
@@ -21,7 +19,21 @@ const TONE_TILE: Record<Tone, string> = {
   critical: "bg-critical/10 text-critical",
   high: "bg-high/10 text-high",
   progress: "bg-progress/10 text-progress",
+  violet: "bg-violet-500/10 text-violet-600 dark:text-violet-400",
   neutral: "bg-muted text-muted-foreground",
+};
+
+/** Màu đặc của vạch ở mép thẻ, cùng tông với ô icon. */
+const TONE_SOLID: Record<Tone, string> = {
+  primary: "bg-primary text-primary-foreground",
+  info: "bg-info text-info-foreground",
+  success: "bg-success text-success-foreground",
+  warning: "bg-warning text-warning-foreground",
+  critical: "bg-critical text-critical-foreground",
+  high: "bg-high text-high-foreground",
+  progress: "bg-progress text-progress-foreground",
+  violet: "bg-violet-600 text-white dark:bg-violet-400",
+  neutral: "bg-muted-foreground text-card",
 };
 
 export function IconTile({
@@ -43,41 +55,14 @@ export function IconTile({
   );
 }
 
-export interface Trend {
-  /** Vd. "+3" hoặc "18%". */
-  value: string;
-  direction: "up" | "down" | "flat";
-  /** Hướng này là tốt (xanh) hay xấu (đỏ). Mặc định: tăng là tốt. */
-  good?: boolean;
-}
-
-function TrendText({ trend }: { trend: Trend }) {
-  const Icon = trend.direction === "up" ? ArrowUpIcon : trend.direction === "down" ? ArrowDownIcon : null;
-  const good = trend.good ?? trend.direction === "up";
-  return (
-    <span
-      className={cn(
-        "inline-flex items-center gap-0.5 font-medium",
-        trend.direction === "flat" ? "text-muted-foreground" : good ? "text-success" : "text-critical",
-      )}
-    >
-      {Icon ? <Icon className="size-3.5" aria-hidden /> : null}
-      {trend.value}
-    </span>
-  );
-}
-
+/** Thẻ KPI nhỏ: tiêu đề, nút ⓘ (giải thích), con số. Trang Nhật ký audit thêm `note` dưới số, ô icon tròn bên phải và vạch màu ở mép trái. */
 export function StatCard({
   label,
   value,
+  hint,
+  note,
   icon,
-  iconClassName,
-  tileClassName,
   tone = "primary",
-  footnote,
-  trend,
-  layout = "inline",
-  size = "default",
   loading = false,
   className,
   valueClassName,
@@ -87,18 +72,13 @@ export function StatCard({
 }: {
   label: string;
   value: ReactNode;
-  /** Bắt buộc với layout "inline"; layout "figure": icon 16px cạnh nhãn (tuỳ chọn). */
+  /** Chú thích của chỉ số, hiện khi mở nút ⓘ. */
+  hint?: ReactNode;
+  /** Dòng chú thích dưới con số. */
+  note?: string;
+  /** Icon trong ô tròn màu `tone`, canh giữa bên phải thẻ; kèm vạch cùng màu ở mép trái. */
   icon?: LucideIcon;
-  /** Kiểu riêng của icon (vd. circle-check tô đặc). layout "figure": cả màu icon; layout "inline": màu theo `tone`. */
-  iconClassName?: string;
-  /** layout "inline": màu riêng của ô icon, ghi đè màu theo `tone`. */
-  tileClassName?: string;
   tone?: Tone;
-  footnote?: ReactNode;
-  trend?: Trend;
-  /** inline: icon trong ô màu bên phải nhãn · figure: chỉ nhãn, con số, thay đổi (Chaos). */
-  layout?: "inline" | "figure";
-  size?: "default" | "sm";
   loading?: boolean;
   className?: string;
   valueClassName?: string;
@@ -108,103 +88,53 @@ export function StatCard({
   onClick?: () => void;
   pressed?: boolean;
 }) {
-  const sm = size === "sm";
-  if (layout === "figure") {
-    const FigureIcon = icon;
-    return (
-      <Card className={cn("gap-0 px-(--card-spacing)", className)}>
-        <div className="flex items-center justify-between gap-3">
-          <p className="truncate text-sm text-muted-foreground" title={label}>
-            {label}
-          </p>
-          {FigureIcon ? <FigureIcon className={cn("size-4 shrink-0 text-muted-foreground", iconClassName)} aria-hidden /> : null}
-        </div>
-        {loading ? (
-          <Skeleton className="mt-3 h-8 w-16" />
-        ) : (
-          <div className={cn("mt-2 text-[2rem] leading-none font-medium text-foreground tabular-nums", valueClassName)}>{value}</div>
-        )}
-        {footnote || trend ? (
-          <p className="mt-3 flex min-w-0 items-center gap-x-1.5 text-xs whitespace-nowrap text-muted-foreground">
-            {trend ? <TrendText trend={trend} /> : null}
-            {footnote ? <span className="min-w-0 truncate">{footnote}</span> : null}
-          </p>
-        ) : null}
-      </Card>
-    );
-  }
   const card = (
-    <Card
-      size={sm ? "sm" : "default"}
-      className={cn(
-        "gap-0 px-(--card-spacing) transition-colors duration-300",
-        className,
-      )}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className={cn("truncate text-muted-foreground", sm ? "text-xs" : "text-sm")} title={label}>
-            {label}
-          </p>
+    <Card className={cn("relative h-full flex-row items-center justify-between gap-3 p-4 transition-colors sm:p-4", icon && "pl-7.5 sm:pl-7.5 @max-[56rem]/stats:pr-2 @max-[56rem]/stats:pl-3.5", className)}>
+      <div className="flex min-w-0 flex-1 flex-col justify-between gap-3 self-stretch">
+        <div className="flex min-w-0 items-start gap-1">
+          <h2 className="min-w-0 text-base leading-6 font-semibold text-foreground">{label}</h2>
+          {/* z-10: nằm trên lớp bấm cả thẻ. */}
+          {hint ? (
+            <InfoHint title={label} className="relative z-10">
+              {hint}
+            </InfoHint>
+          ) : null}
+        </div>
+        <div className={cn("relative", icon && "sm:pr-12 @max-[56rem]/stats:pr-0")}>
+          {/* Vạch ở mép thẻ (bù đúng pl-5), canh giữa theo hàng con số. */}
+          {icon ? <span className={cn("absolute top-1/2 -left-7.5 @max-[56rem]/stats:-left-3.5 h-10 w-1 -translate-y-1/2 rounded-r-full", TONE_SOLID[tone])} aria-hidden /> : null}
           {loading ? (
-            <Skeleton className={cn("mt-2", sm ? "h-6 w-20" : "h-8 w-16")} />
+            <Skeleton className="h-8 w-16" />
           ) : (
-            <div
-              className={cn(
-                "mt-1 font-semibold tracking-tight text-foreground tabular-nums",
-                sm ? "truncate text-lg leading-7" : "text-3xl",
-                valueClassName,
-              )}
-            >
-              {value}
-            </div>
+            <div className={cn("text-2xl leading-8 font-semibold tracking-tight text-foreground tabular-nums sm:text-[2rem]", valueClassName)}>{value}</div>
           )}
         </div>
-        {icon ? (
-          <IconTile
-            icon={icon}
-            tone={tone}
-            iconClassName={iconClassName}
-            className={cn(sm && "size-8 [&_svg]:size-4", tileClassName)}
-          />
+        {note ? (
+          <p className="truncate text-xs text-muted-foreground @max-[66rem]/stats:whitespace-normal" title={note}>
+            {note}
+          </p>
         ) : null}
       </div>
-      {footnote || trend ? (
-        <p
-          className={cn(
-            "flex min-w-0 items-center gap-x-1.5 text-xs whitespace-nowrap text-muted-foreground",
-            sm ? "mt-1" : "mt-3",
-          )}
-        >
-          {trend ? <TrendText trend={trend} /> : null}
-          {footnote ? <span className="min-w-0 truncate">{footnote}</span> : null}
-        </p>
-      ) : null}
+      {icon ? <IconTile icon={icon} tone={tone} className="absolute top-1/2 right-4 size-10 -translate-y-1/2 rounded-full max-sm:hidden @max-[56rem]/stats:hidden" iconClassName="size-4.5" /> : null}
     </Card>
   );
-  const wrap =
-    "block h-full w-full rounded-xl text-left outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/60";
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        aria-pressed={pressed}
-        aria-label={`${label}: lọc theo mục này`}
-        className={cn(wrap, pressed && "[&>[data-slot=card]]:ring-2 [&>[data-slot=card]]:ring-primary/40")}
-      >
-        {card}
-      </button>
-    );
-  }
-  if (!href) return card;
+  if (!onClick && !href) return card;
+  // Lớp bấm phủ lên thẻ (không bọc thẻ) để nút ⓘ không bị lồng trong nút / liên kết khác.
+  const overlay = "absolute inset-0 rounded-xl outline-none hover:bg-foreground/[0.03] focus-visible:ring-3 focus-visible:ring-ring/50";
   return (
-    <Link
-      href={href}
-      aria-label={`${label}: xem danh sách`}
-      className="block h-full rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50 [&>[data-slot=card]]:h-full [&>[data-slot=card]]:transition-colors hover:[&>[data-slot=card]]:bg-muted/60"
-    >
+    <div className="relative h-full">
       {card}
-    </Link>
+      {onClick ? (
+        <button
+          type="button"
+          onClick={onClick}
+          aria-pressed={pressed}
+          aria-label={`${label}: lọc theo mục này`}
+          className={cn(overlay, pressed && "ring-2 ring-primary/40")}
+        />
+      ) : (
+        <Link href={href!} aria-label={`${label}: xem danh sách`} className={overlay} />
+      )}
+    </div>
   );
 }

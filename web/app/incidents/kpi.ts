@@ -1,4 +1,4 @@
-// Số liệu 6 thẻ thống kê màn danh sách incident (MVP-11 v1_2 + G6-10). Thuần, có unit test (kpi.test.ts); mọi số tính
+// Số liệu các thẻ thống kê màn danh sách incident (MVP-11 v1_2 + G6-10). Thuần, có unit test (kpi.test.ts); mọi số tính
 // từ GET /incidents đã tải sẵn. "Đang mở" và "service bị ảnh hưởng" dùng định nghĩa chung ở
 // components/incident-display.ts để khớp trang Tổng quan. Review post-mortem đọc `review_status` backend tính (G6-9).
 import { affectedServices, isOpenIncident } from "@/components/incident-display";

@@ -207,7 +207,7 @@ function TabCount({ n }: { n: number }) {
   return (
     <Badge
       variant="secondary"
-      className="h-4.5 min-w-4.5 bg-background px-1.5 text-[11px] tabular-nums in-data-active:bg-active-foreground/20 in-data-active:text-active-foreground"
+      className="h-4.5 min-w-4.5 bg-background px-1.5 text-xs tabular-nums in-data-active:bg-active-foreground/20 in-data-active:text-active-foreground"
     >
       {n}
     </Badge>

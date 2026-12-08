@@ -157,7 +157,7 @@ export function FilterSelect({
 }) {
   return (
     <Select items={items} value={value} onValueChange={(v) => onChange((v as string | null) ?? ALL)}>
-      <SelectTrigger className="w-full bg-card data-[size=default]:h-9" aria-label={ariaLabel}>
+      <SelectTrigger className="w-full bg-card" aria-label={ariaLabel}>
         <SelectValue />
       </SelectTrigger>
       {/* Mở danh sách ngay dưới ô (mặc định base-ui đặt mục đang chọn đè lên ô). */}
@@ -243,7 +243,7 @@ export function IncidentSearch({
         placeholder={placeholder}
         className="h-9 bg-card pr-8 pl-8"
       />
-      <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-[10px] text-muted-foreground">
+      <kbd className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 rounded border bg-muted px-1.5 font-mono text-xs text-muted-foreground">
         /
       </kbd>
     </div>
