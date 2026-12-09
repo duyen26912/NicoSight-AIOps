@@ -129,6 +129,15 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **09/12 — G6-28, chuyển tài khoản demo từ menu Tài khoản (PRD v2.43, F7):** Demo Day đổi qua lại sre1 / sre2 /
+  lead1 nhiều lần; trước đây phải Đăng xuất → trang login → đăng nhập nhanh, trên production còn qua Turnstile. Thêm
+  `POST /auth/switch {username}` và submenu Chuyển tài khoản (hai tài khoản còn lại, bấm là chuyển, không hỏi lại).
+  Chọn endpoint riêng (phương án a) thay vì gọi lại `POST /auth/demo-login` từ dashboard: demo-login cần token
+  Turnstile trên production, còn switch đòi phiên hợp lệ nên bot không có phiên bị chặn 401 trước mọi bước, không cần
+  Turnstile. Phương án b (chỉ bật trên testing) bị loại vì Demo Day chạy trên production. Vẫn chỉ chạy khi
+  `AUTH_DEMO_LOGIN_UNTIL` còn hạn (tự tắt cùng demo-login), vai trò tra từ `ACCOUNTS`, audit `auth.login`
+  `method: switch` + `from`. Track B thêm nhóm Z (S128–S130); `eval/results/safety.md` là lượt chính thức trên bản
+  freeze, không chạy lại cho thay đổi này (không đụng agent).
 - **09/12 — G6-22, đợt live `b2` (purpose `report`, Track C, PRD §9; một lần, tag `v2.14.0`): PASS 15/15, n = 14:**
   - **Nhãn chốt trước:** `eval/live/runs/b2/plan.yaml` + `PROTOCOL.md` (14 case = 7 kịch bản × 2, seed `20261209`)
     commit `af68df8`, push nhánh `eval/G6-22-b2` 07:55:14Z, SHA gửi Hiếu trước khi tiêm. sha256 plan (blob đã commit)

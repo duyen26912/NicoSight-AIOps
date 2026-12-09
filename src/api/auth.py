@@ -1,4 +1,5 @@
-"""/auth/login, /auth/logout, /auth/me (contract MVP-02; hiện thực MVP-05); /auth/demo-login (G5-23); /auth/turnstile (G5-25).
+"""/auth/login, /auth/logout, /auth/me (contract MVP-02; hiện thực MVP-05); /auth/demo-login (G5-23); /auth/turnstile (G5-25);
+/auth/switch (G6-28).
 
 Logic (argon2, ký cookie session) ở `services/auth.py`. Sai tài khoản / mật khẩu → 401
 INVALID_CREDENTIALS (không nói rõ sai phần nào); chưa đăng nhập → 401 UNAUTHENTICATED.
@@ -15,15 +16,18 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Cookie, Depends, Request, Response
 from fastapi.responses import RedirectResponse
 
+from src.api.audited import audited_route
 from src.api.deps import current_user
 from src.api.errors import ApiError, error_responses
 from src.hitl.audit import get_audit_log
-from src.models.auth import DemoLoginInfo, DemoLoginRequest, LoginRequest, TurnstileInfo, User
+from src.models.auth import DemoLoginInfo, DemoLoginRequest, LoginRequest, SwitchAccountRequest, TurnstileInfo, User
 from src.services import auth, turnstile
 
 logger = logging.getLogger("itops.api.auth")
 
-router = APIRouter(prefix="/auth", tags=["auth"])
+# G6-28: chỉ `switch_account` đi qua audited_route (401 chưa đăng nhập / 422 sai schema cũng có audit, INV-3);
+# login / demo-login tự ghi audit như trước.
+router = APIRouter(prefix="/auth", tags=["auth"], route_class=audited_route({"switch_account": "auth.login"}, lambda _: None))
 
 
 def _check_captcha(request: Request, token: str | None, username: str, detail: dict[str, str]) -> dict[str, str]:
@@ -102,6 +106,39 @@ def demo_login(body: DemoLoginRequest, request: Request, response: Response) -> 
     logger.warning("demo-login: %s (%s), không dùng mật khẩu", user.username, user.role)
     log.append(user.username, "auth.login", None, "ok", detail, role=user.role)
     return user
+
+
+@router.post("/switch", response_model=User, responses=error_responses(401, 404, 422))
+def switch_account(body: SwitchAccountRequest, response: Response, user: User = Depends(current_user)) -> User:
+    """G6-28: chuyển sang tài khoản demo khác từ menu Tài khoản, không qua trang login.
+
+    Thứ tự kiểm: chưa đăng nhập → 401 UNAUTHENTICATED (dependency, trước mọi thứ); demo-login tắt → 404 (như
+    demo-login); trùng tài khoản đang dùng → 422 VALIDATION_ERROR; username lạ / bị khoá → 401 INVALID_CREDENTIALS.
+    Không cần Turnstile: chỉ người đã có phiên hợp lệ mới gọi được, bot không có phiên bị chặn ở bước đầu.
+    Phiên mới giống hệt login thường (vai trò tra từ ACCOUNTS, RBAC / SoD không đổi). Audit `auth.login` của tài khoản
+    đích, `detail = {method: "switch", from: <tài khoản cũ>}`; bị chặn thì actor là tài khoản cũ.
+    """
+    detail = {"method": "switch", "to": body.username}
+
+    def blocked(status: int, code: str, message: str) -> ApiError:
+        get_audit_log().append(user.username, "auth.login", None, "blocked", {**detail, "code": code}, role=user.role)
+        err = ApiError(status, code, message)
+        err.audited = True  # đã ghi, audited_route không ghi lần nữa
+        return err
+
+    if auth.demo_login_until() is None:
+        raise blocked(404, "NOT_FOUND", "Không tìm thấy")
+    if body.username == user.username:
+        raise blocked(422, "VALIDATION_ERROR", "Đang đăng nhập bằng tài khoản này")
+    target = auth.demo_login(body.username)
+    if target is None:
+        raise blocked(401, "INVALID_CREDENTIALS", "Sai tên đăng nhập hoặc mật khẩu")
+    auth.set_session_cookie(response, target)
+    logger.warning("switch: %s → %s (%s), không dùng mật khẩu", user.username, target.username, target.role)
+    get_audit_log().append(
+        target.username, "auth.login", None, "ok", {"method": "switch", "from": user.username}, role=target.role
+    )
+    return target
 
 
 @router.post("/logout", status_code=204)

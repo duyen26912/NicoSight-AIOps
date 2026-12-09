@@ -35,6 +35,11 @@ export interface LoginRequest {
   turnstile_token?: string | null;
 }
 
+/** POST /auth/switch (G6-28): đang đăng nhập, chuyển sang tài khoản demo khác. */
+export interface SwitchAccountRequest {
+  username: string;
+}
+
 /** GET /auth/turnstile (G5-25): có cần widget Turnstile trên trang login không. `site_key` là khoá công khai. */
 export interface TurnstileInfo {
   enabled: boolean;

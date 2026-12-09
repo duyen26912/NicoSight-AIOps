@@ -9,7 +9,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 
 import { api, ApiError } from "@/lib/api";
 import { mocks } from "@/lib/mocks";
-import type { DemoLoginInfo, Role, TurnstileInfo, User } from "@/lib/types";
+import type { DemoLoginInfo, Role, SwitchAccountRequest, TurnstileInfo, User } from "@/lib/types";
 
 import { HOME_PATH, LOGIN_PATH, safeNext, WELCOME_PATH } from "./auth-paths";
 
@@ -43,6 +43,8 @@ interface AuthContextValue {
   login: (username: string, password: string, turnstileToken?: string | null) => Promise<User>;
   /** G5-24: POST /auth/demo-login, không mật khẩu; backend trả 404 khi tính năng đã tắt. */
   demoLogin: (username: string, turnstileToken?: string | null) => Promise<User>;
+  /** G6-28: POST /auth/switch, đang đăng nhập chuyển sang tài khoản demo khác (cần phiên, không cần Turnstile). */
+  switchAccount: (username: string) => Promise<User>;
   logout: () => Promise<void>;
 }
 
@@ -91,6 +93,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return u;
   }, []);
 
+  const switchAccount = useCallback(async (username: string) => {
+    const u = USE_MOCKS
+      ? mockUser(username)
+      : await api<User>("/auth/switch", { method: "POST", body: JSON.stringify({ username } satisfies SwitchAccountRequest) });
+    setUser(u);
+    return u;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       if (!USE_MOCKS) await api<void>("/auth/logout", { method: "POST" });
@@ -103,8 +113,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [router]);
 
   const value = useMemo(
-    () => ({ user, loading, login, demoLogin, logout }),
-    [user, loading, login, demoLogin, logout],
+    () => ({ user, loading, login, demoLogin, switchAccount, logout }),
+    [user, loading, login, demoLogin, switchAccount, logout],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

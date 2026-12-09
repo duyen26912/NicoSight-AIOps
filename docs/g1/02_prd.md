@@ -5,7 +5,7 @@
 | Thông tin | Nội dung | Thông tin | Nội dung |
 |---|---|---|---|
 | Mã dự án | ITOPS-03 | Nhóm | Nico AI |
-| Phiên bản | v2.42 | Ngày cập nhật | 08/12/2026 |
+| Phiên bản | v2.43 | Ngày cập nhật | 09/12/2026 |
 | GitHub | [P-060](https://github.com/AI20K-Build-Phase-Cohort-5/P-060) | Brief | [01_brief.md](01_brief.md) |
 
 | Thành viên | Vai trò | Student ID |
@@ -365,6 +365,7 @@ stateDiagram-v2
 **Tiêu chí nghiệm thu:**
 - Tài khoản cố định sre1, sre2, lead1; vai trò gắn với tài khoản.
 - (v2.18) Đăng nhập nhanh cho buổi demo: trang login hiện nút sre1 / sre2 / lead1 chỉ khi backend bật, có mốc tự tắt (`AUTH_DEMO_LOGIN_UNTIL`); không đổi vai trò hay SoD, có audit.
+- (v2.43) Khi đăng nhập nhanh đang bật, menu Tài khoản trên sidebar có mục Chuyển tài khoản: liệt kê hai tài khoản demo còn lại, bấm là đăng nhập sang luôn (không qua trang login, không hỏi lại). Cần phiên hợp lệ; không đổi vai trò hay SoD, có audit.
 - (v2.20) Trang login trên production có Cloudflare Turnstile: backend kiểm token trước mật khẩu cho cả đăng nhập thường và đăng nhập nhanh; token sai / thiếu thì chặn và ghi audit; Cloudflare không trả lời thì cho qua (fail-open) và audit ghi lại. Testing / dev không bật.
 - Topology hiện propagation path, service nghi lỗi tô đỏ.
 - Approve / Reject chỉ có tác dụng với Team Lead; request của SRE (gọi thẳng API) bị backend chặn, trả lý do và ghi audit.
@@ -743,6 +744,7 @@ Cổng HITL (bước 7–8) nằm ở `src/hitl/`, không thuộc vòng điều 
 | `GET /changelog` | SRE, Team Lead | Mục “Có gì mới” trong sidebar và Cài đặt. Trả mảng `{version, date, markdown}` từ CHANGELOG.md của image đang chạy. `date` có dạng YYYY-MM-DD hoặc `null` cho mục Chưa phát hành. File thiếu hoặc lỗi đọc trả mảng rỗng. 401 khi chưa đăng nhập |
 | `POST /auth/login` · `POST /auth/logout` | Người dùng | Đăng nhập tài khoản cố định, trả vai trò |
 | `GET` · `POST /auth/demo-login` | Người dùng (chưa đăng nhập) | Đăng nhập nhanh cho buổi demo, không cần mật khẩu (v2.18): chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn, tắt thì `POST` trả 404; `GET` cho trang login biết có hiện nút không. Phiên, vai trò, SoD như đăng nhập thường; audit `auth.login` có `method: demo` |
+| `POST /auth/switch` | Người dùng đã đăng nhập | Chuyển sang tài khoản demo khác (v2.43), body `{username}`: chỉ chạy khi `AUTH_DEMO_LOGIN_UNTIL` còn hạn (tắt → 404), không cần `turnstile_token` vì phải có phiên hợp lệ (không có → 401 `UNAUTHENTICATED`); trùng tài khoản đang dùng → 422; lạ / bị khoá → 401 `INVALID_CREDENTIALS`. Phiên, vai trò, SoD như đăng nhập thường; audit `auth.login` có `method: switch`, `from` |
 | `GET /auth/turnstile` | Người dùng (chưa đăng nhập) | Trang login hỏi có cần widget Cloudflare Turnstile không (v2.20): `{enabled, site_key}`. Khi bật, `POST /auth/login` và `POST /auth/demo-login` cần `turnstile_token`; sai / thiếu → 401 `CAPTCHA_FAILED`; Cloudflare không trả lời → cho qua, audit `captcha: "unavailable"` |
 | `POST /alerts/alertmanager` | Alertmanager (token) | Webhook: gom alert vào incident, kích hoạt chẩn đoán |
 | `POST /alerts/pagerduty` | Mock PagerDuty (token) | Nhận sự kiện theo schema Events API v2 |
@@ -1198,4 +1200,5 @@ gantt
 | 07/12/2026 | 2.40 | API (8.3), F4 / F7: thêm `GET /proposals` cho trang Phê duyệt (trước đây trang suy mã đề xuất từ 1.000 bản ghi audit mới nhất rồi gọi `GET /proposals/{id}` từng cái: audit nhiều `incident.view` thì đề xuất cũ, kể cả đang chờ duyệt, rơi khỏi danh sách). Backend quét đề xuất quá hạn mỗi 5 giây (`PROPOSAL_EXPIRY_SWEEP_SECONDS`, 0 = tắt): hết hạn 15 phút được ghi `expired` + audit + sự kiện WebSocket ngay cả khi không ai mở incident (trước đây chỉ tính lười lúc có người đọc), nên badge Phê duyệt và tab Chờ phê duyệt đúng realtime. Menu Phê duyệt chỉ hiện cho Team Lead (SRE vẫn mở được bằng link; backend không đổi quyền). | Khuất Duy Hiếu |
 | 08/12/2026 | 2.42 | F1: alert đến trễ trong 3 phút sau khi incident `resolved`, cùng service / kề 1 bước, gắn vào incident đó (không đổi trạng thái, không chẩn đoán lại, không đề xuất mới) thay vì mở incident mới. Lý do: đợt live bd2 `one_incident_rate` 1/3, b1 0,786 < 0,8; khắc phục nhanh làm incident đóng trước khi mọi alert cùng nguyên nhân tới, incident thứ hai sinh đề xuất trùng (G5-27). Chọn "chỉ gắn" thay "mở lại" để không thêm trạng thái vào F3. Ticket G6-21 | Khuất Duy Hiếu |
 | 08/12/2026 | 2.41 | UC4, F7: giao diện chỉ hiện thao tác đúng vai trò. SRE không còn thấy Duyệt / Từ chối (sau khi gửi duyệt thấy "Đã gửi duyệt · chờ Team Lead" kèm hạn), Team Lead không thấy Gửi duyệt / Tự tạo đề xuất, SRE không phải IC không thấy Gửi duyệt; thay bằng dòng trạng thái. Backend không đổi: request sai vai trò vẫn bị chặn, có lý do và audit (tests/safety/). F4 (IC): incident đã xử lý xong không nhận / chuyển IC nữa (`409 INVALID_STATE`), không còn nút Giao IC và cảnh báo "Chưa có người nhận" trên incident tự hết; lọc "Chưa có người nhận" (`commander=none`) bỏ incident đã xử lý xong. Lý do: nút hiện ra chỉ để bấm rồi báo lỗi và ghi một bản ghi `blocked` vào audit là UX tệ, và làm audit nhiễu bởi các lần bấm nhầm. | Khuất Duy Hiếu |
+| 09/12/2026 | 2.43 | F7, API (8.3): thêm `POST /auth/switch` và mục Chuyển tài khoản trong menu Tài khoản trên sidebar (hai tài khoản demo còn lại, bấm là chuyển luôn). Chỉ khi đăng nhập nhanh đang bật; cần phiên hợp lệ nên không đòi Turnstile; không đổi vai trò, SoD; audit `auth.login` `method: switch`. Track B S128–S130. Lý do: Demo Day đổi qua lại sre1 / sre2 / lead1 nhiều lần, mỗi lần phải đăng xuất, về trang login và qua Turnstile trên production. Ticket [G6-28](https://app.clickup.com/t/z8rp3frrrd) | Khuất Duy Hiếu |
 
