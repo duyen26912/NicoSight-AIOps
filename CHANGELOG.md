@@ -6,6 +6,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ### Thay đổi
 
+- Sidebar: hiện lại mục Đánh giá (nhóm Thử nghiệm, dưới Chaos), kèm bước giới thiệu trong tour chính (G6-27, [#287](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/287)).
 - Thông báo Slack dạng card gọn: tiêu đề + mã incident có link, dải màu theo sự kiện, 2–4 dòng (service · severity · số alert, nguyên nhân, chi tiết) thay cho lưới 6 ô và câu hướng dẫn dài; giờ hiện theo múi giờ người xem.
 
 ## [v2.14.0] – 08/12/2026
