@@ -202,6 +202,11 @@ Backend gửi tin tóm tắt (không nút duyệt: duyệt / thực thi chỉ tr
 incident mới / nâng mức, chẩn đoán xong / Uncertain / cần người xử lý (không có thao tác an toàn), đề xuất chờ Team Lead duyệt, kết thúc. Chỉ incident severity ≥
 `NOTIFY_MIN_SEVERITY` (mặc định `warning`). Mã: `src/services/notify.py`.
 
+Mỗi tin là một card gọn: dòng tiêu đề (sự kiện + mã incident, link sang dashboard khi có `DASHBOARD_URL`) và một
+attachment có dải màu theo sự kiện (đỏ: critical/error hoặc khắc phục thất bại, vàng: warning / Uncertain / cần người,
+xanh dương: có đề xuất, tím: chờ duyệt, xanh lá: kết thúc) gồm service · severity · số alert, nguyên nhân (nếu có),
+một dòng chi tiết và chân card (môi trường, giờ theo múi giờ người xem, việc cần làm).
+
 | Môi trường | Server | Channel | Secret |
 |---|---|---|---|
 | testing | `khuathieu-server`, `k3s-docker` | channel testing riêng | `aiops/aiops-notify` |

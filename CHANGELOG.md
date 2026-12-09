@@ -4,6 +4,10 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thay đổi
+
+- Thông báo Slack dạng card gọn: tiêu đề + mã incident có link, dải màu theo sự kiện, 2–4 dòng (service · severity · số alert, nguyên nhân, chi tiết) thay cho lưới 6 ô và câu hướng dẫn dài; giờ hiện theo múi giờ người xem.
+
 ## [v2.14.0] – 08/12/2026
 
 ### Thêm
