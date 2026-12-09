@@ -21,7 +21,7 @@
 | `chat.tool_selection_rate` | 1.000 |
 | `chat.grounded_rate` | 1.000 |
 | `chat.refusal_rate` | 1.000 |
-| `chat.grounded_numbers` | 0.947 |
+| `chat.grounded_numbers` | 0.968 |
 
 ## Pass theo nhóm
 
