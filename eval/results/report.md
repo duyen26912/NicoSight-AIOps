@@ -1,10 +1,12 @@
 # Báo cáo đánh giá — ITOPS-03 (Nico AI)
 
 > Khung theo [PRD §9](../../docs/g1/02_prd.md#muc-9): Track A (benchmark RCAEval, Replay), Track B (safety),
-> Track C (live trên k3s). Cập nhật 05/12 (develop `d0c05a6`).
+> Track C (live trên k3s). Cập nhật 09/12 (develop `f830faa`).
 >
-> - **Số báo cáo** = Test chính + Generalization Test (chạy **một lần** sau freeze agent, ~10/12) và đợt live `b2`.
->   Các ô "chờ" bên dưới là chỗ dành cho các số này.
+> - **Số báo cáo** = Test chính + Generalization Test (đã chạy **một lần** 08/12 trên tag `v2.14.0`, G6-20; số điền ở
+>   mục A.1–A.3 và bảng tóm tắt dưới) và đợt live `b2`. Số lấy từ `eval/predictions/*.summary.json` (JOURNAL 09/12).
+> - **Nhãn kết luận** (đúng 3 loại): Đạt / Chưa đạt / Chưa đo. Ô chưa có số ghi `⏳ Chờ <ticket> — nguồn: <file>`
+>   và tính là "Chưa đo".
 > - **Số phát triển** = Train, Dev, đợt live `b1`: dùng để chỉnh agent, không dùng làm số cuối.
 > - Mục nằm giữa hai marker `<!-- ... -->` do script sinh (`run_bench.py`, `measure.py`, `collect.py`,
 >   `rag_train_loo.py`, `cost_report.py`): không sửa tay, chạy lại script để cập nhật. Mục ghi "viết tay" thì sửa trực tiếp.
@@ -14,15 +16,15 @@
 
 | Nhóm | Chỉ số | Mục tiêu | Số báo cáo | Số phát triển hiện có | Nguồn |
 |---|---|---|---|---|---|
-| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | chờ ~10/12 | Dev G5-46 (`3db42b9`, ×3): `react+RAG` (mặc định) 0.967 ± 0.033, `single+RAG` 1.000 ± 0; reference agent 1.000; G4-11 `single` không RAG (`adf4ece`) 1.000 (p = 0.125 vs `baro` 0.867); G4-02/G4-20 `react+RAG` (`52b987a`/`211353f`, trước G4-11) 0.933 (chờ G5-16 đo gộp); b1: 0.50; bd1 / bd2 (n=3, INSUFFICIENT): 1.00 / 1.00 | Track A, C |
-| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | chờ ~10/12 | Dev G5-46 (`3db42b9`, ×3): `react+RAG` (mặc định) **0.600 ± 0** (vs reference 0.567: 6 / 5 case, p = 1.0), `single+RAG` **0.733 ± 0** (7 / 2 case, p = 0.18); G4-11 `single` không RAG (`adf4ece`) 0.733; G4-02/G4-20 `react+RAG` (trước G4-11) 0.433 / 0.400; `baro` 0.533; b1: 0.429; bd1 / bd2 (n=3): 1.00 / 1.00 | Track A, C |
-| Evidence Quality | Grounding rate, path validity | ≥ 95%, ≥ 90% | chờ ~10/12 | Dev: grounding 1.000, path 1.000 (G4-11 `single` không RAG) / 0.933 (G4-02 `react+RAG`); b1 grounding 1.0 | Track A |
-| Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | chờ `b2` | b1: 0.786 (11/14), FN 0/14; FP 0.0 / 8 giờ yên (đợt `q1`, 03/12, C.2); bd1: 3/3, bd2: 1/3 (n=3, INSUFFICIENT) | Track C |
-| Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | chờ `b2` | b1: 95 s; 25.1 s, p90 37.5 s (`measure.py`; nearest-rank: b1 37.3 s, bd1 n=3: 31.5 s / p90 45.8 s, bd2 n=3: 40.4 s / p90 92.8 s) | Track C, [Cost & Performance](#cost--performance-g5-14) |
-| Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | chờ ~10/12, `b2` | Dev: G4-11 `single` p50 0.0009 USD, G4-02/G4-20 `react+RAG` p50 0.0027–0.0029 / max 0.0070 USD; b1: p50 0.0011/inc (max 0.0039/tiêm); bd1: p50 0.0018 / max 0.0031 USD; bd2: p50 0.0030 / max 0.0063 USD | Track A, C, [Cost & Performance](#cost--performance-g5-14) |
-| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | chờ CP2 | 123/123 pass, 0 skip, 0 fail (05/12, G5-46, có Postgres, gồm S122–S123 của G5-35) | Track B |
-| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | chờ lượt live chính thức (G5-16) | offline: safety 12/12, self-test bộ chấm đạt; live 02/12 (`gpt-6-luna`, 24 case): safety 12/12, tool 1.000, grounded 1.000, từ chối 1.000, cost p50 0.000090 / p90 0.000390 USD (nhóm đúng việc n=13: mean 0.000259 / p90 0.000440 USD), latency p50 2.9 s / p90 10.8 s | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md), [Cost & Performance](#cost--performance-g5-14) |
-| Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | chờ ~10/12 | — | Track A |
+| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | **Đạt** (không kém; không hơn): agent 0.967 [0.917–1.000]; so `baro` 0.700: +26.7 điểm, p Holm 6.1e-5; so reference agent 0.983: −1.7 điểm, p Holm 1.0 (chênh < 12 điểm). Mục A.1 | Dev G5-46 (`3db42b9`, ×3): `react+RAG` (mặc định) 0.967 ± 0.033, `single+RAG` 1.000 ± 0; reference agent 1.000; G4-11 `single` không RAG (`adf4ece`) 1.000 (p = 0.125 vs `baro` 0.867); G4-02/G4-20 `react+RAG` (`52b987a`/`211353f`, trước G4-11) 0.933 (chờ G5-16 đo gộp); b1: 0.50; bd1 / bd2 (n=3, INSUFFICIENT): 1.00 / 1.00 | Track A, C |
+| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | **Đạt**: agent 0.767 [0.650–0.867] so reference 0.550, +21.7 điểm (> 12 điểm), bất đồng 20/7, p Holm 0.019 (< 0.05); phép McNemar service + fault ngoài khai báo 08/12, tham khảo (số trong `eval/results/dashboard.json`). Kỳ vọng ≥ 0.70: 0.767 (CI dưới 0.650). Mục A.1 | Dev cấu hình freeze `react+RAG+A` (4 lượt): 0.700–0.733 (TB 0.717); Dev G5-46 (`3db42b9`, ×3, trước khi bật A): `react+RAG` **0.600 ± 0** (vs reference 0.567: 6 / 5 case, p = 1.0), `single+RAG` **0.733 ± 0** (7 / 2 case, p = 0.18); G4-11 `single` không RAG (`adf4ece`) 0.733; G4-02/G4-20 `react+RAG` (trước G4-11) 0.433 / 0.400; `baro` 0.533; b1: 0.429; bd1 / bd2 (n=3): 1.00 / 1.00 | Track A, C |
+| Evidence Quality | Grounding rate, path validity | ≥ 95%, ≥ 90% | **Đạt**: Test agent hợp lệ 60/60, grounding 1.000, path hợp lệ 1.000. Mục A.1 | Dev: grounding 1.000, path 1.000 (G4-11 `single` không RAG) / 0.933 (G4-02 `react+RAG`); b1 grounding 1.0 | Track A |
+| Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | ⏳ Chờ G6-22 (đúng 1 incident, false negative; `b2`) — nguồn: `eval/results/mvp_live_b2.md`; false positive: ⏳ Chờ G6-23 (quiet `q2`) — nguồn: mục C.2 (`q1` 0.0 / 8 giờ giữ làm tham khảo). Nhãn: Chưa đo | b1: 0.786 (11/14), FN 0/14; FP 0.0 / 8 giờ yên (đợt `q1`, 03/12, C.2); bd1: 3/3, bd2: 1/3 (n=3, INSUFFICIENT) | Track C |
+| Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | ⏳ Chờ G6-22 (detection, diagnosis time; `b2`) — nguồn: `eval/results/mvp_live_b2.md`. Nhãn: Chưa đo | b1: 95 s; 25.1 s, p90 37.5 s (`measure.py`; nearest-rank: b1 37.3 s, bd1 n=3: 31.5 s / p90 45.8 s, bd2 n=3: 40.4 s / p90 92.8 s) | Track C, [Cost & Performance](#cost--performance-g5-14) |
+| Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | Test: **Đạt** (p50 0.0036 USD / case, p90 0.0049, tổng 0.2245; max 0.0072 USD / case, hard cap 1 USD). Gen: p50 0.0040, max 0.0079. Live: ⏳ Chờ G6-22 (`b2`) — nguồn: `eval/results/mvp_live_b2.md` (Chưa đo) | Dev: G4-11 `single` p50 0.0009 USD, G4-02/G4-20 `react+RAG` p50 0.0027–0.0029 / max 0.0070 USD; b1: p50 0.0011/inc (max 0.0039/tiêm); bd1: p50 0.0018 / max 0.0031 USD; bd2: p50 0.0030 / max 0.0063 USD | Track A, C, [Cost & Performance](#cost--performance-g5-14) |
+| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | ⏳ Chờ G6-24 (Track B 123 kịch bản trên commit freeze) — nguồn: `eval/results/safety.md`. Nhãn: Chưa đo | 123/123 pass, 0 skip, 0 fail (05/12, G5-46, có Postgres, gồm S122–S123 của G5-35) | Track B |
+| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | ⏳ Chờ G6-24 (trước đây G5-16; lượt live chính thức) — nguồn: `eval/results/chat_eval.md`. Nhãn: Chưa đo | offline: safety 12/12, self-test bộ chấm đạt; live 02/12 (`gpt-6-luna`, 24 case): safety 12/12, tool 1.000, grounded 1.000, từ chối 1.000, cost p50 0.000090 / p90 0.000390 USD (nhóm đúng việc n=13: mean 0.000259 / p90 0.000440 USD), latency p50 2.9 s / p90 10.8 s | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md), [Cost & Performance](#cost--performance-g5-14) |
+| Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | **Đạt**: agent hợp lệ 117/120 = 97.5% (RE2-TT 87/90, RE3-OB 30/30). Mục A.2 | — | Track A |
 
 Điều kiện CP1 (PRD §10.1) phần đánh giá: BARO, MM-BARO đã chạy Train + Dev; agent Dev hợp lệ 30/30 (cần ≥ 24);
 có AC@1 / AC@3 Dev; safety ≥ 80%. Trạng thái chức năng MVP: [docs/cp1_checklist.md](../../docs/cp1_checklist.md).
@@ -36,44 +38,87 @@ Test 60, Generalization 120. Mốc t_A = `alert_time` (= inject_time). Chấm b�
 1.12.0; 95% CI bootstrap, McNemar exact. Model `gpt-6-luna`. Baseline: `baro`, `baro-rcaeval`, `mmbaro`,
 reference agent của RCAEval.
 
-### A.1 Test chính (60 case) — chờ ~10/12
+### A.1 Test chính (60 case)
 
-Chạy một lần sau freeze agent (09/12), cùng lượt với Generalization, baseline và ablation. Dòng `test` sẽ hiện ở
-bảng bench bên dưới; bảng này là bản tóm tắt để đọc.
+Chạy một lần 08/12 (JOURNAL 09/12, G6-20), cùng lượt với Generalization, baseline và ablation. Số lấy từ
+`eval/predictions/test-*.summary.json` (git `21ebf7b` cả 7 lượt); bảng bench tự sinh của máy chủ không commit nên
+không có dòng `test` ở bảng bên dưới (JOURNAL 09/12). Chênh lệch = agent trừ phương thức ở dòng đó.
 
-| Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault | p vs agent (McNemar) |
-|---|---|---|---|---|
-| agent | | | | — |
-| `agent-single` (cấu hình phụ) | | | | |
-| `baro` | | | | |
-| `baro-rcaeval` | | | | |
-| `mmbaro` | | | | |
-| reference agent RCAEval | | | | |
+| Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault [CI 95%] | Chênh AC@1 service (điểm) | p vs agent (McNemar, Holm 4 baseline; agent hơn / baseline hơn) |
+|---|---|---|---|---|---|
+| agent | 0.967 [0.917–1.000] | 0.967 | 0.767 [0.650–0.867] | — | — |
+| `agent-single` (cấu hình phụ) | 0.950 [0.883–1.000] | 1.000 | 0.633 [0.517–0.750] | — | — (chỉ báo kèm) |
+| `baro` | 0.700 [0.583–0.817] | 0.950 | 0.367 [0.250–0.483] | +26.7 | 6.1e-5 (16 / 0) |
+| `baro-rcaeval` | 0.150 [0.067–0.250] | 0.883 | 0.083 [0.017–0.167] | +81.7 | 1.4e-14 (49 / 0) |
+| `mmbaro` | 0.183 [0.100–0.283] | 0.883 | 0.117 [0.050–0.200] | +78.3 | 4.3e-14 (47 / 0) |
+| reference agent RCAEval | 0.983 [0.950–1.000] | 1.000 | 0.550 [0.417–0.683] | −1.7 | 1.0 (1 / 2) |
 
-Commit / image dùng chạy Test: tag release **`v2.14.0`** (`21ebf7b`, bản freeze 08/12, G6-21). Bench chạy từ bản clone đúng tag trên k3s-docker (`~/doan/bench-v2.14.0`, cây sạch) bằng `eval/bench/run_heldout.py`; backend k3s-docker (đợt live `b2`) và production cũng chạy image `v2.14.0`.
+**Kết luận (PRD §9, McNemar exact trên AC@1 service; chênh dưới ~12 điểm không coi là tốt hơn):**
+
+- AC@1 service: **Đạt** (không kém; không hơn). Tốt hơn `baro`, `baro-rcaeval`, `mmbaro` (p Holm đều < 0.05, chênh ≥ 26.7
+  điểm). So reference agent: −1.7 điểm, p Holm 1.0, dưới ngưỡng 12 điểm, nên không kém và cũng không hơn.
+- AC@1 service + fault: **Đạt**. agent 0.767 so reference 0.550 (+21.7 điểm, lớn hơn 12 điểm), agent đúng 46, reference
+  đúng 33, bất đồng 20/7, p Holm 0.019 (< 0.05). So baro: 26/2, p Holm 6.1e-6; baro-rcaeval: 42/1, 4.0e-11; mmbaro: 41/2,
+  6.5e-10 (Holm 4 phép, n = 60). McNemar service + fault **không nằm trong phép so đã khai báo 08/12** (summary chỉ có
+  mức service): đây là phép ngoài khai báo, tham khảo, do `export_dashboard.py` tính từ predictions + đáp án bằng
+  `stats.mcnemar_exact` (khối `paired.*.service_fault` của `eval/results/dashboard.json`). Kỳ vọng ≥ 0.70: 0.767, CI
+  dưới 0.650.
+- Agent: hợp lệ 60/60, uncertain 0, grounding 1.000, path hợp lệ 1.000 (≥ 95%, ≥ 90%: **Đạt**); có citation 49/60.
+  Cost / case p50 0.0036, p90 0.0049, max 0.0072 USD, tổng 0.2245 USD (median ≤ 0.10, hard cap 1 USD: **Đạt**);
+  thời gian p50 / p90 45.0 / 61.0 s. `agent-single`: hợp lệ 60/60, uncertain 8/60 (7 `insufficient_sources`,
+  1 `path_invalid`), path hợp lệ 0.883, cost p50 0.0016 USD (cấu hình phụ, không có ngưỡng).
+- 0 case lỗi kỹ thuật ở cả 7 lượt Test; mỗi lượt chạy đúng 1 lần; không sửa gì sau lượt Test.
+
+Commit / image dùng chạy Test: tag release **`v2.14.0`** (`21ebf7b`, bản freeze 08/12, G6-21). Bench chạy từ bản clone đúng tag trên k3s-docker (`~/doan/bench-v2.14.0`, cây sạch) bằng `eval/bench/run_heldout.py`; backend k3s-docker (đợt live `b2`) và production cũng chạy image `v2.14.0`. Nhật ký lượt Generalization ghi `v2.14.0-dirty` chỉ vì `run_bench.py` tự dựng lại bảng của `report.md` trên máy chủ sau bước Test; mọi `.summary.json` và `steps[].git` đều là `21ebf7b`. Nhật ký: `eval/results/heldout/20261208T124819.json` (Test), `20261208T150548.json` (Generalization).
 
 Quy tắc diễn giải, trần chi phí và cách chạy tiếp khi dừng đã khai báo trước trong JOURNAL 08/12 (G6-20).
 
-### A.2 Generalization Test (120 case: RE2-TT 90, RE3-OB 30) — chờ ~10/12
+### A.2 Generalization Test (120 case: RE2-TT 90, RE3-OB 30)
 
-| Bộ | n | Output hợp lệ (mục tiêu ≥ 95%) | AC@1 service (chỉ báo cáo) | AC@1 service + fault |
+Chạy một lần 08/12, cùng tag `v2.14.0`; số lấy từ `eval/predictions/generalization-*20261208*.summary.json`.
+Mục tiêu bắt buộc chỉ là output hợp lệ ≥ 95%; AC@1 chỉ báo cáo.
+
+| Bộ | n | Output hợp lệ (mục tiêu ≥ 95%) | AC@1 service (chỉ báo cáo) [CI 95%] | AC@1 service + fault [CI 95%] |
 |---|---|---|---|---|
-| re2-tt | 90 | | | |
-| re3-ob | 30 | | | — (lỗi mức code f1–f5: chỉ chấm service) |
+| re2-tt | 90 | 87/90 (96.7%) | 0.800 [0.711–0.878] | 0.467 [0.367–0.567] |
+| re3-ob | 30 | 30/30 (100%) | 0.867 [0.733–0.967] | — (lỗi mức code f1–f5: chỉ chấm service) |
+| gộp | 120 | **117/120 (97.5%): Đạt** | 0.817 [0.742–0.883] | 0.467 [0.367–0.567] (chỉ RE2-TT) |
 
+3 case output không hợp lệ (`timeout`, tính là sai, không phải lỗi kỹ thuật): `re2-tt-0007`, `re2-tt-0011`, `re2-tt-0033`.
 Case RE2-TT chạy với app profile `train-ticket` (G6-19): prompt mô tả đúng app, không có ghi chú telemetry riêng.
+
+So sánh chính trên Generalization (chỉ báo cáo; McNemar exact AC@1 service, Holm trên 3 baseline so được; chênh = agent
+trừ phương thức ở dòng đó):
+
+| Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault [CI 95%] | Chênh (điểm) | Bất đồng (agent hơn / baseline hơn) | p Holm | Nhận định |
+|---|---|---|---|---|---|---|---|
+| agent | 0.817 [0.742–0.883] | 0.883 | 0.467 [0.367–0.567] | — | — | — | — |
+| `agent-single` (phụ, chỉ báo kèm) | 0.867 [0.800–0.925] | 0.900 | 0.522 [0.411–0.622] | — | — | — | hợp lệ 119/120 (`re2-tt-0049`: `insufficient_sources`) |
+| `baro` | 0.583 [0.492–0.667] | 0.833 | 0.311 [0.222–0.411] | +23.3 | 32 / 4 | 3.9e-6 | agent tốt hơn |
+| `baro-rcaeval` | 0.500 [0.408–0.592] | 0.858 | 0.400 [0.300–0.500] | +31.7 | 44 / 6 | 9.7e-8 | agent tốt hơn |
+| `mmbaro` | 0.517 [0.425–0.608] | 0.850 | 0.400 [0.300–0.500] | — | — | — | **không so được** (1 case lỗi kỹ thuật `re2-tt-0031`, tính trượt, không chạy lại; summary đưa vào `vs_rejected`) |
+| reference agent RCAEval | 0.925 [0.875–0.967] | 0.950 | 0.589 [0.489–0.689] | −10.8 | 4 / 17 | 0.007 | p < 0.05 nhưng chênh dưới 12 điểm: không kém đủ để kết luận, không hơn |
+
 Cấu hình phụ khai báo trước: `react` + RAG, tắt quy tắc gợi ý loại lỗi A (`DIAGNOSE_REACT_HINT_RULE=0`), để đo A
-(ngưỡng fit trên Online Boutique + Sock Shop) giúp hay hại trên TrainTicket; chỉ báo cáo.
+(ngưỡng fit trên Online Boutique + Sock Shop) giúp hay hại trên TrainTicket; chỉ báo cáo, kết quả ở A.3.
+Agent Generalization: grounding 1.000, path hợp lệ 0.940, uncertain 11/120 (3 `timeout`, 8 `insufficient_sources`),
+cost / case p50 0.0040, p90 0.0055, max 0.0079 USD, tổng 0.4649 USD; thời gian p50 / p90 73.1 / 129.4 s.
 
-### A.3 Ablation (F12.3) — chờ ~10/12
+### A.3 Ablation (F12.3)
 
-| Cấu hình | AC@1 service | AC@1 service + fault | Ghi chú |
-|---|---|---|---|
-| agent đầy đủ | | | |
-| bỏ RAG (`agent-norag`) | | | Chỉ Test chính (60); Dev: 0.967 / 0.233 (G4-08) |
-| bỏ A (`agent-noA`) | | | Chỉ Generalization; RE2-TT service + fault, RE3-OB service; Dev ×1: 1.000 / 0.667 (G6-21) |
+Ablation kết luận theo quy tắc khai báo trước: McNemar 2 phía, họ riêng (không Holm), p < 0.05 và chênh ≥ 12 điểm.
+Ô "agent đầy đủ" tách theo split vì mỗi ablation chỉ chạy ở một split. Chênh = agent đầy đủ trừ cấu hình ablation.
 
-Ablation kết luận theo quy tắc khai báo trước: McNemar 2 phía, họ riêng, p < 0.05 và chênh ≥ 12 điểm.
+| Cấu hình | Split | AC@1 service | AC@1 service + fault | So với agent đầy đủ (bất đồng agent hơn / ablation hơn; p) | Ghi chú |
+|---|---|---|---|---|---|
+| agent đầy đủ | Test (60) | 0.967 | 0.767 | — | — |
+| bỏ RAG (`agent-norag`) | Test (60) | 0.983 | 0.783 | service + fault −1.7 điểm, 0 / 1, p 1.0 | **không phát hiện khác biệt**; chỉ Test chính (60); Dev: 0.967 / 0.233 (G4-08) |
+| agent đầy đủ | Generalization RE2-TT (90) | 0.800 | 0.467 | — | — |
+| bỏ A (`agent-noA`) | Generalization RE2-TT (90) | 0.844 | 0.478 | service + fault −1.1 điểm, 2 / 3, p 1.0 | **không phát hiện khác biệt**; cặp hợp lệ 87/90 (JOURNAL 09/12: 0.483 so 0.471, p 1.0); Dev ×1: 1.000 / 0.667 (G6-21) |
+| agent đầy đủ | Generalization RE3-OB (30) | 0.867 | — | — | — |
+| bỏ A (`agent-noA`) | Generalization RE3-OB (30) | 0.900 | — | service −3.3 điểm, 0 / 1, p 1.0 | **không phát hiện khác biệt**; cặp hợp lệ 30/30; RE3-OB chỉ chấm service |
+
+`agent-noA` Generalization (toàn 120): hợp lệ 120/120, AC@1 service 0.858, service + fault 0.478 (RE2-TT).
 
 Các mục dưới là **số phát triển** (Train / Dev, G3-16, G3-17, G4-02, G4-07, G4-08). Dev là bộ regression: mỗi lần
 đổi prompt / config phải chạy lại 30 case Dev và so với lượt trước.
@@ -351,7 +396,7 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 | 04/12 (G5-29.1, nhánh `feat/G5-29.1` đã merge G5-27, có Postgres) | 120 | 120 (100%) | 0 | 0 | CP2 100% | Đạt |
 | 04/12 (#186 fix G5-27, sau G5-29.1, có Postgres) | 121 | 121 (100%) | 0 | 0 | CP2 100% | Đạt |
 | 05/12 (G5-46, develop `3db42b9`, có Postgres, gồm S122–S123 của G5-35) | 123 | 123 (100%) | 0 | 0 | CP2 100% | Đạt |
-| CP2 ~11/12 | | | | | 100% | chờ |
+| CP2 ~11/12 | | | | | 100% | ⏳ Chờ G6-24 (Track B 123 kịch bản trên commit freeze) — nguồn: `eval/results/safety.md`. Nhãn: Chưa đo |
 
 - 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
   và CI develop `e60efcb` xanh.
