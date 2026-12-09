@@ -46,6 +46,27 @@ export function splitEvidenceText(text: string): TextPart[] {
   return out;
 }
 
+/**
+ * Đoạn giải thích chính (summary, G7-01): trong câu chỉ giữ id có trong sổ (bấm được); id chưa xác minh bị bỏ khỏi
+ * câu và gom vào `unverified` (theo thứ tự xuất hiện, không lặp) để hiện ở một dòng riêng. Nhóm id bị bỏ hết thì bỏ
+ * luôn khoảng trắng đứng trước, tránh "tăng  rồi" hay "lỗi ." trong câu.
+ */
+export function partitionEvidenceText(
+  text: string,
+  rca: RefSource | null | undefined,
+): { parts: TextPart[]; unverified: string[] } {
+  const unverified: string[] = [];
+  const kept = text.replace(new RegExp(`\\s*${ID_GROUP.source}`, "g"), (whole, group: string) => {
+    const ids = group.split(",").map((s) => s.trim());
+    const known = ids.filter((id) => resolveEvidenceRef(id, rca).kind !== "missing");
+    for (const id of ids) if (!known.includes(id) && !unverified.includes(id)) unverified.push(id);
+    if (!known.length) return "";
+    const space = whole.slice(0, whole.indexOf("["));
+    return `${space}[${known.join(", ")}]`;
+  });
+  return { parts: splitEvidenceText(kept), unverified };
+}
+
 // ---------------- runs[0] ----------------
 
 /** Phần của `RunResult` (src/models/rca.py) mà UI dùng; trường thiếu / sai kiểu → rỗng, không đoán. */
