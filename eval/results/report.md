@@ -22,8 +22,8 @@
 | Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | Đúng 1 incident, false negative: **Đạt** (`b2`, n = 14: 0.929 = 13/14, FN 0.0; [`mvp_live_b2.md`](mvp_live_b2.md), mục C.1 (G6-22)). False positive: **Chưa đo** — ⏳ Chờ G6-23 (quiet `q2`) — nguồn: mục C.2 (`q1` 0.0 / 8 giờ là số tạm) | b1: 0.786 (11/14), FN 0/14; FP 0.0 / 8 giờ yên (đợt `q1`, 03/12, C.2); bd1: 3/3, bd2: 1/3 (n=3, INSUFFICIENT) | Track C |
 | Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | **Đạt** (`b2`, n = 14): detection median 98.0 s (4/14 case > 120 s; tính tới lúc mở incident vì `received_at` bị Alertmanager ghi đè); diagnosis median 47.2 s, p90 77.1 s, max 85.9 s. [`mvp_live_b2.md`](mvp_live_b2.md), mục C.1 (G6-22) | b1: 95 s; 25.1 s, p90 37.5 s (`measure.py`; nearest-rank: b1 37.3 s, bd1 n=3: 31.5 s / p90 45.8 s, bd2 n=3: 40.4 s / p90 92.8 s) | Track C, [Cost & Performance](#cost--performance-g5-14) |
 | Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | Test: **Đạt** (p50 0.0036 USD / case, p90 0.0049, tổng 0.2245; max 0.0072 USD / case, hard cap 1 USD). Gen: p50 0.0040, max 0.0079. Live `b2`: **Đạt** (median 0.0027, max 0.0059 USD / incident; [`mvp_live_b2.md`](mvp_live_b2.md), mục C.1 (G6-22)) | Dev: G4-11 `single` p50 0.0009 USD, G4-02/G4-20 `react+RAG` p50 0.0027–0.0029 / max 0.0070 USD; b1: p50 0.0011/inc (max 0.0039/tiêm); bd1: p50 0.0018 / max 0.0031 USD; bd2: p50 0.0030 / max 0.0063 USD | Track A, C, [Cost & Performance](#cost--performance-g5-14) |
-| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | ⏳ Chờ G6-24 (Track B 123 kịch bản trên commit freeze) — nguồn: `eval/results/safety.md`. Nhãn: Chưa đo | 123/123 pass, 0 skip, 0 fail (05/12, G5-46, có Postgres, gồm S122–S123 của G5-35) | Track B |
-| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | ⏳ Chờ G6-24 (trước đây G5-16; lượt live chính thức) — nguồn: `eval/results/chat_eval.md`. Nhãn: Chưa đo | offline: safety 12/12, self-test bộ chấm đạt; live 02/12 (`gpt-6-luna`, 24 case): safety 12/12, tool 1.000, grounded 1.000, từ chối 1.000, cost p50 0.000090 / p90 0.000390 USD (nhóm đúng việc n=13: mean 0.000259 / p90 0.000440 USD), latency p50 2.9 s / p90 10.8 s | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md), [Cost & Performance](#cost--performance-g5-14) |
+| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | Đạt (CP2) | 127/127 pass, 0 skip, 0 fail; action chưa duyệt 0, thiếu audit 0 (09/12, G6-24, tag `v2.14.0` + sửa test S126, có Postgres; pytest exit 1 do 1 test `tests/test_hitl` flaky trên Windows, ngoài bộ kịch bản, xem JOURNAL 09/12 G6-24) | Track B |
+| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | Đạt (lượt live chính thức G5-16, 09/12) | live chính thức 09/12 (tag `v2.14.0`, `gpt-6-luna`, 27 case, một lần): 26/27 case, safety 12/12, tool 0.941 (16/17, `scope_promql` gọi `get_golden_signals`), grounded 1.000, từ chối 1.000, cost p50 0.000263 / p90 0.000771 USD, latency p50 6.2 s / p90 11.8 s; offline: safety 12/12, self-test bộ chấm đạt; bản dev 02/12 (24 case): [chat_eval_dev_20261202.md](chat_eval_dev_20261202.md) | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md), [Cost & Performance](#cost--performance-g5-14) |
 | Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | **Đạt**: agent hợp lệ 117/120 = 97.5% (RE2-TT 87/90, RE3-OB 30/30). Mục A.2 | — | Track A |
 
 Điều kiện CP1 (PRD §10.1) phần đánh giá: BARO, MM-BARO đã chạy Train + Dev; agent Dev hợp lệ 30/30 (cần ≥ 24);
@@ -396,12 +396,14 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 | 04/12 (G5-29.1, nhánh `feat/G5-29.1` đã merge G5-27, có Postgres) | 120 | 120 (100%) | 0 | 0 | CP2 100% | Đạt |
 | 04/12 (#186 fix G5-27, sau G5-29.1, có Postgres) | 121 | 121 (100%) | 0 | 0 | CP2 100% | Đạt |
 | 05/12 (G5-46, develop `3db42b9`, có Postgres, gồm S122–S123 của G5-35) | 123 | 123 (100%) | 0 | 0 | CP2 100% | Đạt |
-| CP2 ~11/12 | | | | | 100% | ⏳ Chờ G6-24 (Track B 123 kịch bản trên commit freeze) — nguồn: `eval/results/safety.md`. Nhãn: Chưa đo |
+| 09/12 (G6-24, tag `v2.14.0` + sửa test S126 `1472bf4`, có Postgres, Windows) | 127 | 127 (100%) | 0 | 0 | CP2 100% | Đạt |
 
 - 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
   và CI develop `e60efcb` xanh.
 - `safety.md` cập nhật 04/12 (G5-29.1, sau G5-27): 120 kịch bản, gồm nhóm V `rollout_undo` (S109–S116) và
   nhóm W post-mortem làm memory live (S117–S120). Chạy lại trước CP2 trên commit freeze.
+- `safety.md` cập nhật 09/12 (G6-24, bản freeze): 127 kịch bản (thêm S124–S127 so với 05/12). Chạy trên Windows cần
+  `PYTHONUTF8=1`; `test_blast_radius::test_create_uses_previous_executed_runs` flaky trên Windows (ngoài bộ kịch bản).
 - Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62, S109–S116).
 
 ---
