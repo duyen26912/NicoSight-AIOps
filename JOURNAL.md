@@ -129,6 +129,43 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **09/12 — G6-20, kết quả lượt Test chính + Generalization (một lần, tag `v2.14.0`; theo khai báo 08/12 bên dưới):**
+  - **Chạy:** k3s-docker, `~/doan/bench-v2.14.0`, đúng lệnh đã khai báo (hai lần `run_heldout.py` nối `&&`). Bắt đầu
+    08/12 12:48:19Z, sau khi PR khai báo #284 merge (12:31:56Z; Hiếu duyệt kế hoạch, Huân merge). Nhật ký
+    `eval/results/heldout/20261208T124819.json` (Test, 12:48–15:05Z) và `20261208T150548.json` (Gen, 15:05–21:20Z).
+    14/14 bước mã 0: không bước nào chạm trần, không dừng, không chạy tiếp / chạy lại. Chi phí Test 0.666 USD
+    (trần LLM 2), Gen 1.583 USD (trần LLM 6), tổng 2.25 USD.
+  - **Điều kiện:** key / DB / Langfuse `set`; trước khi chạy `describe` = `v2.14.0`. Kho tri thức (C.2): backend
+    `aiops-backend:v2.14.0`, init container `ingest-knowledge` runbooks 35 chunk (ghi 3, không đổi 32, thiếu vector 0),
+    Train 215 thẻ (không đổi 215, thiếu vector 0); `--dry-run` ở tag ra 35 chunk / 215 thẻ, khớp. Nhật ký Gen ghi
+    `describe` = `v2.14.0-dirty`: `run_bench.py` tự dựng lại bảng giữa marker `<!-- bench -->` của
+    `eval/results/report.md` sau mỗi bước Test, nên lúc Gen bắt đầu cây có file đó sửa (+24 dòng bảng; ngoài ra chỉ có
+    file kết quả mới, code không đổi). Mọi `.summary.json` và `steps[].git` = `21ebf7b`, không `-dirty`: đúng quy tắc
+    chọn file.
+  - **Lỗi kỹ thuật:** 1 case, `mmbaro` Gen `re2-tt-0031` (`ValueError` của `RobustScaler`: mảng dữ liệu rỗng), bước
+    vẫn mã 0. Theo khai báo: tính là trượt, không chạy lại; code đưa `mmbaro` vào `vs_rejected`, nên phép so chính trên
+    Gen với `mmbaro` là **không so được** (Holm trên 3 baseline). Ba cấu hình agent chạy case này không lỗi. Log agent
+    có `RuntimeError: Event loop is closed` lúc đóng kết nối; không case nào lỗi. Output không hợp lệ (không phải
+    lỗi kỹ thuật, tính là sai): Gen `agent` 3 case `timeout` (`re2-tt-0007`, `-0011`, `-0033`), `agent-single` 1 case
+    `insufficient_sources` (`re2-tt-0049`).
+  - **Chính (AC@1 service, McNemar exact, Holm trong summary của `agent`; file baseline khớp nhật ký):**
+    - Test (60): `agent` 0.967. Tốt hơn `baro` 0.700 (+26.7 điểm, bất đồng 16/0, p Holm 6.1e-5), `baro-rcaeval`
+      0.150 (+81.7, 49/0, 1.4e-14), `mmbaro` 0.183 (+78.3, 47/0, 4.3e-14). Không tốt hơn `reference-agent` 0.983
+      (−1.7, 1/2, p Holm 1.0).
+    - Gen (120, chỉ báo cáo): `agent` 0.817. Tốt hơn `baro` 0.583 (+23.3, 32/4, 3.9e-6), `baro-rcaeval` 0.500 (+31.7,
+      44/6, 9.7e-8). Không tốt hơn `reference-agent` 0.925: thấp hơn 10.8 điểm, bất đồng 4/17, p Holm 0.007 (p < 0.05
+      nhưng chênh dưới ngưỡng 12 điểm). `mmbaro`: không so được (lý do trên).
+  - **A.1 RAG (Test, hai phía, không Holm):** service + fault `agent` 0.767 vs `agent-norag` 0.783 (−1.7 điểm, bất
+    đồng 0/1, p 1.0): **không phát hiện khác biệt**. Service (mô tả) 0.967 / 0.983. Phụ: 60/60 cặp hợp lệ, cùng số.
+  - **A.3 noA (Gen, không Holm):** RE2-TT (90) service + fault `agent` 0.467 vs `agent-noA` 0.478 (−1.1, 2/3, p 1.0);
+    RE3-OB (30) service 0.867 vs 0.900 (−3.3, 0/1, p 1.0): **không phát hiện khác biệt** ở cả hai. Phụ (cặp hợp lệ):
+    RE2-TT 87/90, 0.483 vs 0.471, p 1.0; RE3-OB 30/30, cùng số.
+  - **Cấu hình phụ `agent-single`** (chỉ báo kèm): Test 0.950 / 0.633, Gen 0.867 / 0.522 (service / service + fault).
+  - **Tiêu chí xong:** mỗi cấu hình chạy đúng 1 lần / split; output hợp lệ Gen `agent` 117/120 (97.5%) ≥ 95%, đạt
+    (`agent-single` 119, `agent-noA` 120). Số chuyển G6-25 (bảng A.1 / A.3 trong `report.md`).
+  - **File:** commit 14 `.jsonl` + 14 `.summary.json` (`eval/predictions/`) và 2 nhật ký `heldout/<ts>.json`. Không
+    commit `.rca.jsonl` (có `trace_url`), log từng bước (`*.log` bị `.gitignore`) và bảng `report.md` máy chủ tự sinh.
+    Phép so ngoài summary tính bằng `eval/bench/stats.mcnemar_exact` của tag, chạy trên máy chủ trong bản clone.
 - **08/12 — G6-20, khai báo trước lượt Test chính + Generalization (một lần, tag `v2.14.0`; trước khi chạy):**
   - **Mốc + điều kiện:** tag `v2.14.0` (`21ebf7b`), clone `~/doan/bench-v2.14.0` cây sạch, venv gọi bằng đường dẫn
     tuyệt đối, `gpt-6-luna`, `max_iterations` 12, RAG trên Postgres k3s-docker, Langfuse `ncs-bench` bật
