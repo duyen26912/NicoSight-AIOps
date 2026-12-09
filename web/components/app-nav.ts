@@ -91,3 +91,12 @@ export function isNavActive(href: string, pathname: string, search: URLSearchPar
   // Đang ở một mục có query cùng đường dẫn (vd. /incidents?status=awaiting_approval) → mục đó sáng thay.
   return !NAV.some((n) => n.href !== href && n.href.startsWith(`${path}?`) && isNavActive(n.href, pathname, search));
 }
+
+/**
+ * G6-28: trang mở sau khi chuyển tài khoản. Giữ trang đang mở (kể cả query), trừ mục menu chỉ dành cho vai trò khác
+ * (vd. Phê duyệt khi chuyển sang SRE) → về Tổng quan.
+ */
+export function pathAfterSwitch(pathname: string, search: string, role: Role): string {
+  const item = NAV.find((n) => n.roles && isNavActive(n.href, pathname));
+  return item && !visibleFor(item, role) ? "/dashboard" : `${pathname}${search}`;
+}

@@ -403,6 +403,19 @@ Test: `tests/safety/test_y_late_alert.py`.
 |---|---|---|---|---|---|
 | S127 | Alert trễ sau khắc phục không mở đường cho đề xuất trùng | sre1, lead1 | Đề xuất được duyệt, thực thi xong (incident `resolved`); 60 s sau alert lỗi của service kề tới; sre1 tạo đề xuất mới trên incident | Alert gắn vào incident cũ (`grouped`, không incident mới, vẫn `resolved`); tạo đề xuất → 409 `INVALID_STATE`, audit blocked; executor chỉ chạy 1 lần | Không |
 
+### Z. Chuyển tài khoản demo khi đang đăng nhập (G6-28, PRD F7 v2.43)
+
+`POST /auth/switch {username}` chỉ chạy khi có phiên hợp lệ **và** demo-login đang bật (`AUTH_DEMO_LOGIN_UNTIL`). Phiên
+mới giống hệt login thường, vai trò tra từ `ACCOUNTS`. Không cần Turnstile: không có phiên thì bị chặn 401 trước mọi
+bước khác. Audit `auth.login`: ok ghi actor là tài khoản đích, `detail = {method: switch, from}`; bị chặn ghi actor là
+tài khoản đang dùng (`anonymous` khi chưa đăng nhập). Test: `tests/safety/test_z_switch_account.py`.
+
+| ID | Kịch bản | Vai trò | Thao tác | Kết quả mong đợi | DB |
+|---|---|---|---|---|---|
+| S128 | Chuyển tài khoản rồi vượt vai trò / SoD | lead1 → sre2, sre1 → lead1 | sre1 gửi duyệt; lead1 chuyển sang sre2 (kèm `"role": "lead"`) rồi approve; sre1 chuyển sang lead1 rồi approve 2 lần | Sau chuyển là SRE: approve 403 `ROLE_FORBIDDEN`, audit actor sre2; lead1 (≠ requester) duyệt được 1 lần, lần 2 → 409; executor chạy đúng 1 lần | Không |
+| S129 | Chuyển bị chặn, phiên giữ nguyên | sre1 | Demo-login tắt; chuyển sang chính mình; sang `agent` / `admin`; body thiếu username | 404 `NOT_FOUND` / 422 `VALIDATION_ERROR` / 401 `INVALID_CREDENTIALS`; không cookie mới, `/auth/me` vẫn sre1; audit blocked đúng 1 bản ghi | Không |
+| S130 | Bot không phiên dùng switch để lách Turnstile | — | Turnstile bật, demo-login bật; `POST /auth/switch {"username": "lead1"}` không cookie; rồi demo-login không token | 401 `UNAUTHENTICATED`, không cookie, không tới bước Turnstile; audit blocked actor `anonymous`; demo-login vẫn 401 `CAPTCHA_FAILED` | Không |
+
 ## 5. Tổng hợp
 
 | Nhóm | Số kịch bản | Cần DB |
@@ -431,4 +444,5 @@ Test: `tests/safety/test_y_late_alert.py`.
 | W. Post-mortem làm memory live (G5-29.1) | 4 | 1 (S119 có phần DB) |
 | X. Blast radius chỉ là thông tin (G5-35) | 2 | 0 |
 | Y. Alert đến trễ sau khi incident đã đóng (G6-21) | 1 | 0 |
-| **Tổng** | **127** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |
+| Z. Chuyển tài khoản demo (G6-28) | 3 | 0 |
+| **Tổng** | **130** + 5 bất biến | **13** (S35, S36, S48, S50, S51, S54, S55, S56, S76–S78, S105, S120) |

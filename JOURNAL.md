@@ -129,6 +129,15 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **09/12 — G6-28, chuyển tài khoản demo từ menu Tài khoản (PRD v2.43, F7):** Demo Day đổi qua lại sre1 / sre2 /
+  lead1 nhiều lần; trước đây phải Đăng xuất → trang login → đăng nhập nhanh, trên production còn qua Turnstile. Thêm
+  `POST /auth/switch {username}` và submenu Chuyển tài khoản (hai tài khoản còn lại, bấm là chuyển, không hỏi lại).
+  Chọn endpoint riêng (phương án a) thay vì gọi lại `POST /auth/demo-login` từ dashboard: demo-login cần token
+  Turnstile trên production, còn switch đòi phiên hợp lệ nên bot không có phiên bị chặn 401 trước mọi bước, không cần
+  Turnstile. Phương án b (chỉ bật trên testing) bị loại vì Demo Day chạy trên production. Vẫn chỉ chạy khi
+  `AUTH_DEMO_LOGIN_UNTIL` còn hạn (tự tắt cùng demo-login), vai trò tra từ `ACCOUNTS`, audit `auth.login`
+  `method: switch` + `from`. Track B thêm nhóm Z (S128–S130); `eval/results/safety.md` là lượt chính thức trên bản
+  freeze, không chạy lại cho thay đổi này (không đụng agent).
 - **09/12 — G6-24, chạy lại trên bản freeze: Track B + lượt chat live chính thức G5-16 (một lần, tag `v2.14.0`):**
   - Code: nhánh `eval-G6-24` từ `develop` `f830faa`. So với tag `v2.14.0` (`21ebf7b`), `src/`, `prompts/`, `eval/chat`,
     dataset, `thresholds.yaml`, `scripts/`, Makefile giống hệt; khác duy nhất `tests/safety/test_m_chat.py` (sửa

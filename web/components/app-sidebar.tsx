@@ -2,14 +2,14 @@
 
 // Sidebar chính (kiểu Langfuse): logo NicoSight; Tổng quan đứng riêng, ba nhóm Vận hành / Quản trị / Thử nghiệm,
 // mục đang chọn nền xám nhạt chữ đậm, badge số incident đang mở và số chờ duyệt.
-// Cuối sidebar: menu Tài khoản (Phiên bản, Trợ giúp, Cài đặt, Đăng xuất).
+// Cuối sidebar: menu Tài khoản (Chuyển tài khoản, Phiên bản, Trợ giúp, Cài đặt, Đăng xuất).
 // Thu gọn về icon trên desktop (nút trên đầu sidebar hoặc Ctrl/⌘+B), thành Sheet trên mobile.
-import { AlignJustifyIcon, ChevronsUpDownIcon, CircleHelpIcon, HistoryIcon, LogOutIcon, SidebarCloseIcon } from "lucide-react";
+import { AlignJustifyIcon, ArrowLeftRightIcon, ChevronsUpDownIcon, CircleHelpIcon, HistoryIcon, LogOutIcon, SidebarCloseIcon } from "lucide-react";
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 
-import { HELP_URL, isNavActive, NAV_GROUPS, SETTINGS_NAV, visibleFor, type NavItem } from "@/components/app-nav";
+import { HELP_URL, isNavActive, NAV_GROUPS, pathAfterSwitch, SETTINGS_NAV, visibleFor, type NavItem } from "@/components/app-nav";
 import { BrandMark } from "@/components/brand-logo";
 import { ChangelogDrawer } from "@/components/changelog-drawer";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -18,6 +18,10 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -36,8 +40,10 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { ACCOUNT_ROLE_LABEL, accountName } from "@/lib/account-name";
-import { useAuth } from "@/lib/auth";
+import { ApiError } from "@/lib/api";
+import { fetchDemoLogin, USE_MOCKS, useAuth } from "@/lib/auth";
 import { NAV_VI } from "@/lib/i18n";
+import type { User } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 // Hàng menu gọn 36px, icon 16px, chữ 14px; thu gọn: nền là ô vuông bo góc 40px, chữ chỉ còn cho trình đọc màn hình.
@@ -48,11 +54,47 @@ const RAIL_ITEM = "group-data-[collapsible=icon]:flex group-data-[collapsible=ic
 // Mục đang chọn: nền xám nhạt (token --sidebar-primary), chữ đậm, icon cùng màu chữ; hover trên mục đang chọn giữ nguyên.
 const ACTIVE = "data-active:bg-sidebar-primary data-active:font-semibold data-active:text-sidebar-primary-foreground hover:data-active:bg-sidebar-primary hover:data-active:text-sidebar-primary-foreground";
 
+function initialsOf(username: string): string {
+  return username.replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase() || "?";
+}
+
+/** G6-28: tài khoản demo khác tài khoản đang đăng nhập; rỗng khi đăng nhập nhanh đã tắt. `reload` đọc lại danh sách. */
+function useSwitchableAccounts(current: string): { others: User[]; reload: () => void } {
+  const [accounts, setAccounts] = useState<User[]>([]);
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    fetchDemoLogin()
+      .then((info) => !cancelled && setAccounts(info.enabled ? info.accounts : []))
+      .catch(() => !cancelled && setAccounts([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [version]);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  return { others: accounts.filter((a) => a.username !== current), reload };
+}
+
 /** Nút Tài khoản ở đáy sidebar: avatar + tên (dòng trên) + vai trò (dòng dưới); mở menu Phiên bản / Trợ giúp / Cài đặt / Đăng xuất. Thu gọn: chỉ còn avatar. */
 function AccountMenu({ active, onNavigate, onOpenVersion }: { active: boolean; onNavigate: () => void; onOpenVersion: () => void }) {
-  const { user, logout } = useAuth();
+  const { user, logout, switchAccount } = useAuth();
+  const router = useRouter();
+  const { others, reload } = useSwitchableAccounts(user?.username ?? "");
   if (!user) return null;
-  const initials = user.username.replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase() || "?";
+
+  // Chuyển xong: tải lại trang (WebSocket, dữ liệu, thông báo theo tài khoản mới); trang chỉ dành cho vai trò khác → Tổng quan.
+  const switchTo = async (username: string) => {
+    try {
+      const next = await switchAccount(username);
+      const target = pathAfterSwitch(window.location.pathname, window.location.search, next.role);
+      if (USE_MOCKS) router.replace(target);
+      else window.location.assign(target);
+    } catch (e) {
+      reload(); // đăng nhập nhanh vừa tắt / tài khoản bị khoá: danh sách cập nhật, phiên cũ giữ nguyên
+      window.alert(`Không chuyển được tài khoản: ${e instanceof ApiError ? e.message : String(e)}`);
+    }
+  };
+  const initials = initialsOf(user.username);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -76,6 +118,38 @@ function AccountMenu({ active, onNavigate, onOpenVersion }: { active: boolean; o
         <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground group-data-[collapsible=icon]:hidden" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-60">
+        {others.length ? (
+          <>
+            {/* G6-28 Chuyển tài khoản: bấm là đăng nhập luôn sang tài khoản demo đó, không hỏi lại. */}
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>
+                <ArrowLeftRightIcon />
+                Chuyển tài khoản
+              </DropdownMenuSubTrigger>
+              <DropdownMenuSubContent className="w-60">
+                {others.map((a) => (
+                  <DropdownMenuItem
+                    key={a.username}
+                    className="gap-2.5 py-1.5"
+                    onClick={() => {
+                      onNavigate();
+                      void switchTo(a.username);
+                    }}
+                  >
+                    <Avatar className="size-7 shrink-0">
+                      <AvatarFallback className="bg-primary/10 text-[11px] font-semibold text-primary">{initialsOf(a.username)}</AvatarFallback>
+                    </Avatar>
+                    <span className="flex min-w-0 flex-col leading-tight">
+                      <span className="truncate font-medium">{accountName(a)}</span>
+                      <span className="truncate text-xs text-muted-foreground">{ACCOUNT_ROLE_LABEL[a.role]}</span>
+                    </span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <DropdownMenuItem
           onClick={() => {
             onNavigate();
