@@ -1,0 +1,72 @@
+{
+ "at": "2026-12-09T08:20:40+00:00",
+ "minutes": 30,
+ "signals": {
+  "request_rate": {
+   "productcatalogservice": 14.83333333333333,
+   "emailservice": 0.1111111111111111,
+   "checkoutservice": 0.1111111111111111,
+   "recommendationservice": 1.911111111111111,
+   "currencyservice": 9.144444444444442,
+   "frontend": 1.633333333333333,
+   "cartservice": 2.5111111111111106,
+   "adservice": 1.4777777777777776,
+   "paymentservice": 0.17777777777777776,
+   "shippingservice": 0.7444444444444444
+  },
+  "error_ratio": {
+   "productcatalogservice": 0.0,
+   "emailservice": 0.0,
+   "checkoutservice": 0.0,
+   "recommendationservice": 0.0,
+   "currencyservice": 0.0,
+   "frontend": 0.0,
+   "adservice": 0.0,
+   "cartservice": 0.0,
+   "paymentservice": 0.0,
+   "shippingservice": 0.0
+  },
+  "latency_p99_s": {
+   "productcatalogservice": 0.00495,
+   "frontend": 0.02649999999999987,
+   "emailservice": 0.00495,
+   "checkoutservice": 0.009935357142857143,
+   "recommendationservice": 0.00495,
+   "currencyservice": 0.00495,
+   "cartservice": 0.00495,
+   "adservice": 0.00495,
+   "shippingservice": 0.00495,
+   "paymentservice": 0.00495
+  },
+  "cpu_cores": {
+   "redis-cart": 0.0015410663423175964,
+   "cartservice": 0.002361357948274723,
+   "frontend": 0.006198228607345788,
+   "paymentservice": 0.0004460989741894926,
+   "currencyservice": 0.005000933273718023,
+   "adservice": 0.0008189338506217345,
+   "checkoutservice": 0.0004846163615224412,
+   "productcatalogservice": 0.003150960944380203,
+   "emailservice": 0.001734422472802744,
+   "shippingservice": 0.0004094253122497491,
+   "recommendationservice": 0.005631375088069877,
+   "loadgenerator": 0.002386358500165859
+  },
+  "memory_bytes": {
+   "redis-cart": 12939264.0,
+   "cartservice": 73924608.0,
+   "frontend": 37234688.0,
+   "paymentservice": 73883648.0,
+   "currencyservice": 77441024.0,
+   "adservice": 120958976.0,
+   "checkoutservice": 21405696.0,
+   "productcatalogservice": 28958720.0,
+   "emailservice": 44183552.0,
+   "shippingservice": 19345408.0,
+   "recommendationservice": 41357312.0,
+   "loadgenerator": 96153600.0
+  }
+ },
+ "suspect": false,
+ "incidents_in_window": []
+}

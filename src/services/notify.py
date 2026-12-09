@@ -49,8 +49,6 @@ SEVERITY_RANK = {"info": 0, "warning": 1, "error": 2, "critical": 3}
 AUDIT_ACTION = "notification.send"
 AUDIT_ACTOR = "system"
 MAX_FIELD_CHARS = 200
-MAX_MESSAGE_CHARS = 300
-MAX_SERVICES = 8
 
 TITLES: dict[str, str] = {
     "opened": "Incident mới",
@@ -72,13 +70,26 @@ EMOJI: dict[str, str] = {
     "resolved": ":white_check_mark:",
     "failed": ":x:",
 }
+# Câu hướng dẫn ngắn ở chân card (context): ai làm gì, ở đâu.
 HINTS: dict[str, str] = {
-    "diagnosed": "SRE xem đề xuất trên dashboard rồi gửi duyệt.",
-    "uncertain": "SRE xử lý tiếp trên dashboard.",
-    "no_action": "Agent đã xác định nguyên nhân nhưng không đề xuất thao tác tự động; SRE xử lý trên dashboard.",
-    "approval_requested": "Team Lead duyệt hoặc từ chối trên dashboard (đề xuất hết hạn sau 15 phút).",
-    "failed": "SRE kiểm tra kết quả khắc phục trên dashboard.",
+    "diagnosed": "SRE xem đề xuất rồi gửi duyệt trên dashboard",
+    "uncertain": "SRE xử lý tiếp trên dashboard",
+    "no_action": "SRE xử lý trên dashboard",
+    "approval_requested": "Team Lead duyệt trên dashboard, hết hạn sau 15 phút",
+    "failed": "SRE kiểm tra kết quả trên dashboard",
 }
+# Màu dải bên trái card (attachment `color`): đỏ = cần chú ý ngay, vàng = cần người, xanh dương = đã có đề xuất.
+RED, AMBER, BLUE, PURPLE, GREEN = "#E01E5A", "#ECB22E", "#1D9BD1", "#8B5CF6", "#2EB67D"
+COLORS: dict[str, str] = {
+    "diagnosed": BLUE,
+    "uncertain": AMBER,
+    "no_action": AMBER,
+    "approval_requested": PURPLE,
+    "resolved": GREEN,
+    "failed": RED,
+}
+CARD_SERVICES = 3  # số service hiện trên card, còn lại ghi "+N"
+CARD_DETAIL_CHARS = 160
 
 
 @dataclass(frozen=True)
@@ -194,53 +205,75 @@ def _retry_after(response: httpx.Response) -> float:
         return 1.0
 
 
+def _card_color(notice: IncidentNotice) -> str:
+    if notice.kind in COLORS:
+        return COLORS[notice.kind]
+    return RED if SEVERITY_RANK.get(notice.severity, 0) >= SEVERITY_RANK["error"] else AMBER  # opened / escalated
+
+
+def _card_detail(notice: IncidentNotice) -> str | None:
+    """Một dòng chi tiết: alert đầu tiên khi mở / nâng mức (message lúc đó chỉ lặp lại tiêu đề), còn lại là message."""
+    if notice.kind in ("opened", "escalated"):
+        return notice.first_alert
+    return notice.message
+
+
 def format_slack(notice: IncidentNotice, *, env: str, dashboard_url: str = "") -> dict:
-    """Payload Slack: `text` (dòng xem trước trên thông báo) + blocks section / context. Không có nút."""
+    """Payload Slack dạng card: dòng tiêu đề (blocks) + attachment có dải màu theo sự kiện. Không có nút.
+
+    ```
+    :rotating_light: Incident mới · inc-1            ← link sang dashboard khi có DASHBOARD_URL
+    ┃ cartservice · critical · 3 alert
+    ┃ Nguyên nhân: cartservice (high)               ← khi đã chẩn đoán
+    ┃ HighErrorRate                                   ← alert đầu tiên / lý do, một dòng
+    ┃ testing · 2 Dec 03:04 · SRE xử lý trên dashboard
+    ```
+    """
     title = TITLES[notice.kind]
     env_label = slack_escape(env, 20)
     incident_id = slack_escape(notice.incident_id, 64)
+    link = incident_link(dashboard_url, notice.incident_id)
+    ref = f"<{link}|{incident_id}>" if link else f"`{incident_id}`"
+
     severity = slack_escape(notice.severity, 16)
     if notice.kind == "escalated" and notice.previous_severity:
-        severity = f"{slack_escape(notice.previous_severity, 16)} → {severity}"
-    services = ", ".join(slack_escape(s, 60) for s in notice.services[:MAX_SERVICES])
-    if len(notice.services) > MAX_SERVICES:
-        services += f" (+{len(notice.services) - MAX_SERVICES})"
+        severity = f"{slack_escape(notice.previous_severity, 16)} → *{severity}*"
+    services = ", ".join(f"*{slack_escape(s, 60)}*" for s in notice.services[:CARD_SERVICES])
+    if len(notice.services) > CARD_SERVICES:
+        services += f" +{len(notice.services) - CARD_SERVICES}"
+    facts = [services or "—", severity]
+    if notice.alert_count:
+        facts.append(f"{notice.alert_count} alert")
 
-    fields = [
-        f"*Incident:*\n`{incident_id}`",
-        f"*Severity:*\n{severity}",
-        f"*Trạng thái:*\n{slack_escape(notice.status, 32)}",
-        f"*Service:*\n{services or '—'}",
-    ]
+    lines = [" · ".join(facts)]
     if notice.root_cause:
-        verdict = slack_escape(notice.root_cause, 60)
+        verdict = f"Nguyên nhân: *{slack_escape(notice.root_cause, 60)}*"
         if notice.confidence:
             verdict += f" ({slack_escape(notice.confidence, 16)})"
-        fields.append(f"*Root cause:*\n{verdict}")
-    if notice.alert_count:
-        fields.append(f"*Alert:*\n{notice.alert_count}")
+        lines.append(verdict)
+    if detail := _card_detail(notice):
+        lines.append(f"_{slack_escape(detail, CARD_DETAIL_CHARS)}_")
 
-    lines = [f"{EMOJI[notice.kind]} *[{env_label}] {title}*"]
-    if notice.first_alert:
-        lines.append(f"Alert đầu tiên: {slack_escape(notice.first_alert, 120)}")
-    if notice.message:
-        lines.append(slack_escape(notice.message, MAX_MESSAGE_CHARS))
+    ts = int(notice.at.timestamp())
+    utc = notice.at.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    footer = [env_label, f"<!date^{ts}^{{date_short}} {{time}}|{utc}>"]  # Slack hiện theo giờ người xem
     if notice.kind in HINTS:
-        lines.append(f"_{HINTS[notice.kind]}_")
+        footer.append(HINTS[notice.kind])
 
-    link = incident_link(dashboard_url, notice.incident_id)
-    blocks: list[dict] = [
-        {"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}},
-        {"type": "section", "fields": [{"type": "mrkdwn", "text": f} for f in fields]},
-    ]
-    context = [f"{env_label} · {notice.at.astimezone(UTC).strftime('%Y-%m-%d %H:%M:%S UTC')}"]
-    if link:
-        context.append(f"<{link}|Mở trên dashboard>")
-    context.append("Duyệt / thực thi chỉ trên dashboard")
-    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": " · ".join(context)}]})
+    text = f"[{env_label}] {title}: {incident_id} ({slack_escape(notice.severity, 16)})"
     return {
-        "text": f"[{env_label}] {title}: {incident_id} ({slack_escape(notice.severity, 16)})",
-        "blocks": blocks,
+        "text": text,  # dòng xem trước trên thông báo đẩy
+        "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f"{EMOJI[notice.kind]} *{title}* · {ref}"}}],
+        "attachments": [
+            {
+                "color": _card_color(notice),
+                "fallback": text,
+                "blocks": [
+                    {"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(lines)}},
+                    {"type": "context", "elements": [{"type": "mrkdwn", "text": " · ".join(footer)}]},
+                ],
+            }
+        ],
         "unfurl_links": False,
         "unfurl_media": False,
     }

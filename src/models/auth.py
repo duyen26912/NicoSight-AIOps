@@ -36,6 +36,12 @@ class DemoLoginRequest(BaseModel):
     turnstile_token: str | None = Field(default=None, max_length=2048)  # G5-25, như LoginRequest
 
 
+class SwitchAccountRequest(BaseModel):
+    """POST /auth/switch (G6-28): đang đăng nhập, chuyển sang tài khoản demo khác; chỉ khi demo-login đang bật."""
+
+    username: str = Field(..., min_length=1, max_length=64)
+
+
 class DemoLoginInfo(BaseModel):
     """GET /auth/demo-login: trang login đọc lúc chạy để biết có hiện nút đăng nhập nhanh không.
 

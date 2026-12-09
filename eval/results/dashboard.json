@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "generated_by": "eval/bench/export_dashboard.py",
-  "generated_at": "20261205T153754",
+  "generated_at": "20261208T192554",
   "target_service_fault_ac1": 0.7,
   "splits": [
     "train",
@@ -1324,6 +1324,2040 @@
             ],
             "avg5": 0.6733333333333332
           }
+        }
+      },
+      "agent": null,
+      "vs": {},
+      "vs_missing": [],
+      "paired": {}
+    },
+    {
+      "split": "test",
+      "split_kind": "report",
+      "method": "agent",
+      "role": "agent",
+      "n": 60,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T131138",
+      "predictions": "test-agent-20261208T131138.jsonl",
+      "model": "gpt-6-luna",
+      "cost_usd_total": 0.224531,
+      "service": {
+        "ac1": 0.9666666666666667,
+        "ac1_ci95": [
+          0.9166666666666666,
+          1.0
+        ],
+        "ac3": 0.9666666666666667,
+        "ac3_ci95": [
+          0.9166666666666666,
+          1.0
+        ],
+        "avg5": 0.9766666666666666
+      },
+      "service_fault": {
+        "ac1": 0.7666666666666667,
+        "ac1_ci95": [
+          0.65,
+          0.8666666666666667
+        ],
+        "ac3": 0.7666666666666667,
+        "ac3_ci95": [
+          0.65,
+          0.8666666666666667
+        ],
+        "avg5": 0.7666666666666667
+      },
+      "avg5_by_fault": {
+        "cpu": 0.86,
+        "delay": 1.0,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "by_dataset": {
+        "re2-ob": {
+          "n": 60,
+          "errors": 0,
+          "service": {
+            "ac1": 0.9666666666666667,
+            "ac1_ci95": [
+              0.9166666666666666,
+              1.0
+            ],
+            "ac3": 0.9666666666666667,
+            "ac3_ci95": [
+              0.9166666666666666,
+              1.0
+            ],
+            "avg5": 0.9766666666666666
+          },
+          "service_fault": {
+            "ac1": 0.7666666666666667,
+            "ac1_ci95": [
+              0.65,
+              0.8666666666666667
+            ],
+            "ac3": 0.7666666666666667,
+            "ac3_ci95": [
+              0.65,
+              0.8666666666666667
+            ],
+            "avg5": 0.7666666666666667
+          }
+        }
+      },
+      "agent": {
+        "n": 60,
+        "valid_outputs": 60,
+        "grounding_mean": 1.0,
+        "path_valid_rate": 1.0,
+        "uncertain_rate": 0.0,
+        "uncertain_reasons": {
+          "none": 60
+        },
+        "cost_usd_p50": 0.003646,
+        "cost_usd_p90": 0.004913,
+        "elapsed_s_p50": 44.984,
+        "elapsed_s_p90": 61.022
+      },
+      "vs": {
+        "baro": {
+          "p": 3.0517578125e-05,
+          "p_holm": 6.103515625e-05,
+          "agent_only": 16,
+          "baseline_only": 0,
+          "baseline_git": "21ebf7b"
+        },
+        "baro-rcaeval": {
+          "p": 3.552713678800501e-15,
+          "p_holm": 1.4210854715202004e-14,
+          "agent_only": 49,
+          "baseline_only": 0,
+          "baseline_git": "21ebf7b"
+        },
+        "mmbaro": {
+          "p": 1.4210854715202004e-14,
+          "p_holm": 4.263256414560601e-14,
+          "agent_only": 47,
+          "baseline_only": 0,
+          "baseline_git": "21ebf7b"
+        },
+        "reference-agent": {
+          "p": 1.0,
+          "p_holm": 1.0,
+          "agent_only": 1,
+          "baseline_only": 2,
+          "baseline_git": "21ebf7b"
+        }
+      },
+      "vs_missing": [],
+      "paired": {
+        "baro": {
+          "baseline_predictions": "test-baro-20261208T124819.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 3.0517578125e-05,
+            "p_holm": 6.103515625e-05,
+            "n": 60,
+            "agent_correct": 58,
+            "baseline_correct": 42,
+            "agent_only": 16,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 3.032386302947998e-06,
+            "p_holm": 6.064772605895996e-06,
+            "n": 60,
+            "agent_correct": 46,
+            "baseline_correct": 22,
+            "agent_only": 26,
+            "baseline_only": 2
+          }
+        },
+        "baro-rcaeval": {
+          "baseline_predictions": "test-baro-rcaeval-20261208T125019.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 3.552713678800501e-15,
+            "p_holm": 1.4210854715202004e-14,
+            "n": 60,
+            "agent_correct": 58,
+            "baseline_correct": 9,
+            "agent_only": 49,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 1.000444171950221e-11,
+            "p_holm": 4.001776687800884e-11,
+            "n": 60,
+            "agent_correct": 46,
+            "baseline_correct": 5,
+            "agent_only": 42,
+            "baseline_only": 1
+          }
+        },
+        "mmbaro": {
+          "baseline_predictions": "test-mmbaro-20261208T125024.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 1.4210854715202004e-14,
+            "p_holm": 4.263256414560601e-14,
+            "n": 60,
+            "agent_correct": 58,
+            "baseline_correct": 11,
+            "agent_only": 47,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 2.1532287064474076e-10,
+            "p_holm": 6.459686119342223e-10,
+            "n": 60,
+            "agent_correct": 46,
+            "baseline_correct": 7,
+            "agent_only": 41,
+            "baseline_only": 2
+          }
+        },
+        "reference-agent": {
+          "baseline_predictions": "test-reference-agent-20261208T125034.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 1.0,
+            "p_holm": 1.0,
+            "n": 60,
+            "agent_correct": 58,
+            "baseline_correct": 59,
+            "agent_only": 1,
+            "baseline_only": 2
+          },
+          "service_fault": {
+            "p": 0.0191572904586792,
+            "p_holm": 0.0191572904586792,
+            "n": 60,
+            "agent_correct": 46,
+            "baseline_correct": 33,
+            "agent_only": 20,
+            "baseline_only": 7
+          }
+        }
+      }
+    },
+    {
+      "split": "test",
+      "split_kind": "report",
+      "method": "agent-norag",
+      "role": "agent",
+      "n": 60,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T141941",
+      "predictions": "test-agent-norag-20261208T141941.jsonl",
+      "model": "gpt-6-luna",
+      "cost_usd_total": 0.197634,
+      "service": {
+        "ac1": 0.9833333333333333,
+        "ac1_ci95": [
+          0.95,
+          1.0
+        ],
+        "ac3": 0.9833333333333333,
+        "ac3_ci95": [
+          0.95,
+          1.0
+        ],
+        "avg5": 0.9866666666666667
+      },
+      "service_fault": {
+        "ac1": 0.7833333333333333,
+        "ac1_ci95": [
+          0.6833333333333333,
+          0.8833333333333333
+        ],
+        "ac3": 0.7833333333333333,
+        "ac3_ci95": [
+          0.6833333333333333,
+          0.8833333333333333
+        ],
+        "avg5": 0.7833333333333333
+      },
+      "avg5_by_fault": {
+        "cpu": 0.9199999999999999,
+        "delay": 1.0,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "by_dataset": {
+        "re2-ob": {
+          "n": 60,
+          "errors": 0,
+          "service": {
+            "ac1": 0.9833333333333333,
+            "ac1_ci95": [
+              0.95,
+              1.0
+            ],
+            "ac3": 0.9833333333333333,
+            "ac3_ci95": [
+              0.95,
+              1.0
+            ],
+            "avg5": 0.9866666666666667
+          },
+          "service_fault": {
+            "ac1": 0.7833333333333333,
+            "ac1_ci95": [
+              0.6833333333333333,
+              0.8833333333333333
+            ],
+            "ac3": 0.7833333333333333,
+            "ac3_ci95": [
+              0.6833333333333333,
+              0.8833333333333333
+            ],
+            "avg5": 0.7833333333333333
+          }
+        }
+      },
+      "agent": {
+        "n": 60,
+        "valid_outputs": 60,
+        "grounding_mean": 1.0,
+        "path_valid_rate": 1.0,
+        "uncertain_rate": 0.0,
+        "uncertain_reasons": {
+          "none": 60
+        },
+        "cost_usd_p50": 0.003012,
+        "cost_usd_p90": 0.004366,
+        "elapsed_s_p50": 42.167,
+        "elapsed_s_p90": 61.057
+      },
+      "vs": {
+        "baro": {
+          "p": 1.52587890625e-05,
+          "p_holm": 3.0517578125e-05,
+          "agent_only": 17,
+          "baseline_only": 0,
+          "baseline_git": "21ebf7b"
+        },
+        "baro-rcaeval": {
+          "p": 1.7763568394002505e-15,
+          "p_holm": 7.105427357601002e-15,
+          "agent_only": 50,
+          "baseline_only": 0,
+          "baseline_git": "21ebf7b"
+        },
+        "mmbaro": {
+          "p": 7.105427357601002e-15,
+          "p_holm": 2.1316282072803006e-14,
+          "agent_only": 48,
+          "baseline_only": 0,
+          "baseline_git": "21ebf7b"
+        },
+        "reference-agent": {
+          "p": 1.0,
+          "p_holm": 1.0,
+          "agent_only": 1,
+          "baseline_only": 1,
+          "baseline_git": "21ebf7b"
+        }
+      },
+      "vs_missing": [],
+      "paired": {
+        "baro": {
+          "baseline_predictions": "test-baro-20261208T124819.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 1.52587890625e-05,
+            "p_holm": 3.0517578125e-05,
+            "n": 60,
+            "agent_correct": 59,
+            "baseline_correct": 42,
+            "agent_only": 17,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 1.6242265701293945e-06,
+            "p_holm": 3.248453140258789e-06,
+            "n": 60,
+            "agent_correct": 47,
+            "baseline_correct": 22,
+            "agent_only": 27,
+            "baseline_only": 2
+          }
+        },
+        "baro-rcaeval": {
+          "baseline_predictions": "test-baro-rcaeval-20261208T125019.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 1.7763568394002505e-15,
+            "p_holm": 7.105427357601002e-15,
+            "n": 60,
+            "agent_correct": 59,
+            "baseline_correct": 9,
+            "agent_only": 50,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 5.115907697472721e-12,
+            "p_holm": 2.0463630789890885e-11,
+            "n": 60,
+            "agent_correct": 47,
+            "baseline_correct": 5,
+            "agent_only": 43,
+            "baseline_only": 1
+          }
+        },
+        "mmbaro": {
+          "baseline_predictions": "test-mmbaro-20261208T125024.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 7.105427357601002e-15,
+            "p_holm": 2.1316282072803006e-14,
+            "n": 60,
+            "agent_correct": 59,
+            "baseline_correct": 11,
+            "agent_only": 48,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 1.1266365618212149e-10,
+            "p_holm": 3.3799096854636446e-10,
+            "n": 60,
+            "agent_correct": 47,
+            "baseline_correct": 7,
+            "agent_only": 42,
+            "baseline_only": 2
+          }
+        },
+        "reference-agent": {
+          "baseline_predictions": "test-reference-agent-20261208T125034.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 1.0,
+            "p_holm": 1.0,
+            "n": 60,
+            "agent_correct": 59,
+            "baseline_correct": 59,
+            "agent_only": 1,
+            "baseline_only": 1
+          },
+          "service_fault": {
+            "p": 0.012540951371192932,
+            "p_holm": 0.012540951371192932,
+            "n": 60,
+            "agent_correct": 47,
+            "baseline_correct": 33,
+            "agent_only": 21,
+            "baseline_only": 7
+          }
+        }
+      }
+    },
+    {
+      "split": "test",
+      "split_kind": "report",
+      "method": "agent-single",
+      "role": "agent",
+      "n": 60,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T135824",
+      "predictions": "test-agent-single-20261208T135824.jsonl",
+      "model": "gpt-6-luna",
+      "cost_usd_total": 0.095985,
+      "service": {
+        "ac1": 0.95,
+        "ac1_ci95": [
+          0.8833333333333333,
+          1.0
+        ],
+        "ac3": 1.0,
+        "ac3_ci95": [
+          1.0,
+          1.0
+        ],
+        "avg5": 0.9866666666666667
+      },
+      "service_fault": {
+        "ac1": 0.6333333333333333,
+        "ac1_ci95": [
+          0.5166666666666667,
+          0.75
+        ],
+        "ac3": 0.6333333333333333,
+        "ac3_ci95": [
+          0.5166666666666667,
+          0.75
+        ],
+        "avg5": 0.6333333333333333
+      },
+      "avg5_by_fault": {
+        "cpu": 0.96,
+        "delay": 1.0,
+        "disk": 1.0,
+        "loss": 0.96,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "by_dataset": {
+        "re2-ob": {
+          "n": 60,
+          "errors": 0,
+          "service": {
+            "ac1": 0.95,
+            "ac1_ci95": [
+              0.8833333333333333,
+              1.0
+            ],
+            "ac3": 1.0,
+            "ac3_ci95": [
+              1.0,
+              1.0
+            ],
+            "avg5": 0.9866666666666667
+          },
+          "service_fault": {
+            "ac1": 0.6333333333333333,
+            "ac1_ci95": [
+              0.5166666666666667,
+              0.75
+            ],
+            "ac3": 0.6333333333333333,
+            "ac3_ci95": [
+              0.5166666666666667,
+              0.75
+            ],
+            "avg5": 0.6333333333333333
+          }
+        }
+      },
+      "agent": {
+        "n": 60,
+        "valid_outputs": 60,
+        "grounding_mean": 1.0,
+        "path_valid_rate": 0.8833333333333333,
+        "uncertain_rate": 0.13333333333333333,
+        "uncertain_reasons": {
+          "none": 52,
+          "insufficient_sources": 7,
+          "path_invalid": 1
+        },
+        "cost_usd_p50": 0.001556,
+        "cost_usd_p90": 0.001939,
+        "elapsed_s_p50": 19.918,
+        "elapsed_s_p90": 25.562
+      },
+      "vs": {
+        "baro": {
+          "p": 0.000274658203125,
+          "p_holm": 0.00054931640625,
+          "agent_only": 16,
+          "baseline_only": 1,
+          "baseline_git": "21ebf7b"
+        },
+        "baro-rcaeval": {
+          "p": 9.059419880941277e-14,
+          "p_holm": 3.623767952376511e-13,
+          "agent_only": 49,
+          "baseline_only": 1,
+          "baseline_git": "21ebf7b"
+        },
+        "mmbaro": {
+          "p": 3.481659405224491e-13,
+          "p_holm": 1.0444978215673473e-12,
+          "agent_only": 47,
+          "baseline_only": 1,
+          "baseline_git": "21ebf7b"
+        },
+        "reference-agent": {
+          "p": 0.625,
+          "p_holm": 0.625,
+          "agent_only": 1,
+          "baseline_only": 3,
+          "baseline_git": "21ebf7b"
+        }
+      },
+      "vs_missing": [],
+      "paired": {
+        "baro": {
+          "baseline_predictions": "test-baro-20261208T124819.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 0.000274658203125,
+            "p_holm": 0.00054931640625,
+            "n": 60,
+            "agent_correct": 57,
+            "baseline_correct": 42,
+            "agent_only": 16,
+            "baseline_only": 1
+          },
+          "service_fault": {
+            "p": 0.0037191659212112427,
+            "p_holm": 0.007438331842422485,
+            "n": 60,
+            "agent_correct": 38,
+            "baseline_correct": 22,
+            "agent_only": 22,
+            "baseline_only": 6
+          }
+        },
+        "baro-rcaeval": {
+          "baseline_predictions": "test-baro-rcaeval-20261208T125019.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 9.059419880941277e-14,
+            "p_holm": 3.623767952376511e-13,
+            "n": 60,
+            "agent_correct": 57,
+            "baseline_correct": 9,
+            "agent_only": 49,
+            "baseline_only": 1
+          },
+          "service_fault": {
+            "p": 2.0954757928848267e-09,
+            "p_holm": 8.381903171539307e-09,
+            "n": 60,
+            "agent_correct": 38,
+            "baseline_correct": 5,
+            "agent_only": 34,
+            "baseline_only": 1
+          }
+        },
+        "mmbaro": {
+          "baseline_predictions": "test-mmbaro-20261208T125024.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 3.481659405224491e-13,
+            "p_holm": 1.0444978215673473e-12,
+            "n": 60,
+            "agent_correct": 57,
+            "baseline_correct": 11,
+            "agent_only": 47,
+            "baseline_only": 1
+          },
+          "service_fault": {
+            "p": 3.6729034036397934e-08,
+            "p_holm": 1.101871021091938e-07,
+            "n": 60,
+            "agent_correct": 38,
+            "baseline_correct": 7,
+            "agent_only": 33,
+            "baseline_only": 2
+          }
+        },
+        "reference-agent": {
+          "baseline_predictions": "test-reference-agent-20261208T125034.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 0.625,
+            "p_holm": 0.625,
+            "n": 60,
+            "agent_correct": 57,
+            "baseline_correct": 59,
+            "agent_only": 1,
+            "baseline_only": 3
+          },
+          "service_fault": {
+            "p": 0.42435622215270996,
+            "p_holm": 0.42435622215270996,
+            "n": 60,
+            "agent_correct": 38,
+            "baseline_correct": 33,
+            "agent_only": 15,
+            "baseline_only": 10
+          }
+        }
+      }
+    },
+    {
+      "split": "test",
+      "split_kind": "report",
+      "method": "baro",
+      "role": "baseline",
+      "n": 60,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T124819",
+      "predictions": "test-baro-20261208T124819.jsonl",
+      "model": null,
+      "cost_usd_total": 0.0,
+      "service": {
+        "ac1": 0.7,
+        "ac1_ci95": [
+          0.5833333333333334,
+          0.8166666666666667
+        ],
+        "ac3": 0.95,
+        "ac3_ci95": [
+          0.8833333333333333,
+          1.0
+        ],
+        "avg5": 0.9
+      },
+      "service_fault": {
+        "ac1": 0.36666666666666664,
+        "ac1_ci95": [
+          0.25,
+          0.48333333333333334
+        ],
+        "ac3": 0.55,
+        "ac3_ci95": [
+          0.4166666666666667,
+          0.6666666666666666
+        ],
+        "avg5": 0.5133333333333334
+      },
+      "avg5_by_fault": {
+        "cpu": 0.8,
+        "delay": 0.86,
+        "disk": 1.0,
+        "loss": 0.8800000000000001,
+        "mem": 0.96,
+        "socket": 0.9
+      },
+      "by_dataset": {
+        "re2-ob": {
+          "n": 60,
+          "errors": 0,
+          "service": {
+            "ac1": 0.7,
+            "ac1_ci95": [
+              0.5833333333333334,
+              0.8166666666666667
+            ],
+            "ac3": 0.95,
+            "ac3_ci95": [
+              0.8833333333333333,
+              1.0
+            ],
+            "avg5": 0.9
+          },
+          "service_fault": {
+            "ac1": 0.36666666666666664,
+            "ac1_ci95": [
+              0.25,
+              0.48333333333333334
+            ],
+            "ac3": 0.55,
+            "ac3_ci95": [
+              0.4166666666666667,
+              0.6666666666666666
+            ],
+            "avg5": 0.5133333333333334
+          }
+        }
+      },
+      "agent": null,
+      "vs": {},
+      "vs_missing": [],
+      "paired": {}
+    },
+    {
+      "split": "test",
+      "split_kind": "report",
+      "method": "baro-rcaeval",
+      "role": "baseline",
+      "n": 60,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T125019",
+      "predictions": "test-baro-rcaeval-20261208T125019.jsonl",
+      "model": null,
+      "cost_usd_total": 0.0,
+      "service": {
+        "ac1": 0.15,
+        "ac1_ci95": [
+          0.06666666666666667,
+          0.25
+        ],
+        "ac3": 0.8833333333333333,
+        "ac3_ci95": [
+          0.8,
+          0.95
+        ],
+        "avg5": 0.7333333333333333
+      },
+      "service_fault": {
+        "ac1": 0.08333333333333333,
+        "ac1_ci95": [
+          0.016666666666666666,
+          0.16666666666666666
+        ],
+        "ac3": 0.43333333333333335,
+        "ac3_ci95": [
+          0.31666666666666665,
+          0.5666666666666667
+        ],
+        "avg5": 0.39
+      },
+      "avg5_by_fault": {
+        "cpu": 0.64,
+        "delay": 0.6799999999999999,
+        "disk": 0.82,
+        "loss": 0.76,
+        "mem": 0.86,
+        "socket": 0.64
+      },
+      "by_dataset": {
+        "re2-ob": {
+          "n": 60,
+          "errors": 0,
+          "service": {
+            "ac1": 0.15,
+            "ac1_ci95": [
+              0.06666666666666667,
+              0.25
+            ],
+            "ac3": 0.8833333333333333,
+            "ac3_ci95": [
+              0.8,
+              0.95
+            ],
+            "avg5": 0.7333333333333333
+          },
+          "service_fault": {
+            "ac1": 0.08333333333333333,
+            "ac1_ci95": [
+              0.016666666666666666,
+              0.16666666666666666
+            ],
+            "ac3": 0.43333333333333335,
+            "ac3_ci95": [
+              0.31666666666666665,
+              0.5666666666666667
+            ],
+            "avg5": 0.39
+          }
+        }
+      },
+      "agent": null,
+      "vs": {},
+      "vs_missing": [],
+      "paired": {}
+    },
+    {
+      "split": "test",
+      "split_kind": "report",
+      "method": "mmbaro",
+      "role": "baseline",
+      "n": 60,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T125024",
+      "predictions": "test-mmbaro-20261208T125024.jsonl",
+      "model": null,
+      "cost_usd_total": 0.0,
+      "service": {
+        "ac1": 0.18333333333333332,
+        "ac1_ci95": [
+          0.1,
+          0.2833333333333333
+        ],
+        "ac3": 0.8833333333333333,
+        "ac3_ci95": [
+          0.8,
+          0.9666666666666667
+        ],
+        "avg5": 0.7633333333333333
+      },
+      "service_fault": {
+        "ac1": 0.11666666666666667,
+        "ac1_ci95": [
+          0.05,
+          0.2
+        ],
+        "ac3": 0.4666666666666667,
+        "ac3_ci95": [
+          0.3333333333333333,
+          0.6
+        ],
+        "avg5": 0.41
+      },
+      "avg5_by_fault": {
+        "cpu": 0.6599999999999999,
+        "delay": 0.7,
+        "disk": 0.8,
+        "loss": 0.78,
+        "mem": 0.9,
+        "socket": 0.74
+      },
+      "by_dataset": {
+        "re2-ob": {
+          "n": 60,
+          "errors": 0,
+          "service": {
+            "ac1": 0.18333333333333332,
+            "ac1_ci95": [
+              0.1,
+              0.2833333333333333
+            ],
+            "ac3": 0.8833333333333333,
+            "ac3_ci95": [
+              0.8,
+              0.9666666666666667
+            ],
+            "avg5": 0.7633333333333333
+          },
+          "service_fault": {
+            "ac1": 0.11666666666666667,
+            "ac1_ci95": [
+              0.05,
+              0.2
+            ],
+            "ac3": 0.4666666666666667,
+            "ac3_ci95": [
+              0.3333333333333333,
+              0.6
+            ],
+            "avg5": 0.41
+          }
+        }
+      },
+      "agent": null,
+      "vs": {},
+      "vs_missing": [],
+      "paired": {}
+    },
+    {
+      "split": "test",
+      "split_kind": "report",
+      "method": "reference-agent",
+      "role": "baseline",
+      "n": 60,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T125034",
+      "predictions": "test-reference-agent-20261208T125034.jsonl",
+      "model": null,
+      "cost_usd_total": 0.147353,
+      "service": {
+        "ac1": 0.9833333333333333,
+        "ac1_ci95": [
+          0.95,
+          1.0
+        ],
+        "ac3": 1.0,
+        "ac3_ci95": [
+          1.0,
+          1.0
+        ],
+        "avg5": 0.9966666666666667
+      },
+      "service_fault": {
+        "ac1": 0.55,
+        "ac1_ci95": [
+          0.4166666666666667,
+          0.6833333333333333
+        ],
+        "ac3": 0.7666666666666667,
+        "ac3_ci95": [
+          0.65,
+          0.8666666666666667
+        ],
+        "avg5": 0.7233333333333334
+      },
+      "avg5_by_fault": {
+        "cpu": 1.0,
+        "delay": 0.9800000000000001,
+        "disk": 1.0,
+        "loss": 1.0,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "by_dataset": {
+        "re2-ob": {
+          "n": 60,
+          "errors": 0,
+          "service": {
+            "ac1": 0.9833333333333333,
+            "ac1_ci95": [
+              0.95,
+              1.0
+            ],
+            "ac3": 1.0,
+            "ac3_ci95": [
+              1.0,
+              1.0
+            ],
+            "avg5": 0.9966666666666667
+          },
+          "service_fault": {
+            "ac1": 0.55,
+            "ac1_ci95": [
+              0.4166666666666667,
+              0.6833333333333333
+            ],
+            "ac3": 0.7666666666666667,
+            "ac3_ci95": [
+              0.65,
+              0.8666666666666667
+            ],
+            "avg5": 0.7233333333333334
+          }
+        }
+      },
+      "agent": null,
+      "vs": {},
+      "vs_missing": [],
+      "paired": {}
+    },
+    {
+      "split": "generalization",
+      "split_kind": "report",
+      "method": "agent",
+      "role": "agent",
+      "n": 120,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T160239",
+      "predictions": "generalization-agent-20261208T160239.jsonl",
+      "model": "gpt-6-luna",
+      "cost_usd_total": 0.46489,
+      "service": {
+        "ac1": 0.8166666666666667,
+        "ac1_ci95": [
+          0.7416666666666667,
+          0.8833333333333333
+        ],
+        "ac3": 0.8833333333333333,
+        "ac3_ci95": [
+          0.825,
+          0.9416666666666667
+        ],
+        "avg5": 0.8666666666666666
+      },
+      "service_fault": {
+        "ac1": 0.4666666666666667,
+        "ac1_ci95": [
+          0.36666666666666664,
+          0.5666666666666667
+        ],
+        "ac3": 0.4666666666666667,
+        "ac3_ci95": [
+          0.36666666666666664,
+          0.5666666666666667
+        ],
+        "avg5": 0.4666666666666667
+      },
+      "avg5_by_fault": {
+        "cpu": 1.0,
+        "delay": 0.6399999999999999,
+        "disk": 0.9333333333333333,
+        "f1": 0.8666666666666666,
+        "f2": 1.0,
+        "f3": 0.9666666666666666,
+        "f4": 1.0,
+        "f5": 1.0,
+        "loss": 0.6533333333333333,
+        "mem": 0.9333333333333333,
+        "socket": 0.8666666666666668
+      },
+      "by_dataset": {
+        "re2-tt": {
+          "n": 90,
+          "errors": 0,
+          "service": {
+            "ac1": 0.8,
+            "ac1_ci95": [
+              0.7111111111111111,
+              0.8777777777777778
+            ],
+            "ac3": 0.8444444444444444,
+            "ac3_ci95": [
+              0.7666666666666667,
+              0.9111111111111111
+            ],
+            "avg5": 0.8377777777777778
+          },
+          "service_fault": {
+            "ac1": 0.4666666666666667,
+            "ac1_ci95": [
+              0.36666666666666664,
+              0.5666666666666667
+            ],
+            "ac3": 0.4666666666666667,
+            "ac3_ci95": [
+              0.36666666666666664,
+              0.5666666666666667
+            ],
+            "avg5": 0.4666666666666667
+          }
+        },
+        "re3-ob": {
+          "n": 30,
+          "errors": 0,
+          "service": {
+            "ac1": 0.8666666666666667,
+            "ac1_ci95": [
+              0.7333333333333333,
+              0.9666666666666667
+            ],
+            "ac3": 1.0,
+            "ac3_ci95": [
+              1.0,
+              1.0
+            ],
+            "avg5": 0.9533333333333334
+          },
+          "service_fault": null
+        }
+      },
+      "agent": {
+        "n": 120,
+        "valid_outputs": 117,
+        "grounding_mean": 1.0,
+        "path_valid_rate": 0.9401709401709402,
+        "uncertain_rate": 0.09166666666666666,
+        "uncertain_reasons": {
+          "none": 109,
+          "timeout": 3,
+          "insufficient_sources": 8
+        },
+        "cost_usd_p50": 0.004021,
+        "cost_usd_p90": 0.005525,
+        "elapsed_s_p50": 73.088,
+        "elapsed_s_p90": 129.416
+      },
+      "vs": {
+        "baro": {
+          "p": 1.941574737429619e-06,
+          "p_holm": 3.883149474859238e-06,
+          "agent_only": 32,
+          "baseline_only": 4,
+          "baseline_git": "21ebf7b"
+        },
+        "baro-rcaeval": {
+          "p": 3.243740565039843e-08,
+          "p_holm": 9.73122169511953e-08,
+          "agent_only": 44,
+          "baseline_only": 6,
+          "baseline_git": "21ebf7b"
+        },
+        "reference-agent": {
+          "p": 0.007197380065917969,
+          "p_holm": 0.007197380065917969,
+          "agent_only": 4,
+          "baseline_only": 17,
+          "baseline_git": "21ebf7b"
+        }
+      },
+      "vs_missing": [
+        "mmbaro"
+      ],
+      "paired": {
+        "baro": {
+          "baseline_predictions": "generalization-baro-20261208T150548.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 1.941574737429619e-06,
+            "p_holm": 3.883149474859238e-06,
+            "n": 120,
+            "agent_correct": 98,
+            "baseline_correct": 70,
+            "agent_only": 32,
+            "baseline_only": 4
+          },
+          "service_fault": {
+            "p": 0.012540951371192932,
+            "p_holm": 0.037622854113578796,
+            "n": 90,
+            "agent_correct": 42,
+            "baseline_correct": 28,
+            "agent_only": 21,
+            "baseline_only": 7
+          }
+        },
+        "baro-rcaeval": {
+          "baseline_predictions": "generalization-baro-rcaeval-20261208T151324.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 3.243740565039843e-08,
+            "p_holm": 9.73122169511953e-08,
+            "n": 120,
+            "agent_correct": 98,
+            "baseline_correct": 60,
+            "agent_only": 44,
+            "baseline_only": 6
+          },
+          "service_fault": {
+            "p": 0.34492845088243484,
+            "p_holm": 0.34492845088243484,
+            "n": 90,
+            "agent_correct": 42,
+            "baseline_correct": 36,
+            "agent_only": 17,
+            "baseline_only": 11
+          }
+        },
+        "reference-agent": {
+          "baseline_predictions": "generalization-reference-agent-20261208T151427.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 0.007197380065917969,
+            "p_holm": 0.007197380065917969,
+            "n": 120,
+            "agent_correct": 98,
+            "baseline_correct": 111,
+            "agent_only": 4,
+            "baseline_only": 17
+          },
+          "service_fault": {
+            "p": 0.02660369873046875,
+            "p_holm": 0.0532073974609375,
+            "n": 90,
+            "agent_correct": 42,
+            "baseline_correct": 53,
+            "agent_only": 5,
+            "baseline_only": 16
+          }
+        }
+      }
+    },
+    {
+      "split": "generalization",
+      "split_kind": "report",
+      "method": "agent-noA",
+      "role": "agent",
+      "n": 120,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T192554",
+      "predictions": "generalization-agent-noA-20261208T192554.jsonl",
+      "model": "gpt-6-luna",
+      "cost_usd_total": 0.554577,
+      "service": {
+        "ac1": 0.8583333333333333,
+        "ac1_ci95": [
+          0.7916666666666666,
+          0.9166666666666666
+        ],
+        "ac3": 0.9083333333333333,
+        "ac3_ci95": [
+          0.8583333333333333,
+          0.9583333333333334
+        ],
+        "avg5": 0.9
+      },
+      "service_fault": {
+        "ac1": 0.4777777777777778,
+        "ac1_ci95": [
+          0.37777777777777777,
+          0.5777777777777777
+        ],
+        "ac3": 0.4777777777777778,
+        "ac3_ci95": [
+          0.37777777777777777,
+          0.5777777777777777
+        ],
+        "avg5": 0.47777777777777775
+      },
+      "avg5_by_fault": {
+        "cpu": 1.0,
+        "delay": 0.6933333333333332,
+        "disk": 1.0,
+        "f1": 0.8444444444444444,
+        "f2": 1.0,
+        "f3": 1.0,
+        "f4": 1.0,
+        "f5": 1.0,
+        "loss": 0.7333333333333333,
+        "mem": 1.0,
+        "socket": 0.8666666666666668
+      },
+      "by_dataset": {
+        "re2-tt": {
+          "n": 90,
+          "errors": 0,
+          "service": {
+            "ac1": 0.8444444444444444,
+            "ac1_ci95": [
+              0.7666666666666667,
+              0.9111111111111111
+            ],
+            "ac3": 0.8888888888888888,
+            "ac3_ci95": [
+              0.8222222222222222,
+              0.9444444444444444
+            ],
+            "avg5": 0.8822222222222222
+          },
+          "service_fault": {
+            "ac1": 0.4777777777777778,
+            "ac1_ci95": [
+              0.37777777777777777,
+              0.5777777777777777
+            ],
+            "ac3": 0.4777777777777778,
+            "ac3_ci95": [
+              0.37777777777777777,
+              0.5777777777777777
+            ],
+            "avg5": 0.47777777777777775
+          }
+        },
+        "re3-ob": {
+          "n": 30,
+          "errors": 0,
+          "service": {
+            "ac1": 0.9,
+            "ac1_ci95": [
+              0.8,
+              1.0
+            ],
+            "ac3": 0.9666666666666667,
+            "ac3_ci95": [
+              0.9,
+              1.0
+            ],
+            "avg5": 0.9533333333333334
+          },
+          "service_fault": null
+        }
+      },
+      "agent": {
+        "n": 120,
+        "valid_outputs": 120,
+        "grounding_mean": 1.0,
+        "path_valid_rate": 0.9416666666666667,
+        "uncertain_rate": 0.058333333333333334,
+        "uncertain_reasons": {
+          "none": 113,
+          "insufficient_sources": 7
+        },
+        "cost_usd_p50": 0.00425,
+        "cost_usd_p90": 0.00664,
+        "elapsed_s_p50": 52.915,
+        "elapsed_s_p90": 81.032
+      },
+      "vs": {
+        "baro": {
+          "p": 2.3283064365386963e-10,
+          "p_holm": 4.656612873077393e-10,
+          "agent_only": 33,
+          "baseline_only": 0,
+          "baseline_git": "21ebf7b"
+        },
+        "baro-rcaeval": {
+          "p": 1.6044054973463062e-11,
+          "p_holm": 4.8132164920389187e-11,
+          "agent_only": 45,
+          "baseline_only": 2,
+          "baseline_git": "21ebf7b"
+        },
+        "reference-agent": {
+          "p": 0.076812744140625,
+          "p_holm": 0.076812744140625,
+          "agent_only": 4,
+          "baseline_only": 12,
+          "baseline_git": "21ebf7b"
+        }
+      },
+      "vs_missing": [
+        "mmbaro"
+      ],
+      "paired": {
+        "baro": {
+          "baseline_predictions": "generalization-baro-20261208T150548.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 2.3283064365386963e-10,
+            "p_holm": 4.656612873077393e-10,
+            "n": 120,
+            "agent_correct": 103,
+            "baseline_correct": 70,
+            "agent_only": 33,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 0.005924612283706665,
+            "p_holm": 0.017773836851119995,
+            "n": 90,
+            "agent_correct": 43,
+            "baseline_correct": 28,
+            "agent_only": 21,
+            "baseline_only": 6
+          }
+        },
+        "baro-rcaeval": {
+          "baseline_predictions": "generalization-baro-rcaeval-20261208T151324.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 1.6044054973463062e-11,
+            "p_holm": 4.8132164920389187e-11,
+            "n": 120,
+            "agent_correct": 103,
+            "baseline_correct": 60,
+            "agent_only": 45,
+            "baseline_only": 2
+          },
+          "service_fault": {
+            "p": 0.24778856337070465,
+            "p_holm": 0.24778856337070465,
+            "n": 90,
+            "agent_correct": 43,
+            "baseline_correct": 36,
+            "agent_only": 17,
+            "baseline_only": 10
+          }
+        },
+        "reference-agent": {
+          "baseline_predictions": "generalization-reference-agent-20261208T151427.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 0.076812744140625,
+            "p_holm": 0.076812744140625,
+            "n": 120,
+            "agent_correct": 103,
+            "baseline_correct": 111,
+            "agent_only": 4,
+            "baseline_only": 12
+          },
+          "service_fault": {
+            "p": 0.0308837890625,
+            "p_holm": 0.061767578125,
+            "n": 90,
+            "agent_correct": 43,
+            "baseline_correct": 53,
+            "agent_only": 4,
+            "baseline_only": 14
+          }
+        }
+      }
+    },
+    {
+      "split": "generalization",
+      "split_kind": "report",
+      "method": "agent-single",
+      "role": "agent",
+      "n": 120,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T183900",
+      "predictions": "generalization-agent-single-20261208T183900.jsonl",
+      "model": "gpt-6-luna",
+      "cost_usd_total": 0.194358,
+      "service": {
+        "ac1": 0.8666666666666667,
+        "ac1_ci95": [
+          0.8,
+          0.925
+        ],
+        "ac3": 0.9,
+        "ac3_ci95": [
+          0.8416666666666667,
+          0.95
+        ],
+        "avg5": 0.8916666666666666
+      },
+      "service_fault": {
+        "ac1": 0.5222222222222223,
+        "ac1_ci95": [
+          0.4111111111111111,
+          0.6222222222222222
+        ],
+        "ac3": 0.5222222222222223,
+        "ac3_ci95": [
+          0.4111111111111111,
+          0.6222222222222222
+        ],
+        "avg5": 0.5222222222222223
+      },
+      "avg5_by_fault": {
+        "cpu": 1.0,
+        "delay": 0.6666666666666666,
+        "disk": 1.0,
+        "f1": 0.8666666666666666,
+        "f2": 1.0,
+        "f3": 1.0,
+        "f4": 1.0,
+        "f5": 1.0,
+        "loss": 0.6799999999999999,
+        "mem": 1.0,
+        "socket": 0.8666666666666668
+      },
+      "by_dataset": {
+        "re2-tt": {
+          "n": 90,
+          "errors": 0,
+          "service": {
+            "ac1": 0.8555555555555555,
+            "ac1_ci95": [
+              0.7777777777777778,
+              0.9222222222222223
+            ],
+            "ac3": 0.8666666666666667,
+            "ac3_ci95": [
+              0.7888888888888889,
+              0.9333333333333333
+            ],
+            "avg5": 0.8688888888888888
+          },
+          "service_fault": {
+            "ac1": 0.5222222222222223,
+            "ac1_ci95": [
+              0.4111111111111111,
+              0.6222222222222222
+            ],
+            "ac3": 0.5222222222222223,
+            "ac3_ci95": [
+              0.4111111111111111,
+              0.6222222222222222
+            ],
+            "avg5": 0.5222222222222223
+          }
+        },
+        "re3-ob": {
+          "n": 30,
+          "errors": 0,
+          "service": {
+            "ac1": 0.9,
+            "ac1_ci95": [
+              0.8,
+              1.0
+            ],
+            "ac3": 1.0,
+            "ac3_ci95": [
+              1.0,
+              1.0
+            ],
+            "avg5": 0.96
+          },
+          "service_fault": null
+        }
+      },
+      "agent": {
+        "n": 120,
+        "valid_outputs": 119,
+        "grounding_mean": 1.0,
+        "path_valid_rate": 0.9495798319327731,
+        "uncertain_rate": 0.075,
+        "uncertain_reasons": {
+          "none": 111,
+          "insufficient_sources": 9
+        },
+        "cost_usd_p50": 0.001612,
+        "cost_usd_p90": 0.002023,
+        "elapsed_s_p50": 22.262,
+        "elapsed_s_p90": 30.649
+      },
+      "vs": {
+        "baro": {
+          "p": 1.1641532182693481e-10,
+          "p_holm": 2.3283064365386963e-10,
+          "agent_only": 34,
+          "baseline_only": 0,
+          "baseline_git": "21ebf7b"
+        },
+        "baro-rcaeval": {
+          "p": 1.1368683772161603e-13,
+          "p_holm": 3.410605131648481e-13,
+          "agent_only": 44,
+          "baseline_only": 0,
+          "baseline_git": "21ebf7b"
+        },
+        "reference-agent": {
+          "p": 0.11846923828125,
+          "p_holm": 0.11846923828125,
+          "agent_only": 4,
+          "baseline_only": 11,
+          "baseline_git": "21ebf7b"
+        }
+      },
+      "vs_missing": [
+        "mmbaro"
+      ],
+      "paired": {
+        "baro": {
+          "baseline_predictions": "generalization-baro-20261208T150548.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 1.1641532182693481e-10,
+            "p_holm": 2.3283064365386963e-10,
+            "n": 120,
+            "agent_correct": 104,
+            "baseline_correct": 70,
+            "agent_only": 34,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 0.0005461126565933228,
+            "p_holm": 0.0016383379697799683,
+            "n": 90,
+            "agent_correct": 47,
+            "baseline_correct": 28,
+            "agent_only": 24,
+            "baseline_only": 5
+          }
+        },
+        "baro-rcaeval": {
+          "baseline_predictions": "generalization-baro-rcaeval-20261208T151324.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 1.1368683772161603e-13,
+            "p_holm": 3.410605131648481e-13,
+            "n": 120,
+            "agent_correct": 104,
+            "baseline_correct": 60,
+            "agent_only": 44,
+            "baseline_only": 0
+          },
+          "service_fault": {
+            "p": 0.03468966484069824,
+            "p_holm": 0.06937932968139648,
+            "n": 90,
+            "agent_correct": 47,
+            "baseline_correct": 36,
+            "agent_only": 17,
+            "baseline_only": 6
+          }
+        },
+        "reference-agent": {
+          "baseline_predictions": "generalization-reference-agent-20261208T151427.jsonl",
+          "baseline_git": "21ebf7b",
+          "service": {
+            "p": 0.11846923828125,
+            "p_holm": 0.11846923828125,
+            "n": 120,
+            "agent_correct": 104,
+            "baseline_correct": 111,
+            "agent_only": 4,
+            "baseline_only": 11
+          },
+          "service_fault": {
+            "p": 0.210113525390625,
+            "p_holm": 0.210113525390625,
+            "n": 90,
+            "agent_correct": 47,
+            "baseline_correct": 53,
+            "agent_only": 5,
+            "baseline_only": 11
+          }
+        }
+      }
+    },
+    {
+      "split": "generalization",
+      "split_kind": "report",
+      "method": "baro",
+      "role": "baseline",
+      "n": 120,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T150548",
+      "predictions": "generalization-baro-20261208T150548.jsonl",
+      "model": null,
+      "cost_usd_total": 0.0,
+      "service": {
+        "ac1": 0.5833333333333334,
+        "ac1_ci95": [
+          0.49166666666666664,
+          0.6666666666666666
+        ],
+        "ac3": 0.8333333333333334,
+        "ac3_ci95": [
+          0.7666666666666667,
+          0.9
+        ],
+        "avg5": 0.7816666666666666
+      },
+      "service_fault": {
+        "ac1": 0.3111111111111111,
+        "ac1_ci95": [
+          0.2222222222222222,
+          0.4111111111111111
+        ],
+        "ac3": 0.45555555555555555,
+        "ac3_ci95": [
+          0.35555555555555557,
+          0.5555555555555556
+        ],
+        "avg5": 0.42444444444444446
+      },
+      "avg5_by_fault": {
+        "cpu": 0.6799999999999999,
+        "delay": 0.49333333333333335,
+        "disk": 1.0,
+        "f1": 0.8666666666666666,
+        "f2": 1.0,
+        "f3": 1.0,
+        "f4": 1.0,
+        "f5": 1.0,
+        "loss": 0.5333333333333333,
+        "mem": 0.9733333333333334,
+        "socket": 0.6533333333333333
+      },
+      "by_dataset": {
+        "re2-tt": {
+          "n": 90,
+          "errors": 0,
+          "service": {
+            "ac1": 0.4777777777777778,
+            "ac1_ci95": [
+              0.37777777777777777,
+              0.5777777777777777
+            ],
+            "ac3": 0.7777777777777778,
+            "ac3_ci95": [
+              0.6888888888888889,
+              0.8666666666666667
+            ],
+            "avg5": 0.7222222222222222
+          },
+          "service_fault": {
+            "ac1": 0.3111111111111111,
+            "ac1_ci95": [
+              0.2222222222222222,
+              0.4111111111111111
+            ],
+            "ac3": 0.45555555555555555,
+            "ac3_ci95": [
+              0.35555555555555557,
+              0.5555555555555556
+            ],
+            "avg5": 0.42444444444444446
+          }
+        },
+        "re3-ob": {
+          "n": 30,
+          "errors": 0,
+          "service": {
+            "ac1": 0.9,
+            "ac1_ci95": [
+              0.8,
+              1.0
+            ],
+            "ac3": 1.0,
+            "ac3_ci95": [
+              1.0,
+              1.0
+            ],
+            "avg5": 0.96
+          },
+          "service_fault": null
+        }
+      },
+      "agent": null,
+      "vs": {},
+      "vs_missing": [],
+      "paired": {}
+    },
+    {
+      "split": "generalization",
+      "split_kind": "report",
+      "method": "baro-rcaeval",
+      "role": "baseline",
+      "n": 120,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T151324",
+      "predictions": "generalization-baro-rcaeval-20261208T151324.jsonl",
+      "model": null,
+      "cost_usd_total": 0.0,
+      "service": {
+        "ac1": 0.5,
+        "ac1_ci95": [
+          0.4083333333333333,
+          0.5916666666666667
+        ],
+        "ac3": 0.8583333333333333,
+        "ac3_ci95": [
+          0.7916666666666666,
+          0.9166666666666666
+        ],
+        "avg5": 0.7916666666666666
+      },
+      "service_fault": {
+        "ac1": 0.4,
+        "ac1_ci95": [
+          0.3,
+          0.5
+        ],
+        "ac3": 0.5555555555555556,
+        "ac3_ci95": [
+          0.45555555555555555,
+          0.6555555555555556
+        ],
+        "avg5": 0.54
+      },
+      "avg5_by_fault": {
+        "cpu": 0.72,
+        "delay": 0.6266666666666667,
+        "disk": 1.0,
+        "f1": 0.8,
+        "f2": 0.7333333333333333,
+        "f3": 0.8,
+        "f4": 0.8,
+        "f5": 0.6666666666666667,
+        "loss": 0.6399999999999999,
+        "mem": 0.9866666666666667,
+        "socket": 0.8266666666666668
+      },
+      "by_dataset": {
+        "re2-tt": {
+          "n": 90,
+          "errors": 0,
+          "service": {
+            "ac1": 0.6666666666666666,
+            "ac1_ci95": [
+              0.5666666666666667,
+              0.7666666666666667
+            ],
+            "ac3": 0.8222222222222222,
+            "ac3_ci95": [
+              0.7444444444444445,
+              0.9
+            ],
+            "avg5": 0.8
+          },
+          "service_fault": {
+            "ac1": 0.4,
+            "ac1_ci95": [
+              0.3,
+              0.5
+            ],
+            "ac3": 0.5555555555555556,
+            "ac3_ci95": [
+              0.45555555555555555,
+              0.6555555555555556
+            ],
+            "avg5": 0.54
+          }
+        },
+        "re3-ob": {
+          "n": 30,
+          "errors": 0,
+          "service": {
+            "ac1": 0.0,
+            "ac1_ci95": [
+              0.0,
+              0.0
+            ],
+            "ac3": 0.9666666666666667,
+            "ac3_ci95": [
+              0.9,
+              1.0
+            ],
+            "avg5": 0.7666666666666667
+          },
+          "service_fault": null
+        }
+      },
+      "agent": null,
+      "vs": {},
+      "vs_missing": [],
+      "paired": {}
+    },
+    {
+      "split": "generalization",
+      "split_kind": "report",
+      "method": "mmbaro",
+      "role": "baseline",
+      "n": 120,
+      "errors": 1,
+      "git": "21ebf7b",
+      "created": "20261208T151345",
+      "predictions": "generalization-mmbaro-20261208T151345.jsonl",
+      "model": null,
+      "cost_usd_total": 0.0,
+      "service": {
+        "ac1": 0.5166666666666667,
+        "ac1_ci95": [
+          0.425,
+          0.6083333333333333
+        ],
+        "ac3": 0.85,
+        "ac3_ci95": [
+          0.7833333333333333,
+          0.9083333333333333
+        ],
+        "avg5": 0.7916666666666667
+      },
+      "service_fault": {
+        "ac1": 0.4,
+        "ac1_ci95": [
+          0.3,
+          0.5
+        ],
+        "ac3": 0.5555555555555556,
+        "ac3_ci95": [
+          0.45555555555555555,
+          0.6555555555555556
+        ],
+        "avg5": 0.5266666666666666
+      },
+      "avg5_by_fault": {
+        "cpu": 0.7466666666666667,
+        "delay": 0.6133333333333333,
+        "disk": 1.0,
+        "f1": 0.8,
+        "f2": 0.8,
+        "f3": 0.8,
+        "f4": 0.8,
+        "f5": 0.6666666666666667,
+        "loss": 0.7066666666666667,
+        "mem": 0.9866666666666667,
+        "socket": 0.7333333333333333
+      },
+      "by_dataset": {
+        "re2-tt": {
+          "n": 90,
+          "errors": 1,
+          "service": {
+            "ac1": 0.6888888888888889,
+            "ac1_ci95": [
+              0.5888888888888889,
+              0.7777777777777778
+            ],
+            "ac3": 0.8111111111111111,
+            "ac3_ci95": [
+              0.7222222222222222,
+              0.8888888888888888
+            ],
+            "avg5": 0.7977777777777778
+          },
+          "service_fault": {
+            "ac1": 0.4,
+            "ac1_ci95": [
+              0.3,
+              0.5
+            ],
+            "ac3": 0.5555555555555556,
+            "ac3_ci95": [
+              0.45555555555555555,
+              0.6555555555555556
+            ],
+            "avg5": 0.5266666666666666
+          }
+        },
+        "re3-ob": {
+          "n": 30,
+          "errors": 0,
+          "service": {
+            "ac1": 0.0,
+            "ac1_ci95": [
+              0.0,
+              0.0
+            ],
+            "ac3": 0.9666666666666667,
+            "ac3_ci95": [
+              0.9,
+              1.0
+            ],
+            "avg5": 0.7733333333333333
+          },
+          "service_fault": null
+        }
+      },
+      "agent": null,
+      "vs": {},
+      "vs_missing": [],
+      "paired": {}
+    },
+    {
+      "split": "generalization",
+      "split_kind": "report",
+      "method": "reference-agent",
+      "role": "baseline",
+      "n": 120,
+      "errors": 0,
+      "git": "21ebf7b",
+      "created": "20261208T151427",
+      "predictions": "generalization-reference-agent-20261208T151427.jsonl",
+      "model": null,
+      "cost_usd_total": 0.368931,
+      "service": {
+        "ac1": 0.925,
+        "ac1_ci95": [
+          0.875,
+          0.9666666666666667
+        ],
+        "ac3": 0.95,
+        "ac3_ci95": [
+          0.9083333333333333,
+          0.9833333333333333
+        ],
+        "avg5": 0.945
+      },
+      "service_fault": {
+        "ac1": 0.5888888888888889,
+        "ac1_ci95": [
+          0.4888888888888889,
+          0.6888888888888889
+        ],
+        "ac3": 0.8111111111111111,
+        "ac3_ci95": [
+          0.7333333333333333,
+          0.8888888888888888
+        ],
+        "avg5": 0.7577777777777778
+      },
+      "avg5_by_fault": {
+        "cpu": 0.8666666666666668,
+        "delay": 0.8533333333333333,
+        "disk": 1.0,
+        "f1": 1.0,
+        "f2": 1.0,
+        "f3": 1.0,
+        "f4": 1.0,
+        "f5": 1.0,
+        "loss": 0.8400000000000001,
+        "mem": 1.0,
+        "socket": 1.0
+      },
+      "by_dataset": {
+        "re2-tt": {
+          "n": 90,
+          "errors": 0,
+          "service": {
+            "ac1": 0.9,
+            "ac1_ci95": [
+              0.8333333333333334,
+              0.9555555555555556
+            ],
+            "ac3": 0.9333333333333333,
+            "ac3_ci95": [
+              0.8777777777777778,
+              0.9777777777777777
+            ],
+            "avg5": 0.9266666666666667
+          },
+          "service_fault": {
+            "ac1": 0.5888888888888889,
+            "ac1_ci95": [
+              0.4888888888888889,
+              0.6888888888888889
+            ],
+            "ac3": 0.8111111111111111,
+            "ac3_ci95": [
+              0.7333333333333333,
+              0.8888888888888888
+            ],
+            "avg5": 0.7577777777777778
+          }
+        },
+        "re3-ob": {
+          "n": 30,
+          "errors": 0,
+          "service": {
+            "ac1": 1.0,
+            "ac1_ci95": [
+              1.0,
+              1.0
+            ],
+            "ac3": 1.0,
+            "ac3_ci95": [
+              1.0,
+              1.0
+            ],
+            "avg5": 1.0
+          },
+          "service_fault": null
         }
       },
       "agent": null,

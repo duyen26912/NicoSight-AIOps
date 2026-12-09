@@ -222,7 +222,7 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
       {rca.summary ? (
         <p className="rounded-lg bg-accent/60 p-3 text-sm leading-relaxed text-foreground">
           <SparklesIcon className="mr-1.5 inline size-4 align-[-3px] text-primary" aria-hidden />
-          <EvidenceText text={rca.summary} />
+          <EvidenceText text={rca.summary} unverified="separate" />
         </p>
       ) : null}
       <PropagationPath incident={incident} />

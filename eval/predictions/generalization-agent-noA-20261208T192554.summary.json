@@ -1,0 +1,216 @@
+{
+  "n": 120,
+  "covered": 120,
+  "service": {
+    "ac@1": 0.8583333333333333,
+    "ac@3": 0.9083333333333333,
+    "ac@5": 0.925,
+    "avg@5": 0.9,
+    "ac@1_ci95": [
+      0.7916666666666666,
+      0.9166666666666666
+    ],
+    "ac@3_ci95": [
+      0.8583333333333333,
+      0.9583333333333334
+    ]
+  },
+  "indicator": {
+    "ac@1": 0.4777777777777778,
+    "ac@3": 0.4777777777777778,
+    "ac@5": 0.4777777777777778,
+    "avg@5": 0.47777777777777775,
+    "ac@1_ci95": [
+      0.37777777777777777,
+      0.5777777777777777
+    ],
+    "ac@3_ci95": [
+      0.37777777777777777,
+      0.5777777777777777
+    ]
+  },
+  "avg@5_by_fault": {
+    "cpu": 1.0,
+    "delay": 0.6933333333333332,
+    "disk": 1.0,
+    "f1": 0.8444444444444444,
+    "f2": 1.0,
+    "f3": 1.0,
+    "f4": 1.0,
+    "f5": 1.0,
+    "loss": 0.7333333333333333,
+    "mem": 1.0,
+    "socket": 0.8666666666666668
+  },
+  "errors": 0,
+  "by_dataset": {
+    "re2-tt": {
+      "n": 90,
+      "covered": 90,
+      "service": {
+        "ac@1": 0.8444444444444444,
+        "ac@3": 0.8888888888888888,
+        "ac@5": 0.9,
+        "avg@5": 0.8822222222222222,
+        "ac@1_ci95": [
+          0.7666666666666667,
+          0.9111111111111111
+        ],
+        "ac@3_ci95": [
+          0.8222222222222222,
+          0.9444444444444444
+        ]
+      },
+      "indicator": {
+        "ac@1": 0.4777777777777778,
+        "ac@3": 0.4777777777777778,
+        "ac@5": 0.4777777777777778,
+        "avg@5": 0.47777777777777775,
+        "ac@1_ci95": [
+          0.37777777777777777,
+          0.5777777777777777
+        ],
+        "ac@3_ci95": [
+          0.37777777777777777,
+          0.5777777777777777
+        ]
+      },
+      "avg@5_by_fault": {
+        "cpu": 1.0,
+        "delay": 0.6933333333333332,
+        "disk": 1.0,
+        "loss": 0.7333333333333333,
+        "mem": 1.0,
+        "socket": 0.8666666666666668
+      },
+      "errors": 0
+    },
+    "re3-ob": {
+      "n": 30,
+      "covered": 30,
+      "service": {
+        "ac@1": 0.9,
+        "ac@3": 0.9666666666666667,
+        "ac@5": 1.0,
+        "avg@5": 0.9533333333333334,
+        "ac@1_ci95": [
+          0.8,
+          1.0
+        ],
+        "ac@3_ci95": [
+          0.9,
+          1.0
+        ]
+      },
+      "indicator": null,
+      "avg@5_by_fault": {
+        "f1": 0.8444444444444444,
+        "f2": 1.0,
+        "f3": 1.0,
+        "f4": 1.0,
+        "f5": 1.0
+      },
+      "errors": 0
+    }
+  },
+  "split": "generalization",
+  "method": "agent-noA",
+  "git": "21ebf7b",
+  "created": "20261208T192554",
+  "predictions": "generalization-agent-noA-20261208T192554.jsonl",
+  "limit": null,
+  "cost_usd_total": 0.554577,
+  "stopped": null,
+  "agent": {
+    "n": 120,
+    "valid_outputs": 120,
+    "grounding_mean": 1.0,
+    "path_valid_rate": 0.9416666666666667,
+    "cost_usd": {
+      "total": 0.554577,
+      "p50": 0.00425,
+      "p90": 0.00664
+    },
+    "elapsed_s": {
+      "total": 6780.605,
+      "p50": 52.915,
+      "p90": 81.032
+    },
+    "uncertain_reasons": {
+      "none": 113,
+      "insufficient_sources": 7
+    },
+    "rag": {
+      "with_citation": 108,
+      "n": 120,
+      "by_source": {
+        "train_incident": 410,
+        "runbook": 462
+      },
+      "references": 872,
+      "dropped_references": 0
+    }
+  },
+  "vs": {
+    "baro": {
+      "p": 2.3283064365386963e-10,
+      "agent_only": 33,
+      "baseline_only": 0,
+      "baseline_predictions": "generalization-baro-20261208T150548.jsonl",
+      "baseline_git": "21ebf7b",
+      "p_holm": 4.656612873077393e-10
+    },
+    "baro-rcaeval": {
+      "p": 1.6044054973463062e-11,
+      "agent_only": 45,
+      "baseline_only": 2,
+      "baseline_predictions": "generalization-baro-rcaeval-20261208T151324.jsonl",
+      "baseline_git": "21ebf7b",
+      "p_holm": 4.8132164920389187e-11
+    },
+    "reference-agent": {
+      "p": 0.076812744140625,
+      "agent_only": 4,
+      "baseline_only": 12,
+      "baseline_predictions": "generalization-reference-agent-20261208T151427.jsonl",
+      "baseline_git": "21ebf7b",
+      "p_holm": 0.076812744140625
+    }
+  },
+  "vs_missing": [
+    "mmbaro"
+  ],
+  "vs_rejected": {
+    "mmbaro": "baseline có 1 case lỗi kỹ thuật (generalization-mmbaro-20261208T151345.jsonl)"
+  },
+  "config": {
+    "runs": 1,
+    "budget_usd": 1.0,
+    "timeout_s": 150.0,
+    "max_iterations": 12,
+    "top_k": 5,
+    "use_rag": true,
+    "rag_k_train": 3,
+    "rag_k_runbook": 2,
+    "model": "gpt-6-luna",
+    "investigator": "react",
+    "tool_protocol": "json"
+  },
+  "settings": {
+    "diagnose_react_hint_rule": false,
+    "diagnose_fault_hint_guard": false,
+    "llm_reasoning_effort": ""
+  },
+  "diagnose_react_hint_rule": false,
+  "prompts_sha256": {
+    "rca_changes_rule.md": "c20a414a2463ed7e15119d93ce365e0ce6b5ac25afbc7e09287e74ca25f774fa",
+    "rca_fault_hint_rule.md": "26eab451e4ce3450802c2e261dc826326b5c078842a03d7d992288bac3a3b78d",
+    "rca_memory_rule.md": "ec2114a41f342c1432245414d389a08a1057181fed7543af874c2cb8587bfe22",
+    "rca_mvp.md": "47e58f5af6af4e43e516b7d3acafa8d55e5546de785762d41a49a2580d2f66eb",
+    "rca_mvp_context.md": "f95075c5023f7a3fcc62b71a9f07c9c090bf756ba4a717a402673da6bdecbdaa",
+    "rca_output.md": "48e7076b4a609f98a6b66786b0a961aebc7b02f7c708aa9f620ad76259dd71c4",
+    "rca_react.md": "5ba963b4b8b012050fb7ef23b7d2c630079c88f11afc58e73e4dfc06357f614e",
+    "rca_react_protocol_json.md": "c246ded3faae14e3093a02bc099d9b8ff26ce917a8f425eb4e96f2463f6bf2fb",
+    "rca_react_protocol_native.md": "a1b5175857c094b94b86539350e5e71c710449345ba622e1e67a33797544f3a7"
+  }
+}

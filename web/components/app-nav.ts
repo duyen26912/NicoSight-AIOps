@@ -1,8 +1,9 @@
 // Menu chính của dashboard — dùng chung cho sidebar (theo nhóm) và tìm kiếm ở top bar.
-// Tổng quan đứng riêng · Vận hành (luồng xử lý incident, trợ lý) · Quản trị (audit, chi phí) · Thử nghiệm (chaos; Đánh giá tạm ẩn).
+// Tổng quan đứng riêng · Vận hành (luồng xử lý incident, trợ lý) · Quản trị (audit, chi phí) · Thử nghiệm (chaos, đánh giá).
 import {
   BotIcon,
   BrainIcon,
+  ChartColumnIcon,
   CircleDollarSignIcon,
   ClipboardCheckIcon,
   FlaskConicalIcon,
@@ -58,9 +59,7 @@ export const NAV_GROUPS: NavGroup[] = [
     label: NAV_VI.groupLab,
     items: [
       { href: "/chaos", label: NAV_VI.chaos, icon: FlaskConicalIcon },
-      // Tạm ẩn mục Đánh giá (06/12); trang /eval vẫn mở được bằng link. Hiện lại: bỏ comment dòng dưới,
-      // thêm lại ChartColumnIcon vào import và "/eval" vào app-nav.test.ts.
-      // { href: "/eval", label: NAV_VI.evaluation, icon: ChartColumnIcon }, // G5-45: benchmark RCAEval, live, safety
+      { href: "/eval", label: NAV_VI.evaluation, icon: ChartColumnIcon }, // G5-45: benchmark RCAEval, live, safety
     ],
   },
 ];
@@ -91,4 +90,13 @@ export function isNavActive(href: string, pathname: string, search: URLSearchPar
   if (!(pathname === path || pathname.startsWith(`${path}/`))) return false;
   // Đang ở một mục có query cùng đường dẫn (vd. /incidents?status=awaiting_approval) → mục đó sáng thay.
   return !NAV.some((n) => n.href !== href && n.href.startsWith(`${path}?`) && isNavActive(n.href, pathname, search));
+}
+
+/**
+ * G6-28: trang mở sau khi chuyển tài khoản. Giữ trang đang mở (kể cả query), trừ mục menu chỉ dành cho vai trò khác
+ * (vd. Phê duyệt khi chuyển sang SRE) → về Tổng quan.
+ */
+export function pathAfterSwitch(pathname: string, search: string, role: Role): string {
+  const item = NAV.find((n) => n.roles && isNavActive(n.href, pathname));
+  return item && !visibleFor(item, role) ? "/dashboard" : `${pathname}${search}`;
 }

@@ -4,11 +4,23 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
-## [v2.14.0] – 08/12/2026
-
-Bản freeze agent: lượt Test chính + Generalization Test (G6-20) và đợt live `b2` (G6-22) chạy trên tag này.
+## [v2.15.0] – 09/12/2026
 
 ### Thêm
+
+- Chuyển tài khoản demo ngay trong menu Tài khoản ở đáy sidebar: hiện hai tài khoản còn lại, bấm là đăng nhập sang luôn, không qua trang login. Backend `POST /auth/switch` cần phiên hợp lệ (nên không đòi Turnstile), chỉ chạy khi đăng nhập nhanh còn hạn; vai trò, SoD không đổi; audit `auth.login` `method: switch` (PRD v2.43, Track B S128–S130, G6-28, [#290](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/290)).
+
+### Thay đổi
+
+- Sidebar: hiện lại mục Đánh giá (nhóm Thử nghiệm, dưới Chaos), kèm bước giới thiệu trong tour chính (G6-27, [#287](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/287)).
+- Đoạn giải thích incident (card Khắc phục, "Chưa xác định được nguyên nhân"): trong câu chỉ giữ chip bằng chứng đã kiểm; mã chưa xác minh gom xuống một dòng riêng "Tham chiếu chưa xác minh: …" kèm ⓘ, thay vì gạch ngang xen giữa câu. Ô Verifier, trace, suspects giữ kiểu cũ (G7-01, [#291](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/291), [#292](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/292)).
+- Thông báo Slack dạng card gọn: tiêu đề + mã incident có link, dải màu theo sự kiện, 2–4 dòng (service · severity · số alert, nguyên nhân, chi tiết) thay cho lưới 6 ô và câu hướng dẫn dài; giờ hiện theo múi giờ người xem ([#286](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/286)).
+
+## [v2.14.0] – 08/12/2026
+
+### Thêm
+
+- Bản freeze agent: lượt Test chính + Generalization Test (G6-20) và đợt live `b2` (G6-22) chạy trên tag này.
 
 - Bench: method `agent-single` (investigator single) và `agent-noA` (react, tắt quy tắc gợi ý thống kê A) để chạy cấu hình phụ trên tập giữ kín; summary ghi `diagnose_react_hint_rule` thực tế. Script `eval/bench/run_heldout.py` chạy cả lượt Test + Generalization theo thứ tự cố định (baseline → reference agent → agent → cấu hình phụ), tuần tự, có trần chi phí từng bước, dừng cả lượt khi một bước lỗi, ghi nhật ký SHA / tag / lệnh / giờ ([#279](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/279)).
 - Tour giới thiệu mở rộng cho trang chi tiết incident, Chi phí LLM và Chaos ([#274](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/274)).

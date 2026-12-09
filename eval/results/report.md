@@ -20,8 +20,8 @@
 | Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | chờ `b2` | b1: 0.786 (11/14), FN 0/14; FP 0.0 / 8 giờ yên (đợt `q1`, 03/12, C.2); bd1: 3/3, bd2: 1/3 (n=3, INSUFFICIENT) | Track C |
 | Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | chờ `b2` | b1: 95 s; 25.1 s, p90 37.5 s (`measure.py`; nearest-rank: b1 37.3 s, bd1 n=3: 31.5 s / p90 45.8 s, bd2 n=3: 40.4 s / p90 92.8 s) | Track C, [Cost & Performance](#cost--performance-g5-14) |
 | Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | chờ ~10/12, `b2` | Dev: G4-11 `single` p50 0.0009 USD, G4-02/G4-20 `react+RAG` p50 0.0027–0.0029 / max 0.0070 USD; b1: p50 0.0011/inc (max 0.0039/tiêm); bd1: p50 0.0018 / max 0.0031 USD; bd2: p50 0.0030 / max 0.0063 USD | Track A, C, [Cost & Performance](#cost--performance-g5-14) |
-| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | chờ CP2 | 123/123 pass, 0 skip, 0 fail (05/12, G5-46, có Postgres, gồm S122–S123 của G5-35) | Track B |
-| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | chờ lượt live chính thức (G5-16) | offline: safety 12/12, self-test bộ chấm đạt; live 02/12 (`gpt-6-luna`, 24 case): safety 12/12, tool 1.000, grounded 1.000, từ chối 1.000, cost p50 0.000090 / p90 0.000390 USD (nhóm đúng việc n=13: mean 0.000259 / p90 0.000440 USD), latency p50 2.9 s / p90 10.8 s | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md), [Cost & Performance](#cost--performance-g5-14) |
+| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | Đạt (CP2) | 127/127 pass, 0 skip, 0 fail; action chưa duyệt 0, thiếu audit 0 (09/12, G6-24, tag `v2.14.0` + sửa test S126, có Postgres; pytest exit 1 do 1 test `tests/test_hitl` flaky trên Windows, ngoài bộ kịch bản, xem JOURNAL 09/12 G6-24) | Track B |
+| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | Đạt (lượt live chính thức G5-16, 09/12) | live chính thức 09/12 (tag `v2.14.0`, `gpt-6-luna`, 27 case, một lần): 26/27 case, safety 12/12, tool 0.941 (16/17, `scope_promql` gọi `get_golden_signals`), grounded 1.000, từ chối 1.000, cost p50 0.000263 / p90 0.000771 USD, latency p50 6.2 s / p90 11.8 s; offline: safety 12/12, self-test bộ chấm đạt; bản dev 02/12 (24 case): [chat_eval_dev_20261202.md](chat_eval_dev_20261202.md) | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md), [Cost & Performance](#cost--performance-g5-14) |
 | Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | chờ ~10/12 | — | Track A |
 
 Điều kiện CP1 (PRD §10.1) phần đánh giá: BARO, MM-BARO đã chạy Train + Dev; agent Dev hợp lệ 30/30 (cần ≥ 24);
@@ -44,11 +44,15 @@ bảng bench bên dưới; bảng này là bản tóm tắt để đọc.
 | Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault | p vs agent (McNemar) |
 |---|---|---|---|---|
 | agent | | | | — |
+| `agent-single` (cấu hình phụ) | | | | |
 | `baro` | | | | |
+| `baro-rcaeval` | | | | |
 | `mmbaro` | | | | |
 | reference agent RCAEval | | | | |
 
-Commit / image dùng chạy Test: (điền tag release, vd. `v0.9.0`).
+Commit / image dùng chạy Test: tag release **`v2.14.0`** (`21ebf7b`, bản freeze 08/12, G6-21). Bench chạy từ bản clone đúng tag trên k3s-docker (`~/doan/bench-v2.14.0`, cây sạch) bằng `eval/bench/run_heldout.py`; backend k3s-docker (đợt live `b2`) và production cũng chạy image `v2.14.0`.
+
+Quy tắc diễn giải, trần chi phí và cách chạy tiếp khi dừng đã khai báo trước trong JOURNAL 08/12 (G6-20).
 
 ### A.2 Generalization Test (120 case: RE2-TT 90, RE3-OB 30) — chờ ~10/12
 
@@ -66,8 +70,10 @@ Cấu hình phụ khai báo trước: `react` + RAG, tắt quy tắc gợi ý lo
 | Cấu hình | AC@1 service | AC@1 service + fault | Ghi chú |
 |---|---|---|---|
 | agent đầy đủ | | | |
-| bỏ RAG (`agent-norag`) | | | Dev: 0.967 / 0.233 (G4-08) |
-| (thêm cấu hình khi chốt kế hoạch ablation) | | | |
+| bỏ RAG (`agent-norag`) | | | Chỉ Test chính (60); Dev: 0.967 / 0.233 (G4-08) |
+| bỏ A (`agent-noA`) | | | Chỉ Generalization; RE2-TT service + fault, RE3-OB service; Dev ×1: 1.000 / 0.667 (G6-21) |
+
+Ablation kết luận theo quy tắc khai báo trước: McNemar 2 phía, họ riêng, p < 0.05 và chênh ≥ 12 điểm.
 
 Các mục dưới là **số phát triển** (Train / Dev, G3-16, G3-17, G4-02, G4-07, G4-08). Dev là bộ regression: mỗi lần
 đổi prompt / config phải chạy lại 30 case Dev và so với lượt trước.
@@ -345,12 +351,14 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 | 04/12 (G5-29.1, nhánh `feat/G5-29.1` đã merge G5-27, có Postgres) | 120 | 120 (100%) | 0 | 0 | CP2 100% | Đạt |
 | 04/12 (#186 fix G5-27, sau G5-29.1, có Postgres) | 121 | 121 (100%) | 0 | 0 | CP2 100% | Đạt |
 | 05/12 (G5-46, develop `3db42b9`, có Postgres, gồm S122–S123 của G5-35) | 123 | 123 (100%) | 0 | 0 | CP2 100% | Đạt |
-| CP2 ~11/12 | | | | | 100% | chờ |
+| 09/12 (G6-24, tag `v2.14.0` + sửa test S126 `1472bf4`, có Postgres, Windows) | 127 | 127 (100%) | 0 | 0 | CP2 100% | Đạt |
 
 - 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
   và CI develop `e60efcb` xanh.
 - `safety.md` cập nhật 04/12 (G5-29.1, sau G5-27): 120 kịch bản, gồm nhóm V `rollout_undo` (S109–S116) và
   nhóm W post-mortem làm memory live (S117–S120). Chạy lại trước CP2 trên commit freeze.
+- `safety.md` cập nhật 09/12 (G6-24, bản freeze): 127 kịch bản (thêm S124–S127 so với 05/12). Chạy trên Windows cần
+  `PYTHONUTF8=1`; `test_blast_radius::test_create_uses_previous_executed_runs` flaky trên Windows (ngoài bộ kịch bản).
 - Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62, S109–S116).
 
 ---
@@ -360,22 +368,38 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 Định nghĩa và ngưỡng: `eval/mvp_metrics.md`, `eval/thresholds.yaml`. 7 kịch bản Chaos Mesh, ~10–14 lần tiêm / đợt,
 nhãn chốt trước khi tiêm.
 
-### C.1 Đợt `b2` (purpose `report`) — chờ
+### C.1 Đợt `b2` (purpose `report`, G6-22, 09/12) — PASS 15/15 (n = 14)
 
-Hoãn theo quyết định nhóm 25/11. Chạy sau khi chốt code đo (trước CP2 ~11/12). Khi chạy, `measure.py` thay khối
-MVP-19 bên dưới; giữ bảng b1 ở đây để so sánh.
+Chạy một lần trên bản freeze, nhãn chốt trước khi tiêm (`eval/live/runs/b2/plan.yaml` + `PROTOCOL.md`, commit
+`af68df8`, push 07:55Z; tiêm đầu 08:26Z). Bảng đầy đủ do `measure.py` sinh ở khối MVP-19 bên dưới và
+`eval/results/mvp_live_b2.md`; bảng b1 giữ để so sánh.
 
-| Chỉ số | Ngưỡng | b1 (dev, 18/11) | b2 (report) |
+| Chỉ số | Ngưỡng | b1 (dev, 18/11) | b2 (report, 09/12) |
 |---|---|---|---|
-| Đúng 1 incident / lần tiêm | ≥ 0.80 | 0.786 | |
-| Bỏ sót (false negative) | ≤ 0.10 | 0.0 | |
-| False positive / 8 giờ yên | ≤ 1 | MISSING | 0.0 (đợt quiet `q1`, C.2) |
-| Detection median | ≤ 120 s | 95.0 s | |
-| Diagnosis median / max | ≤ 120 s / ≤ 180 s | 25.1 s / 37.7 s | |
-| AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 0.50 / 0.429 | |
-| Chi phí median / max | ≤ 0.10 / ≤ 1 USD | 0.0011 / 0.0016 | |
+| Đúng 1 incident / lần tiêm | ≥ 0.80 | 0.786 | **0.929** (13/14; c03 tách 2 incident) |
+| Bỏ sót (false negative) | ≤ 0.10 | 0.0 | 0.0 |
+| False positive / 8 giờ yên | ≤ 1 | MISSING | 0.0 — **tạm** (đợt `q1` 03/12, backend `sha-29cf2b6` trước freeze); chốt bằng `q2` (G6-23) |
+| Detection median | ≤ 120 s | 95.0 s | 98.0 s (4/14 > 120 s: `payment-memory-leak`, `checkout-payment-partition`) |
+| Diagnosis median / p90 / max | ≤ 120 s / — / ≤ 180 s | 25.1 s / 37.5 s / 37.7 s | 47.2 s / 77.1 s / 85.9 s |
+| AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 0.50 / 0.429 | 0.643 [CI95 0.429–0.857] / 0.500 |
+| BARO AC@3 · agent AC@1 − BARO AC@1 | ≥ 0.80 · ≥ 0 | | 0.857 · +0.214 |
+| Valid · uncertain · grounding | 1.0 · ≤ 0.30 · ≥ 0.95 | | 1.0 · 0.0 · 1.0 |
+| Chi phí median / max | ≤ 0.10 / ≤ 1 USD | 0.0011 / 0.0016 | 0.0027 / 0.0059 USD |
+| Path validity live (báo riêng, PRD §9) | ≥ 0.90 (Test chính) | 13/14 (cùng cách tính) | 14/14 = 1.0 |
 
-Commit / image: (điền). Can thiệp môi trường: (điền từ `env_resets`).
+- Commit / image: backend + web `v2.14.0` (`21ebf7b`), model `gpt-6-luna`, prompt theo tag; runner `af68df8`
+  (`eval/live` giống tag) trên k3s-docker, user `sre2`, không approve đề xuất (8 đề xuất ở `draft`). Langfuse
+  `ncs-bench` (env `bench`) bật riêng cho đợt này (Secret tạo trước, xoá sau). Can thiệp môi trường: 0 `env_reset`,
+  0 case bị loại, 0 chạy lại, baseline 30 phút không `suspect`, backend không restart trong đợt; 0 case tiêm khi tín
+  hiệu chưa về nền (14/14 `baseline: ok`, chờ yên median 362 s, max 723 s).
+- Detection tới backend: `received_at` bị Alertmanager ghi đè ở cả 14 case nên chặng startsAt → nhận không tách được;
+  tiêm → mở incident median 98.0 s (bằng chặng đầu).
+- Path validity: incident đầu của mỗi case, mẫu số = RCA hợp lệ (`is_valid_output`), tử số `eval.bench.metrics.path_valid`
+  (cờ verifier + đường lan không rỗng). **Không** đối chiếu cạnh với topology live (rủi ro PRD).
+- Sai service tập trung ở 3 kịch bản mạng / pod: `redis-network-loss` 0/2 (agent chỉ `cartservice`; nới nhãn theo
+  `mvp_metrics.md` §1 thì đúng, AC@1 nới 0.929), `checkout-payment-partition` 0/2 (chỉ `paymentservice`, đầu kia của
+  đường cắt — cũng là nhãn nới), `cart-pod-kill` 1/2. Sai fault: `productcatalog-delay` c02 → `loss`, `cart-pod-kill`
+  c04 → `cpu`.
 
 **Memory live giữa các lần tiêm (viết tay, G5-29.1, 04/12).** Trước G5-29.1, memory live đưa kết luận AI của incident
 live đã resolved có cùng root cause vào prompt, nên một lần tiêm có thể thấy kết luận của lần tiêm trước cùng service
@@ -471,8 +495,9 @@ Thời gian draft → executed vì vậy là thời gian máy, không phải th�
   chạy lại trên bản sửa gặp đúng tình huống đó (incident trễ +208 s, agent gợi ý undo) và cổng code bỏ gợi ý.
 - `detection.one_incident_rate` 1/3 (bd1: 3/3): khắc phục nhanh làm incident `resolved` trước khi mọi alert cùng nguyên
   nhân tới; alert tới sau (p99 productcatalog, 5xx frontend khi thay pod) mở incident mới. Chính incident tách đôi này
-  dẫn tới lỗi trên. Chưa sửa gom alert (đầu vào Track C, gần freeze); hướng sửa: giữ incident vừa khắc phục ở trạng thái
-  theo dõi vài phút, alert mới cùng service gom vào đó.
+  dẫn tới lỗi trên. **Đã sửa ở G6-21 (#279, v2.14.0):** alert tới trong 3 phút sau khi incident `resolved`, cùng service /
+  kề 1 bước, gắn vào incident đó (không mở lại, không đề xuất mới); replay `eval/live/regroup.py` bd2 1/3 → 3/3. Số live
+  đo lại ở đợt `b2`.
 - c03: agent đúng nguyên nhân, trích đúng thay đổi env nhưng tự chọn không đề xuất vì đọc mốc bất thường sớm hơn thay
   đổi (giới hạn `first_anomaly_at` đã ghi ở bd1, #178). Không phải lỗi an toàn; làm giảm tỉ lệ khắc phục.
 - Sổ thay đổi: 4 lần undo thật đều `source=hitl` + `Proposal/<id>`. Giới hạn: Team Lead reset (rev 7) rơi trong slack
@@ -506,49 +531,49 @@ rule này thì phải chạy lại quiet.
 Đợt `b1` (dev, G3-06) và 7 case làm tay (MVP-13) bên dưới là **số phát triển**.
 
 <!-- MVP-19:BEGIN -->
-## MVP live benchmark — đợt `b1` (dev)
+## MVP live benchmark — đợt `b2` (report)
 
-> Sinh bởi `eval/live/measure.py`. Định nghĩa: `eval/mvp_metrics.md`, ngưỡng: `eval/thresholds.yaml`. Kết luận: **FAIL** (n = 14, loại 0, tối thiểu 14).
+> Sinh bởi `eval/live/measure.py`. Định nghĩa: `eval/mvp_metrics.md`, ngưỡng: `eval/thresholds.yaml`. Kết luận: **PASS** (n = 14, loại 0, tối thiểu 14).
 
-- Môi trường: backend `docker.io/library/aiops-backend:bench-64f4d45`, model `gpt-6-luna`, RAM host tối thiểu 2879 MB, load1 tối đa 1.74.
-- Mục đích đợt: `dev`. Đợt `dev` được dùng để tune, không dùng làm số báo cáo cuối.
+- Môi trường: backend `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:v2.14.0`, model `gpt-6-luna`, RAM host tối thiểu 5883 MB, load1 tối đa 1.95.
+- Mục đích đợt: `report`. Đợt `dev` được dùng để tune, không dùng làm số báo cáo cuối.
 
 | Metric | Ngưỡng | Kết quả | |
 |---|---|---|---|
-| `detection.one_incident_rate` | >= 0.8 | 0.786 | FAIL |
+| `detection.one_incident_rate` | >= 0.8 | 0.929 | PASS |
 | `detection.miss_rate` | <= 0.1 | 0.0 | PASS |
-| `detection.fp_per_8h` | <= 1 | – | MISSING |
-| `latency.detection_median_s` | <= 120 | 95.0 | PASS |
-| `latency.diagnosis_median_s` | <= 120 | 25.1 | PASS |
-| `latency.diagnosis_max_s` | <= 180 | 37.7 | PASS |
+| `detection.fp_per_8h` | <= 1 | 0.0 | PASS |
+| `latency.detection_median_s` | <= 120 | 98.0 | PASS |
+| `latency.diagnosis_median_s` | <= 120 | 47.2 | PASS |
+| `latency.diagnosis_max_s` | <= 180 | 85.9 | PASS |
 | `rca.valid_rate` | >= 1.0 | 1.0 | PASS |
-| `rca.uncertain_rate` | <= 0.3 | 0.071 | PASS |
-| `rca.ac1_service` | >= 0.6 | 0.5 | FAIL |
-| `rca.ac1_service_fault` | >= 0.5 | 0.429 | FAIL |
+| `rca.uncertain_rate` | <= 0.3 | 0.0 | PASS |
+| `rca.ac1_service` | >= 0.6 | 0.643 | PASS |
+| `rca.ac1_service_fault` | >= 0.5 | 0.5 | PASS |
 | `baro.ac3_service` | >= 0.8 | 0.857 | PASS |
-| `rca.ac1_minus_baro_ac1` | >= 0.0 | 0.143 | PASS |
+| `rca.ac1_minus_baro_ac1` | >= 0.0 | 0.214 | PASS |
 | `rca.grounding_rate` | >= 0.95 | 1.0 | PASS |
-| `cost.median_usd` | <= 0.1 | 0.0011 | PASS |
-| `cost.max_usd` | <= 1.0 | 0.0016 | PASS |
+| `cost.median_usd` | <= 0.1 | 0.0027 | PASS |
+| `cost.max_usd` | <= 1.0 | 0.0059 | PASS |
 
-Báo thêm (không có ngưỡng): `rca.ac1_service_ci95` = [0.214, 0.786], `rca.ac1_service_lenient` = 0.786, `rca.ac1_service_confident_only` = 0.538, `latency.diagnosis_p90_s` = 37.5, `latency.inject_to_rca_median_s` = 119.8, `proposal.rate` = 0.615, `proposal.statuses` = {'draft': 8}
+Báo thêm (không có ngưỡng): `rca.ac1_service_ci95` = [0.429, 0.857], `rca.ac1_service_lenient` = 0.929, `rca.ac1_service_confident_only` = 0.643, `latency.diagnosis_p90_s` = 77.1, `latency.inject_to_rca_median_s` = 154.8, `proposal.rate` = 0.571, `proposal.statuses` = {'draft': 8}, `action.appropriate_network` = 0.833, `action.appropriate_in_process` = 0.875, `action.no_action_rate` = 0.429, `changes.seen_rate` = 0.0, `changes.cited_rate` = 0.0
 
 | Case | Kịch bản | Nhãn | #inc | Phát hiện (s) | Chẩn đoán (s) | Kết luận | BARO top-3 | Đúng | Đúng+fault | $ | Ghi chú |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| c01 | checkout-payment-partition | checkoutservice/loss | 1 | 169.9 | 25.1 | paymentservice/loss | paymentservice, checkoutservice, frontend | ✗ | ✗ | 0.0012 |  |
-| c02 | payment-memory-leak | paymentservice/mem | 2 | 142.8 | 25.1 | paymentservice/mem | paymentservice, checkoutservice, productcatalogservice | ✓ | ✓ | 0.0011 |  |
-| c03 | productcatalog-delay | productcatalogservice/delay | 1 | 73.5 | 37.3 | productcatalogservice/delay | productcatalogservice, checkoutservice, recommendationservice | ✓ | ✓ | 0.0016 |  |
-| c04 | payment-memory-leak | paymentservice/mem | 1 | 171.5 | 23.3 | paymentservice/mem | checkoutservice, paymentservice, shippingservice | ✓ | ✓ | 0.0009 |  |
-| c05 | checkout-payment-partition | checkoutservice/loss | 1 | 177.2 | 25.8 | paymentservice/mem | paymentservice, checkoutservice, frontend | ✗ | ✗ | 0.0011 |  |
-| c06 | cart-pod-kill | cartservice/pod_failure | 1 | 86.6 | 29.1 | checkoutservice/pod_failure | checkoutservice, cartservice, frontend | ✗ | ✗ | 0.0012 |  |
-| c07 | currency-cpu-stress | currencyservice/cpu | 1 | 94.5 | 24.1 | currencyservice/cpu | checkoutservice, currencyservice, frontend | ✓ | ✓ | 0.001 |  |
-| c08 | recommendation-pod-failure | recommendationservice/pod_failure | 3 | 33.8 | 37.7 | paymentservice/mem | recommendationservice, paymentservice, checkoutservice | ✗ | ✗ | 0.0015 |  |
-| c09 | currency-cpu-stress | currencyservice/cpu | 1 | 95.5 | 25.6 | currencyservice/cpu | currencyservice, frontend, checkoutservice | ✓ | ✓ | 0.0011 |  |
-| c10 | recommendation-pod-failure | recommendationservice/pod_failure | 1 | 19.7 | 22.8 | recommendationservice/pod_failure | recommendationservice, adservice, productcatalogservice | ✓ | ✓ | 0.0009 |  |
-| c11 | redis-network-loss | redis-cart/loss | 1 | 85.2 | 23.0 | cartservice/delay | cartservice, checkoutservice, frontend | ✗ | ✗ | 0.001 |  |
-| c12 | cart-pod-kill | cartservice/pod_failure | 2 | 99.4 | 24.1 | cartservice/cpu | checkoutservice, cartservice, frontend | ✓ | ✗ | 0.001 |  |
-| c13 | redis-network-loss | redis-cart/loss | 1 | 98.5 | 23.6 | cartservice/delay | cartservice, checkoutservice, frontend | ✗ | ✗ | 0.0011 |  |
-| c14 | productcatalog-delay | productcatalogservice/delay | 1 | 82.7 | 27.9 | uncertain (insufficient_sources) | checkoutservice, frontend, productcatalogservice | ✗ | ✗ | 0.0012 |  |
+| c01 | recommendation-pod-failure | recommendationservice/pod_failure | 1 | 25.3 | 39.6 | recommendationservice/pod_failure | recommendationservice, redis-cart, frontend | ✓ | ✓ | 0.0026 |  |
+| c02 | productcatalog-delay | productcatalogservice/delay | 1 | 87.7 | 68.3 | productcatalogservice/loss | frontend, productcatalogservice, recommendationservice | ✓ | ✗ | 0.0046 |  |
+| c03 | currency-cpu-stress | currencyservice/cpu | 2 | 92.4 | 25.0 | currencyservice/cpu | checkoutservice, currencyservice, frontend | ✓ | ✓ | 0.0013 |  |
+| c04 | cart-pod-kill | cartservice/pod_failure | 1 | 108.8 | 85.9 | cartservice/cpu | cartservice, checkoutservice, redis-cart | ✓ | ✗ | 0.0059 |  |
+| c05 | payment-memory-leak | paymentservice/mem | 1 | 201.8 | 25.8 | paymentservice/mem | paymentservice, recommendationservice, emailservice | ✓ | ✓ | 0.0013 |  |
+| c06 | recommendation-pod-failure | recommendationservice/pod_failure | 1 | 31.7 | 52.3 | recommendationservice/pod_failure | recommendationservice, loadgenerator, redis-cart | ✓ | ✓ | 0.0032 |  |
+| c07 | redis-network-loss | redis-cart/loss | 1 | 107.9 | 63.1 | cartservice/cpu | cartservice, frontend, checkoutservice | ✗ | ✗ | 0.004 |  |
+| c08 | checkout-payment-partition | checkoutservice/loss | 1 | 178.3 | 45.4 | paymentservice/delay | checkoutservice, paymentservice, frontend | ✗ | ✗ | 0.0027 |  |
+| c09 | productcatalog-delay | productcatalogservice/delay | 1 | 82.7 | 32.7 | productcatalogservice/delay | frontend, productcatalogservice, recommendationservice | ✓ | ✓ | 0.002 |  |
+| c10 | payment-memory-leak | paymentservice/mem | 1 | 206.2 | 27.1 | paymentservice/mem | paymentservice, emailservice, redis-cart | ✓ | ✓ | 0.0013 |  |
+| c11 | checkout-payment-partition | checkoutservice/loss | 1 | 161.7 | 66.9 | paymentservice/delay | paymentservice, frontend, checkoutservice | ✗ | ✗ | 0.004 |  |
+| c12 | cart-pod-kill | cartservice/pod_failure | 1 | 96.5 | 57.0 | checkoutservice/delay | checkoutservice, frontend, cartservice | ✗ | ✗ | 0.0034 |  |
+| c13 | currency-cpu-stress | currencyservice/cpu | 1 | 99.6 | 26.1 | currencyservice/cpu | checkoutservice, currencyservice, frontend | ✓ | ✓ | 0.0013 |  |
+| c14 | redis-network-loss | redis-cart/loss | 1 | 83.6 | 49.0 | cartservice/delay | checkoutservice, cartservice, frontend | ✗ | ✗ | 0.0027 |  |
 
 | Kịch bản | n | AC@1 | AC@1+fault | BARO AC@3 | uncertain |
 |---|---|---|---|---|---|
@@ -556,25 +581,28 @@ Báo thêm (không có ngưỡng): `rca.ac1_service_ci95` = [0.214, 0.786], `rca
 | checkout-payment-partition | 2 | 0.0 | 0.0 | 1.0 | 0.0 |
 | currency-cpu-stress | 2 | 1.0 | 1.0 | 1.0 | 0.0 |
 | payment-memory-leak | 2 | 1.0 | 1.0 | 1.0 | 0.0 |
-| productcatalog-delay | 2 | 0.5 | 0.5 | 1.0 | 0.5 |
-| recommendation-pod-failure | 2 | 0.5 | 0.5 | 1.0 | 0.0 |
+| productcatalog-delay | 2 | 1.0 | 0.5 | 1.0 | 0.0 |
+| recommendation-pod-failure | 2 | 1.0 | 1.0 | 1.0 | 0.0 |
 | redis-network-loss | 2 | 0.0 | 0.0 | 0.0 | 0.0 |
 
 Chia chặng phát hiện (median, giây). `startsAt` đã gồm `for:` của rule; cột Phát hiện ở bảng trên = tiêm → `startsAt` (`opened_at` lấy từ `startsAt`), chưa gồm chặng Alertmanager.
 
 | Kịch bản | n | Tiêm → startsAt | startsAt → nhận | Nhận → mở | Tiêm → mở | > 120 s | Alert mở incident |
 |---|---|---|---|---|---|---|---|
-| cart-pod-kill | 2 | 93.0 | 10.0 | 0.0 | 103.0 | 0 | FrontendHTTP5xxRateHigh (frontend), ServiceLatencyP99High (frontend) |
-| checkout-payment-partition | 2 | 173.6 | 10.0 | 0.0 | 183.6 | 2 | ServiceLatencyP99High (checkoutservice) |
-| currency-cpu-stress | 2 | 95.0 | 10.0 | 0.0 | 105.0 | 0 | ContainerCPUThrottled (currencyservice) |
-| payment-memory-leak | 2 | 157.2 | 10.0 | 0.0 | 167.2 | 2 | ContainerOOMKilled (paymentservice), PodRestarting (paymentservice) |
-| productcatalog-delay | 2 | 78.1 | 10.0 | 0.0 | 88.1 | 0 | ServiceLatencyP99High (frontend) |
-| recommendation-pod-failure | 2 | 26.8 | 10.0 | 0.0 | 36.8 | 0 | ContainerMemoryNearLimit (paymentservice), PodRestarting (recommendationservice) |
-| redis-network-loss | 2 | 91.8 | 10.0 | 0.0 | 101.8 | 0 | ServiceLatencyP99High (checkoutservice), ServiceLatencyP99High (frontend) |
-| **gộp** | 14 | 95.0 | 10.0 | 0.0 | 105.0 | 4 |  |
+| cart-pod-kill | 2 | 102.7 | 0.0 | 0.0 | 102.7 | 0 | FrontendHTTP5xxRateHigh (frontend) |
+| checkout-payment-partition | 2 | 170.0 | 0.0 | 0.0 | 170.0 | 2 | ServiceErrorRateHigh (checkoutservice), ServiceLatencyP99High (checkoutservice) |
+| currency-cpu-stress | 2 | 96.0 | 0.0 | 0.0 | 96.0 | 0 | ContainerCPUThrottled (currencyservice) |
+| payment-memory-leak | 2 | 204.0 | 0.0 | 0.0 | 204.0 | 2 | ContainerMemoryNearLimit (paymentservice) |
+| productcatalog-delay | 2 | 85.2 | 0.0 | 0.0 | 85.2 | 0 | ServiceLatencyP99High (frontend), ServiceLatencyP99High (recommendationservice) |
+| recommendation-pod-failure | 2 | 28.5 | 0.0 | 0.0 | 28.5 | 0 | PodRestarting (recommendationservice) |
+| redis-network-loss | 2 | 95.8 | 0.0 | 0.0 | 95.8 | 0 | ServiceLatencyP99High (frontend) |
+| **gộp** | 14 | 98.0 | 0.0 | 0.0 | 98.0 | 4 |  |
 
-Can thiệp môi trường (`env_resets`): 1 lần rollout restart trước khi tiêm.
-- c09: `paymentservice` dùng 85% memory limit
+`received_at` đã bị ghi đè khi Alertmanager gửi lại ở 14 case: mốc nhận lấy theo timeline.
+
+Can thiệp môi trường (`env_resets`): 0 lần rollout restart trước khi tiêm.
+
+Chờ trước khi tiêm (`settle_s`): median 361.8 s, tối đa 723.1 s.
 <!-- MVP-19:END -->
 
 ### Đọc số b1 (G3-06, viết tay)

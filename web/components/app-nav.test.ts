@@ -1,7 +1,7 @@
 // Menu sidebar (G5-40): nhóm, mục Phê duyệt và cách sáng mục đang mở.
 import { describe, expect, it } from "vitest";
 
-import { APPROVALS_HREF, isNavActive, NAV, NAV_GROUPS, visibleFor } from "./app-nav";
+import { APPROVALS_HREF, isNavActive, NAV, NAV_GROUPS, pathAfterSwitch, visibleFor } from "./app-nav";
 
 const q = (s: string) => new URLSearchParams(s);
 
@@ -12,7 +12,7 @@ describe("NAV_GROUPS", () => {
       ["/dashboard"],
       ["/incidents", APPROVALS_HREF, "/agent", "/memory"],
       ["/audit", "/finops"],
-      ["/chaos"],
+      ["/chaos", "/eval"],
     ]);
     expect(new Set(NAV.map((n) => n.href)).size).toBe(NAV.length);
   });
@@ -41,5 +41,17 @@ describe("visibleFor", () => {
     expect(visibleFor(approvals, "sre")).toBe(false);
     expect(visibleFor(approvals, null)).toBe(false);
     expect(NAV.filter((n) => n.href !== APPROVALS_HREF).every((n) => visibleFor(n, "sre"))).toBe(true);
+  });
+});
+
+describe("pathAfterSwitch (G6-28)", () => {
+  it("giữ trang đang mở kèm query", () => {
+    expect(pathAfterSwitch("/incidents/inc-1", "?tab=rca", "lead")).toBe("/incidents/inc-1?tab=rca");
+    expect(pathAfterSwitch("/audit", "", "sre")).toBe("/audit");
+  });
+
+  it("trang chỉ dành cho Team Lead: SRE về Tổng quan, Team Lead ở lại", () => {
+    expect(pathAfterSwitch(APPROVALS_HREF, "?tab=rejected", "sre")).toBe("/dashboard");
+    expect(pathAfterSwitch(APPROVALS_HREF, "?tab=rejected", "lead")).toBe("/approvals?tab=rejected");
   });
 });

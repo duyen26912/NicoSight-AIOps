@@ -9,6 +9,7 @@ import {
   changesWithoutEvidence,
   firstRun,
   knownEvidenceIds,
+  partitionEvidenceText,
   resolveEvidenceRef,
   rootOutsideTop5,
   splitEvidenceText,
@@ -66,6 +67,28 @@ describe("splitEvidenceText", () => {
   it("chữ không có id → một phần", () => {
     expect(splitEvidenceText("không có id")).toEqual([{ text: "không có id" }]);
     expect(splitEvidenceText("[c-3]")).toEqual([{ ids: ["c-3"] }]);
+  });
+});
+
+describe("partitionEvidenceText", () => {
+  it("giữ id đã kiểm trong câu, đưa id chưa xác minh ra danh sách riêng", () => {
+    const rca = { ...base(), changes: [change("c-1", "paymentservice")] };
+    expect(partitionEvidenceText("bộ nhớ tăng [m-1, m-50] sau deploy [c-1], log lỗi [l-11, l-13].", rca)).toEqual({
+      parts: [{ text: "bộ nhớ tăng " }, { ids: ["m-1"] }, { text: " sau deploy " }, { ids: ["c-1"] }, { text: ", log lỗi." }],
+      unverified: ["m-50", "l-11", "l-13"],
+    });
+  });
+
+  it("bỏ cả khoảng trắng trước nhóm id bị bỏ hết; không lặp id chưa xác minh", () => {
+    expect(partitionEvidenceText("tăng [m-50] rồi giảm [m-50, m-52]. Xem [rb-02]", base())).toEqual({
+      parts: [{ text: "tăng rồi giảm. Xem [rb-02]" }],
+      unverified: ["m-50", "m-52"],
+    });
+  });
+
+  it("không có rca → mọi id đều chưa xác minh; không có id → giữ nguyên", () => {
+    expect(partitionEvidenceText("lỗi [m-1]", null)).toEqual({ parts: [{ text: "lỗi" }], unverified: ["m-1"] });
+    expect(partitionEvidenceText("không có id", base())).toEqual({ parts: [{ text: "không có id" }], unverified: [] });
   });
 });
 
