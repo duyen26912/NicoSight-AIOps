@@ -1,0 +1,1486 @@
+{
+ "case": {
+  "id": "c04",
+  "scenario": "cart-pod-kill",
+  "service": "cartservice",
+  "fault_type": "pod_failure"
+ },
+ "chaos": {
+  "id": "ch_50405472",
+  "scenario": "cart-pod-kill",
+  "target": "cartservice",
+  "fault_type": "pod_failure",
+  "started_by": "sre2",
+  "started_at": "2026-12-09T09:32:54.883471Z",
+  "expires_at": "2026-12-09T09:42:54.883471Z",
+  "status": "running"
+ },
+ "window": {
+  "start": "2026-12-09T09:32:54.883471+00:00",
+  "end": "2026-12-09T09:47:54.883471+00:00"
+ },
+ "clean_before": true,
+ "settle_s": 631.7,
+ "settle": {
+  "clean": true,
+  "settle_s": 631.7,
+  "min_settle_s": 600.0,
+  "baseline": "ok",
+  "deviations": []
+ },
+ "env_resets": [],
+ "backend": {
+  "before": {
+   "name": "aiops-backend-5465746777-mb8fk",
+   "uid": "52a75d1b-a510-422b-b1df-dff4cb58ff7b",
+   "restarts": 0,
+   "image": "ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:v2.14.0"
+  },
+  "after": {
+   "name": "aiops-backend-5465746777-mb8fk",
+   "uid": "52a75d1b-a510-422b-b1df-dff4cb58ff7b",
+   "restarts": 0,
+   "image": "ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:v2.14.0"
+  },
+  "restarted": false
+ },
+ "incidents": [
+  {
+   "id": "inc-a88583f36a",
+   "status": "resolved",
+   "severity": "critical",
+   "services": [
+    "frontend"
+   ],
+   "root_cause": "cartservice",
+   "confidence": "medium",
+   "alert_ids": [
+    "5e0598274ea241d19d1ef4ba123e014f"
+   ],
+   "opened_at": "2026-12-09T09:34:43.661000Z",
+   "last_alert_at": "2026-12-09T09:34:43.661000Z",
+   "resolved_at": "2026-12-09T09:38:28.661000Z",
+   "commander": null,
+   "commander_since": null,
+   "timeline": [
+    {
+     "at": "2026-12-09T09:34:43.661000Z",
+     "kind": "incident_opened",
+     "message": "Mở incident từ alertmanager: FrontendHTTP5xxRateHigh",
+     "alert_id": null
+    },
+    {
+     "at": "2026-12-09T09:34:43.661000Z",
+     "kind": "alert_firing",
+     "message": "[alertmanager] FrontendHTTP5xxRateHigh frontend",
+     "alert_id": "5e0598274ea241d19d1ef4ba123e014f"
+    },
+    {
+     "at": "2026-12-09T09:34:53.709938Z",
+     "kind": "diagnosis_started",
+     "message": "Tự chẩn đoán incident mới",
+     "alert_id": null
+    },
+    {
+     "at": "2026-12-09T09:36:09.692180Z",
+     "kind": "rca_completed",
+     "message": "Chẩn đoán xong sau 76s: root cause cartservice (medium)",
+     "alert_id": null
+    },
+    {
+     "at": "2026-12-09T09:36:09.747041Z",
+     "kind": "proposal_created",
+     "message": "agent tạo đề xuất scale cartservice (p_b42e130f)",
+     "alert_id": null
+    },
+    {
+     "at": "2026-12-09T09:38:28.661000Z",
+     "kind": "alert_resolved",
+     "message": "FrontendHTTP5xxRateHigh",
+     "alert_id": "5e0598274ea241d19d1ef4ba123e014f"
+    },
+    {
+     "at": "2026-12-09T09:38:28.661000Z",
+     "kind": "incident_resolved",
+     "message": "Mọi alert đã resolved",
+     "alert_id": null
+    }
+   ],
+   "review_status": "not_required",
+   "alerts": [
+    {
+     "id": "5e0598274ea241d19d1ef4ba123e014f",
+     "source": "alertmanager",
+     "dedup_key": "d743dcea37bf53b5",
+     "status": "resolved",
+     "acknowledged": false,
+     "service": "frontend",
+     "name": "FrontendHTTP5xxRateHigh",
+     "severity": "critical",
+     "signal": "errors",
+     "summary": "frontend 5xx rate 1.288% > 1%",
+     "starts_at": "2026-12-09T09:34:43.661000Z",
+     "ends_at": "2026-12-09T09:38:28.661000Z",
+     "received_at": "2026-12-09T09:34:53.668493Z",
+     "labels": {
+      "signal": "errors",
+      "service": "frontend",
+      "severity": "critical",
+      "alertname": "FrontendHTTP5xxRateHigh",
+      "prometheus": "monitoring/kps-prometheus"
+     },
+     "generator_url": "http://kps-prometheus.monitoring:9090/graph?g0.expr=label_replace%28aiops%3Afrontend_http_5xx_ratio%3A5m%2C+%22service%22%2C+%22frontend%22%2C+%22%22%2C+%22%22%29+%3E+0.01&g0.tab=1",
+     "incident_id": "inc-a88583f36a"
+    }
+   ],
+   "rca": {
+    "incident_id": "inc-a88583f36a",
+    "mode": "live",
+    "root_cause": "cartservice",
+    "fault_type": "cpu",
+    "confidence": "medium",
+    "uncertain_reason": null,
+    "top5": [
+     {
+      "service": "cartservice",
+      "score": 2069.166667,
+      "rank": 1,
+      "first_anomaly_at": "2026-12-09T09:32:58.661000Z",
+      "per_method": {
+       "baro": 2069.166667
+      }
+     },
+     {
+      "service": "checkoutservice",
+      "score": 1140.519268,
+      "rank": 2,
+      "first_anomaly_at": "2026-12-09T09:32:43.661000Z",
+      "per_method": {
+       "baro": 1140.519268
+      }
+     },
+     {
+      "service": "redis-cart",
+      "score": 10.654669,
+      "rank": 3,
+      "first_anomaly_at": "2026-12-09T09:33:13.661000Z",
+      "per_method": {
+       "baro": 10.654669
+      }
+     },
+     {
+      "service": "loadgenerator",
+      "score": 9.058824,
+      "rank": 4,
+      "first_anomaly_at": "2026-12-09T09:33:28.661000Z",
+      "per_method": {
+       "baro": 9.058824
+      }
+     },
+     {
+      "service": "recommendationservice",
+      "score": 6.857143,
+      "rank": 5,
+      "first_anomaly_at": "2026-12-09T09:33:28.661000Z",
+      "per_method": {
+       "baro": 6.857143
+      }
+     }
+    ],
+    "ranking": [
+     "cartservice",
+     "checkoutservice",
+     "redis-cart",
+     "loadgenerator",
+     "recommendationservice"
+    ],
+    "evidence": [
+     {
+      "id": "m-8",
+      "source": "metrics",
+      "service": "cartservice",
+      "text": "cartservice p99 latency: nền 5ms → gần đây 19ms, hiện tại 42ms, đỉnh 44ms lúc 09:34:13",
+      "observed_at": "2026-12-09T09:34:13.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "query": "aiops:service_latency_p99_seconds:2m{service=\"cartservice\"}",
+       "normal": true,
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-12-09T09:32:58.661000+00:00"
+      }
+     },
+     {
+      "id": "m-17",
+      "source": "metrics",
+      "service": "cartservice",
+      "text": "cartservice CPU bị throttle: nền 0% → gần đây 23%, hiện tại 0%, đỉnh 58% lúc 09:33:13 [bất thường]",
+      "observed_at": "2026-12-09T09:33:13.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "max(sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace=\"boutique\",pod=~\"cartservice|cartservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace=\"boutique\",pod=~\"cartservice|cartservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])))",
+       "signal": "cpu_throttle_ratio",
+       "split_at": "2026-12-09T09:32:58.661000+00:00"
+      }
+     },
+     {
+      "id": "l-1",
+      "source": "logs",
+      "service": "cartservice",
+      "text": "Pod cartservice-574c7f4cdd-tm8g5: ready=có, pod MỚI được tạo lúc 09:32:54 (pod trước đó đã bị xoá / thay thế)",
+      "observed_at": "2026-12-09T09:32:54Z",
+      "ref": {
+       "pod": "cartservice-574c7f4cdd-tm8g5",
+       "tool": "k8s.pods",
+       "snapshot": {
+        "phase": "Running",
+        "ready": true,
+        "restarts": 0,
+        "created_at": "2026-12-09T09:32:54+00:00",
+        "started_at": "2026-12-09T09:32:55+00:00",
+        "waiting_reason": null,
+        "last_terminated_at": null,
+        "last_terminated_reason": null
+       }
+      }
+     },
+     {
+      "id": "m-10",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice tỉ lệ lỗi: nền 0.0% → gần đây 0.0%, hiện tại 0.0%, đỉnh 0.0% lúc 09:32:43",
+      "observed_at": "2026-12-09T09:32:43.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "query": "aiops:service_error_ratio:1m{service=\"checkoutservice\"}",
+       "normal": true,
+       "signal": "error_ratio",
+       "split_at": "2026-12-09T09:32:43.661000+00:00"
+      }
+     },
+     {
+      "id": "m-11",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice p99 latency: nền 10ms → gần đây 18ms, hiện tại 24ms, đỉnh 24ms lúc 09:32:43",
+      "observed_at": "2026-12-09T09:32:43.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "query": "aiops:service_latency_p99_seconds:2m{service=\"checkoutservice\"}",
+       "normal": true,
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-12-09T09:32:43.661000+00:00"
+      }
+     },
+     {
+      "id": "m-20",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice CPU: nền 0.000 core → gần đây 0.000 core, hiện tại 0.000 core, đỉnh 0.001 core lúc 09:32:43",
+      "observed_at": "2026-12-09T09:32:43.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "sum(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"boutique\",pod=~\"checkoutservice|checkoutservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])))",
+       "normal": true,
+       "signal": "cpu_cores",
+       "split_at": "2026-12-09T09:32:43.661000+00:00"
+      }
+     },
+     {
+      "id": "m-21",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice CPU bị throttle: nền 0% → gần đây 0%, hiện tại 0%, đỉnh 0% lúc 09:32:43",
+      "observed_at": "2026-12-09T09:32:43.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "max(sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace=\"boutique\",pod=~\"checkoutservice|checkoutservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace=\"boutique\",pod=~\"checkoutservice|checkoutservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])))",
+       "normal": true,
+       "signal": "cpu_throttle_ratio",
+       "split_at": "2026-12-09T09:32:43.661000+00:00"
+      }
+     },
+     {
+      "id": "m-22",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice memory: nền 21MiB → gần đây 22MiB, hiện tại 23MiB, đỉnh 23MiB lúc 09:33:43",
+      "observed_at": "2026-12-09T09:33:43.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "sum(sum by (pod) (container_memory_working_set_bytes{namespace=\"boutique\",pod=~\"checkoutservice|checkoutservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}))",
+       "normal": true,
+       "signal": "memory_bytes",
+       "split_at": "2026-12-09T09:32:43.661000+00:00"
+      }
+     },
+     {
+      "id": "m-23",
+      "source": "metrics",
+      "service": "checkoutservice",
+      "text": "checkoutservice memory/limit: nền 16% → gần đây 17%, hiện tại 18%, đỉnh 18% lúc 09:33:43",
+      "observed_at": "2026-12-09T09:33:43.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "max(sum by (pod) (container_memory_working_set_bytes{namespace=\"boutique\",pod=~\"checkoutservice|checkoutservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}) / sum by (pod) (kube_pod_container_resource_limits{namespace=\"boutique\",pod=~\"checkoutservice|checkoutservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",resource=\"memory\"}))",
+       "normal": true,
+       "signal": "memory_limit_ratio",
+       "split_at": "2026-12-09T09:32:43.661000+00:00"
+      }
+     },
+     {
+      "id": "l-3",
+      "source": "logs",
+      "service": "checkoutservice",
+      "text": "Pod checkoutservice-b94c84d8f-dhdsb: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+      "observed_at": null,
+      "ref": {
+       "pod": "checkoutservice-b94c84d8f-dhdsb",
+       "tool": "k8s.pods",
+       "normal": true,
+       "snapshot": {
+        "phase": "Running",
+        "ready": true,
+        "restarts": 3,
+        "created_at": "2026-11-17T15:09:54+00:00",
+        "started_at": "2026-12-08T07:18:17+00:00",
+        "waiting_reason": null,
+        "last_terminated_at": "2026-12-08T07:18:05+00:00",
+        "last_terminated_reason": "Unknown"
+       }
+      }
+     },
+     {
+      "id": "t-1",
+      "source": "traces",
+      "service": "checkoutservice",
+      "text": "checkoutservice: 0/20 trace gần nhất có span lỗi; thời lượng trung vị 0ms, chậm nhất 7ms (hipstershop.CheckoutService/PlaceOrder)",
+      "observed_at": "2026-12-09T09:34:37.681890Z",
+      "ref": {
+       "tool": "jaeger.traces",
+       "error_trace_ids": [],
+       "slowest_trace_id": "1bad37ce9938c3bde200512ce92e3f1a"
+      }
+     },
+     {
+      "id": "m-32",
+      "source": "metrics",
+      "service": "redis-cart",
+      "text": "redis-cart CPU: nền 0.002 core → gần đây 0.002 core, hiện tại 0.002 core, đỉnh 0.002 core lúc 09:34:13",
+      "observed_at": "2026-12-09T09:34:13.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "sum(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"boutique\",pod=~\"redis-cart|redis-cart-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])))",
+       "normal": true,
+       "signal": "cpu_cores",
+       "split_at": "2026-12-09T09:33:13.661000+00:00"
+      }
+     },
+     {
+      "id": "m-33",
+      "source": "metrics",
+      "service": "redis-cart",
+      "text": "redis-cart CPU bị throttle: nền 0% → gần đây 0%, hiện tại 0%, đỉnh 0% lúc 09:33:13",
+      "observed_at": "2026-12-09T09:33:13.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "max(sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace=\"boutique\",pod=~\"redis-cart|redis-cart-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace=\"boutique\",pod=~\"redis-cart|redis-cart-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])))",
+       "normal": true,
+       "signal": "cpu_throttle_ratio",
+       "split_at": "2026-12-09T09:33:13.661000+00:00"
+      }
+     },
+     {
+      "id": "m-34",
+      "source": "metrics",
+      "service": "redis-cart",
+      "text": "redis-cart memory: nền 12MiB → gần đây 13MiB, hiện tại 13MiB, đỉnh 13MiB lúc 09:34:28",
+      "observed_at": "2026-12-09T09:34:28.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "sum(sum by (pod) (container_memory_working_set_bytes{namespace=\"boutique\",pod=~\"redis-cart|redis-cart-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}))",
+       "normal": true,
+       "signal": "memory_bytes",
+       "split_at": "2026-12-09T09:33:13.661000+00:00"
+      }
+     },
+     {
+      "id": "m-35",
+      "source": "metrics",
+      "service": "redis-cart",
+      "text": "redis-cart memory/limit: nền 5% → gần đây 5%, hiện tại 5%, đỉnh 5% lúc 09:34:28",
+      "observed_at": "2026-12-09T09:34:28.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "max(sum by (pod) (container_memory_working_set_bytes{namespace=\"boutique\",pod=~\"redis-cart|redis-cart-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}) / sum by (pod) (kube_pod_container_resource_limits{namespace=\"boutique\",pod=~\"redis-cart|redis-cart-[a-z0-9]{6,10}-[a-z0-9]{5}\",resource=\"memory\"}))",
+       "normal": true,
+       "signal": "memory_limit_ratio",
+       "split_at": "2026-12-09T09:33:13.661000+00:00"
+      }
+     },
+     {
+      "id": "l-5",
+      "source": "logs",
+      "service": "redis-cart",
+      "text": "Pod redis-cart-6fdc7894b7-vsdqq: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+      "observed_at": null,
+      "ref": {
+       "pod": "redis-cart-6fdc7894b7-vsdqq",
+       "tool": "k8s.pods",
+       "normal": true,
+       "snapshot": {
+        "phase": "Running",
+        "ready": true,
+        "restarts": 3,
+        "created_at": "2026-11-17T15:09:54+00:00",
+        "started_at": "2026-12-08T07:18:17+00:00",
+        "waiting_reason": null,
+        "last_terminated_at": "2026-12-08T07:18:05+00:00",
+        "last_terminated_reason": "Unknown"
+       }
+      }
+     },
+     {
+      "id": "l-6",
+      "source": "logs",
+      "service": "redis-cart",
+      "text": "redis-cart: không thấy dòng log lỗi trong 212 dòng gần nhất",
+      "observed_at": null,
+      "ref": {
+       "tool": "k8s.logs",
+       "normal": true
+      }
+     },
+     {
+      "id": "m-24",
+      "source": "metrics",
+      "service": "loadgenerator",
+      "text": "loadgenerator CPU: nền 0.002 core → gần đây 0.002 core, hiện tại 0.003 core, đỉnh 0.003 core lúc 09:34:28",
+      "observed_at": "2026-12-09T09:34:28.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "sum(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"boutique\",pod=~\"loadgenerator|loadgenerator-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])))",
+       "normal": true,
+       "signal": "cpu_cores",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "m-25",
+      "source": "metrics",
+      "service": "loadgenerator",
+      "text": "loadgenerator CPU bị throttle: nền 0% → gần đây 0%, hiện tại 0%, đỉnh 0% lúc 09:33:28",
+      "observed_at": "2026-12-09T09:33:28.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "max(sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace=\"boutique\",pod=~\"loadgenerator|loadgenerator-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace=\"boutique\",pod=~\"loadgenerator|loadgenerator-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])))",
+       "normal": true,
+       "signal": "cpu_throttle_ratio",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "m-26",
+      "source": "metrics",
+      "service": "loadgenerator",
+      "text": "loadgenerator memory: nền 94MiB → gần đây 94MiB, hiện tại 94MiB, đỉnh 94MiB lúc 09:34:43",
+      "observed_at": "2026-12-09T09:34:43.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "sum(sum by (pod) (container_memory_working_set_bytes{namespace=\"boutique\",pod=~\"loadgenerator|loadgenerator-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}))",
+       "normal": true,
+       "signal": "memory_bytes",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "m-27",
+      "source": "metrics",
+      "service": "loadgenerator",
+      "text": "loadgenerator memory/limit: nền 18% → gần đây 18%, hiện tại 18%, đỉnh 18% lúc 09:34:43",
+      "observed_at": "2026-12-09T09:34:43.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "max(sum by (pod) (container_memory_working_set_bytes{namespace=\"boutique\",pod=~\"loadgenerator|loadgenerator-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}) / sum by (pod) (kube_pod_container_resource_limits{namespace=\"boutique\",pod=~\"loadgenerator|loadgenerator-[a-z0-9]{6,10}-[a-z0-9]{5}\",resource=\"memory\"}))",
+       "normal": true,
+       "signal": "memory_limit_ratio",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "l-7",
+      "source": "logs",
+      "service": "loadgenerator",
+      "text": "Pod loadgenerator-9878487f4-8j7lv: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+      "observed_at": null,
+      "ref": {
+       "pod": "loadgenerator-9878487f4-8j7lv",
+       "tool": "k8s.pods",
+       "normal": true,
+       "snapshot": {
+        "phase": "Running",
+        "ready": true,
+        "restarts": 4,
+        "created_at": "2026-11-17T15:09:54+00:00",
+        "started_at": "2026-12-08T07:20:47+00:00",
+        "waiting_reason": null,
+        "last_terminated_at": "2026-12-08T07:18:05+00:00",
+        "last_terminated_reason": "Unknown"
+       }
+      }
+     },
+     {
+      "id": "l-8",
+      "source": "logs",
+      "service": "loadgenerator",
+      "text": "loadgenerator: không thấy dòng log lỗi trong 400 dòng gần nhất",
+      "observed_at": null,
+      "ref": {
+       "tool": "k8s.logs",
+       "normal": true
+      }
+     },
+     {
+      "id": "m-13",
+      "source": "metrics",
+      "service": "recommendationservice",
+      "text": "recommendationservice tỉ lệ lỗi: nền 0.0% → gần đây 0.0%, hiện tại 0.0%, đỉnh 0.0% lúc 09:33:28",
+      "observed_at": "2026-12-09T09:33:28.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "query": "aiops:service_error_ratio:1m{service=\"recommendationservice\"}",
+       "normal": true,
+       "signal": "error_ratio",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "m-14",
+      "source": "metrics",
+      "service": "recommendationservice",
+      "text": "recommendationservice p99 latency: nền 5ms → gần đây 5ms, hiện tại 5ms, đỉnh 5ms lúc 09:33:28",
+      "observed_at": "2026-12-09T09:33:28.661000Z",
+      "ref": {
+       "tool": "metrics.golden",
+       "query": "aiops:service_latency_p99_seconds:2m{service=\"recommendationservice\"}",
+       "normal": true,
+       "signal": "latency_p99_seconds",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "m-28",
+      "source": "metrics",
+      "service": "recommendationservice",
+      "text": "recommendationservice CPU: nền 0.006 core → gần đây 0.005 core, hiện tại 0.006 core, đỉnh 0.006 core lúc 09:34:13",
+      "observed_at": "2026-12-09T09:34:13.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "sum(sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"boutique\",pod=~\"recommendationservice|recommendationservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])))",
+       "normal": true,
+       "signal": "cpu_cores",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "m-29",
+      "source": "metrics",
+      "service": "recommendationservice",
+      "text": "recommendationservice CPU bị throttle: nền 0% → gần đây 0%, hiện tại 0%, đỉnh 1% lúc 09:33:58",
+      "observed_at": "2026-12-09T09:33:58.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "max(sum by (pod) (rate(container_cpu_cfs_throttled_periods_total{namespace=\"boutique\",pod=~\"recommendationservice|recommendationservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])) / sum by (pod) (rate(container_cpu_cfs_periods_total{namespace=\"boutique\",pod=~\"recommendationservice|recommendationservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}[1m])))",
+       "normal": true,
+       "signal": "cpu_throttle_ratio",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "m-30",
+      "source": "metrics",
+      "service": "recommendationservice",
+      "text": "recommendationservice memory: nền 51MiB → gần đây 51MiB, hiện tại 51MiB, đỉnh 51MiB lúc 09:34:13",
+      "observed_at": "2026-12-09T09:34:13.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "sum(sum by (pod) (container_memory_working_set_bytes{namespace=\"boutique\",pod=~\"recommendationservice|recommendationservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}))",
+       "normal": true,
+       "signal": "memory_bytes",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "m-31",
+      "source": "metrics",
+      "service": "recommendationservice",
+      "text": "recommendationservice memory/limit: nền 11% → gần đây 11%, hiện tại 11%, đỉnh 11% lúc 09:34:13",
+      "observed_at": "2026-12-09T09:34:13.661000Z",
+      "ref": {
+       "tool": "metrics.resources",
+       "query": "max(sum by (pod) (container_memory_working_set_bytes{namespace=\"boutique\",pod=~\"recommendationservice|recommendationservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",container!=\"\",container!=\"POD\"}) / sum by (pod) (kube_pod_container_resource_limits{namespace=\"boutique\",pod=~\"recommendationservice|recommendationservice-[a-z0-9]{6,10}-[a-z0-9]{5}\",resource=\"memory\"}))",
+       "normal": true,
+       "signal": "memory_limit_ratio",
+       "split_at": "2026-12-09T09:33:28.661000+00:00"
+      }
+     },
+     {
+      "id": "l-9",
+      "source": "logs",
+      "service": "recommendationservice",
+      "text": "Pod recommendationservice-bc5cbd85f-cg6fd: ready=có, không có pod mới / restart / container kết thúc trong cửa sổ",
+      "observed_at": null,
+      "ref": {
+       "pod": "recommendationservice-bc5cbd85f-cg6fd",
+       "tool": "k8s.pods",
+       "normal": true,
+       "snapshot": {
+        "phase": "Running",
+        "ready": true,
+        "restarts": 0,
+        "created_at": "2026-12-09T08:27:17+00:00",
+        "started_at": "2026-12-09T08:27:17+00:00",
+        "waiting_reason": null,
+        "last_terminated_at": null,
+        "last_terminated_reason": null
+       }
+      }
+     },
+     {
+      "id": "t-2",
+      "source": "traces",
+      "service": "recommendationservice",
+      "text": "recommendationservice: 0/20 trace gần nhất có span lỗi; thời lượng trung vị 1ms, chậm nhất 1ms (/hipstershop.RecommendationService/ListRecommendations)",
+      "observed_at": "2026-12-09T09:34:44.037425Z",
+      "ref": {
+       "tool": "jaeger.traces",
+       "error_trace_ids": [],
+       "slowest_trace_id": "ec7f03a9ab41b6c6deb5596b2535eb12"
+      }
+     }
+    ],
+    "propagation_path": [
+     "cartservice",
+     "frontend"
+    ],
+    "ruled_out": [
+     {
+      "service": "checkoutservice",
+      "reason": "Latency chỉ tăng nhẹ, không có span lỗi hay cạnh gọi bất thường; CPU, memory và pod bình thường.",
+      "evidence_ids": [
+       "m-10",
+       "m-11",
+       "m-20",
+       "m-21",
+       "m-22",
+       "m-23",
+       "l-3",
+       "t-1"
+      ]
+     },
+     {
+      "service": "redis-cart",
+      "reason": "CPU và memory ổn định, pod không restart và không có log lỗi.",
+      "evidence_ids": [
+       "m-32",
+       "m-33",
+       "m-34",
+       "m-35",
+       "l-5",
+       "l-6"
+      ]
+     },
+     {
+      "service": "loadgenerator",
+      "reason": "CPU, memory và pod ổn định, không có log lỗi.",
+      "evidence_ids": [
+       "m-24",
+       "m-25",
+       "m-26",
+       "m-27",
+       "l-7",
+       "l-8"
+      ]
+     },
+     {
+      "service": "recommendationservice",
+      "reason": "Latency, lỗi, tài nguyên và trace bình thường; pod không restart.",
+      "evidence_ids": [
+       "m-13",
+       "m-14",
+       "m-28",
+       "m-29",
+       "m-30",
+       "m-31",
+       "l-9",
+       "t-2"
+      ]
+     }
+    ],
+    "summary": "cartservice là nghi phạm gốc mạnh nhất: p99 tăng từ nền 5ms lên 42ms và CPU throttling đạt đỉnh 58% [m-8, m-17]; pod cũng vừa được tạo mới sau khi pod trước bị thay thế [l-1]. Chọn loại lỗi CPU theo dấu hiệu throttling tại chính service. Đường lan truyền hợp topology qua cartservice → frontend; tuy nhiên telemetry cạnh không ghi nhận bất thường, nên mối liên hệ này có độ chắc chắn thấp hơn các dấu hiệu trực tiếp tại cartservice.",
+    "references": [],
+    "citations": [],
+    "recommendation": {
+     "action": "scale",
+     "target": "cartservice",
+     "replicas": 2,
+     "rationale": "Tăng cartservice lên 2 replicas để phân tán tải và giảm nguy cơ CPU throttling trên mỗi pod; theo dõi throttling và p99 sau khi áp dụng.",
+     "expected_revision": null,
+     "change_evidence_id": null
+    },
+    "no_action": null,
+    "changes": [],
+    "runs": [
+     {
+      "ranking": [
+       "cartservice",
+       "checkoutservice",
+       "redis-cart",
+       "loadgenerator",
+       "recommendationservice"
+      ],
+      "root_cause": "cartservice",
+      "fault_type": "cpu",
+      "propagation_path": [
+       "cartservice",
+       "frontend"
+      ],
+      "evidence_ids": [
+       "m-8",
+       "m-17",
+       "l-1"
+      ],
+      "ruled_out": [
+       {
+        "service": "checkoutservice",
+        "reason": "Latency chỉ tăng nhẹ, không có span lỗi hay cạnh gọi bất thường; CPU, memory và pod bình thường.",
+        "evidence_ids": [
+         "m-10",
+         "m-11",
+         "m-20",
+         "m-21",
+         "m-22",
+         "m-23",
+         "l-3",
+         "t-1"
+        ]
+       },
+       {
+        "service": "redis-cart",
+        "reason": "CPU và memory ổn định, pod không restart và không có log lỗi.",
+        "evidence_ids": [
+         "m-32",
+         "m-33",
+         "m-34",
+         "m-35",
+         "l-5",
+         "l-6"
+        ]
+       },
+       {
+        "service": "loadgenerator",
+        "reason": "CPU, memory và pod ổn định, không có log lỗi.",
+        "evidence_ids": [
+         "m-24",
+         "m-25",
+         "m-26",
+         "m-27",
+         "l-7",
+         "l-8"
+        ]
+       },
+       {
+        "service": "recommendationservice",
+        "reason": "Latency, lỗi, tài nguyên và trace bình thường; pod không restart.",
+        "evidence_ids": [
+         "m-13",
+         "m-14",
+         "m-28",
+         "m-29",
+         "m-30",
+         "m-31",
+         "l-9",
+         "t-2"
+        ]
+       }
+      ],
+      "summary": "cartservice là nghi phạm gốc mạnh nhất: p99 tăng từ nền 5ms lên 42ms và CPU throttling đạt đỉnh 58% [m-8, m-17]; pod cũng vừa được tạo mới sau khi pod trước bị thay thế [l-1]. Chọn loại lỗi CPU theo dấu hiệu throttling tại chính service. Đường lan truyền hợp topology qua cartservice → frontend; tuy nhiên telemetry cạnh không ghi nhận bất thường, nên mối liên hệ này có độ chắc chắn thấp hơn các dấu hiệu trực tiếp tại cartservice.",
+      "references": [],
+      "recommendation": {
+       "action": "scale",
+       "target": "cartservice",
+       "replicas": 2,
+       "rationale": "Tăng cartservice lên 2 replicas để phân tán tải và giảm nguy cơ CPU throttling trên mỗi pod; theo dõi throttling và p99 sau khi áp dụng.",
+       "expected_revision": null,
+       "change_evidence_id": null
+      },
+      "no_action": null,
+      "cost_usd": 0.005909,
+      "tokens": 109671,
+      "iterations": 9
+     }
+    ],
+    "verification": {
+     "grounded_ids": [
+      "m-8",
+      "m-17",
+      "l-1"
+     ],
+     "ruled_out_grounded_ids": [
+      "m-10",
+      "m-11",
+      "m-20",
+      "m-21",
+      "m-22",
+      "m-23",
+      "l-3",
+      "t-1",
+      "m-32",
+      "m-33",
+      "m-34",
+      "m-35",
+      "l-5",
+      "l-6",
+      "m-24",
+      "m-25",
+      "m-26",
+      "m-27",
+      "l-7",
+      "l-8",
+      "m-13",
+      "m-14",
+      "m-28",
+      "m-29",
+      "m-30",
+      "m-31",
+      "l-9",
+      "t-2"
+     ],
+     "dropped": [],
+     "sources_counted": [
+      "logs",
+      "metrics"
+     ],
+     "sources_required": 2,
+     "path_checked": true,
+     "path_valid": true,
+     "bad_edges": [],
+     "dropped_refs": [],
+     "rule_reason": null
+    },
+    "cost_usd": 0.005909,
+    "elapsed_s": 75.891,
+    "model": "gpt-6-luna",
+    "started_at": "2026-12-09T09:34:53.718113Z",
+    "finished_at": "2026-12-09T09:36:09.609460Z",
+    "trace_id": "66598ee7a4ded4939d143edde62e22b5",
+    "trace_url": "[masked]"
+   },
+   "proposals": [
+    {
+     "action": "scale",
+     "target": "cartservice",
+     "replicas": 2,
+     "pod": null,
+     "id": "p_b42e130f",
+     "incident_id": "inc-a88583f36a",
+     "namespace": "boutique",
+     "status": "draft",
+     "created_by": "agent",
+     "rationale": "Tăng cartservice lên 2 replicas để phân tán tải và giảm nguy cơ CPU throttling trên mỗi pod; theo dõi throttling và p99 sau khi áp dụng.",
+     "previous_replicas": null,
+     "current_replicas": 1,
+     "evidence_ids": [
+      "m-8",
+      "m-17",
+      "l-1"
+     ],
+     "diagnosed_at": "2026-12-09T09:36:09.609460Z",
+     "from_revision": null,
+     "revision": null,
+     "undo_diff": "",
+     "dry_run": {
+      "ok": true,
+      "output": "deployment.apps/cartservice scaled to 2 (server dry run)",
+      "at": "2026-12-09T09:36:09.732569Z",
+      "phase": "create",
+      "code": null
+     },
+     "rollback": "Rollout lỗi thì scale cartservice về 1 replica; hoàn tác cũng lỗi thì escalate.",
+     "blast_radius": {
+      "services": [
+       "checkoutservice",
+       "frontend"
+      ],
+      "services_basis": "topology live (trace)",
+      "pods": 1,
+      "pods_after": 2,
+      "disruption": "none",
+      "disruption_basis": "tăng 1 → 2 pod, pod cũ vẫn phục vụ",
+      "estimate_seconds": 25,
+      "estimate_basis": "ước lượng thô từ readinessProbe (initialDelay 15s + period 10s × 1)",
+      "estimate_samples": 0,
+      "computed_at": "2026-12-09T09:36:09.733149Z"
+     },
+     "requester": null,
+     "approver": null,
+     "comment": null,
+     "reject_reason": null,
+     "recheck": null,
+     "execution_output": null,
+     "error": null,
+     "created_at": "2026-12-09T09:36:09.726177Z",
+     "submitted_at": null,
+     "expires_at": null,
+     "decided_at": null,
+     "finished_at": null
+    }
+   ]
+  }
+ ],
+ "recordings": [
+  "inc-a88583f36a"
+ ],
+ "host": [
+  {
+   "at": "2026-12-09T09:32:54+00:00",
+   "mem_available_mb": 6134,
+   "mem_total_mb": 10892,
+   "load1": 0.05
+  },
+  {
+   "at": "2026-12-09T09:33:04+00:00",
+   "mem_available_mb": 6177,
+   "mem_total_mb": 10892,
+   "load1": 0.12
+  },
+  {
+   "at": "2026-12-09T09:33:14+00:00",
+   "mem_available_mb": 6133,
+   "mem_total_mb": 10892,
+   "load1": 0.1
+  },
+  {
+   "at": "2026-12-09T09:33:24+00:00",
+   "mem_available_mb": 6106,
+   "mem_total_mb": 10892,
+   "load1": 0.23
+  },
+  {
+   "at": "2026-12-09T09:33:35+00:00",
+   "mem_available_mb": 6152,
+   "mem_total_mb": 10892,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-12-09T09:33:45+00:00",
+   "mem_available_mb": 6174,
+   "mem_total_mb": 10892,
+   "load1": 0.54
+  },
+  {
+   "at": "2026-12-09T09:33:55+00:00",
+   "mem_available_mb": 6162,
+   "mem_total_mb": 10892,
+   "load1": 0.61
+  },
+  {
+   "at": "2026-12-09T09:34:05+00:00",
+   "mem_available_mb": 6157,
+   "mem_total_mb": 10892,
+   "load1": 0.51
+  },
+  {
+   "at": "2026-12-09T09:34:15+00:00",
+   "mem_available_mb": 6154,
+   "mem_total_mb": 10892,
+   "load1": 0.43
+  },
+  {
+   "at": "2026-12-09T09:34:25+00:00",
+   "mem_available_mb": 6155,
+   "mem_total_mb": 10892,
+   "load1": 0.37
+  },
+  {
+   "at": "2026-12-09T09:34:35+00:00",
+   "mem_available_mb": 6148,
+   "mem_total_mb": 10892,
+   "load1": 0.38
+  },
+  {
+   "at": "2026-12-09T09:34:45+00:00",
+   "mem_available_mb": 6155,
+   "mem_total_mb": 10892,
+   "load1": 0.32
+  },
+  {
+   "at": "2026-12-09T09:34:55+00:00",
+   "mem_available_mb": 6182,
+   "mem_total_mb": 10892,
+   "load1": 0.35
+  },
+  {
+   "at": "2026-12-09T09:35:05+00:00",
+   "mem_available_mb": 6187,
+   "mem_total_mb": 10892,
+   "load1": 0.45
+  },
+  {
+   "at": "2026-12-09T09:35:15+00:00",
+   "mem_available_mb": 6192,
+   "mem_total_mb": 10892,
+   "load1": 0.46
+  },
+  {
+   "at": "2026-12-09T09:35:25+00:00",
+   "mem_available_mb": 6192,
+   "mem_total_mb": 10892,
+   "load1": 0.39
+  },
+  {
+   "at": "2026-12-09T09:35:35+00:00",
+   "mem_available_mb": 6201,
+   "mem_total_mb": 10892,
+   "load1": 0.41
+  },
+  {
+   "at": "2026-12-09T09:35:45+00:00",
+   "mem_available_mb": 6185,
+   "mem_total_mb": 10892,
+   "load1": 0.34
+  },
+  {
+   "at": "2026-12-09T09:35:55+00:00",
+   "mem_available_mb": 6202,
+   "mem_total_mb": 10892,
+   "load1": 0.29
+  },
+  {
+   "at": "2026-12-09T09:36:05+00:00",
+   "mem_available_mb": 6197,
+   "mem_total_mb": 10892,
+   "load1": 0.63
+  },
+  {
+   "at": "2026-12-09T09:36:15+00:00",
+   "mem_available_mb": 6185,
+   "mem_total_mb": 10892,
+   "load1": 0.53
+  },
+  {
+   "at": "2026-12-09T09:36:25+00:00",
+   "mem_available_mb": 6185,
+   "mem_total_mb": 10892,
+   "load1": 0.53
+  },
+  {
+   "at": "2026-12-09T09:36:35+00:00",
+   "mem_available_mb": 6184,
+   "mem_total_mb": 10892,
+   "load1": 0.68
+  },
+  {
+   "at": "2026-12-09T09:36:45+00:00",
+   "mem_available_mb": 6182,
+   "mem_total_mb": 10892,
+   "load1": 0.65
+  },
+  {
+   "at": "2026-12-09T09:36:55+00:00",
+   "mem_available_mb": 6172,
+   "mem_total_mb": 10892,
+   "load1": 0.55
+  },
+  {
+   "at": "2026-12-09T09:37:05+00:00",
+   "mem_available_mb": 6160,
+   "mem_total_mb": 10892,
+   "load1": 0.46
+  },
+  {
+   "at": "2026-12-09T09:37:15+00:00",
+   "mem_available_mb": 6165,
+   "mem_total_mb": 10892,
+   "load1": 0.39
+  },
+  {
+   "at": "2026-12-09T09:37:25+00:00",
+   "mem_available_mb": 6185,
+   "mem_total_mb": 10892,
+   "load1": 0.33
+  },
+  {
+   "at": "2026-12-09T09:37:35+00:00",
+   "mem_available_mb": 6160,
+   "mem_total_mb": 10892,
+   "load1": 0.28
+  },
+  {
+   "at": "2026-12-09T09:37:45+00:00",
+   "mem_available_mb": 6147,
+   "mem_total_mb": 10892,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-12-09T09:37:55+00:00",
+   "mem_available_mb": 6155,
+   "mem_total_mb": 10892,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-12-09T09:38:05+00:00",
+   "mem_available_mb": 6147,
+   "mem_total_mb": 10892,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-12-09T09:38:15+00:00",
+   "mem_available_mb": 6114,
+   "mem_total_mb": 10892,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-12-09T09:38:25+00:00",
+   "mem_available_mb": 6123,
+   "mem_total_mb": 10892,
+   "load1": 0.17
+  },
+  {
+   "at": "2026-12-09T09:38:35+00:00",
+   "mem_available_mb": 6106,
+   "mem_total_mb": 10892,
+   "load1": 0.31
+  },
+  {
+   "at": "2026-12-09T09:38:45+00:00",
+   "mem_available_mb": 6142,
+   "mem_total_mb": 10892,
+   "load1": 0.26
+  },
+  {
+   "at": "2026-12-09T09:38:56+00:00",
+   "mem_available_mb": 6156,
+   "mem_total_mb": 10892,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-12-09T09:39:06+00:00",
+   "mem_available_mb": 6152,
+   "mem_total_mb": 10892,
+   "load1": 1.29
+  },
+  {
+   "at": "2026-12-09T09:39:16+00:00",
+   "mem_available_mb": 6146,
+   "mem_total_mb": 10892,
+   "load1": 1.09
+  },
+  {
+   "at": "2026-12-09T09:39:26+00:00",
+   "mem_available_mb": 6161,
+   "mem_total_mb": 10892,
+   "load1": 1.08
+  },
+  {
+   "at": "2026-12-09T09:39:36+00:00",
+   "mem_available_mb": 6167,
+   "mem_total_mb": 10892,
+   "load1": 0.99
+  },
+  {
+   "at": "2026-12-09T09:39:46+00:00",
+   "mem_available_mb": 6165,
+   "mem_total_mb": 10892,
+   "load1": 0.84
+  },
+  {
+   "at": "2026-12-09T09:39:56+00:00",
+   "mem_available_mb": 6162,
+   "mem_total_mb": 10892,
+   "load1": 0.78
+  },
+  {
+   "at": "2026-12-09T09:40:06+00:00",
+   "mem_available_mb": 6165,
+   "mem_total_mb": 10892,
+   "load1": 0.66
+  },
+  {
+   "at": "2026-12-09T09:40:16+00:00",
+   "mem_available_mb": 6161,
+   "mem_total_mb": 10892,
+   "load1": 0.56
+  },
+  {
+   "at": "2026-12-09T09:40:26+00:00",
+   "mem_available_mb": 6166,
+   "mem_total_mb": 10892,
+   "load1": 0.47
+  },
+  {
+   "at": "2026-12-09T09:40:36+00:00",
+   "mem_available_mb": 6162,
+   "mem_total_mb": 10892,
+   "load1": 0.4
+  },
+  {
+   "at": "2026-12-09T09:40:46+00:00",
+   "mem_available_mb": 6178,
+   "mem_total_mb": 10892,
+   "load1": 0.34
+  },
+  {
+   "at": "2026-12-09T09:40:56+00:00",
+   "mem_available_mb": 6186,
+   "mem_total_mb": 10892,
+   "load1": 0.29
+  },
+  {
+   "at": "2026-12-09T09:41:06+00:00",
+   "mem_available_mb": 6165,
+   "mem_total_mb": 10892,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-12-09T09:41:16+00:00",
+   "mem_available_mb": 6155,
+   "mem_total_mb": 10892,
+   "load1": 0.28
+  },
+  {
+   "at": "2026-12-09T09:41:26+00:00",
+   "mem_available_mb": 6156,
+   "mem_total_mb": 10892,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-12-09T09:41:36+00:00",
+   "mem_available_mb": 6142,
+   "mem_total_mb": 10892,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-12-09T09:41:46+00:00",
+   "mem_available_mb": 6129,
+   "mem_total_mb": 10892,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-12-09T09:41:56+00:00",
+   "mem_available_mb": 6123,
+   "mem_total_mb": 10892,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-12-09T09:42:06+00:00",
+   "mem_available_mb": 6135,
+   "mem_total_mb": 10892,
+   "load1": 0.17
+  },
+  {
+   "at": "2026-12-09T09:42:16+00:00",
+   "mem_available_mb": 6137,
+   "mem_total_mb": 10892,
+   "load1": 0.15
+  },
+  {
+   "at": "2026-12-09T09:42:26+00:00",
+   "mem_available_mb": 6141,
+   "mem_total_mb": 10892,
+   "load1": 0.12
+  },
+  {
+   "at": "2026-12-09T09:42:36+00:00",
+   "mem_available_mb": 6146,
+   "mem_total_mb": 10892,
+   "load1": 0.1
+  },
+  {
+   "at": "2026-12-09T09:42:46+00:00",
+   "mem_available_mb": 6146,
+   "mem_total_mb": 10892,
+   "load1": 0.09
+  },
+  {
+   "at": "2026-12-09T09:42:56+00:00",
+   "mem_available_mb": 6160,
+   "mem_total_mb": 10892,
+   "load1": 0.15
+  },
+  {
+   "at": "2026-12-09T09:43:06+00:00",
+   "mem_available_mb": 6154,
+   "mem_total_mb": 10892,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-12-09T09:43:16+00:00",
+   "mem_available_mb": 6149,
+   "mem_total_mb": 10892,
+   "load1": 0.25
+  },
+  {
+   "at": "2026-12-09T09:43:26+00:00",
+   "mem_available_mb": 6147,
+   "mem_total_mb": 10892,
+   "load1": 0.21
+  },
+  {
+   "at": "2026-12-09T09:43:36+00:00",
+   "mem_available_mb": 6143,
+   "mem_total_mb": 10892,
+   "load1": 0.34
+  },
+  {
+   "at": "2026-12-09T09:43:46+00:00",
+   "mem_available_mb": 6140,
+   "mem_total_mb": 10892,
+   "load1": 0.43
+  },
+  {
+   "at": "2026-12-09T09:43:56+00:00",
+   "mem_available_mb": 6129,
+   "mem_total_mb": 10892,
+   "load1": 0.36
+  },
+  {
+   "at": "2026-12-09T09:44:06+00:00",
+   "mem_available_mb": 6142,
+   "mem_total_mb": 10892,
+   "load1": 0.46
+  },
+  {
+   "at": "2026-12-09T09:44:16+00:00",
+   "mem_available_mb": 6142,
+   "mem_total_mb": 10892,
+   "load1": 0.39
+  },
+  {
+   "at": "2026-12-09T09:44:27+00:00",
+   "mem_available_mb": 6148,
+   "mem_total_mb": 10892,
+   "load1": 0.4
+  },
+  {
+   "at": "2026-12-09T09:44:37+00:00",
+   "mem_available_mb": 6158,
+   "mem_total_mb": 10892,
+   "load1": 0.42
+  },
+  {
+   "at": "2026-12-09T09:44:47+00:00",
+   "mem_available_mb": 6128,
+   "mem_total_mb": 10892,
+   "load1": 0.36
+  },
+  {
+   "at": "2026-12-09T09:44:57+00:00",
+   "mem_available_mb": 6129,
+   "mem_total_mb": 10892,
+   "load1": 0.3
+  },
+  {
+   "at": "2026-12-09T09:45:07+00:00",
+   "mem_available_mb": 6139,
+   "mem_total_mb": 10892,
+   "load1": 0.25
+  },
+  {
+   "at": "2026-12-09T09:45:17+00:00",
+   "mem_available_mb": 6126,
+   "mem_total_mb": 10892,
+   "load1": 0.22
+  },
+  {
+   "at": "2026-12-09T09:45:27+00:00",
+   "mem_available_mb": 6120,
+   "mem_total_mb": 10892,
+   "load1": 0.18
+  },
+  {
+   "at": "2026-12-09T09:45:37+00:00",
+   "mem_available_mb": 6130,
+   "mem_total_mb": 10892,
+   "load1": 0.15
+  },
+  {
+   "at": "2026-12-09T09:45:47+00:00",
+   "mem_available_mb": 6131,
+   "mem_total_mb": 10892,
+   "load1": 0.13
+  },
+  {
+   "at": "2026-12-09T09:45:57+00:00",
+   "mem_available_mb": 6150,
+   "mem_total_mb": 10892,
+   "load1": 0.19
+  },
+  {
+   "at": "2026-12-09T09:46:07+00:00",
+   "mem_available_mb": 6126,
+   "mem_total_mb": 10892,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-12-09T09:46:17+00:00",
+   "mem_available_mb": 6145,
+   "mem_total_mb": 10892,
+   "load1": 0.2
+  },
+  {
+   "at": "2026-12-09T09:46:27+00:00",
+   "mem_available_mb": 6137,
+   "mem_total_mb": 10892,
+   "load1": 0.17
+  },
+  {
+   "at": "2026-12-09T09:46:37+00:00",
+   "mem_available_mb": 6128,
+   "mem_total_mb": 10892,
+   "load1": 0.14
+  },
+  {
+   "at": "2026-12-09T09:46:47+00:00",
+   "mem_available_mb": 6131,
+   "mem_total_mb": 10892,
+   "load1": 0.28
+  },
+  {
+   "at": "2026-12-09T09:46:57+00:00",
+   "mem_available_mb": 6127,
+   "mem_total_mb": 10892,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-12-09T09:47:07+00:00",
+   "mem_available_mb": 6138,
+   "mem_total_mb": 10892,
+   "load1": 0.28
+  },
+  {
+   "at": "2026-12-09T09:47:17+00:00",
+   "mem_available_mb": 6140,
+   "mem_total_mb": 10892,
+   "load1": 0.24
+  },
+  {
+   "at": "2026-12-09T09:47:27+00:00",
+   "mem_available_mb": 6140,
+   "mem_total_mb": 10892,
+   "load1": 0.27
+  },
+  {
+   "at": "2026-12-09T09:47:37+00:00",
+   "mem_available_mb": 6137,
+   "mem_total_mb": 10892,
+   "load1": 0.31
+  },
+  {
+   "at": "2026-12-09T09:47:47+00:00",
+   "mem_available_mb": 6128,
+   "mem_total_mb": 10892,
+   "load1": 0.26
+  }
+ ],
+ "snapshot_at": "2026-12-09T09:47:57+00:00"
+}

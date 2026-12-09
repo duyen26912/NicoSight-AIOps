@@ -12,7 +12,7 @@ describe("NAV_GROUPS", () => {
       ["/dashboard"],
       ["/incidents", APPROVALS_HREF, "/agent", "/memory"],
       ["/audit", "/finops"],
-      ["/chaos"],
+      ["/chaos", "/eval"],
     ]);
     expect(new Set(NAV.map((n) => n.href)).size).toBe(NAV.length);
   });

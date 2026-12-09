@@ -1,0 +1,64 @@
+batch: b2
+created_at: '2026-12-09T07:36:04+00:00'
+seed: 20261209
+purpose: report
+kind: chaos_mesh
+note: Nhãn chốt TRƯỚC khi tiêm (eval/mvp_metrics.md §1). Không sửa sau khi đã thấy
+  kết quả.
+cases:
+- id: c01
+  scenario: recommendation-pod-failure
+  service: recommendationservice
+  fault_type: pod_failure
+- id: c02
+  scenario: productcatalog-delay
+  service: productcatalogservice
+  fault_type: delay
+- id: c03
+  scenario: currency-cpu-stress
+  service: currencyservice
+  fault_type: cpu
+- id: c04
+  scenario: cart-pod-kill
+  service: cartservice
+  fault_type: pod_failure
+- id: c05
+  scenario: payment-memory-leak
+  service: paymentservice
+  fault_type: mem
+- id: c06
+  scenario: recommendation-pod-failure
+  service: recommendationservice
+  fault_type: pod_failure
+- id: c07
+  scenario: redis-network-loss
+  service: redis-cart
+  fault_type: loss
+- id: c08
+  scenario: checkout-payment-partition
+  service: checkoutservice
+  fault_type: loss
+- id: c09
+  scenario: productcatalog-delay
+  service: productcatalogservice
+  fault_type: delay
+- id: c10
+  scenario: payment-memory-leak
+  service: paymentservice
+  fault_type: mem
+- id: c11
+  scenario: checkout-payment-partition
+  service: checkoutservice
+  fault_type: loss
+- id: c12
+  scenario: cart-pod-kill
+  service: cartservice
+  fault_type: pod_failure
+- id: c13
+  scenario: currency-cpu-stress
+  service: currencyservice
+  fault_type: cpu
+- id: c14
+  scenario: redis-network-loss
+  service: redis-cart
+  fault_type: loss

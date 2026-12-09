@@ -20,6 +20,7 @@ export type TourArt =
   | "audit"
   | "finops"
   | "chaos"
+  | "evaluation"
   | "settings"
   | "incidentWelcome"
   | "incidentCommander"
@@ -162,6 +163,15 @@ export const TOUR_STEPS: TourStep[] = [
     description:
       "Tiêm sự cố có kiểm soát vào môi trường thử nghiệm để kiểm chứng khả năng phát hiện, chẩn đoán và xử lý của NicoSight. Mỗi sự cố tự động hoàn tác sau 10 phút và có nút khôi phục nhanh.",
     art: "chaos",
+    placement: "right",
+  },
+  {
+    target: "/eval",
+    href: "/eval",
+    title: NAV_VI.evaluation,
+    description:
+      "Xem NicoSight chẩn đoán đúng đến đâu: agent so với các baseline trên bộ benchmark RCAEval, kết quả chạy live trên k3s và kiểm tra an toàn HITL. Mỗi con số ghi rõ tập dữ liệu Dev hay Test để bạn biết nên tin đến mức nào.",
+    art: "evaluation",
     placement: "right",
   },
   {
