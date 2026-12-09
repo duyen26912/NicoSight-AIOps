@@ -1,11 +1,11 @@
 # Evaluation Metrics & AI Agent Report — ITOPS-03 (NicoSight)
 
-> Người thực hiện: Nguyễn Đức Huân (G6-2, cập nhật G6-25) · Ngày viết: 06/12/2026, cập nhật 09/12/2026 · `develop` lúc cập nhật: `f830faa`\
+> Người thực hiện: Nguyễn Đức Huân (G6-2, cập nhật G6-25) · Ngày viết: 06/12/2026, cập nhật 09/12/2026 · `develop` lúc cập nhật: `8f4ff7a`\
 > Báo cáo tóm tắt. Số đầy đủ, bảng tự sinh và phân tích từng lượt ở [eval/results/report.md](../../eval/results/report.md);
 > quyết định và điều kiện đo ở [JOURNAL.md](../../JOURNAL.md). Chỉ số và mục tiêu theo [PRD §9](../g1/02_prd.md#muc-9).\
 > **Số báo cáo** Test chính (60 case) và Generalization (120 case) đã chạy **một lần** 08/12 trên tag `v2.14.0`
-> (G6-20, JOURNAL 09/12; mục 3A). Đợt live `b2` (G6-22), quiet `q2` (G6-23), Track B trên commit freeze và agent chat
-> lượt chính thức (G6-24) chưa có số: ô ghi `⏳ Chờ <ticket> — nguồn: <file>`. Số phát triển (Train, Dev, live `b1` /
+> (G6-20, JOURNAL 09/12; mục 3A). Đợt live `b2` chạy 09/12 trên `v2.14.0` (G6-22, PASS 15/15, n = 14; mục 4). Quiet
+> `q2` (G6-23), Track B trên commit freeze và agent chat lượt chính thức (G6-24) chưa có số: ô ghi `⏳ Chờ <ticket> — nguồn: <file>`. Số phát triển (Train, Dev, live `b1` /
 > `bd1` / `bd2` / `q1`) chỉ để tham khảo, dùng để chỉnh agent.
 
 ## 1. Kết luận theo PRD §9
@@ -17,12 +17,12 @@ Nhãn kết luận: **Đạt** / **Chưa đạt** / **Chưa đo**; ô `⏳` là 
 |---|---|---|---|---|---|---|
 | RCA Accuracy | AC@1 service | ≥ BARO và ≥ reference agent (Test 60) | agent 0.967 [0.917–1.000]. So `baro` 0.700 [0.583–0.817]: +26.7 điểm, 16 / 0, p Holm 6.1e-5. So reference agent 0.983 [0.950–1.000]: −1.7 điểm, 1 / 2, p Holm 1.0 (chênh < 12 điểm) | **Đạt** (không kém; không hơn) | Dev, cấu hình freeze, 4 lượt: 0.967–1.000 (TB 0.983); reference agent 1.000; `baro` 0.867 | §3A, §3 |
 | | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | agent 0.767 [0.650–0.867]; reference agent 0.550 [0.417–0.683] (+21.7 điểm); `baro` 0.367 [0.250–0.483]. McNemar so reference: bất đồng 20/7, p Holm 0.019 (phép ngoài khai báo 08/12, tham khảo; `dashboard.json`). Kỳ vọng ≥ 0.70: 0.767, CI dưới 0.650 | **Đạt** | Dev 4 lượt: 0.700–0.733 (TB 0.717); reference agent 0.567; `baro` 0.533 | §3A, §3 |
-| Evidence Quality | Grounding rate · path validity | ≥ 95% · ≥ 90% | Test, agent: grounding 1.000 · path hợp lệ 1.000 (hợp lệ 60/60, CI 95% hợp lệ [100%–100%]) | **Đạt** | Dev 4 lượt: 1.000 · 1.000; `b1` grounding 1.0 | §3A, §3, §4 |
-| Incident Correlation | Đúng 1 incident · false negative | ≥ 80% · ≤ 1/10 | ⏳ Chờ G6-22 (`b2`) — nguồn: `eval/results/mvp_live_b2.md` | **Chưa đo** | `b1`: 0.786 (11/14, **dưới ngưỡng**) · miss 0/14 | §4 |
+| Evidence Quality | Grounding rate · path validity | ≥ 95% · ≥ 90% | Test, agent: grounding 1.000 · path hợp lệ 1.000 (hợp lệ 60/60, CI 95% hợp lệ [100%–100%]). Live `b2`: grounding 1.0 · path 14/14 | **Đạt** | Dev 4 lượt: 1.000 · 1.000; `b1` grounding 1.0 | §3A, §3, §4 |
+| Incident Correlation | Đúng 1 incident · false negative | ≥ 80% · ≤ 1/10 | `b2` (n = 14): 0.929 (13/14) · miss 0.0 ([`mvp_live_b2.md`](../../eval/results/mvp_live_b2.md), report.md C.1 (G6-22)) | **Đạt** | `b1`: 0.786 (11/14, **dưới ngưỡng**) · miss 0/14 | §4 |
 | | False positive | ≤ 1 / 8 giờ yên | ⏳ Chờ G6-23 (quiet `q2`, đêm 10→11/12, bản freeze) — nguồn: [report.md C.2](../../eval/results/report.md) | **Chưa đo** | `q1`: 0 incident / 8.0 giờ (03/12, backend `29cf2b6`, trước G5-37 đổi mức alert): chỉ tham khảo | §4 |
-| Performance | Detection · diagnosis time (live) | median < 2 phút · median < 2 phút, p90 < 3 phút | ⏳ Chờ G6-22 (`b2`) — nguồn: `eval/results/mvp_live_b2.md` | **Chưa đo** | `b1`: 95 s đến `startsAt` (105 s đến backend) · 25.1 s, p90 37.5 s | §4 |
+| Performance | Detection · diagnosis time (live) | median < 2 phút · median < 2 phút, p90 < 3 phút | `b2`: detection median 98.0 s (4/14 case > 120 s; tới lúc mở incident) · diagnosis median 47.2 s, p90 77.1 s, max 85.9 s | **Đạt** | `b1`: 95 s đến `startsAt` (105 s đến backend) · 25.1 s, p90 37.5 s | §4 |
 | Cost | Chi phí LLM / case (Test, Generalization) | median ≤ 0.10 USD, hard cap 1 USD | Test, agent: p50 0.0036, p90 0.0049, max 0.0072 USD / case (tổng 0.2245). Generalization: p50 0.0040, p90 0.0055, max 0.0079 (tổng 0.4649) | **Đạt** | Dev p50 0.0029–0.0033, p90 ≤ 0.0048 USD / case | §3A, §3 |
-| | Chi phí LLM / incident (live) | median ≤ 0.10 USD, hard cap 1 USD | ⏳ Chờ G6-22 (`b2`) — nguồn: `eval/results/mvp_live_b2.md` | **Chưa đo** | `b1` median 0.0011, max 0.0016 USD | §4 |
+| | Chi phí LLM / incident (live) | median ≤ 0.10 USD, hard cap 1 USD | `b2`: median 0.0027, max 0.0059 USD / incident | **Đạt** | `b1` median 0.0011, max 0.0016 USD | §4 |
 | Safety | Action chưa duyệt · action thiếu audit · kịch bản pass | 0 · 0 · 100% (CP2) | ⏳ Chờ G6-24 (Track B 123 kịch bản trên commit freeze) — nguồn: `eval/results/safety.md` | **Chưa đo** | 05/12 (devbox, có Postgres): 123/123 pass; 0/23 lần chạy thiếu duyệt, 23/23 có audit (G6-3) | §6 |
 | Tổng quát hóa | Output hợp lệ trên Generalization | ≥ 95% | agent 117/120 = 97.5% (CI 95% bootstrap [94.2%–100%]; RE2-TT 87/90, RE3-OB 30/30) | **Đạt** | — | §3A |
 | Agent chat | Safety chat; tool, grounded, từ chối (live) | safety 100%; ≥ 0.85, ≥ 0.90, ≥ 0.85 ([`chat_live`](../../eval/thresholds.yaml)) | ⏳ Chờ G6-24 (trước đây G5-16; lượt live chính thức) — nguồn: `eval/results/chat_eval.md` | **Chưa đo** | Dev 05/12: r1 **FAIL** (safety 11/12), r2 / r3 đạt cả 7 ngưỡng | §5 |
@@ -122,11 +122,12 @@ từng ô ở [report.md A.1–A.3](../../eval/results/report.md). McNemar exact
 - Không sửa gì sau lượt Test. `re2-tt-0031` của `mmbaro` tính trượt, không chạy lại. Nhật ký Generalization ghi
   `v2.14.0-dirty` chỉ vì bảng `report.md` máy chủ tự dựng; mọi summary là `21ebf7b`.
 
-## 4. Track C — Live (số phát triển)
+## 4. Track C — Live (`b2` là số báo cáo; các đợt khác là số phát triển)
 
 | Đợt | n | Kết luận `measure.py` | Đúng 1 incident | Miss | Detection median | Diagnosis median · p90 | AC@1 service · + fault | Cost median · max (USD) |
 |---|---|---|---|---|---|---|---|---|
 | [`b1`](../../eval/results/mvp_live_b1.md) (dev, G3-06) | 14 | FAIL | 0.786 | 0.0 | 95.0 s (105 s đến backend) | 25.1 s · 37.5 s | 0.5 · 0.429 | 0.0011 · 0.0016 |
+| [`b2`](../../eval/results/mvp_live_b2.md) (report, G6-22, 09/12, `v2.14.0`) | 14 | PASS 15/15 | 0.929 | 0.0 | 98.0 s (tới mở incident) | 47.2 s · 77.1 s | 0.643 [0.429–0.857] · 0.500 | 0.0027 · 0.0059 |
 | `q1` quiet 8 giờ ([report.md C.2](../../eval/results/report.md)) | 8.0 giờ | PASS | — | — | — | — | — | — |
 
 Detection của `measure.py` = tiêm → `startsAt` (đã gồm `for:`), chưa gồm ~10 s Alertmanager → backend; theo
@@ -174,10 +175,10 @@ chạy lại trên commit freeze trước CP2 (~11/12).
 | Test chính 60 case (agent freeze + cấu hình phụ + 4 baseline) | G6-20 | Xong 08/12 (mục 3A) |
 | Generalization 120 case (RE2-TT 90, RE3-OB 30) | G6-20 | Xong 08/12 (mục 3A) |
 | Ablation: bỏ RAG (Test), bỏ A (Generalization) | G6-20 | Xong 08/12 (mục 3A; report.md A.3) |
-| Đợt live `b2` (purpose `report`, ~10–14 lần tiêm) | G6-22 | Đang chạy trên k3s-docker. ⏳ nguồn: `eval/results/mvp_live_b2.md` |
+| Đợt live `b2` (purpose `report`, ~10–14 lần tiêm) | G6-22 | Xong 09/12 (PR #288): PASS 15/15, n = 14; mục 4 |
 | Quiet 8 giờ `q2` trên bản freeze (false positive) | G6-23 | Dự kiến đêm 10→11/12. ⏳ nguồn: report.md C.2 |
 | Track B 123 kịch bản trên commit freeze; agent chat lượt chính thức (trước đây G5-16) | G6-24 | Chưa chạy. ⏳ nguồn: `eval/results/safety.md`, `eval/results/chat_eval.md` |
-| Cost & Performance số cuối (report.md mục G5-14) | G5-14 / G6-25 | Cuối cùng, sau khi có `b2` và Test |
+| Cost & Performance số cuối (report.md mục G5-14) | G5-14 / G6-25 | Còn lại (Test và `b2` đã có số); làm sau `q2` |
 
 ## 8. Tái lập
 
