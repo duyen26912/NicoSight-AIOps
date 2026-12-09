@@ -6,7 +6,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ### Thêm
 
-- Chuyển tài khoản demo ngay trong menu Tài khoản ở đáy sidebar: hiện hai tài khoản còn lại, bấm là đăng nhập sang luôn, không qua trang login. Backend `POST /auth/switch` cần phiên hợp lệ (nên không đòi Turnstile), chỉ chạy khi đăng nhập nhanh còn hạn; vai trò, SoD không đổi; audit `auth.login` `method: switch` (PRD v2.43, Track B S128–S130, G6-28).
+- Chuyển tài khoản demo ngay trong menu Tài khoản ở đáy sidebar: hiện hai tài khoản còn lại, bấm là đăng nhập sang luôn, không qua trang login. Backend `POST /auth/switch` cần phiên hợp lệ (nên không đòi Turnstile), chỉ chạy khi đăng nhập nhanh còn hạn; vai trò, SoD không đổi; audit `auth.login` `method: switch` (PRD v2.43, Track B S128–S130, G6-28, [#290](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/290)).
 
 ### Thay đổi
 
