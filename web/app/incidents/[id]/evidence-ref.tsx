@@ -6,10 +6,11 @@
 // thật, nhất là ở ruled_out mà Verifier chưa kiểm). Trang chi tiết cấp `open` qua EvidenceNavProvider.
 import { createContext, useContext, type ReactNode } from "react";
 
+import { InfoHint } from "@/components/info-hint";
 import type { RCAResult } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { resolveEvidenceRef, splitEvidenceText } from "./evidence-refs";
+import { partitionEvidenceText, resolveEvidenceRef, splitEvidenceText } from "./evidence-refs";
 import { evidenceDisplayText } from "./readable";
 
 interface EvidenceNav {
@@ -98,17 +99,35 @@ export function EvidenceRefs({
   );
 }
 
-/** Chữ tự do của LLM (summary, lý do): `[m-6]` / `[m-6, l-1]` thành chip, phần còn lại giữ nguyên. */
-export function EvidenceText({ text }: { text: string }) {
+/**
+ * Chữ tự do của LLM (summary, lý do): `[m-6]` / `[m-6, l-1]` thành chip, phần còn lại giữ nguyên.
+ * `unverified`: cách hiện id không có trong sổ. "strike" (mặc định, Verifier, trace) gạch ngang ngay trong câu;
+ * "separate" (đoạn giải thích chính, G7-01) bỏ id đó khỏi câu và gom về một dòng chữ nhạt ngay bên dưới.
+ */
+export function EvidenceText({ text, unverified = "strike" }: { text: string; unverified?: "strike" | "separate" }) {
+  const nav = useContext(EvidenceNavContext);
+  const split =
+    unverified === "separate" ? partitionEvidenceText(text, nav?.rca) : { parts: splitEvidenceText(text), unverified: [] };
   return (
     <>
-      {splitEvidenceText(text).map((part, i) =>
+      {split.parts.map((part, i) =>
         "text" in part ? (
           <span key={i}>{part.text}</span>
         ) : (
           <EvidenceRefs key={i} ids={part.ids} />
         ),
       )}
+      {split.unverified.length ? (
+        <span className="mt-1.5 flex items-center gap-0.5 text-xs text-muted-foreground/80">
+          <span>
+            Tham chiếu chưa xác minh: <span className="font-mono">{split.unverified.join(", ")}</span>
+          </span>
+          <InfoHint title="Tham chiếu chưa xác minh" className="size-5 [&_svg]:size-3.5">
+            Agent có nhắc tới các mã này nhưng chúng không có trong sổ bằng chứng đã kiểm, nên không mở được và không
+            dùng làm căn cứ. Các mã bấm được trong đoạn trên là bằng chứng đã kiểm.
+          </InfoHint>
+        </span>
+      ) : null}
     </>
   );
 }
