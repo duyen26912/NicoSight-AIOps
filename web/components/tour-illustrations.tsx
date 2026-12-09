@@ -194,6 +194,29 @@ function Chaos() {
   );
 }
 
+function Evaluation() {
+  return (
+    <Window>
+      <div className="space-y-1.5 rounded-md border border-border p-2">
+        {[88, 54, 41, 30].map((w, i) => (
+          <div key={i} className="flex items-center gap-2">
+            <span className={cn(i === 0 ? strong : line, "w-8 shrink-0")} />
+            <span className={cn(bar, "h-2", i === 0 ? "bg-primary" : "bg-primary/30")} style={{ width: `${w}%` }} />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 gap-1.5">
+        {[0, 1].map((i) => (
+          <div key={i} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
+            <span className={cn("size-2 rounded-full", i === 0 ? "bg-success" : "bg-primary/60")} />
+            <span className={cn(strong, "w-1/2")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
 function Settings() {
   return (
     <Window>
@@ -660,6 +683,7 @@ const ART: Record<TourArt, () => ReactNode> = {
   audit: Audit,
   finops: FinOps,
   chaos: Chaos,
+  evaluation: Evaluation,
   settings: Settings,
   incidentWelcome: IncidentWelcome,
   incidentCommander: IncidentCommander,

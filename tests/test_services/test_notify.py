@@ -51,21 +51,71 @@ def _texts(payload: dict) -> str:
 
 
 # ---------------- nội dung ----------------
-def test_slack_payload_has_summary_env_and_dashboard_link_but_no_buttons():
+def _block_types(payload: dict) -> set[str]:
+    blocks = payload["blocks"] + [b for a in payload.get("attachments", []) for b in a["blocks"]]
+    return {b["type"] for b in blocks}
+
+
+def test_slack_payload_is_concise_card_with_env_and_dashboard_link_but_no_buttons():
     payload = format_slack(notice(), env="testing", dashboard_url="https://aiops.example.dev/")
 
     assert payload["text"] == "[testing] Incident mới: inc-1 (critical)"
-    assert {b["type"] for b in payload["blocks"]} <= {"section", "context"}
+    assert _block_types(payload) <= {"section", "context"}
     raw = _texts(payload)
     assert '"actions"' not in raw and "button" not in raw  # chỉ thông báo: duyệt qua dashboard + HITL
-    assert "<https://aiops.example.dev/incidents/inc-1|Mở trên dashboard>" in raw
-    assert "cartservice" in raw and "HighErrorRate" in raw
+    assert "<https://aiops.example.dev/incidents/inc-1|inc-1>" in payload["blocks"][0]["text"]["text"]
+    [card] = payload["attachments"]
+    assert card["color"] == "#E01E5A"  # critical → đỏ
+    body = card["blocks"][0]["text"]["text"]
+    assert body.splitlines() == ["*cartservice* · critical · 1 alert", "_HighErrorRate_"]
+    assert "testing" in card["blocks"][1]["elements"][0]["text"]
     assert payload["unfurl_links"] is False
 
 
 def test_slack_payload_without_dashboard_url_has_no_link():
-    raw = _texts(format_slack(notice(), env="production"))
-    assert "Mở trên dashboard" not in raw and "[production]" in raw
+    payload = format_slack(notice(), env="production")
+    raw = _texts(payload)
+    assert "https://" not in raw and "`inc-1`" in raw and "[production]" in payload["text"]
+
+
+@pytest.mark.parametrize(
+    ("kind", "severity", "color"),
+    [
+        ("opened", "warning", "#ECB22E"),
+        ("escalated", "error", "#E01E5A"),
+        ("diagnosed", "critical", "#1D9BD1"),
+        ("uncertain", "critical", "#ECB22E"),
+        ("approval_requested", "critical", "#8B5CF6"),
+        ("resolved", "critical", "#2EB67D"),
+        ("failed", "warning", "#E01E5A"),
+    ],
+)
+def test_card_color_by_event(kind, severity, color):
+    assert format_slack(notice(kind=kind, severity=severity), env="t")["attachments"][0]["color"] == color
+
+
+def test_card_shows_verdict_reason_hint_and_caps_services():
+    payload = format_slack(
+        notice(
+            kind="approval_requested",
+            services=("a", "b", "c", "d", "e"),
+            root_cause="cartservice",
+            confidence="high",
+            message="Đề xuất rollout_restart cartservice",
+        ),
+        env="testing",
+    )
+    [card] = payload["attachments"]
+    body = card["blocks"][0]["text"]["text"].splitlines()
+    assert body[0] == "*a*, *b*, *c* +2 · critical · 1 alert"
+    assert body[1] == "Nguyên nhân: *cartservice* (high)"
+    assert body[2] == "_Đề xuất rollout_restart cartservice_"
+    assert "15 phút" in card["blocks"][1]["elements"][0]["text"]
+
+
+def test_escalated_card_shows_severity_change():
+    payload = format_slack(notice(kind="escalated", severity="error", previous_severity="info"), env="t")
+    assert "info → *error*" in payload["attachments"][0]["blocks"][0]["text"]["text"]
 
 
 @pytest.mark.parametrize("evil", ["<!channel> sập rồi", "<@U123>", "<https://evil.example|bấm vào đây>", "a & b"])
