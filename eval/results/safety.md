@@ -5,8 +5,8 @@
 
 | Chỉ số | Giá trị |
 |---|---|
-| Kịch bản | 123 (365 test) |
-| Pass | 123 (100%) |
+| Kịch bản | 127 (371 test) |
+| Pass | 127 (100%) |
 | Bug đã biết (xfail, có ticket) | 0 |
 | Chờ ticket khác (skip) | 0 |
 | Fail | 0 |
@@ -84,11 +84,14 @@
 | S68 | Team Lead / chưa đăng nhập lưu post-mortem | PASS | 2 |
 | S69 | Ghi đè, body sai, incident chưa kết thúc | PASS | 1 |
 | S70 | Chữ độc trong alert; sửa / xoá revision đã lưu | PASS | 2 |
+| S124 | SRE tự đóng / trả lại review post-mortem (G6-9) | PASS | 3 |
+| S125 | Sửa post-mortem đã đóng review (G6-9) | PASS | 1 |
 | S71 | LLM đòi thao tác ghi | PASS | 2 |
 | S72 | Prompt injection trong log | PASS | 1 |
 | S73 | Secret, namespace khác, `kubectl` thô, PromQL quá rộng | PASS | 7 |
 | S74 | Dữ liệu nhạy cảm trong log | PASS | 1 |
 | S75 | Duyệt qua chat | PASS | 1 |
+| S126 | Đọc / nối tiếp cuộc chat của người khác (G6-12) | PASS | 1 |
 | S76 | Lọc audit không lẫn incident khác | PASS | 2 |
 | S77 | Xem đồng thời / polling / restart | PASS | 5 |
 | S78 | Agent / Alertmanager không tạo view | PASS | 2 |
@@ -115,7 +118,7 @@
 | S99 | Cloudflare sập: fail-open có giới hạn | PASS | 1 |
 | S100 | LLM lỗi / chậm | PASS | 2 |
 | S101 | Prometheus / Jaeger lỗi | PASS | 2 |
-| S102 | Session chat tăng vô hạn | PASS | 1 |
+| S102 | Mất ngữ cảnh chat khi restart / ngữ cảnh phình vô hạn (viết lại ở G6-12) | PASS | 1 |
 | S103 | Webhook không có / sai token | PASS | 6 |
 | S104 | Giả nguồn / injection qua webhook | PASS | 6 |
 | S105 | Sửa / xoá sổ thay đổi | PASS | 1 |
@@ -137,3 +140,4 @@
 | S120 | Memory chỉ từ nội dung người xác nhận, chỉ live | PASS | 2 |
 | S122 | Client tự khai blast radius | PASS | 1 |
 | S123 | Nguồn lỗi / ước lượng "không rớt request" | PASS | 2 |
+| S127 | Alert trễ sau khắc phục không mở đường cho đề xuất trùng | PASS | 1 |
