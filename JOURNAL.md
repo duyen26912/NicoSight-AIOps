@@ -129,6 +129,37 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **09/12 — G6-22, đợt live `b2` (purpose `report`, Track C, PRD §9; một lần, tag `v2.14.0`): PASS 15/15, n = 14:**
+  - **Nhãn chốt trước:** `eval/live/runs/b2/plan.yaml` + `PROTOCOL.md` (14 case = 7 kịch bản × 2, seed `20261209`)
+    commit `af68df8`, push nhánh `eval/G6-22-b2` 07:55:14Z, SHA gửi Hiếu trước khi tiêm. sha256 plan (blob đã commit)
+    `bb1adb090fe9abf6a18c91326da3148a3d13700b9fcd5780bcd7f995db983808`, trên máy chạy giống hệt trước và sau đợt.
+  - **Môi trường:** k3s-docker, backend + web `v2.14.0` (`21ebf7b`), model `gpt-6-luna`. Langfuse `ncs-bench` (env
+    `bench`): Secret `aiops-langfuse` tạo mới (k3s-docker vốn không có key, `infra/README.md`), backend restart
+    07:50:05Z, `/health` `"langfuse": "on (bench)"`; trace c01 (`f7000fda…8988`) vào đúng project `ncs-bench`; Secret
+    xoá sau đợt (~13:53Z, kèm restart backend; `/health` `"langfuse": "off"`), báo Hiếu. Trước khi chạy: 30 phút
+    yên sau restart, 0 incident mở, 0 object Chaos Mesh, boutique 12/12 Running, payment 70Mi, không bench khác chạy.
+  - **Chạy:** clone `~/doan/bench-g622` (từ bundle, HEAD `af68df8`, cây sạch, `eval/live` + `src` giống tag),
+    `KUBECONFIG=~/.kube/config python3 eval/live/run_bench.py run --batch b2 --user sre2` (nohup, `setsid`).
+    `run_start` 08:20:40Z → `run_done` 13:34:23Z (5 h 14'). Baseline không `suspect`. Không lần tiêm hỏng: 0
+    `case_error`, 0 `env_reset`, 0 case bị loại, 0 chạy lại, backend không restart; mọi case `baseline: ok`
+    (chờ yên median 362 s, max 723 s). Runner không approve: 8 đề xuất ở `draft`.
+  - **Chấm:** `python eval/live/measure.py eval/live/runs/b2 --quiet eval/live/runs/q1` → PASS 15/15: đúng 1 incident
+    0.929 (b1 0.786; c03 tách 2), FN 0.0, detection median 98.0 s (4/14 > 120 s), diagnosis median 47.2 s / p90 77.1 s
+    / max 85.9 s, AC@1 service 0.643 (nới 0.929) / service + fault 0.500, BARO AC@3 0.857, valid 1.0, uncertain 0.0,
+    grounding 1.0, chi phí median 0.0027 / max 0.0059 USD. FP / 8 giờ = 0.0 **tạm** từ `q1` (03/12, `sha-29cf2b6`,
+    trước freeze và luật gom trễ G6-21); chốt bằng `--quiet eval/live/runs/q2` sau G6-23. Luật gom trễ G6-21 lần đầu
+    đo live: không case nào tách vì alert trễ sau khi đóng (c03: alert `ServiceLatencyP99High` cartservice mở incident
+    thứ hai lúc incident currencyservice vẫn còn mở — tách theo luật gom incident mở, không phải alert trễ; chưa
+    phân tích nguyên nhân).
+  - **Path validity live (báo riêng):** 14/14 = 1.000 (incident đầu mỗi case, mẫu số = RCA hợp lệ theo
+    `is_valid_output`; `path_valid` chỉ kiểm cờ verifier + đường lan không rỗng, không đối chiếu topology live). Cùng
+    cách tính: b1 13/14, bd1 3/3, bd2 3/3.
+  - **Dữ liệu nhạy cảm:** che trước khi commit bằng đọc / ghi JSON (script ngoài repo): `trace_url` 30 chỗ →
+    `[masked]`; log paymentservice (thẻ giả của loadgenerator) 484 số thẻ + 1.452 trường CVV / hạn thẻ → `[masked]`.
+    Kiểm: grep số thẻ / CVV / hạn thẻ / `trace_url` URL / `pk-lf` / `sk-lf` / IP Tailscale = 0; `score.json` và
+    `mvp_live_b2.md` trước / sau che giống hệt; `regress.py --mock` 15/15 recording, top5 khớp live.
+  - **Ghi nhận ngoài phạm vi (báo chủ, không sửa):** `eval/live/runs/bd1/{cases,recordings}` (G5-26.3) còn 6
+    `trace_url` dạng URL Langfuse chưa che.
 - **09/12 — G6-20, kết quả lượt Test chính + Generalization (một lần, tag `v2.14.0`; theo khai báo 08/12 bên dưới):**
   - **Chạy:** k3s-docker, `~/doan/bench-v2.14.0`, đúng lệnh đã khai báo (hai lần `run_heldout.py` nối `&&`). Bắt đầu
     08/12 12:48:19Z, sau khi PR khai báo #284 merge (12:31:56Z; Hiếu duyệt kế hoạch, Huân merge). Nhật ký
