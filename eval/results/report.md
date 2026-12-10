@@ -378,7 +378,7 @@ Chạy một lần trên bản freeze, nhãn chốt trước khi tiêm (`eval/li
 |---|---|---|---|
 | Đúng 1 incident / lần tiêm | ≥ 0.80 | 0.786 | **0.929** (13/14; c03 tách 2 incident) |
 | Bỏ sót (false negative) | ≤ 0.10 | 0.0 | 0.0 |
-| False positive / 8 giờ yên | ≤ 1 | MISSING | 0.0 — **tạm** (đợt `q1` 03/12, backend `sha-29cf2b6` trước freeze); chốt bằng `q2` (G6-23) |
+| False positive / 8 giờ yên | ≤ 1 | MISSING | **0.0** (đợt `q2` 09/12, backend `v2.14.0`, 0 incident / 8.0 giờ; C.2) |
 | Detection median | ≤ 120 s | 95.0 s | 98.0 s (4/14 > 120 s: `payment-memory-leak`, `checkout-payment-partition`) |
 | Diagnosis median / p90 / max | ≤ 120 s / — / ≤ 180 s | 25.1 s / 37.5 s / 37.7 s | 47.2 s / 77.1 s / 85.9 s |
 | AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 0.50 / 0.429 | 0.643 [CI95 0.429–0.857] / 0.500 |
@@ -505,24 +505,31 @@ Thời gian draft → executed vì vậy là thời gian máy, không phải th�
   nguyên nhân).
 - Chi phí median 0,003 USD / incident, max 0,0063 USD.
 
-### C.2 Quiet 8 giờ (false positive) — xong 03/12: 0 incident / 8 giờ
+### C.2 Quiet 8 giờ (false positive) — bản freeze `v2.14.0` (09/12): 0 incident / 8 giờ
 
-Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Lượt G5-13 chạy trên `k3s-docker`
-(bench, không có CD nên không bị deploy chen vào) với backend `develop` 29cf2b6, rules Prometheus khớp `develop`,
-anomaly detector tắt như testing. Đợt riêng `q1` (không tiêm); khối dưới do `measure.py eval/live/runs/q1` sinh.
+Số báo cáo là đợt `q2` (G6-23, 09/12): đợt riêng không tiêm, trên `k3s-docker` với backend freeze `v2.14.0`, rule
+Prometheus và bucket OTel khớp tag, anomaly detector tắt; khối dưới do `measure.py eval/live/runs/q2` sinh. Thay đợt
+`q1` (G5-13, 03/12: 0 incident / 8.011 giờ), đo trước khi đổi mức alert (G5-37) và luật gom alert trễ (G6-21) nên
+không còn đại diện cho bản freeze. Lần đầu (18/11) bị ngắt lúc VM khởi động lại, không có kết quả.
 
 <!-- QUIET:BEGIN -->
-#### Quiet — đợt `q1`
+#### Quiet — đợt `q2`
 
 > Sinh bởi `eval/live/measure.py` từ `quiet.json` (`eval/live/run_bench.py quiet`).
 
-- Thời gian: 2026-12-03T08:19:33.705565+00:00 → 2026-12-03T16:20:14.282217+00:00 (8.011 giờ).
-- Backend: `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:sha-29cf2b61c02b711b5adf6f53bfccfe93013aa69b`; đổi / restart trong lượt: 0; vòng lỗi API: 0; chaos chen vào: 0 lần.
-- Host: RAM trống tối thiểu 2387 MB, load1 tối đa 1.59.
+- Thời gian: 2026-12-09T15:17:09.230052+00:00 → 2026-12-09T23:17:10.654491+00:00 (8.0 giờ).
+- Backend: `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:v2.14.0`; đổi / restart trong lượt: 0; vòng lỗi API: 0; chaos chen vào: 0 lần.
+- Host: RAM trống tối thiểu 5832 MB, load1 tối đa 2.55.
 - **`detection.fp_per_8h` = 0.0** (PASS, ngưỡng <= 1; 0 incident).
 <!-- QUIET:END -->
 
-Đọc số (viết tay): không có alert nào lên `firing` trong cửa sổ, webhook Alertmanager → backend gửi 0 lần (trước lượt:
+Đọc số `q2` (viết tay): ngoài `Watchdog` (luôn bật) không có alert nào lên `firing`, webhook Alertmanager → backend gửi
+0 lần, lỗi 0. 0 incident không phải do webhook hỏng: trong khung `b2` cùng ngày gửi ~154 lần, 0 lỗi. Tải đều (frontend
+2.7–3.1 req/s). Alert `pending` tự hết trước `for:`: ServiceTrafficDrop ở payment 65.5 phút, checkout / email 50 phút,
+shipping 3 phút, frontend 2 phút; ServiceErrorRateHigh checkout / payment 5 phút (tổng rải rác trong 8 giờ). Biên an
+toàn ở service ít traffic vẫn mỏng như `q1`; n = 1 lượt 8 giờ nên chưa ước lượng được dao động giữa các lượt.
+
+Đọc số `q1` (viết tay, lịch sử): không có alert nào lên `firing` trong cửa sổ, webhook Alertmanager → backend gửi 0 lần (trước lượt:
 122 lần, 0 lỗi, nên đường webhook đang thông). Tải đều (frontend 2.7–2.9 req/s). Có alert `pending` ngắn tự hết trước
 `for:`: ServiceTrafficDrop ở checkout / payment / email (tổng 54–72 phút rải rác trong 8 giờ), ServiceErrorRateHigh
 checkout / payment (3 phút), frontend (1.5 phút). Biên an toàn mỏng ở service ít traffic: đổi `for:` hay ngưỡng của 2
