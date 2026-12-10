@@ -11,9 +11,12 @@ import {
   FlaskConicalIcon,
   RefreshCwIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 
+import { computeKpis as computeIncidentKpis } from "@/app/incidents/kpi";
+import { useIncidents } from "@/app/incidents/use-incidents";
 import { FAULT_TYPE_LABEL, formatDateTime } from "@/components/incident-display";
 import { PageHeader } from "@/components/page-header";
 import { RunbookViewer } from "@/components/runbook-viewer";
@@ -81,7 +84,7 @@ export function MemoryView() {
           <>
             <span className="block">Kho tri thức agent tra cứu khi chẩn đoán: post-mortem, đề xuất bị từ chối, runbook và sự cố Train</span>
             <MetaLine className="mt-1">
-              <MetaItem icon={ClockIcon}>Lần ingest gần nhất {formatDateTime(summary?.last_ingest_at)}</MetaItem>
+              <MetaItem icon={ClockIcon}>Lần nạp runbook / sự cố Train gần nhất {formatDateTime(summary?.last_ingest_at)}</MetaItem>
               {updatedAt ? <MetaItem icon={RefreshCwIcon}>Tải lúc {formatDateTime(updatedAt.toISOString())}</MetaItem> : null}
             </MetaLine>
           </>
@@ -127,7 +130,7 @@ export function MemoryView() {
             loading={busy}
             value={summary ? summary.postmortems_saved : "—"}
             note={summary ? `${summary.postmortems_in_memory} bản agent đang dùng` : "Số bản đã lưu"}
-            hint="Post-mortem là bản tổng kết sau sự cố: nguyên nhân gốc, cách xử lý và bài học."
+            hint="Post-mortem là bản tổng kết sau sự cố: nguyên nhân gốc, cách xử lý và bài học. Số lớn là bản SRE đã lưu; chỉ bản được Team Lead đóng mới thành bộ nhớ agent dùng khi chẩn đoán. Incident chưa viết post-mortem không tính ở đây, xem thẻ Cần post-mortem ở trang Incident."
             pressed={tab === "postmortems"}
             onClick={() => setTab("postmortems")}
           />
@@ -194,6 +197,7 @@ export function MemoryView() {
           {postmortemsError ? (
             <ErrorBanner error={postmortemsError} what="post-mortem" staleSince={null} hasData={postmortems !== null} onRetry={refresh} retrying={fetching} />
           ) : null}
+          <PostmortemDueNote />
           <PostMortemsTab items={postmortems} loading={loading} />
         </TabsContent>
         <TabsContent value="rejections">
@@ -337,12 +341,44 @@ function SourcesCard({ summary, loading }: { summary: KnowledgeSummary | undefin
               <dd className="mt-1 font-mono">{summary?.embedding_models.length ? summary.embedding_models.join(", ") : "—"}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">Lần ingest gần nhất</dt>
+              <dt className="text-xs text-muted-foreground">Lần nạp runbook / sự cố Train gần nhất</dt>
               <dd className="mt-1 tabular-nums">{formatDateTime(summary?.last_ingest_at)}</dd>
             </div>
           </dl>
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+/**
+ * G7-04: trang Incident đếm incident CẦN viết post-mortem, còn Kho tri thức đếm bản ĐÃ lưu; không nói rõ thì người xem
+ * tưởng hai số lệch nhau. Dòng này nói rõ và dẫn sang danh sách incident đã lọc sẵn (cùng định nghĩa với thẻ ở đó).
+ */
+function PostmortemDueNote() {
+  const { data } = useIncidents();
+  const k = data ? computeIncidentKpis(data) : null;
+  const pending = k ? k.postmortemDue - k.changesRequested : 0;
+  return (
+    <p className="text-sm text-muted-foreground">
+      Kho chỉ chứa post-mortem SRE đã lưu; bản được Team Lead đóng mới thành bộ nhớ agent dùng khi chẩn đoán.
+      {pending ? (
+        <>
+          {" "}
+          <Link href="/incidents?review=pending" className="text-link underline">
+            {pending} incident đang cần post-mortem
+          </Link>
+        </>
+      ) : null}
+      {k?.changesRequested ? (
+        <>
+          {pending ? ", " : " "}
+          <Link href="/incidents?review=changes_requested" className="text-link underline">
+            {k.changesRequested} bản bị trả lại cần sửa
+          </Link>
+        </>
+      ) : null}
+      {pending || k?.changesRequested ? " (chưa vào kho)." : null}
+    </p>
   );
 }

@@ -29,7 +29,16 @@ export const toConversation = (id: string, messages: StoredMessage[], createdAt?
   return { id, title: titleFrom(messages), createdAt: createdAt ?? first, updatedAt: messages.at(-1)?.at ?? first, messages, turns: Math.ceil(messages.length / 2), incidentId: null };
 };
 
-const fromSummary = (s: ChatSessionSummary): Conversation => ({
+/**
+ * Chữ phụ của một dòng lịch sử (G7-04): đếm lượt hỏi. Danh sách từ server chưa tải tin nhắn (`messages` rỗng, chỉ có
+ * `turns`), còn cuộc vừa hỏi ở máy có `messages` trước khi danh sách tải lại; lấy số lớn hơn. 0 lượt → null (ẩn).
+ */
+export function turnCountLabel(c: Pick<Conversation, "turns" | "messages">): string | null {
+  const turns = Math.max(c.turns, c.messages.filter((m) => m.role === "user").length);
+  return turns ? `${turns} lượt hỏi` : null;
+}
+
+const fromSummary =(s: ChatSessionSummary): Conversation => ({
   id: s.id, title: s.title, createdAt: s.created_at, updatedAt: s.updated_at,
   messages: [], turns: s.turns, incidentId: s.incident_id,
 });

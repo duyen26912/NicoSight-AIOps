@@ -69,6 +69,8 @@ export function computeTiming(incidents: Incident[], ref: number, span: number):
 export interface AiQuality {
   /** Số incident mở trong kỳ đã có kết luận confidence. */
   diagnosed: number;
+  /** Số incident mở trong kỳ (có hoặc chưa có kết luận), để thẻ ghi rõ "đã có kết luận / tổng" (G7-04). */
+  opened: number;
   mix: Record<Confidence, number>;
   /** Tỉ lệ Uncertain (0–1); null khi chưa có chẩn đoán nào. */
   uncertainRate: number | null;
@@ -77,11 +79,15 @@ export interface AiQuality {
 export function computeAiQuality(incidents: Incident[], ref: number, span: number): AiQuality {
   const from = ref - span;
   const mix: Record<Confidence, number> = { high: 0, medium: 0, uncertain: 0 };
+  let opened = 0;
   for (const i of incidents) {
-    if (ts(i.opened_at) >= from && i.confidence) mix[i.confidence] += 1;
+    const t = ts(i.opened_at);
+    if (!(t >= from && t <= ref)) continue;
+    opened += 1;
+    if (i.confidence) mix[i.confidence] += 1;
   }
   const diagnosed = mix.high + mix.medium + mix.uncertain;
-  return { diagnosed, mix, uncertainRate: diagnosed ? mix.uncertain / diagnosed : null };
+  return { diagnosed, opened, mix, uncertainRate: diagnosed ? mix.uncertain / diagnosed : null };
 }
 
 /** Hạn duyệt gần nhất của các đề xuất đang chờ duyệt trong một incident (từ GET /incidents/{id}). */
