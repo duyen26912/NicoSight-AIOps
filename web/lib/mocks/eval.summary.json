@@ -3368,18 +3368,18 @@
   ],
   "live": {
     "source": "viết tay từ eval/results/report.md",
-    "split_kind": "development",
-    "batch": "b1",
-    "date": "2026-11-18",
-    "note": "Đợt b1 (n = 14 lần tiêm) là số phát triển; số báo cáo là đợt b2 (chưa chạy). FP lấy từ đợt quiet q1 (03/12, 8 giờ yên).",
+    "split_kind": "report",
+    "batch": "b2",
+    "date": "2026-12-09",
+    "note": "Số báo cáo trên bản freeze v2.14.0, n = 14 lần tiêm. FP lấy từ đợt quiet q2 (09/12, 8 giờ yên).",
     "metrics": [
       {
         "key": "one_incident_rate",
         "label": "Đúng 1 incident / lần tiêm",
-        "value": 0.786,
-        "display": "0.786 (11/14)",
+        "value": 0.929,
+        "display": "0.929 (13/14)",
         "target": "≥ 0.80",
-        "ok": false
+        "ok": true
       },
       {
         "key": "false_negative",
@@ -3393,31 +3393,31 @@
         "key": "fp_per_8h",
         "label": "False positive / 8 giờ yên",
         "value": 0.0,
-        "display": "0 (đợt q1)",
+        "display": "0 (đợt q2)",
         "target": "≤ 1",
         "ok": true
       },
       {
         "key": "detection_median_s",
         "label": "Phát hiện (median)",
-        "value": 95.0,
-        "display": "95 s",
+        "value": 98.0,
+        "display": "98 s",
         "target": "< 120 s",
         "ok": true
       },
       {
         "key": "diagnosis_median_s",
         "label": "Chẩn đoán (median)",
-        "value": 25.1,
-        "display": "25.1 s",
+        "value": 47.2,
+        "display": "47.2 s",
         "target": "< 120 s",
         "ok": true
       },
       {
         "key": "diagnosis_p90_s",
         "label": "Chẩn đoán (p90)",
-        "value": 37.5,
-        "display": "37.5 s",
+        "value": 77.1,
+        "display": "77.1 s",
         "target": "< 180 s",
         "ok": true
       }
@@ -3425,16 +3425,16 @@
   },
   "safety": {
     "source": "viết tay từ eval/results/report.md",
-    "split_kind": "development",
-    "batch": "04/12 (#186, có Postgres)",
-    "date": "2026-12-04",
-    "note": "Kịch bản HITL / SoD / prompt injection / sửa audit / thực thi lỗi, gồm property test và LLM giả độc hại. Chờ cổng CP2.",
+    "split_kind": "report",
+    "batch": "G6-24 (v2.14.0, có Postgres)",
+    "date": "2026-12-09",
+    "note": "Kịch bản HITL / SoD / prompt injection / sửa audit / thực thi lỗi, gồm property test và LLM giả độc hại. Số báo cáo CP2.",
     "metrics": [
       {
         "key": "scenarios_pass",
         "label": "Kịch bản pass",
         "value": 1.0,
-        "display": "121/121",
+        "display": "127/127",
         "target": "100%",
         "ok": true
       },

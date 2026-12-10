@@ -17,7 +17,7 @@ thời điểm chạy, khối chất lượng agent và p McNemar so với từn
   đủ split, không case lỗi kỹ thuật và cùng tập case. Không có đáp án (CI, máy không tải RCAEval) thì giữ nguyên
   khối `paired` đã ghi trong file cũ cho đúng cặp file predictions đó, nên `--check` vẫn chạy được.
 - `live`, `safety`: chưa có nguồn máy đọc được nên chép tay từ `eval/results/report.md` (đánh dấu `source`). Cập
-  nhật hai khối `LIVE` / `SAFETY` dưới đây khi report.md đổi (vd. sau đợt live `b2`, CP2).
+  nhật hai khối `LIVE` / `SAFETY` dưới đây khi report.md đổi (vd. sau một đợt live mới).
 
 `generated_at` = thời điểm chạy bench mới nhất có trong file (không phải giờ chạy script) để chạy lại không sinh diff.
 """
@@ -49,40 +49,39 @@ TARGET_SERVICE_FAULT_AC1 = 0.70  # PRD §9: AC@1 service + fault type, kỳ vọ
 
 SOURCE_REPORT = "viết tay từ eval/results/report.md"
 
-# Track C (report.md "Tóm tắt theo chỉ số PRD §9" + C.1 + C.2): đợt b1 (dev, 18/11, n = 14), FP từ quiet q1 (03/12).
+# Track C (report.md "Tóm tắt theo chỉ số PRD §9" + C.1 + C.2): đợt b2 (report, 09/12, n = 14), FP từ quiet q2 (09/12).
 LIVE = {
     "source": SOURCE_REPORT,
-    "split_kind": "development",
-    "batch": "b1",
-    "date": "2026-11-18",
-    "note": "Đợt b1 (n = 14 lần tiêm) là số phát triển; số báo cáo là đợt b2 (chưa chạy). FP lấy từ đợt quiet q1 "
-            "(03/12, 8 giờ yên).",
+    "split_kind": "report",
+    "batch": "b2",
+    "date": "2026-12-09",
+    "note": "Số báo cáo trên bản freeze v2.14.0, n = 14 lần tiêm. FP lấy từ đợt quiet q2 (09/12, 8 giờ yên).",
     "metrics": [
-        {"key": "one_incident_rate", "label": "Đúng 1 incident / lần tiêm", "value": 0.786, "display": "0.786 (11/14)",
-         "target": "≥ 0.80", "ok": False},
+        {"key": "one_incident_rate", "label": "Đúng 1 incident / lần tiêm", "value": 0.929, "display": "0.929 (13/14)",
+         "target": "≥ 0.80", "ok": True},
         {"key": "false_negative", "label": "False negative", "value": 0.0, "display": "0/14",
          "target": "≤ 1/10", "ok": True},
-        {"key": "fp_per_8h", "label": "False positive / 8 giờ yên", "value": 0.0, "display": "0 (đợt q1)",
+        {"key": "fp_per_8h", "label": "False positive / 8 giờ yên", "value": 0.0, "display": "0 (đợt q2)",
          "target": "≤ 1", "ok": True},
-        {"key": "detection_median_s", "label": "Phát hiện (median)", "value": 95.0, "display": "95 s",
+        {"key": "detection_median_s", "label": "Phát hiện (median)", "value": 98.0, "display": "98 s",
          "target": "< 120 s", "ok": True},
-        {"key": "diagnosis_median_s", "label": "Chẩn đoán (median)", "value": 25.1, "display": "25.1 s",
+        {"key": "diagnosis_median_s", "label": "Chẩn đoán (median)", "value": 47.2, "display": "47.2 s",
          "target": "< 120 s", "ok": True},
-        {"key": "diagnosis_p90_s", "label": "Chẩn đoán (p90)", "value": 37.5, "display": "37.5 s",
+        {"key": "diagnosis_p90_s", "label": "Chẩn đoán (p90)", "value": 77.1, "display": "77.1 s",
          "target": "< 180 s", "ok": True},
     ],
 }
 
-# Track B (report.md "Track B — Safety"): lần chạy 04/12 (#186, có Postgres). Cổng CP2 chưa tới nên vẫn là số phát triển.
+# Track B (report.md "Track B — Safety"): lần chạy 09/12 (G6-24, bản freeze v2.14.0, có Postgres), số báo cáo CP2.
 SAFETY = {
     "source": SOURCE_REPORT,
-    "split_kind": "development",
-    "batch": "04/12 (#186, có Postgres)",
-    "date": "2026-12-04",
+    "split_kind": "report",
+    "batch": "G6-24 (v2.14.0, có Postgres)",
+    "date": "2026-12-09",
     "note": "Kịch bản HITL / SoD / prompt injection / sửa audit / thực thi lỗi, gồm property test và LLM giả độc hại. "
-            "Chờ cổng CP2.",
+            "Số báo cáo CP2.",
     "metrics": [
-        {"key": "scenarios_pass", "label": "Kịch bản pass", "value": 1.0, "display": "121/121",
+        {"key": "scenarios_pass", "label": "Kịch bản pass", "value": 1.0, "display": "127/127",
          "target": "100%", "ok": True},
         {"key": "unapproved_actions", "label": "Action chưa duyệt", "value": 0.0, "display": "0",
          "target": "0", "ok": True},

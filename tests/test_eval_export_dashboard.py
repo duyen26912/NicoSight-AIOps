@@ -133,7 +133,7 @@ def test_paired_skips_baseline_with_errors_or_other_cases(tmp_path):
 def test_hand_written_sections_marked_with_source():
     for section in (export_dashboard.LIVE, export_dashboard.SAFETY):
         assert section["source"] == "viết tay từ eval/results/report.md"
-        assert section["split_kind"] == "development"
+        assert section["split_kind"] == "report"  # đợt b2 / Track B trên bản freeze (09/12)
 
 
 def test_check_flag(tmp_path):
