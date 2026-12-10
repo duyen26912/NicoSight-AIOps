@@ -51,6 +51,24 @@ export function frameAt(t: number) {
 }
 
 /** Con trỏ ảo: đi tới nút Xem bằng chứng, bấm, rồi sang nút Duyệt. `blend` 0 = nút bằng chứng, 1 = nút Duyệt. */
+/**
+ * G7-03: lựa chọn của người xem với hai nút "Xem bằng chứng" / "Duyệt"; null = chưa bấm, nút đi theo video.
+ * Đã bấm thì giữ nguyên khi tạm dừng, chuyển bước hay video chạy tiếp; chỉ "Phát lại" đưa về NO_CHOICE.
+ */
+export type Choice = { evidence: boolean | null; approved: boolean | null };
+export const NO_CHOICE: Choice = { evidence: null, approved: null };
+type Controls = { evidence: boolean; approved: boolean };
+
+export function controlsAt(t: number, choice: Choice): Controls {
+  const f = frameAt(t);
+  return { evidence: choice.evidence ?? f.evidence, approved: choice.approved ?? f.approved };
+}
+
+/** Bấm một nút: đảo giá trị đang hiện và ghi lại thành lựa chọn của người xem. */
+export function choose(choice: Choice, shown: Controls, key: keyof Controls): Choice {
+  return { ...choice, [key]: !shown[key] };
+}
+
 export function cursorAt(t: number): { enter: number; blend: number } | null {
   if (t < DIAGNOSE_AT + 2.7 || t >= RESOLVE_AT) return null;
   const ease = (p: number) => 1 - (1 - p) ** 3;

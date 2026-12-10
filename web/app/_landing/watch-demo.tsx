@@ -10,7 +10,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import { cn } from "@/lib/utils";
 
 import { BTN_OUTLINE, FOCUS, GUTTER, SECTION_LEAD } from "./ui";
-import { CHAPTERS, chapterAt, cursorAt, DIAGNOSE_AT, DURATION, frameAt, RESOLVE_AT, SUMMARY_AT } from "./video";
+import { CHAPTERS, chapterAt, choose, controlsAt, cursorAt, DIAGNOSE_AT, DURATION, frameAt, NO_CHOICE, RESOLVE_AT, SUMMARY_AT, type Choice } from "./video";
 
 const CARD = "rounded-3xl border border-[#EEF2F7] bg-white shadow-[0_24px_60px_-28px_rgb(15_23_42/0.28)]";
 const BOX = "rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5";
@@ -28,8 +28,8 @@ export function WatchDemo() {
   const [t, setT] = useState(0);
   const [playing, setPlaying] = useState(true);
   const [visible, setVisible] = useState(false);
-  /** Khi đang tạm dừng, người xem tự bật / tắt bằng chứng và trạng thái duyệt. */
-  const [manual, setManual] = useState({ evidence: false, approved: false });
+  /** Người xem tự bật / tắt bằng chứng và duyệt: giữ qua tạm dừng và chuyển bước, chỉ "Phát lại" xoá (G7-03). */
+  const [choice, setChoice] = useState<Choice>(NO_CHOICE);
   const [summaryEvidence, setSummaryEvidence] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
@@ -84,8 +84,7 @@ export function WatchDemo() {
   }, [running, visible]);
 
   const f = frameAt(t);
-  const evidence = running ? f.evidence : manual.evidence;
-  const approved = running ? f.approved : manual.approved;
+  const { evidence, approved } = controlsAt(t, choice);
 
   // Con trỏ ảo bám vị trí thật của hai nút (đổi theo bề rộng màn hình).
   useLayoutEffect(() => {
@@ -113,18 +112,12 @@ export function WatchDemo() {
 
   function pause() {
     if (!running) return;
-    setManual({ evidence: f.evidence, approved: f.approved });
     setPlaying(false);
   }
 
-  function seek(to: number) {
-    setT(to);
-    const next = frameAt(to);
-    setManual({ evidence: next.evidence, approved: next.approved });
-  }
-
   function replay() {
-    seek(0);
+    setT(0);
+    setChoice(NO_CHOICE);
     setSummaryEvidence(false);
     setPlaying(true);
     setVisible(true);
@@ -154,7 +147,7 @@ export function WatchDemo() {
                 type="button"
                 aria-current={i === chapter ? "step" : undefined}
                 onClick={() => {
-                  seek(c.at);
+                  setT(c.at);
                   setPlaying(true);
                 }}
                 className={cn("flex items-center gap-1.5 rounded text-xs", FOCUS, i === chapter ? "font-bold text-[#1D4ED8]" : "text-[#475569] hover:text-[#1D4ED8]")}
@@ -251,7 +244,7 @@ export function WatchDemo() {
                           aria-pressed={approved}
                           onClick={() => {
                             pause();
-                            setManual({ evidence, approved: !approved });
+                            setChoice((c) => choose(c, controlsAt(t, c), "approved"));
                           }}
                           className={cn(BUTTON, approved ? "bg-[#1E3A8A] px-1 whitespace-nowrap text-white" : SOLID)}
                         >
@@ -263,7 +256,7 @@ export function WatchDemo() {
                           aria-pressed={evidence}
                           onClick={() => {
                             pause();
-                            setManual({ approved, evidence: !evidence });
+                            setChoice((c) => choose(c, controlsAt(t, c), "evidence"));
                           }}
                           className={cn(BUTTON, OUTLINE)}
                         >
