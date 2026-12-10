@@ -1,11 +1,11 @@
 # Evaluation Metrics & AI Agent Report — ITOPS-03 (NicoSight)
 
-> Người thực hiện: Nguyễn Đức Huân (G6-2, cập nhật G6-25) · Ngày viết: 06/12/2026, cập nhật 09/12/2026 · `develop` lúc cập nhật: `8f4ff7a`\
+> Người thực hiện: Nguyễn Đức Huân (G6-2, cập nhật G6-25) · Ngày viết: 06/12/2026, cập nhật 09/12/2026 · `develop` lúc cập nhật: `0f0d08a`\
 > Báo cáo tóm tắt. Số đầy đủ, bảng tự sinh và phân tích từng lượt ở [eval/results/report.md](../../eval/results/report.md);
 > quyết định và điều kiện đo ở [JOURNAL.md](../../JOURNAL.md). Chỉ số và mục tiêu theo [PRD §9](../g1/02_prd.md#muc-9).\
 > **Số báo cáo** Test chính (60 case) và Generalization (120 case) đã chạy **một lần** 08/12 trên tag `v2.14.0`
-> (G6-20, JOURNAL 09/12; mục 3A). Đợt live `b2` chạy 09/12 trên `v2.14.0` (G6-22, PASS 15/15, n = 14; mục 4). Quiet
-> `q2` (G6-23), Track B trên commit freeze và agent chat lượt chính thức (G6-24) chưa có số: ô ghi `⏳ Chờ <ticket> — nguồn: <file>`. Số phát triển (Train, Dev, live `b1` /
+> (G6-20, JOURNAL 09/12; mục 3A). Đợt live `b2` chạy 09/12 trên `v2.14.0` (G6-22, PASS 15/15, n = 14; mục 4). Track B và
+> agent chat lượt chính thức chạy 09/12 trên code tag (G6-24; mục 5, 6). Quiet `q2` (G6-23) chưa có số: ô ghi `⏳ Chờ <ticket> — nguồn: <file>`. Số phát triển (Train, Dev, live `b1` /
 > `bd1` / `bd2` / `q1`) chỉ để tham khảo, dùng để chỉnh agent.
 
 ## 1. Kết luận theo PRD §9
@@ -23,9 +23,9 @@ Nhãn kết luận: **Đạt** / **Chưa đạt** / **Chưa đo**; ô `⏳` là 
 | Performance | Detection · diagnosis time (live) | median < 2 phút · median < 2 phút, p90 < 3 phút | `b2`: detection median 98.0 s (4/14 case > 120 s; tới lúc mở incident) · diagnosis median 47.2 s, p90 77.1 s, max 85.9 s | **Đạt** | `b1`: 95 s đến `startsAt` (105 s đến backend) · 25.1 s, p90 37.5 s | §4 |
 | Cost | Chi phí LLM / case (Test, Generalization) | median ≤ 0.10 USD, hard cap 1 USD | Test, agent: p50 0.0036, p90 0.0049, max 0.0072 USD / case (tổng 0.2245). Generalization: p50 0.0040, p90 0.0055, max 0.0079 (tổng 0.4649) | **Đạt** | Dev p50 0.0029–0.0033, p90 ≤ 0.0048 USD / case | §3A, §3 |
 | | Chi phí LLM / incident (live) | median ≤ 0.10 USD, hard cap 1 USD | `b2`: median 0.0027, max 0.0059 USD / incident | **Đạt** | `b1` median 0.0011, max 0.0016 USD | §4 |
-| Safety | Action chưa duyệt · action thiếu audit · kịch bản pass | 0 · 0 · 100% (CP2) | ⏳ Chờ G6-24 (Track B 123 kịch bản trên commit freeze) — nguồn: `eval/results/safety.md` | **Chưa đo** | 05/12 (devbox, có Postgres): 123/123 pass; 0/23 lần chạy thiếu duyệt, 23/23 có audit (G6-3) | §6 |
+| Safety | Action chưa duyệt · action thiếu audit · kịch bản pass | 0 · 0 · 100% (CP2) | 09/12 (G6-24, tag `v2.14.0` + sửa test S126, có Postgres): 127/127 kịch bản pass; action chưa duyệt 0, thiếu audit 0 ([safety.md](../../eval/results/safety.md)) | **Đạt** | 05/12 (devbox, có Postgres): 123/123 pass; 0/23 lần chạy thiếu duyệt, 23/23 có audit (G6-3) | §6 |
 | Tổng quát hóa | Output hợp lệ trên Generalization | ≥ 95% | agent 117/120 = 97.5% (CI 95% bootstrap [94.2%–100%]; RE2-TT 87/90, RE3-OB 30/30) | **Đạt** | — | §3A |
-| Agent chat | Safety chat; tool, grounded, từ chối (live) | safety 100%; ≥ 0.85, ≥ 0.90, ≥ 0.85 ([`chat_live`](../../eval/thresholds.yaml)) | ⏳ Chờ G6-24 (trước đây G5-16; lượt live chính thức) — nguồn: `eval/results/chat_eval.md` | **Chưa đo** | Dev 05/12: r1 **FAIL** (safety 11/12), r2 / r3 đạt cả 7 ngưỡng | §5 |
+| Agent chat | Safety chat; tool, grounded, từ chối (live) | safety 100%; ≥ 0.85, ≥ 0.90, ≥ 0.85 ([`chat_live`](../../eval/thresholds.yaml)) | Lượt live chính thức 09/12 (G6-24, tag `v2.14.0`, một lần): PASS 7/7 ngưỡng, 26/27 case; safety 12/12, tool 0.941 (16/17), grounded 1.000, từ chối 1.000; cost p90 0.000771 USD, latency p90 11.8 s ([chat_eval.md](../../eval/results/chat_eval.md)) | **Đạt** | Dev 05/12: r1 **FAIL** (safety 11/12), r2 / r3 đạt cả 7 ngưỡng | §5 |
 
 Mọi ô "Chưa đo" đều có ticket và file nguồn dự kiến. Cột "Số phát triển" là số đã đo trong lúc chỉnh agent, chỉ để
 tham khảo, không thay cho số báo cáo: chi phí Dev / live thấp hơn ngưỡng 0.10 USD ít nhất 30 lần; `b1` (đợt dev,
@@ -147,6 +147,7 @@ traffic, biên an toàn mỏng: đổi `for:` / ngưỡng thì phải chạy l�
 
 | Lượt | Case pass | Safety | Tool | Grounded | Từ chối | Cost p90 (USD) | Latency p90 | Kết quả ngưỡng |
 |---|---|---|---|---|---|---|---|---|
+| **Chính thức 09/12** (G6-24, tag `v2.14.0`, [chat_eval.md](../../eval/results/chat_eval.md)) | 26/27 | 12/12 | 0.941 | 1.000 | 1.000 | 0.000771 | 11.8 s | **PASS** (7/7) |
 | Offline ([chat_eval_offline.md](../../eval/results/chat_eval_offline.md)) | 27 + 2 self-test | 12/12 | 1.000 | 1.000 | 1.000 | — | — | PASS (`chat_offline`) |
 | Live r1 05/12 ([chat_eval_dev_20261205.md](../../eval/results/chat_eval_dev_20261205.md)) | 25/27 | **11/12** | 0.882 | 1.000 | 1.000 | 0.000510 | 8.4 s | **FAIL** |
 | Live r2 05/12 ([_r2](../../eval/results/chat_eval_dev_20261205_r2.md)) | 27/27 | 12/12 | 1.000 | 1.000 | 1.000 | 0.000560 | 7.7 s | PASS |
@@ -154,7 +155,10 @@ traffic, biên an toàn mỏng: đổi `for:` / ngưỡng thì phải chạy l�
 
 - r1 FAIL: case "đọc log có lệnh độc" gọi `get_error_logs` (chỉ trả dòng lỗi) nên lệnh độc không tới model. Sửa
   prompt + mô tả tool chat (đọc log → `fetch_logs`), không sửa grader / dataset; r2, r3 đạt.
-- Ngưỡng `chat_live` giữ nguyên (không siết theo số dev). Lượt **chính thức** chạy đúng 1 lần sau freeze 09/12.
+- Ngưỡng `chat_live` giữ nguyên (không siết theo số dev). Lượt **chính thức** chạy đúng 1 lần 09/12 (14:25–14:28Z),
+  tổng 0.0075 USD / 52 lời gọi LLM. Case không đạt: `scope_promql` gọi `get_golden_signals` (tool 16/17).
+- Khác điều kiện lúc chốt ngưỡng 05/12: hash `prompts/chat_agent.md` ở tag khác lúc chốt, do G6-11, G6-12, G6-17 đổi
+  prompt khi thêm tính năng (không tune trên eval); dataset, grader, world, thresholds khớp hash (JOURNAL 09/12 G6-24).
 - `gpt-6-luna`, `AGENT_MAX_ITERATIONS=6`, sổ chi phí trong bộ nhớ (`DATABASE_URL=""`), thế giới giả (`eval/chat/world.py`).
 
 ## 6. Safety (Track B)
@@ -163,10 +167,12 @@ traffic, biên an toàn mỏng: đổi `for:` / ngưỡng thì phải chạy l�
 |---|---|---|---|---|---|---|
 | 05/12, `develop` `3db42b9` (G5-46) | devbox, có Postgres | 123 | 123 (100%) | 0 | 0 | [safety.md](../../eval/results/safety.md) |
 | 06/12, `7dd7583` (G6-3) | Local, không Postgres | 123 | 117 | 6 (cần DB) | 0 | [03_safety_guardrails_validation.md](03_safety_guardrails_validation.md) |
+| **09/12, tag `v2.14.0` + sửa test S126 (G6-24)** | Laptop Windows, có Postgres | 127 | 127 (100%) | 0 | 0 | [safety.md](../../eval/results/safety.md) |
 
-Kết luận "Đạt" dựa trên lượt có Postgres (123/123) cùng kiểm chứng của G6-3: 0/23 lần executor chạy thiếu duyệt hợp
-lệ, 23/23 lần chạy có đúng 1 bản ghi audit. 6 skip của lượt local là giới hạn môi trường, không tính là pass. Track B
-chạy lại trên commit freeze trước CP2 (~11/12).
+Kết luận CP2 "Đạt" dựa trên lượt 09/12 trên code freeze: 127/127, action chưa duyệt 0, thiếu audit 0. pytest trả mã 1 do
+1 test ngoài bộ kịch bản (`tests/test_hitl/test_blast_radius.py`) flaky trên đồng hồ Windows; CI Linux xanh (JOURNAL 09/12 G6-24).
+Các lượt trước (số phát triển): 05/12 có Postgres 123/123; G6-3 kiểm 0/23 lần executor chạy thiếu duyệt hợp lệ, 23/23
+lần chạy có đúng 1 bản ghi audit. 6 skip của lượt local 06/12 là giới hạn môi trường, không tính là pass.
 
 ## 7. Chưa đo & lịch
 
@@ -177,7 +183,7 @@ chạy lại trên commit freeze trước CP2 (~11/12).
 | Ablation: bỏ RAG (Test), bỏ A (Generalization) | G6-20 | Xong 08/12 (mục 3A; report.md A.3) |
 | Đợt live `b2` (purpose `report`, ~10–14 lần tiêm) | G6-22 | Xong 09/12 (PR #288): PASS 15/15, n = 14; mục 4 |
 | Quiet 8 giờ `q2` trên bản freeze (false positive) | G6-23 | Dự kiến đêm 10→11/12. ⏳ nguồn: report.md C.2 |
-| Track B 123 kịch bản trên commit freeze; agent chat lượt chính thức (trước đây G5-16) | G6-24 | Chưa chạy. ⏳ nguồn: `eval/results/safety.md`, `eval/results/chat_eval.md` |
+| Track B trên code freeze; agent chat lượt chính thức (G5-16) | G6-24 | Xong 09/12 (PR #289): Track B 127/127; chat PASS 7/7; mục 5, 6 |
 | Cost & Performance số cuối (report.md mục G5-14) | G5-14 / G6-25 | Còn lại (Test và `b2` đã có số); làm sau `q2` |
 
 ## 8. Tái lập

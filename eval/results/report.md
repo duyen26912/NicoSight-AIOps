@@ -1,7 +1,7 @@
 # Báo cáo đánh giá — ITOPS-03 (Nico AI)
 
 > Khung theo [PRD §9](../../docs/g1/02_prd.md#muc-9): Track A (benchmark RCAEval, Replay), Track B (safety),
-> Track C (live trên k3s). Cập nhật 09/12 (develop `8f4ff7a`, sau G6-22).
+> Track C (live trên k3s). Cập nhật 09/12 (develop `0f0d08a`, sau G6-22 và G6-24).
 >
 > - **Số báo cáo** = Test chính + Generalization Test (đã chạy **một lần** 08/12 trên tag `v2.14.0`, G6-20; số điền ở
 >   mục A.1–A.3 và bảng tóm tắt dưới) và đợt live `b2` (09/12, G6-22, mục C.1). Số lấy từ `eval/predictions/*.summary.json` (JOURNAL 09/12).
