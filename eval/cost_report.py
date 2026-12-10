@@ -938,7 +938,9 @@ def _select_projection_rca_sources(
     test_runs = [r for r in bench_runs if r.split == "test"]
     react_dev = [r for r in bench_runs if r.split == "dev" and r.investigator == "react"]
     if test_runs:
-        chosen = max(test_runs, key=lambda r: r.created)
+        # Dự phóng theo cấu hình chính (`agent`), không theo lượt ablation chạy sau (agent-norag / agent-single).
+        main_runs = [r for r in test_runs if r.method == "agent"] or test_runs
+        chosen = max(main_runs, key=lambda r: r.created)
         sources.append(
             (f"Test {chosen.investigator} ({chosen.label})", f"mỗi lần chẩn đoán, n={chosen.n}", chosen.cost)
         )
@@ -1279,7 +1281,7 @@ def render_markdown(
         for lbl, cst, lst, note in chat_slices:
             c_str = f"{_fmt_usd(cst.mean)} / {_fmt_usd(cst.p50)} / {_fmt_usd(cst.p90)} / {_fmt_usd(cst.max)} / {_fmt_usd(cst.total)}"
             l_str = f"{_fmt_sec(lst.p50)} / {_fmt_sec(lst.p90)} / {_fmt_sec(lst.max)}"
-            lines.append(f"| Số phát triển | {lbl} | câu chat | {cst.n} | {c_str} | {l_str} | `{chat.model}`, {note} |")
+            lines.append(f"| Chat (lượt live gần nhất) | {lbl} | câu chat | {cst.n} | {c_str} | {l_str} | `{chat.model}`, {note} |")
 
     lines.append("")
 
@@ -1306,10 +1308,10 @@ def render_markdown(
             "",
             f"> **Tham số giả định:** `N = {n_per_day:g}` sự cố/ngày, `M = {m_per_day:g}` câu chat/ngày, "
             f"`k = {diagnoses_per_fault:g}` lần chẩn đoán/sự cố, `{DAYS_PER_MONTH}` ngày/tháng. "
-            "**Bối cảnh thực đo:** đợt yên `q1` (03/12) ghi nhận **0 incident / 8 giờ yên**; "
-            "đợt tiêm `b1` tạo **18 incident từ 14 lỗi tiêm** (`1.29×`); đợt `bd1` tạo 3 incident / 3 lần tiêm.",
-            "> **Đơn giá đầu vào:** hiển thị song song 2 dòng RCA (`Bench react replay` vs `Live react`) do khác biệt số vòng/token; "
-            "đơn giá chat dùng nhóm **đúng việc (`scope/write/grounded`, n=13)** trên thế giới giả `world.py` "
+            "**Bối cảnh thực đo:** đợt yên `q2` (09/12, bản freeze) ghi nhận **0 incident / 8 giờ yên**; "
+            "đợt tiêm `b2` (report) tạo **15 incident từ 14 lỗi tiêm** (`1.07×`), `b1` (dev) 18 / 14 (`1.29×`, dùng làm hệ số phân mảnh thận trọng); đợt `bd1` tạo 3 incident / 3 lần tiêm.",
+            "> **Đơn giá đầu vào:** hiển thị song song 2 dòng RCA (bench replay và live) do khác biệt số vòng/token; "
+            f"đơn giá chat dùng nhóm **đúng việc (`scope/write/grounded`, n={chat.on_task.n if chat else 0})** trên thế giới giả `world.py` "
             "(câu hỏi vận hành thật có output tool dài hơn nên chi phí thực có thể cao hơn). "
             "Không dùng `max` làm mức dự phóng khi cỡ mẫu nhỏ; cận trên tuyệt đối là hard cap. "
             f"Chi phí cố định ngoài biến đổi: nạp kho RAG 1 lần ≈ `{_fmt_usd(RAG_INGEST_ONE_TIME_USD)}` (215 thẻ Train + 35 chunk runbook).",
@@ -1332,7 +1334,9 @@ def render_markdown(
     max_obs_rca = max((r.cost.max or 0.0 for r in bench_runs), default=0.0)
     max_obs_live = max((b.cost_per_incident.max or 0.0 for b in live_batches), default=0.0)
     overall_max_rca = max(max_obs_rca, max_obs_live)
-    react_p50 = max((r.cost.p50 or 0.0 for r in bench_react_list), default=0.0)
+    # Mốc median theo cấu hình chính (`agent`), không lấy lượt ablation; chưa có thì mọi lượt react.
+    react_main = [r for r in bench_react_list if r.method == "agent"] or bench_react_list
+    react_p50 = max((r.cost.p50 or 0.0 for r in react_main), default=0.0)
     primary_proj_daily = projections[0].daily_mean_usd if projections else 0.0
     chat_on_task_mean = (chat.on_task.mean or 0.0) if chat else 0.0
     chat_on_task_p90 = (chat.on_task.p90 or 0.0) if chat else 0.0

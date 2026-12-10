@@ -343,6 +343,11 @@ class TestMonthlyProjectionAndCaps:
         r2 = cr.build_projections([("RCA", "mỗi lần chẩn đoán", rca)], chat, cr.Thresholds(), [(10.0, 50.0)], 2.0)[0]
         assert r2.monthly_mean_usd - r1.monthly_mean_usd == pytest.approx(30 * 10 * 0.003)
 
+    def test_projection_uses_main_agent_not_later_ablation(self):
+        runs = cr.load_bench_runs(REPO_ROOT)
+        labels = [s[0] for s in cr._select_projection_rca_sources(runs, [])]
+        assert labels == ["Test react (test / agent (react))"]
+
     def test_markdown_contains_all_five_caps_with_correct_enforcement(self):
         md, _ = cr.render_markdown(
             bench_runs=[],
