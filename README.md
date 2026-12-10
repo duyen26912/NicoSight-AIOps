@@ -393,6 +393,7 @@ curl -b lead1.txt -X POST $API/proposals/<proposal_id>/reject -H 'Content-Type: 
 | Benchmark RCAEval (AC@k, ablation) | [eval/bench/](eval/bench/), `make bench-dev` |
 | Đo live: gom alert, phát hiện, FP 8 giờ | [eval/live/](eval/live/) |
 | Báo cáo tổng hợp | [eval/results/report.md](eval/results/report.md) |
+| Số chính thức (Test 60, Generalization 120, ablation; chỉ số PRD §9, nhãn Đạt / Chưa đạt / Chưa đo) | [report.md A.1–A.3](eval/results/report.md), [docs/g3/02_evaluation_metrics_report.md §1](docs/g3/02_evaluation_metrics_report.md) |
 | Video giới thiệu NicoSight (3:10) | <https://www.youtube.com/watch?v=fauwHYOVH2g> |
 | Video demo ngắn (2:28) | <https://www.youtube.com/watch?v=DQGho07hCG0> |
 | Video demo đầy đủ (8:29) | <https://youtu.be/VhdkPv_9JLo> |
