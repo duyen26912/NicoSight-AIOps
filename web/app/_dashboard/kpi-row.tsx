@@ -108,7 +108,7 @@ function TotalCard({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <CardHeading
           title="Tổng Incidents"
-          hint="Tổng số incident được tạo trong khoảng thời gian đã chọn, so với khoảng thời gian trước đó. Hiển thị “Mới” nếu trước đó chưa có incident. Mỗi điểm trên biểu đồ tương ứng 1 giờ (khi chọn 24 giờ qua) hoặc 24 giờ. “Toàn bộ” chỉ tính tối đa 90 ngày gần nhất và không có kỳ trước nên không so sánh."
+          hint="Tổng số incident được tạo trong khoảng thời gian đã chọn, so với khoảng thời gian trước đó. Hiển thị “Mới” nếu trước đó chưa có incident. Mỗi điểm trên biểu đồ là 1 giờ (khi chọn 24 giờ qua) hoặc 1 ngày lịch (từ 0h, điểm cuối là hôm nay), cùng cách chia với biểu đồ Xu hướng sự cố. “Toàn bộ” chỉ tính tối đa 90 ngày gần nhất và không có kỳ trước nên không so sánh."
         />
         <span className="pt-1 text-sm text-muted-foreground">{TOTAL_RANGE_LABEL[range]}</span>
       </div>

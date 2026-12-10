@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { conversationFromDetail, deleteConversation, groupByDate, loadConversation, loadConversations } from "./chat-history";
+import { conversationFromDetail, deleteConversation, groupByDate, loadConversation, loadConversations, turnCountLabel } from "./chat-history";
 
 const session = (id: string) => ({ id, title: `Question ${id}`, incident_id: null, created_at: "2026-11-26T01:00:00Z", updated_at: "2026-11-26T02:00:00Z", turns: 1 });
 afterEach(() => vi.unstubAllGlobals());
@@ -14,6 +14,14 @@ describe("backend chat history", () => {
     expect(conversation.messages.map((m) => [m.role, m.text])).toEqual([["user", "Vì sao service lỗi?"], ["agent", "Do bộ nhớ."]]);
     expect(conversation.messages[1]).toMatchObject({ costUsd: 0.01, partial: false });
     expect(conversation.turns).toBe(1);
+  });
+
+  it("history row counts questions from turns, not loaded messages (G7-04)", () => {
+    // Danh sách từ server chưa tải tin nhắn (messages rỗng) nhưng có turns.
+    expect(turnCountLabel({ turns: 3, messages: [] })).toBe("3 lượt hỏi");
+    // Cuộc vừa hỏi xong ở máy: messages có trước khi danh sách tải lại.
+    expect(turnCountLabel({ turns: 0, messages: [{ role: "user", text: "a", at: "" }, { role: "agent", text: "b", at: "" }] })).toBe("1 lượt hỏi");
+    expect(turnCountLabel({ turns: 0, messages: [] })).toBeNull();
   });
 
   it("groups sessions by local update day", () => {

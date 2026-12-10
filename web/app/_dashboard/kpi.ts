@@ -78,7 +78,7 @@ export function computeKpis(incidents: Incident[], ref: number, span: number): K
 }
 
 export interface TotalPoint {
-  /** Ngày (dd/mm) mà khung 24 giờ kết thúc. */
+  /** Ngày lịch (dd/mm) của cột, hoặc giờ (HHh) khi kỳ là 24 giờ. */
   label: string;
   count: number;
 }
@@ -89,6 +89,8 @@ export interface TotalTrend extends Compared {
   ticks: string[];
   /** Mỗi điểm là một giờ hay một ngày (24 giờ). */
   unit: "giờ" | "ngày";
+  /** Mốc bắt đầu kỳ (ms). Thẻ Chất lượng AI dùng chung mốc này để hai thẻ đếm cùng một tập incident (G7-04). */
+  from: number;
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -97,9 +99,14 @@ const dayLabel = (t: number) => {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}`;
 };
 const hourLabel = (t: number) => `${pad(new Date(t).getHours())}h`;
+const startOfDay = (t: number) => {
+  const d = new Date(t);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+};
 
 /**
- * Incident mở trong kỳ, chia thành các khung lùi từ `ref` (24h: 24 khung 1 giờ; còn lại: khung 24 giờ)
+ * Incident mở trong kỳ, chia thành các cột (24h: 24 khung 1 giờ lùi từ `ref`; còn lại: ngày lịch, cột cuối là hôm nay)
  * → tổng các điểm đúng bằng con số lớn. "Toàn bộ" không có kỳ trước nên không có tỉ lệ.
  */
 export function computeTotalTrend(incidents: Incident[], ref: number, range: TotalRange): TotalTrend {
@@ -108,11 +115,14 @@ export function computeTotalTrend(incidents: Incident[], ref: number, range: Tot
   let n: number;
   if (range === "all") {
     const first = opened.length ? Math.min(...opened) : ref;
-    n = Math.min(ALL_MAX_DAYS, Math.max(7, Math.ceil((ref - first) / DAY)));
+    // Số ngày lịch từ ngày của incident đầu tiên tới hôm nay (tính cả hai đầu).
+    n = Math.min(ALL_MAX_DAYS, Math.max(7, Math.round((startOfDay(ref) - startOfDay(first)) / DAY) + 1));
   } else n = range === "24h" ? 24 : range === "7d" ? 7 : 30;
-  const from = ref - n * unitMs;
+  // 24h: khung 1 giờ lùi từ ref. Còn lại (G7-04): ngày lịch theo giờ máy, từ 0h, cột cuối là hôm nay (tới ref), giống
+  // biểu đồ Xu hướng sự cố; trước đây là khung 24 giờ lùi từ ref nên cột "07/12" gộp cả tối 06/12.
+  const from = range === "24h" ? ref - n * unitMs : startOfDay(ref) - (n - 1) * DAY;
   const label = range === "24h" ? hourLabel : dayLabel;
-  const points = Array.from({ length: n }, (_, k) => ({ label: label(ref - (n - 1 - k) * unitMs), count: 0 }));
+  const points = Array.from({ length: n }, (_, k) => ({ label: label(range === "24h" ? ref - (n - 1 - k) * unitMs : from + k * DAY), count: 0 }));
   let value = 0;
   let prev = 0;
   for (const t of opened) {
@@ -125,7 +135,7 @@ export function computeTotalTrend(incidents: Incident[], ref: number, range: Tot
   const k = Math.min(TOTAL_TICKS[range], n);
   const idx = Array.from(new Set(Array.from({ length: k }, (_, i) => Math.round((i * (n - 1)) / Math.max(1, k - 1)))));
   const ticks = idx.map((i) => points[i].label);
-  return { ...compared(value, range === "all" ? null : prev), value, points, ticks, unit: range === "24h" ? "giờ" : "ngày" };
+  return { ...compared(value, range === "all" ? null : prev), value, points, ticks, unit: range === "24h" ? "giờ" : "ngày", from };
 }
 
 /** Đúng 5 mốc trục dọc, cách đều, số nguyên: 0–4 hoặc bội của 4 đủ chứa `max`. */
