@@ -1597,4 +1597,45 @@
 
 ---
 
-<!-- Tiếp tục copy block trên cho Week 3, 4, 5, 6 -->
+## Week 4: 04/12/2026 - 10/12/2026
+
+Quyết định chi tiết theo ngày vẫn ghi ở mục Quyết định của Week 2 (mới nhất ở trên).
+
+### Mục tiêu tuần này
+- [x] Freeze agent (hạn ~09/12): tag `v2.14.0` (`21ebf7b`), 08/12 (G6-21).
+- [x] Test chính 60 case + Generalization 120 case, chạy một lần, kèm 4 baseline và ablation (G6-20, 08/12).
+- [x] Đợt live báo cáo `b2` (G6-22, 09/12) và quiet 8 giờ `q2` (G6-23, 09/12) trên bản freeze.
+- [x] Track B và chat live chính thức G5-16 trên bản freeze (G6-24, 09/12).
+- [x] Gom số vào báo cáo CP2 (G6-25).
+
+### Đã hoàn thành
+- **RCA, Test (n = 60):** AC@1 service 0.967, hơn 3 baseline thống kê (p Holm < 0.001), không hơn reference agent 0.983;
+  service + fault 0.767 so reference 0.550 (phép so ngoài khai báo, p Holm 0.019).
+- **Generalization (n = 120, chỉ báo cáo):** output hợp lệ 97.5% (≥ 95%); AC@1 service 0.817, thấp hơn reference agent
+  0.925 (p Holm 0.007, chênh 10.8 điểm, dưới ngưỡng 12 điểm). Không phát hiện tác dụng của RAG (Test) hay gợi ý A (Gen).
+- **Live:** `b2` PASS 15/15 (n = 14); FP 0 / 8 giờ. **Safety:** 127/127, 0 action chưa duyệt, 0 thiếu audit.
+  **Chat:** PASS 7/7 ngưỡng, 26/27 case. **Chi phí:** Test median 0.0036 USD / case, live 0.0027 USD / incident.
+- Sản phẩm: `rollout_undo` qua HITL (G5-27), post-mortem thành memory (G5-29), mức SEV0–SEV3 (G5-37), lịch sử chat lưu
+  lâu dài (G6-12), gom alert trễ (G6-21); phát hành tới `v2.15.0` (09/12, không đổi phần agent và luật alert).
+
+### Khó khăn & Giải pháp
+| Khó khăn | Giải pháp | Kết quả |
+|----------|-----------|---------|
+| Tập giữ kín chỉ chạy một lần, dễ bị nghi chọn số sau khi xem | Khai báo trước giả thuyết, quy tắc xử lý lỗi và lệnh (PR #284, merge trước giờ chạy) | 14/14 bước chạy đúng một lần |
+| G6-20, G6-22, G6-23 cùng cần `k3s-docker`, không được chạy chung | Chạy lần lượt; kiểm incident mở, chaos, rule, webhook trước khi đo | Không lượt nào phải chạy lại |
+| `q1` đo trước khi đổi mức alert, không đại diện bản freeze | Chạy lại `q2` trên `v2.14.0` | 0 incident / 8 giờ |
+| Log trong recording `b2` có số thẻ / CVV giả và `trace_url` | Che trước khi commit, so điểm trước / sau | `score.json` không đổi |
+| `cost_report.py` dự phóng chi phí theo lượt Test mới nhất, trúng cấu hình bỏ RAG | Chọn đúng cấu hình chính `agent`, thêm test (G6-25) | Dự phóng theo cấu hình freeze |
+
+### Bài học
+- Khai báo trước giúp kết luận rõ cả khi kết quả không như mong muốn (không hơn reference agent, không phát hiện tác dụng của RAG).
+- Một số "0 lỗi" chỉ đáng tin khi đã kiểm đường đo: `q2` phải kiểm webhook thông trước khi tin 0 incident.
+- Cỡ mẫu nhỏ (`b2` n = 14, quiet 1 lượt): báo kèm n và CI, không suy rộng.
+
+### Kế hoạch tuần sau
+- [ ] CP2 (~11/12): nộp báo cáo.
+- [ ] Slide, video, demo (G6-26); không chỉnh agent.
+
+---
+
+<!-- Week 3 chưa tổng kết riêng; tiếp tục copy block trên cho Week 5, 6 -->
