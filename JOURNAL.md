@@ -1597,6 +1597,43 @@
 
 ---
 
+## Week 3: 27/11/2026 - 03/12/2026
+
+Viết bổ sung 10/12 từ các mục Quyết định và `CHANGELOG.md`; quyết định chi tiết ở mục Quyết định của Week 2.
+
+### Mục tiêu tuần này
+- [x] Post-mortem (F8): soạn, sửa, lưu trên trang incident (G5-03 → G5-05, `v2.0.0` 02/12).
+- [x] Quiet 8 giờ: đợt `q1` 03/12, 0 incident (G5-13).
+- [x] Chỉnh agent: `react` thành mặc định (G4-02, 27/11, so trên Dev); `fault_hint` chỉnh trên Train, đo một lượt Dev
+  (G4-11, 30/11).
+- [ ] Đợt live `b2`: dời sang W4 để đo trên bản freeze.
+- [ ] Self-consistency (F11): chưa làm.
+
+### Đã hoàn thành
+- **Agent:** `react` làm mặc định sau khi so với `single` trên 30 case Dev (chênh trong nhiễu, p = 0.625); `search_knowledge`
+  (G4-12); `rca.no_action` nói rõ khi không có thao tác an toàn (G5-19).
+- **Trợ lý AI chỉ đọc** (G5-06), stream tiến trình (G5-17), guardrail (G5-11), trần chi phí theo người (G5-15), eval riêng (G4-22).
+- **Vận hành:** sổ chi phí LLM `llm_usage` (G5-02), thông báo Slack (G5-01), Incident Commander (G5-21), trang incident
+  "thông tin ngay" (G5-22), sổ thay đổi và agent dùng làm bằng chứng (G5-26), anomaly detection nền (G4-01, mặc định tắt).
+- **Triển khai:** app profile để chạy ngoài Online Boutique (G4-19, G4-20), công cụ giám sát sau đăng nhập (G4-25),
+  Turnstile trên trang login (G5-25). Phát hành `v1.0.0` → `v2.2.0`.
+
+### Khó khăn & Giải pháp
+| Khó khăn | Giải pháp | Kết quả |
+|----------|-----------|---------|
+| So `react` / `single` lúc đầu không cùng đầu vào (`react` thiếu khối RAG ở lượt 0) | Bỏ lượt thử, sửa cho hai bản nhận cùng đầu vào rồi chạy lại | Số G4-02 dùng được |
+| Quiet đòi `plan.yaml` của `b2` và chỉ ghi kết quả lúc kết thúc, bị ngắt là mất hết | Đợt quiet riêng, ghi `quiet.json` sau mỗi vòng, chạy trên `k3s-docker` (G5-13) | `q1` đủ 8 giờ |
+| Chi phí chat không lưu ở đâu, không đặt được trần theo ngày | Bảng `llm_usage`, ghi ở hai chỗ gọi model thật (G5-02) | Có trần chat theo người (G5-15) |
+
+### Bài học
+- n = 30 và agent tự dao động giữa các lượt: báo "không kém trong nhiễu", không nói "hơn".
+- Lượt đo dài phải ghi kết quả dần và tách khỏi máy có CD.
+
+### Kế hoạch tuần sau
+- [x] Freeze agent, chạy Test / Generalization, `b2`, quiet trên bản freeze (xong ở W4).
+
+---
+
 ## Week 4: 04/12/2026 - 10/12/2026
 
 Quyết định chi tiết theo ngày vẫn ghi ở mục Quyết định của Week 2 (mới nhất ở trên).
@@ -1638,4 +1675,4 @@ Quyết định chi tiết theo ngày vẫn ghi ở mục Quyết định của 
 
 ---
 
-<!-- Week 3 chưa tổng kết riêng; tiếp tục copy block trên cho Week 5, 6 -->
+<!-- Tiếp tục copy block trên cho Week 5, 6 -->
