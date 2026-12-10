@@ -610,3 +610,84 @@ async def test_changelog_requires_session_and_returns_release_notes(api, usernam
     first_release = next(entry for entry in entries if entry["version"] == "v0.1.0")
     assert first_release["date"] == "2026-11-19"
     assert "### Thêm" in first_release["markdown"]
+
+
+# ---------------- G6-28: chuyển tài khoản demo khi đang đăng nhập ----------------
+SWITCH = "/api/v1/auth/switch"
+
+
+@pytest.mark.parametrize(("start", "to", "role"), [("sre1", "lead1", "lead"), ("lead1", "sre2", "sre"), ("sre2", "sre1", "sre")])
+async def test_switch_sets_new_session_without_turnstile(api, monkeypatch, audit_log, start, to, role):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    assert (await login(api, start)).status_code == 200
+    monkeypatch.setattr(get_settings(), "turnstile_site_key", "site")
+    monkeypatch.setattr(get_settings(), "turnstile_secret_key", "secret")
+    # Turnstile bật: demo-login không token bị chặn (không gọi Cloudflare), switch có phiên thì không cần token.
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as guest:
+        blocked = await guest.post(DEMO, json={"username": to})
+    assert blocked.status_code == 401 and blocked.json()["error"]["code"] == "CAPTCHA_FAILED"
+
+    r = await api.post(SWITCH, json={"username": to})
+    assert r.status_code == 200 and r.json()["username"] == to and r.json()["role"] == role
+    set_cookie = r.headers["set-cookie"].lower()
+    assert set_cookie.startswith(f"{auth.SESSION_COOKIE}=") and "httponly" in set_cookie
+    assert (await api.get("/api/v1/auth/me")).json() == r.json()
+    rec = audit_log.records()[-1]
+    assert (rec.actor, rec.action, rec.outcome) == (to, "auth.login", "ok")
+    assert rec.detail == {"method": "switch", "from": start, "role": role}
+
+
+async def test_switch_without_session_is_401_and_audited(api, monkeypatch, audit_log):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    r = await api.post(SWITCH, json={"username": "lead1"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "UNAUTHENTICATED"
+    assert "set-cookie" not in r.headers
+    rec = audit_log.records()[-1]
+    assert (rec.actor, rec.action, rec.outcome) == ("anonymous", "auth.login", "blocked")
+
+
+@pytest.mark.parametrize("delta", [None, timedelta(seconds=-1)], ids=["unset", "expired"])
+async def test_switch_when_demo_off_is_404(api, monkeypatch, audit_log, delta):
+    assert (await login(api, "sre1")).status_code == 200
+    _demo_until(monkeypatch, delta)
+    r = await api.post(SWITCH, json={"username": "lead1"})
+    assert r.status_code == 404 and r.json()["error"]["code"] == "NOT_FOUND"
+    assert "set-cookie" not in r.headers
+    assert (await api.get("/api/v1/auth/me")).json()["username"] == "sre1"
+    rec = audit_log.records()[-1]
+    assert (rec.actor, rec.outcome) == ("sre1", "blocked")
+    assert rec.detail == {"method": "switch", "to": "lead1", "code": "NOT_FOUND", "role": "sre"}
+
+
+@pytest.mark.parametrize(
+    ("to", "status", "code"),
+    [("sre1", 422, "VALIDATION_ERROR"), ("admin", 401, "INVALID_CREDENTIALS"), ("agent", 401, "INVALID_CREDENTIALS"),
+     ("LEAD1", 401, "INVALID_CREDENTIALS"), ("", 422, "VALIDATION_ERROR")],
+)
+async def test_switch_rejects_self_unknown_and_empty(api, monkeypatch, audit_log, to, status, code):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    assert (await login(api, "sre1")).status_code == 200
+    before = len(audit_log.records())
+    r = await api.post(SWITCH, json={"username": to})
+    assert r.status_code == status and r.json()["error"]["code"] == code
+    assert "set-cookie" not in r.headers
+    assert (await api.get("/api/v1/auth/me")).json()["username"] == "sre1"
+    new = audit_log.records()[before:]
+    assert len(new) == 1 and (new[0].actor, new[0].action, new[0].outcome) == ("sre1", "auth.login", "blocked")
+    assert new[0].detail["code"] == code
+
+
+async def test_switch_to_locked_account_is_401(api, monkeypatch):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    assert (await login(api, "sre1")).status_code == 200
+    monkeypatch.setattr(get_settings(), "auth_lead1_password_hash", "")
+    r = await api.post(SWITCH, json={"username": "lead1"})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "INVALID_CREDENTIALS"
+
+
+async def test_switch_ignores_role_in_body(api, monkeypatch):
+    _demo_until(monkeypatch, timedelta(hours=2))
+    assert (await login(api, "lead1")).status_code == 200
+    r = await api.post(SWITCH, json={"username": "sre2", "role": "lead"})
+    assert r.status_code == 200 and r.json()["role"] == "sre"
+    assert (await api.get("/api/v1/auth/me")).json()["role"] == "sre"

@@ -419,7 +419,7 @@ function RootCause({ incident }: { incident: IncidentDetail }) {
         {/* Summary giữ lỗi thật ("Agent lỗi: …") và lập luận của agent; trước đây bị ẩn ở nhánh này. */}
         {rca.summary ? (
           <p className="mt-1 text-sm text-muted-foreground">
-            <EvidenceText text={rca.summary} />
+            <EvidenceText text={rca.summary} unverified="separate" />
           </p>
         ) : null}
         <p className="mt-1 text-sm text-muted-foreground">SRE điều tra tiếp; có thể tự tạo đề xuất trong danh sách thao tác cho phép.</p>
@@ -437,7 +437,7 @@ function RootCause({ incident }: { incident: IncidentDetail }) {
       </p>
       {rca.summary ? (
         <p className="mt-1 text-sm text-muted-foreground">
-          <EvidenceText text={rca.summary} />
+          <EvidenceText text={rca.summary} unverified="separate" />
         </p>
       ) : null}
       <CitedEvidence incident={incident} />

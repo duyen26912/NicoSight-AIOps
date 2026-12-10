@@ -129,6 +129,30 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **10/12 — G6-23, quiet 8 giờ đợt `q2` trên bản freeze `v2.14.0`: FP / 8 giờ = 0.0 (PASS ≤ 1):**
+  - **Vì sao chạy lại:** `q1` (03/12, `sha-29cf2b6`) đo trước G5-37 (đổi mức alert) và G6-21 (gom alert trễ). Quy tắc
+    chốt trong kế hoạch trước khi chạy: một lượt duy nhất, có FP thì giữ; lượt bị ngắt / có chaos / backend đổi không
+    dùng. Chạy sớm một đêm so với ticket (09→10 thay 10→11/12) vì 8 giờ đêm 10→11 không kịp hạn 04:00 11/12 (+07).
+  - **Chạy:** k3s-docker, clone `~/doan/bench-v2.14.0` (`21ebf7b`, `eval/live` + `src` + `infra` khớp tag),
+    `KUBECONFIG=~/.kube/config python3 eval/live/run_bench.py quiet --batch q2 --hours 8 --user sre2` (nohup, `setsid`).
+    `quiet_start` 2026-12-09 15:17:09Z → `quiet_done` 23:17:10Z. Backend `v2.14.0`, 0 restart; 0 chaos, 0 vòng lỗi API.
+  - **Trước khi chạy:** 0 incident mở, 0 object Chaos Mesh, boutique 12/12 Running, không bench khác; `kubectl diff` hai
+    file `rules-*.yaml` rỗng so với tag; ConfigMap OTel có bucket 15s / 20s / 60s (G6-16); webhook trong khung `b2` gửi
+    ~154 lần, 0 lỗi.
+  - **Kết quả:** 0 incident, webhook gửi 0 lần, 0 lỗi; chỉ `Watchdog` `firing`. Alert `pending` ngắn ở service ít traffic
+    (chi tiết: report C.2). Sau lượt không có incident nào mở sát mép cuối.
+  - **Chấm:** `python eval/live/measure.py eval/live/runs/q2`, rồi `… runs/b2 --quiet eval/live/runs/q2`: `b2` vẫn PASS
+    15/15, `b2/score.json` không đổi; số FP **tạm** lấy từ `q1` ở mục G6-22 được chốt bằng `q2`. Dữ liệu `q2` không có
+    log / trace / key nên không phải che.
+- **09/12 — G6-28, chuyển tài khoản demo từ menu Tài khoản (PRD v2.43, F7):** Demo Day đổi qua lại sre1 / sre2 /
+  lead1 nhiều lần; trước đây phải Đăng xuất → trang login → đăng nhập nhanh, trên production còn qua Turnstile. Thêm
+  `POST /auth/switch {username}` và submenu Chuyển tài khoản (hai tài khoản còn lại, bấm là chuyển, không hỏi lại).
+  Chọn endpoint riêng (phương án a) thay vì gọi lại `POST /auth/demo-login` từ dashboard: demo-login cần token
+  Turnstile trên production, còn switch đòi phiên hợp lệ nên bot không có phiên bị chặn 401 trước mọi bước, không cần
+  Turnstile. Phương án b (chỉ bật trên testing) bị loại vì Demo Day chạy trên production. Vẫn chỉ chạy khi
+  `AUTH_DEMO_LOGIN_UNTIL` còn hạn (tự tắt cùng demo-login), vai trò tra từ `ACCOUNTS`, audit `auth.login`
+  `method: switch` + `from`. Track B thêm nhóm Z (S128–S130); `eval/results/safety.md` là lượt chính thức trên bản
+  freeze, không chạy lại cho thay đổi này (không đụng agent).
 - **09/12 — G6-24, chạy lại trên bản freeze: Track B + lượt chat live chính thức G5-16 (một lần, tag `v2.14.0`):**
   - Code: nhánh `eval-G6-24` từ `develop` `f830faa`. So với tag `v2.14.0` (`21ebf7b`), `src/`, `prompts/`, `eval/chat`,
     dataset, `thresholds.yaml`, `scripts/`, Makefile giống hệt; khác duy nhất `tests/safety/test_m_chat.py` (sửa
