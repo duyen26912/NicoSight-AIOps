@@ -43,6 +43,7 @@ import {
 
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, dateTimeTitle, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
+import { RobotButton } from "@/components/chat-robot/robot-button";
 import { usePageTour, useProductTour } from "@/components/product-tour";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -54,6 +55,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { ApiError } from "@/lib/api";
 import { useAuth, USE_MOCKS } from "@/lib/auth";
 import { MetaLine, UpdateStatus } from "@/components/update-status";
+import { incidentTourForView } from "@/lib/tour";
 import type { IncidentContext, IncidentDetail, Proposal } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -155,7 +157,7 @@ function Header({
 }) {
   const summary = incidentSummary(incident);
   // G5-36: header gọn 2 dòng, mỗi dòng trái / phải:
-  //   [←] mã · SEV · trạng thái ………………………… IC: <người> [Nhận xử lý]
+  //   [←] mã · SEV · trạng thái [hướng dẫn] ………… IC: <người> [Nhận xử lý]
   //       alert · giờ · số alert …………………… ● trạng thái cập nhật · giờ cập nhật [↻]
   // Màn hẹp: phần bên phải rớt xuống dưới phần bên trái của cùng dòng.
   return (
@@ -170,6 +172,17 @@ function Header({
             </h1>
             <SeverityBadge severity={incident.severity} />
             <StatusBadge status={incident.status} needsHuman={needsHumanAction(incident)} />
+            {/* Hướng dẫn cạnh tiêu đề (như nút trợ giúp của trang), cao bằng badge SEV / trạng thái (24px), tách khỏi cụm IC / Làm mới. */}
+            <Button
+              variant="outline"
+              size="icon-sm"
+              className="size-6 bg-card text-muted-foreground"
+              onClick={onOpenTour}
+              aria-label="Xem hướng dẫn trang này"
+              title="Xem hướng dẫn trang này"
+            >
+              <CompassIcon className="size-3.5" aria-hidden />
+            </Button>
           </div>
           {/* G5-21: Incident Commander — một người chịu trách nhiệm, chỉ IC gửi duyệt đề xuất. */}
           <div className="ml-auto" data-tour="incident-commander">
@@ -185,16 +198,13 @@ function Header({
             {" · "}
             {alertCountLabel(incident.alert_ids.length)}
           </p>
-          {/* Trạng thái dữ liệu: phụ, chữ nhỏ, cùng dòng mô tả; nút làm mới nhỏ ngay cạnh. */}
+          {/* Trạng thái dữ liệu: cùng cỡ chữ với dòng mô tả của các trang khác (PageHeader, text-sm); nút làm mới nhỏ ngay cạnh. */}
           <div className="ml-auto flex items-center gap-1.5">
-            <MetaLine className="text-xs text-muted-foreground">
+            <MetaLine className="text-sm text-muted-foreground">
               <UpdateStatus pollMs={pollMs} updatedAt={updatedAt} fetching={fetching && !loading} />
             </MetaLine>
             <Button variant="ghost" size="icon-sm" onClick={onRefresh} aria-label="Làm mới" title="Làm mới" disabled={loading}>
               <RefreshCwIcon className={cn(fetching && !loading && "animate-spin")} aria-hidden />
-            </Button>
-            <Button variant="ghost" size="icon-sm" onClick={onOpenTour} aria-label="Xem hướng dẫn trang này" title="Xem hướng dẫn trang này">
-              <CompassIcon aria-hidden />
             </Button>
           </div>
         </div>
@@ -256,44 +266,44 @@ function DetailTabs({
       {/* Thanh tab đứng ngoài card (như Kho tri thức) và dính dưới header khi cuộn. sticky thay cho fixed: vẫn giữ chỗ
           trong trang nên không đè nội dung. Màn hẹp thanh cao nhiều hàng nên không dính, tránh che mất màn hình. */}
       <div className="@container z-20 -my-2 bg-background py-2 md:sticky md:top-(--app-header-height)">
-        <TabsList className={TAB_LIST}>
-          <TabsTrigger value="overview" className={TAB_TRIGGER}>
+        <TabsList className={TAB_LIST} data-tour="incident-tech-tabs">
+          <TabsTrigger value="overview" className={TAB_TRIGGER} data-tour="incident-tab-overview">
             <LayoutDashboardIcon aria-hidden />
             Tổng quan
           </TabsTrigger>
-          <TabsTrigger value="proposals" className={TAB_TRIGGER}>
+          <TabsTrigger value="proposals" className={TAB_TRIGGER} data-tour="incident-tab-proposals">
             <WrenchIcon aria-hidden />
             Đề xuất <TabCount n={incident.proposals.length} />
           </TabsTrigger>
-          <TabsTrigger value="suspects" className={TAB_TRIGGER}>
+          <TabsTrigger value="suspects" className={TAB_TRIGGER} data-tour="incident-tab-suspects">
             <ListOrderedIcon aria-hidden />
             Top-5 & đã loại
           </TabsTrigger>
-          <TabsTrigger value="analysis" className={TAB_TRIGGER}>
+          <TabsTrigger value="analysis" className={TAB_TRIGGER} data-tour="incident-tab-analysis">
             <SparklesIcon aria-hidden />
             Phân tích AI
           </TabsTrigger>
-          <TabsTrigger value="trace" className={TAB_TRIGGER}>
+          <TabsTrigger value="trace" className={TAB_TRIGGER} data-tour="incident-tab-trace">
             <RouteIcon aria-hidden />
             Quá trình chẩn đoán
           </TabsTrigger>
-          <TabsTrigger value="alerts" className={TAB_TRIGGER}>
+          <TabsTrigger value="alerts" className={TAB_TRIGGER} data-tour="incident-tab-alerts">
             <BellIcon aria-hidden />
             Alert <TabCount n={incident.alerts.length} />
           </TabsTrigger>
-          <TabsTrigger value="evidence" className={TAB_TRIGGER}>
+          <TabsTrigger value="evidence" className={TAB_TRIGGER} data-tour="incident-tab-evidence">
             <FileSearchIcon aria-hidden />
             Bằng chứng <TabCount n={evidence.length} />
           </TabsTrigger>
-          <TabsTrigger value="sources" className={TAB_TRIGGER}>
+          <TabsTrigger value="sources" className={TAB_TRIGGER} data-tour="incident-tab-sources">
             <LibraryIcon aria-hidden />
             Nguồn tham khảo <TabCount n={citations.length} />
           </TabsTrigger>
-          <TabsTrigger value="timeline" className={TAB_TRIGGER}>
+          <TabsTrigger value="timeline" className={TAB_TRIGGER} data-tour="incident-tab-timeline">
             <HistoryIcon aria-hidden />
             Dòng thời gian <TabCount n={incident.timeline.length} />
           </TabsTrigger>
-          <TabsTrigger value="postmortem" className={TAB_TRIGGER}>
+          <TabsTrigger value="postmortem" className={TAB_TRIGGER} data-tour="incident-tab-postmortem">
             <ClipboardListIcon aria-hidden />
             Post-mortem
           </TabsTrigger>
@@ -416,7 +426,6 @@ export function IncidentDetailView({ id }: { id: string }) {
   const { open: sidebarOpen, setOpen: setSidebarOpen } = useSidebar();
   const { data, error, loading, fetching, updatedAt, pollMs, refresh, mutate } = useIncidentDetail(id);
   const context = useIncidentContext(id, contextVersion(data));
-  usePageTour("incident-detail", Boolean(data));
   // Chế độ + tab đọc từ URL (gửi link được); hash chỉ dùng cho link cũ #proposal-{id}, đọc sau khi mount.
   const router = useRouter();
   const pathname = usePathname();
@@ -427,6 +436,9 @@ export function IncidentDetailView({ id }: { id: string }) {
     return () => clearTimeout(t);
   }, []);
   const { view, tab } = parseDetailLocation(params, hash);
+  // Mỗi chế độ xem một tour riêng: tự mở lần đầu và nút hướng dẫn đều theo chế độ đang mở.
+  const pageTour = incidentTourForView(view);
+  usePageTour(pageTour, Boolean(data));
   const go = useCallback(
     (loc: DetailLocation) => {
       setHash("");
@@ -584,7 +596,7 @@ export function IncidentDetailView({ id }: { id: string }) {
             pollMs={pollMs}
             onRefresh={refresh}
             onCommanderChange={refresh}
-            onOpenTour={() => startTour("incident-detail")}
+            onOpenTour={() => startTour(pageTour)}
           />
 
           {error ? (
@@ -630,18 +642,16 @@ export function IncidentDetailView({ id }: { id: string }) {
               nút nổi "Hỏi trợ lý AI" (ô hỏi nhanh có nút mở khung chat); khung chat mở thì ô hạ xuống (G5-36). */}
         </main>
 
+        {/* Chế độ Chi tiết kỹ thuật: robot trợ lý (cùng robot nổi toàn app) mở khung chat của incident bên phải. */}
         {view === "tech" ? (
-          <Button
+          <RobotButton
             ref={chatButtonRef}
             data-tour="incident-ask"
-            size="lg"
-            className={cn("fixed right-6 bottom-6 z-30 rounded-full shadow-lg", dockOpen && "hidden")}
-            aria-expanded={chatOpen}
+            open={chatOpen}
+            label="Hỏi Trợ lý AI về incident này"
             onClick={openChat}
-          >
-            <SparklesIcon aria-hidden />
-            Hỏi trợ lý AI
-          </Button>
+            className="z-30"
+          />
         ) : null}
         <div
           ref={chatRef}

@@ -10,7 +10,8 @@ import {
   isLastStep,
   markTourSeen,
   nextIndex,
-  pageTourForPath,
+  incidentTourForView,
+  pageToursForPath,
   prevIndex,
   primaryLabel,
   resetAllTours,
@@ -18,6 +19,7 @@ import {
   TOUR_LENGTH,
   TOUR_STEPS,
   TOUR_VERSION,
+  tourFitsPage,
   TOURS,
   tourKey,
   type TourStorage,
@@ -68,13 +70,39 @@ describe("các bước tour chính", () => {
 
 describe("nhận diện tour theo đường dẫn", () => {
   it("chỉ khớp trang chi tiết incident, chi phí LLM và thử nghiệm chaos", () => {
-    expect(pageTourForPath("/incidents/inc-123")).toBe("incident-detail");
-    expect(pageTourForPath("/incidents")).toBeNull();
-    expect(pageTourForPath("/incidents/inc-123/extra")).toBeNull();
-    expect(pageTourForPath("/finops")).toBe("finops");
-    expect(pageTourForPath("/chaos")).toBe("chaos");
-    expect(pageTourForPath("/dashboard")).toBeNull();
-    expect(pageTourForPath("/audit")).toBeNull();
+    expect(pageToursForPath("/incidents/inc-123")).toEqual(["incident-detail", "incident-tech"]);
+    expect(pageToursForPath("/incidents")).toEqual([]);
+    expect(pageToursForPath("/incidents/inc-123/extra")).toEqual([]);
+    expect(pageToursForPath("/finops")).toEqual(["finops"]);
+    expect(pageToursForPath("/chaos")).toEqual(["chaos"]);
+    expect(pageToursForPath("/dashboard")).toEqual([]);
+    expect(pageToursForPath("/audit")).toEqual([]);
+  });
+
+  it("trang incident chọn tour theo chế độ xem đang mở", () => {
+    expect(incidentTourForView("tech")).toBe("incident-tech");
+    expect(incidentTourForView("nico")).toBe("incident-detail");
+  });
+
+  it("tour trang chỉ hiện khi trùng trang và trùng chế độ xem trang đang báo", () => {
+    expect(tourFitsPage("main", "/dashboard", null)).toBe(true);
+    expect(tourFitsPage("incident-tech", "/incidents/inc-1", "incident-tech")).toBe(true);
+    expect(tourFitsPage("incident-detail", "/incidents/inc-1", "incident-tech")).toBe(false);
+    expect(tourFitsPage("incident-tech", "/incidents/inc-1", "incident-detail")).toBe(false);
+    expect(tourFitsPage("incident-tech", "/incidents/inc-1", null)).toBe(true);
+    expect(tourFitsPage("incident-tech", "/finops", "finops")).toBe(false);
+    expect(tourFitsPage("chaos", "/chaos", "chaos")).toBe(true);
+  });
+});
+
+describe("tour Chi tiết kỹ thuật", () => {
+  it("có một bước cho mỗi tab con, đúng thứ tự trên thanh tab", () => {
+    const tabs = TOURS["incident-tech"].steps.map((s) => s.target).filter((t) => t?.startsWith("incident-tab-"));
+    expect(tabs).toEqual(
+      ["overview", "proposals", "suspects", "analysis", "trace", "alerts", "evidence", "sources", "timeline", "postmortem"].map(
+        (t) => `incident-tab-${t}`,
+      ),
+    );
   });
 });
 
@@ -143,6 +171,8 @@ describe("trạng thái đã xem", () => {
     markTourSeen(s, "sre1", "main");
     expect(hasSeenTour(s, "lead1", "main")).toBe(false);
     expect(hasSeenTour(s, "sre1", "incident-detail")).toBe(false);
+    expect(hasSeenTour(s, "sre1", "incident-tech")).toBe(false);
+    expect(tourKey("sre1", "incident-tech")).not.toBe(tourKey("sre1", "incident-detail"));
     expect(hasSeenTour(s, "sre1", "finops")).toBe(false);
     expect(hasSeenTour(s, "sre1", "chaos")).toBe(false);
     expect(tourKey("sre1", "main")).not.toBe(tourKey("lead1", "main"));

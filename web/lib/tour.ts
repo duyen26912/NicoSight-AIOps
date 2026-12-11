@@ -1,13 +1,14 @@
 // Logic thuần của hệ thống tour hướng dẫn (G5-39 + mở rộng toàn app và các trang chi tiết):
 // - Tour chính ("main"): lời chào + đủ các mục sidebar (tự bỏ mục ẩn theo vai trò như Phê duyệt với SRE).
-// - Tour theo trang ("incident-detail", "finops", "chaos"): chỉ tự bật lần đầu khi user mở đúng trang đó.
+// - Tour theo trang ("incident-detail", "incident-tech", "finops", "chaos"): chỉ tự bật lần đầu khi user mở đúng trang đó.
+//   Trang chi tiết incident có hai tour theo chế độ xem: NicoSight ("incident-detail") và Chi tiết kỹ thuật ("incident-tech").
 // UI nằm ở components/product-tour.tsx; file này không đụng DOM nên test được bằng vitest.
 import { NAV_VI } from "@/lib/i18n";
 
-export type TourId = "main" | "incident-detail" | "finops" | "chaos";
+export type TourId = "main" | "incident-detail" | "incident-tech" | "finops" | "chaos";
 export type PageTourId = Exclude<TourId, "main">;
 
-export const ALL_TOUR_IDS: readonly TourId[] = ["main", "incident-detail", "finops", "chaos"];
+export const ALL_TOUR_IDS: readonly TourId[] = ["main", "incident-detail", "incident-tech", "finops", "chaos"];
 
 /** Hình minh hoạ trong card: mỗi màn / khu vực một hình vẽ bằng SVG/JSX (components/tour-illustrations.tsx). */
 export type TourArt =
@@ -27,6 +28,18 @@ export type TourArt =
   | "incidentViews"
   | "incidentProgress"
   | "incidentStage"
+  | "techWelcome"
+  | "techTabs"
+  | "techOverview"
+  | "techProposals"
+  | "techSuspects"
+  | "techAnalysis"
+  | "techTrace"
+  | "techAlerts"
+  | "techEvidence"
+  | "techSources"
+  | "techTimeline"
+  | "techPostmortem"
   | "finopsWelcome"
   | "finopsRange"
   | "finopsKpi"
@@ -51,7 +64,8 @@ export type TourFeatureIcon =
   | "gauge"
   | "shield"
   | "flask"
-  | "rotate";
+  | "rotate"
+  | "clipboard";
 
 export type TourPlacement = "auto" | "right" | "left" | "bottom" | "top";
 
@@ -255,6 +269,136 @@ export const INCIDENT_DETAIL_TOUR: TourConfig = {
   finishLabel: "Đã hiểu",
 };
 
+/** Tour chế độ Chi tiết kỹ thuật (`?view=tech`): thanh tab, từng tab con và nút hỏi Trợ lý AI. */
+export const INCIDENT_TECH_TOUR: TourConfig = {
+  id: "incident-tech",
+  badge: "Chi tiết kỹ thuật, ~2 phút",
+  welcome: {
+    target: null,
+    href: null,
+    title: "Điều tra sâu một incident",
+    description:
+      "Chế độ Chi tiết kỹ thuật gom số liệu, bằng chứng, quá trình chẩn đoán của agent và post-mortem vào mười tab. Dùng khi cần kiểm chứng kết luận của AI hoặc tự điều tra thêm.",
+    art: "techWelcome",
+  },
+  features: [
+    { icon: "gauge", label: "Số liệu và bằng chứng" },
+    { icon: "crosshair", label: "Kiểm chứng kết luận AI" },
+    { icon: "clipboard", label: "Viết post-mortem" },
+  ],
+  steps: [
+    {
+      target: "incident-tech-tabs",
+      href: null,
+      title: "Mười tab chi tiết",
+      description:
+        "Thanh tab dính dưới đầu trang khi bạn cuộn. Tab đang mở được giữ trên đường dẫn nên gửi link là đồng đội mở đúng chỗ bạn đang xem. Con số cạnh tên tab là số mục bên trong.",
+      art: "techTabs",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-overview",
+      href: null,
+      title: "Tổng quan",
+      description:
+        "Số liệu cho người điều tra, không qua LLM: ảnh hưởng tới người dùng so với mức nền trước alert, ba bằng chứng mạnh nhất, những gì vừa thay đổi, diễn biến gần nhất và độ phủ dữ liệu.",
+      art: "techOverview",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-proposals",
+      href: null,
+      title: "Đề xuất",
+      description:
+        "Đề xuất khắc phục đầy đủ: thao tác sẽ chạy, kết quả dry-run, phạm vi ảnh hưởng và cách hoàn tác. SRE gửi duyệt, Team Lead duyệt hoặc từ chối, rồi theo dõi tiến trình thực thi ngay tại đây.",
+      art: "techProposals",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-suspects",
+      href: null,
+      title: "Top-5 & đã loại",
+      description:
+        "Năm service bất thường nhất theo thống kê, cạnh kết luận của agent cho từng service: nguyên nhân gốc hay đã loại và vì sao. Điểm thống kê đo mức bất thường, không phải xác suất là nguyên nhân.",
+      art: "techSuspects",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-analysis",
+      href: null,
+      title: "Phân tích AI",
+      description:
+        "Kết luận của agent: nguyên nhân gốc, loại lỗi, độ tin cậy và đường lan truyền lỗi giữa các service. Khi agent không chắc, tab nêu rõ lý do thay vì đoán.",
+      art: "techAnalysis",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-trace",
+      href: null,
+      title: "Quá trình chẩn đoán",
+      description:
+        "Agent đã làm gì và theo thứ tự nào: gom alert, lấy bằng chứng, điều tra ReAct, tra cứu RAG, Verifier kiểm tra lại rồi mới đề xuất. Mở từng chặng để xem input và output đầy đủ.",
+      art: "techTrace",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-alerts",
+      href: null,
+      title: "Alert",
+      description:
+        "Các alert đã được gom vào incident này, kèm trạng thái và thời điểm. Mỗi dòng có link mở đúng alert trên Alertmanager, hoặc lịch sử của alert trên Prometheus khi alert đã resolved.",
+      art: "techAlerts",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-evidence",
+      href: null,
+      title: "Bằng chứng",
+      description:
+        "Toàn bộ quan sát về sự cố như metrics, log, trace và trạng thái pod, cùng giả thuyết đã loại và các thay đổi trong cửa sổ chẩn đoán. Mã bằng chứng trong kết luận bấm được để nhảy tới đây.",
+      art: "techEvidence",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-sources",
+      href: null,
+      title: "Nguồn tham khảo",
+      description:
+        "Tài liệu trong Kho tri thức mà agent dựa vào khi kết luận, như runbook hay post-mortem cũ, nhóm theo loại nguồn. Đây là tài liệu tham khảo, khác với bằng chứng quan sát được từ sự cố.",
+      art: "techSources",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-timeline",
+      href: null,
+      title: "Dòng thời gian",
+      description:
+        "Diễn biến sự cố theo thời gian ở trên, hoạt động của con người ở dưới: ai đã xem, gửi duyệt, duyệt hoặc từ chối. Dùng khi cần giải trình hoặc bàn giao ca trực.",
+      art: "techTimeline",
+      placement: "bottom",
+    },
+    {
+      target: "incident-tab-postmortem",
+      href: null,
+      title: "Post-mortem",
+      description:
+        "Bản post-mortem tự sinh từ dòng thời gian, kết luận và đề xuất. SRE sửa rồi lưu, Team Lead review để đóng, trả lại hoặc mở lại. Bản đã đóng được khoá, không sửa thêm.",
+      art: "techPostmortem",
+      placement: "bottom",
+    },
+    {
+      target: "incident-ask",
+      href: null,
+      title: "Hỏi Trợ lý AI",
+      description:
+        "Bấm robot ở góc dưới phải để mở Trợ lý AI ngay trong trang. Trợ lý bám sát bằng chứng của incident này, trả lời kèm trích dẫn bấm được và có thể ghim sang cột bên phải để vừa đọc vừa hỏi.",
+      art: "agent",
+      placement: "top",
+    },
+  ],
+  finishLabel: "Đã hiểu",
+};
+
 export const FINOPS_TOUR: TourConfig = {
   id: "finops",
   badge: "Chi phí LLM · ~1 phút",
@@ -394,16 +538,34 @@ export const MAIN_TOUR: TourConfig = {
 export const TOURS: Record<TourId, TourConfig> = {
   main: MAIN_TOUR,
   "incident-detail": INCIDENT_DETAIL_TOUR,
+  "incident-tech": INCIDENT_TECH_TOUR,
   finops: FINOPS_TOUR,
   chaos: CHAOS_TOUR,
 };
 
-/** Xác định tour chuyên sâu ứng với đường dẫn hiện tại; null nếu trang không có tour riêng. */
-export function pageTourForPath(pathname: string): PageTourId | null {
-  if (/^\/incidents\/[^/]+$/.test(pathname)) return "incident-detail";
-  if (pathname === "/finops") return "finops";
-  if (pathname === "/chaos") return "chaos";
-  return null;
+/**
+ * Các tour chuyên sâu thuộc đường dẫn hiện tại; rỗng nếu trang không có tour riêng.
+ * Trang chi tiết incident có hai tour (một cho mỗi chế độ xem), trang tự báo tour nào đang dùng (usePageTour).
+ */
+export function pageToursForPath(pathname: string): readonly PageTourId[] {
+  if (/^\/incidents\/[^/]+$/.test(pathname)) return ["incident-detail", "incident-tech"];
+  if (pathname === "/finops") return ["finops"];
+  if (pathname === "/chaos") return ["chaos"];
+  return [];
+}
+
+/**
+ * Tour đang mở có còn hợp với trang hiện tại không: tour chính luôn hợp; tour trang phải thuộc đường dẫn và trùng tour
+ * trang đang báo dùng (`current`, null khi dữ liệu chưa tải xong). Không hợp thì UI ẩn và đóng tour.
+ */
+export function tourFitsPage(tourId: TourId, pathname: string, current: PageTourId | null): boolean {
+  if (tourId === "main") return true;
+  return pageToursForPath(pathname).includes(tourId) && (current === null || current === tourId);
+}
+
+/** Tour của trang chi tiết incident theo chế độ xem đang mở: `tech` là Chi tiết kỹ thuật, còn lại là NicoSight. */
+export function incidentTourForView(view: string): PageTourId {
+  return view === "tech" ? "incident-tech" : "incident-detail";
 }
 
 /** Bước kế: giữ nguyên ở bước cuối (bấm nút chính ở bước cuối là kết thúc, do UI xử lý). */
