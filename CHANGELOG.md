@@ -6,7 +6,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ### Thay đổi
 
-- Lời gọi OpenAI (agent chẩn đoán, Trợ lý AI, embedding RAG) thử lại tối đa 5 lần khi provider lỗi tạm thời (429, 5xx, mất kết nối, timeout), dùng backoff hàm mũ có sẵn của OpenAI SDK; chỉnh qua `LLM_MAX_RETRIES`. Trước đây là 1 lần (chat) và 2 lần (embedding). Timeout tổng của chẩn đoán (150 s) và chat (90 s) không đổi; hết lượt thử thì incident vẫn chuyển sang Không chắc như cũ. Không đổi prompt, model hay logic chẩn đoán (G7-06).
+- Lời gọi OpenAI (agent chẩn đoán, Trợ lý AI, embedding RAG) thử lại tối đa 5 lần khi provider lỗi tạm thời (429, 5xx, mất kết nối, timeout), dùng backoff hàm mũ có sẵn của OpenAI SDK; chỉnh qua `LLM_MAX_RETRIES`. Trước đây là 1 lần (chat) và 2 lần (embedding). Timeout tổng của chẩn đoán (150 s) và chat (90 s) không đổi; hết lượt thử thì incident vẫn chuyển sang Không chắc như cũ. Không đổi prompt, model hay logic chẩn đoán (G7-06, [#306](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/306)).
 
 ## [v2.16.0] – 11/12/2026
 
