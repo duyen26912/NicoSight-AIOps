@@ -324,6 +324,236 @@ function IncidentStage() {
   );
 }
 
+// ---- Hình chế độ Chi tiết kỹ thuật của incident ----
+
+/** Hàng tab dạng viên, tab thứ `active` được tô. */
+function TabRow({ active, count = 5 }: { active: number; count?: number }) {
+  return (
+    <div className="flex gap-1 rounded-md bg-muted p-1">
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} className={cn("h-3 flex-1 rounded-sm", i === active ? "bg-primary" : "bg-card")} />
+      ))}
+    </div>
+  );
+}
+
+function TechTabs() {
+  return (
+    <Window>
+      <div className="space-y-1 rounded-md bg-muted p-1 ring-1 ring-primary/30">
+        {[0, 1].map((row) => (
+          <div key={row} className="flex gap-1">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <span key={i} className={cn("h-3 flex-1 rounded-sm", row === 0 && i === 0 ? "bg-primary" : "bg-card")} />
+            ))}
+          </div>
+        ))}
+      </div>
+      <div className="space-y-1.5 rounded-md border border-border p-2">
+        <span className={cn(strong, "w-1/3")} />
+        <span className={cn(line, "w-full")} />
+        <span className={cn(line, "w-2/3")} />
+      </div>
+    </Window>
+  );
+}
+
+function TechOverview() {
+  return (
+    <Window>
+      <TabRow active={0} />
+      <div className="grid grid-cols-3 gap-1.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="space-y-1.5 rounded-md border border-border p-1.5">
+            <span className={cn(line, "w-2/3")} />
+            <span className={cn(i === 1 ? "bg-critical/60" : "bg-foreground/55", bar, "w-1/2")} />
+            <svg viewBox="0 0 40 12" className="h-3 w-full" role="presentation">
+              <polyline
+                points={i === 1 ? "0,10 14,10 18,2 24,2 26,10 40,10" : "0,7 6,5 12,8 18,4 24,7 30,5 40,6"}
+                fill="none"
+                strokeWidth={1.5}
+                className="stroke-primary"
+              />
+            </svg>
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function TechProposals() {
+  return (
+    <Window>
+      <TabRow active={1} />
+      <div className="space-y-1.5 rounded-md border border-primary/40 bg-primary/5 p-2">
+        <span className="block h-2 w-2/3 rounded-sm bg-foreground/15" />
+        <div className="flex gap-1">
+          <span className="h-3.5 w-12 rounded-full bg-success/25" />
+          <span className="h-3.5 w-10 rounded-full bg-warning/25" />
+        </div>
+        <div className="flex gap-1.5 pt-0.5">
+          <span className="h-4 w-14 rounded-md bg-primary" />
+          <span className="h-4 w-14 rounded-md border border-border bg-card" />
+        </div>
+      </div>
+    </Window>
+  );
+}
+
+function TechSuspects() {
+  const widths = ["w-full", "w-4/5", "w-3/5", "w-2/5", "w-1/4"];
+  return (
+    <Window>
+      <TabRow active={2} />
+      <div className="space-y-1.5">
+        {widths.map((w, i) => (
+          <div key={w} className="flex items-center gap-2">
+            <span className="w-3 font-mono text-[8px] leading-none text-muted-foreground">{i + 1}</span>
+            <span className={cn(bar, "h-2", w, i === 1 ? "bg-primary" : "bg-muted-foreground/30")} />
+            <span className={cn("ml-auto h-2.5 w-8 shrink-0 rounded-full", i === 1 ? "bg-primary/25" : "bg-muted")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function TechAnalysis() {
+  return (
+    <Window>
+      <TabRow active={3} />
+      <div className="space-y-1.5 rounded-md border border-primary/40 bg-primary/5 p-2">
+        <span className={cn(accent, "w-1/3")} />
+        <span className={cn(strong, "w-5/6")} />
+      </div>
+      <div className="flex items-center gap-1">
+        <span className="size-4 rounded-full bg-critical/60" />
+        <span className="h-0.5 flex-1 bg-muted-foreground/40" />
+        <span className="size-4 rounded-full bg-warning/50" />
+        <span className="h-0.5 flex-1 bg-muted-foreground/40" />
+        <span className="size-4 rounded-full bg-muted-foreground/30" />
+      </div>
+    </Window>
+  );
+}
+
+function TechTrace() {
+  return (
+    <Window>
+      <TabRow active={4} />
+      <div className="space-y-1.5 border-l-2 border-primary/30 pl-2">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={cn("flex items-center gap-1.5 rounded-sm px-1 py-0.5", i === 2 && "bg-primary/8 ring-1 ring-primary/30")}>
+            <span className={cn("size-2 shrink-0 rounded-full", i < 3 ? "bg-primary" : "bg-muted-foreground/30")} />
+            <span className={cn(i < 3 ? strong : line, i === 2 ? "w-1/2" : "w-1/3")} />
+            <span className={cn("ml-auto h-2.5 w-6 rounded-sm", i === 2 ? "bg-primary/25" : "bg-muted")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function TechAlerts() {
+  return (
+    <Window>
+      <TabRow active={0} />
+      <div className="overflow-hidden rounded-md border border-border">
+        <div className="flex gap-2 bg-muted px-2 py-1">
+          <span className={cn(line, "w-1/4")} />
+          <span className={cn(line, "ml-auto w-1/6")} />
+        </div>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-2 border-t border-border px-2 py-1">
+            <span className={cn("size-2 shrink-0 rounded-full", i === 0 ? "bg-critical" : "bg-warning")} />
+            <span className={cn(strong, "w-2/5")} />
+            <span className={cn(soft, "ml-auto w-8")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function TechEvidence() {
+  return (
+    <Window>
+      <TabRow active={1} />
+      <div className="grid grid-cols-2 gap-1.5">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={cn("space-y-1 rounded-md border border-border p-1.5", i === 0 && "border-primary/40 bg-primary/5")}>
+            <div className="flex items-center gap-1">
+              <span className="h-2.5 w-6 rounded-sm bg-foreground/15" />
+              <span className={cn(line, "w-1/3")} />
+            </div>
+            <span className={cn(strong, "w-5/6")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function TechSources() {
+  return (
+    <Window>
+      <TabRow active={2} />
+      {[0, 1].map((i) => (
+        <div key={i} className="flex items-center gap-2 rounded-md border border-border p-1.5">
+          <span className={cn("flex h-5 w-4 shrink-0 rounded-sm", i === 0 ? "bg-primary/25" : "bg-muted")} />
+          <div className="flex-1 space-y-1">
+            <span className={cn(strong, "w-1/2")} />
+            <span className={cn(line, "w-4/5")} />
+          </div>
+        </div>
+      ))}
+    </Window>
+  );
+}
+
+function TechTimeline() {
+  return (
+    <Window>
+      <TabRow active={3} />
+      <div className="space-y-1.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="flex items-center gap-2">
+            <span className={cn(line, "w-6 shrink-0")} />
+            <span className={cn("size-2 shrink-0 rounded-full", i === 2 ? "bg-success" : "bg-primary")} />
+            <span className={cn(strong, i === 1 ? "w-1/3" : "w-1/2")} />
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-1.5 border-t border-border pt-1.5">
+        <span className="size-3 rounded-full bg-primary/25" />
+        <span className={cn(line, "w-2/5")} />
+      </div>
+    </Window>
+  );
+}
+
+function TechPostmortem() {
+  return (
+    <Window>
+      <TabRow active={4} />
+      <div className="space-y-1.5 rounded-md border border-border p-2">
+        <div className="flex items-center gap-1.5">
+          <span className={cn(strong, "w-1/3")} />
+          <span className="ml-auto h-3 w-10 rounded-full bg-success/25" />
+        </div>
+        <span className={cn(line, "w-full")} />
+        <span className={cn(line, "w-5/6")} />
+        <span className={cn(line, "w-2/3")} />
+      </div>
+      <div className="flex justify-end gap-1.5">
+        <span className="h-4 w-12 rounded-md border border-border" />
+        <span className="h-4 w-12 rounded-md bg-primary" />
+      </div>
+    </Window>
+  );
+}
+
 // ---- Hình chi tiết trang FinOps ----
 
 function FinOpsRange() {
@@ -608,6 +838,34 @@ function IncidentWelcome() {
   );
 }
 
+/** Lời chào Chi tiết kỹ thuật: thanh tab hai hàng, thẻ số liệu có đồ thị và danh sách bằng chứng. */
+function TechWelcome() {
+  const card = "fill-card stroke-border";
+  return (
+    <svg viewBox="0 0 480 176" role="presentation" className="mx-auto h-auto w-full max-w-md">
+      <ellipse cx={240} cy={154} rx={170} ry={13} className="fill-primary/10" />
+      {/* thanh tab */}
+      <rect x={84} y={20} width={312} height={34} rx={9} className="fill-muted" />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <rect key={i} x={90 + i * 61} y={26} width={55} height={22} rx={6} className={i === 0 ? "fill-primary" : "fill-card"} />
+      ))}
+      {/* thẻ số liệu */}
+      <rect x={84} y={64} width={150} height={82} rx={12} strokeWidth={1.5} className={card} />
+      <rect x={100} y={78} width={56} height={6} rx={3} className="fill-muted-foreground/30" />
+      <rect x={100} y={92} width={40} height={9} rx={4.5} className="fill-foreground/60" />
+      <polyline points="100,130 140,130 150,108 166,108 172,130 218,130" fill="none" strokeWidth={2.5} className="stroke-primary" />
+      {/* danh sách bằng chứng */}
+      <rect x={246} y={64} width={150} height={82} rx={12} strokeWidth={1.5} className={card} />
+      {[82, 104, 126].map((y, i) => (
+        <g key={y}>
+          <rect x={262} y={y - 6} width={24} height={12} rx={4} className={i === 0 ? "fill-primary/30" : "fill-muted"} />
+          <rect x={294} y={y - 3} width={i === 0 ? 86 : 70} height={6} rx={3} className={i === 0 ? "fill-foreground/55" : "fill-muted-foreground/30"} />
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 /** Lời chào Chi phí LLM: thẻ KPI, biểu đồ cột theo ngày có đường ngân sách và chip $. */
 function FinOpsWelcome() {
   const card = "fill-card stroke-border";
@@ -690,6 +948,18 @@ const ART: Record<TourArt, () => ReactNode> = {
   incidentViews: IncidentViews,
   incidentProgress: IncidentProgress,
   incidentStage: IncidentStage,
+  techWelcome: TechWelcome,
+  techTabs: TechTabs,
+  techOverview: TechOverview,
+  techProposals: TechProposals,
+  techSuspects: TechSuspects,
+  techAnalysis: TechAnalysis,
+  techTrace: TechTrace,
+  techAlerts: TechAlerts,
+  techEvidence: TechEvidence,
+  techSources: TechSources,
+  techTimeline: TechTimeline,
+  techPostmortem: TechPostmortem,
   finopsWelcome: FinOpsWelcome,
   finopsRange: FinOpsRange,
   finopsKpi: FinOpsKpi,

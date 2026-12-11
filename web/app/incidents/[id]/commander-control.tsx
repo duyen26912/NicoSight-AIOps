@@ -3,7 +3,7 @@
 // Incident Commander (G5-21) trên header trang chi tiết: ai đang là IC, nút "Nhận xử lý" (SRE, khi chưa có IC) và
 // "Chuyển IC" / "Giao IC" (IC hiện tại / Team Lead, hộp thoại chọn SRE + lý do bắt buộc). Gọi
 // POST /incidents/{id}/commander; backend kiểm luật và ghi audit (kể cả lần bị chặn) — UI chỉ ẩn nút không áp dụng.
-import { ArrowRightLeftIcon, HandIcon, LoaderCircleIcon, UserRoundCheckIcon, UserRoundXIcon } from "lucide-react";
+import { ArrowRightLeftIcon, HandIcon, LoaderCircleIcon, UserRoundCheckIcon, UserRoundMinusIcon, UserRoundXIcon } from "lucide-react";
 import { useState } from "react";
 
 import { dateTimeTitle } from "@/components/incident-display";
@@ -32,7 +32,7 @@ import { ActionError } from "./proposal-panel";
 
 const MIN_REASON = 3;
 
-/** "IC: sre1" hoặc nhãn cảnh báo "Chưa có người nhận". Dùng cả ở card Thông tin incident. */
+/** "IC: sre1" hoặc nhãn cảnh báo "Chưa nhận". Dùng cả ở card Thông tin incident. */
 export function CommanderName({
   incident,
   className,
@@ -43,16 +43,20 @@ export function CommanderName({
   // v2.41: incident đã xử lý xong mà chưa ai nhận = tự hết, không ai phải làm gì → không cảnh báo.
   if (!incident.commander && !commanderOpen(incident)) {
     return (
-      <span className={cn("text-muted-foreground", className)} title="Incident đã xử lý xong trước khi có người nhận; không cần IC">
-        Không có · đã xử lý xong
+      <span
+        className={cn("inline-flex items-center gap-1 text-muted-foreground", className)}
+        title="Incident đã xử lý xong trước khi có người nhận; không cần IC"
+      >
+        <UserRoundMinusIcon className="size-4" aria-hidden />
+        Không cần
       </span>
     );
   }
   if (!incident.commander) {
     return (
-      <span className={cn("inline-flex items-center gap-1 font-medium text-warning", className)}>
+      <span className={cn("inline-flex items-center gap-1 font-medium text-warning", className)} title="Chưa có ai nhận xử lý incident này">
         <UserRoundXIcon className="size-4" aria-hidden />
-        Chưa có người nhận
+        Chưa nhận
       </span>
     );
   }
@@ -91,20 +95,23 @@ export function CommanderControl({ incident, onChanged }: { incident: IncidentDe
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">
-      {/* G5-36: nhãn ngắn "IC" (header gọn); rê chuột / trình đọc màn hình có tên đầy đủ. */}
-      <abbr title="Incident Commander" aria-label="Incident Commander" className="text-muted-foreground no-underline">
-        IC:
-      </abbr>
-      <CommanderName incident={incident} />
-      {view.isMe ? <span className="text-xs text-muted-foreground">(bạn)</span> : null}
+      {/* G5-36: nhãn ngắn "IC" (header gọn); rê chuột / trình đọc màn hình có tên đầy đủ. Đóng khung cùng cỡ nút Làm mới
+          bên cạnh để cụm đầu trang đều nhau; nút Nhận xử lý / Chuyển IC nằm ngoài khung. */}
+      <span className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-lg border border-border bg-card px-3 dark:border-input">
+        <abbr title="Incident Commander" aria-label="Incident Commander" className="text-muted-foreground no-underline">
+          IC:
+        </abbr>
+        <CommanderName incident={incident} />
+        {view.isMe ? <span className="text-xs text-muted-foreground">(bạn)</span> : null}
+      </span>
       {view.canClaim ? (
-        <Button size="sm" disabled={busy !== null} onClick={() => void run("claim", () => setCommander(incident.id, { action: "claim" }))}>
+        <Button size="lg" disabled={busy !== null} onClick={() => void run("claim", () => setCommander(incident.id, { action: "claim" }))}>
           {busy === "claim" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <HandIcon aria-hidden />}
           Nhận xử lý
         </Button>
       ) : null}
       {view.canTransfer ? (
-        <Button size="sm" variant="outline" className="bg-card" disabled={busy !== null} onClick={() => setOpen(true)}>
+        <Button size="lg" variant="outline" className="bg-card" disabled={busy !== null} onClick={() => setOpen(true)}>
           <ArrowRightLeftIcon aria-hidden />
           {incident.commander ? (view.isMe ? "Chuyển IC" : "Gán lại IC") : "Giao IC"}
         </Button>
