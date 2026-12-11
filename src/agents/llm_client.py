@@ -93,7 +93,8 @@ def openai_chat(
     from openai import AsyncOpenAI  # import muộn: test không cần SDK/mạng
 
     s = settings or get_settings()
-    client = AsyncOpenAI(api_key=s.openai_api_key, base_url=s.llm_base_url or None, timeout=timeout_s, max_retries=1)
+    client = AsyncOpenAI(api_key=s.openai_api_key, base_url=s.llm_base_url or None, timeout=timeout_s,
+                         max_retries=s.llm_max_retries)
     extra: dict[str, Any] = {}
     if json_mode:
         extra["response_format"] = {"type": "json_object"}
