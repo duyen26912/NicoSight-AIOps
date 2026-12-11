@@ -1675,4 +1675,18 @@ Quyết định chi tiết theo ngày vẫn ghi ở mục Quyết định của 
 
 ---
 
+## Week 5: 11/12/2026 - 17/12/2026
+
+### Mục tiêu tuần này
+- [ ] CP2 (11/12), slide, video, Demo Day (~17–18/12); không chỉnh agent.
+
+### Đã hoàn thành
+- **G7-06 (11/12), thay đổi sau agent freeze:** tăng số lần thử lại lời gọi OpenAI từ 1 (chat completion) và 2
+  (embedding) lên 5 (`LLM_MAX_RETRIES`), backoff hàm mũ của OpenAI SDK. Lý do: OpenAI chập chờn vài giây hiện đủ làm
+  incident rơi về Không chắc / lỗi lúc demo. Không fallback sang model hay provider khác (model khóa `gpt-6-luna`, giữ
+  nguyên tắc lỗi thì báo, giao SRE). Prompt, model, công cụ, logic chẩn đoán và timeout tổng (150 s) không đổi, nên số
+  Test / Generalization / live đã báo cáo trên `v2.14.0` vẫn giữ nguyên và không chạy lại.
+
+---
+
 <!-- Tiếp tục copy block trên cho Week 5, 6 -->

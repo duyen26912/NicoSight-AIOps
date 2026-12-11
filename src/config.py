@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # Không có OPENAI_API_KEY → agent dùng stub.
     llm_base_url: str = ""
     model_rca: str = "gpt-6-luna"
+    # G7-06: số lần OpenAI SDK thử lại lỗi tạm thời (408/409/429/5xx, mất kết nối, timeout) cho chat completion và
+    # embedding; SDK tự backoff hàm mũ (0.5 → 8 s, có jitter, theo Retry-After). Không fallback sang model khác: hết
+    # lượt thì lỗi lên như cũ (diagnose → uncertain/error hoặc timeout). Timeout tổng của diagnose() / chat không đổi.
+    llm_max_retries: int = Field(default=5, ge=0, le=10)
     # Thí nghiệm 06/12: mức suy luận của agent RCA ("" = mặc định của model, như trước; none | low | medium | high).
     llm_reasoning_effort: str = ""
     # Thí nghiệm 06/12: investigator react lấy fault_type theo gợi ý thống kê (G4-11) của service gốc khi có (mặc định tắt).
