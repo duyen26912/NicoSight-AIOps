@@ -12,6 +12,7 @@ import type { ReactNode } from "react";
 import { useIncidents } from "@/app/incidents/use-incidents";
 import { AppSidebar } from "@/components/app-sidebar";
 import { BrandMark } from "@/components/brand-logo";
+import { ChatRobot } from "@/components/chat-robot/chat-robot";
 import { CommandPalette } from "@/components/command-palette";
 import { isOpenIncident } from "@/components/incident-display";
 import { LiveToggle } from "@/components/live-toggle";
@@ -70,6 +71,7 @@ function Chrome({ children }: { children: ReactNode }) {
             </header>
             {children}
           </SidebarInset>
+          <ChatRobot />
         </ProductTourProvider>
       </SidebarProvider>
     </TooltipProvider>
