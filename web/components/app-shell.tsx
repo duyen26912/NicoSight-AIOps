@@ -18,6 +18,7 @@ import { LiveToggle } from "@/components/live-toggle";
 import { ProductTourProvider } from "@/components/product-tour";
 import { NotificationsBell } from "@/components/notifications-bell";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { TourButton } from "@/components/tour-button";
 import { Button } from "@/components/ui/button";
 import { SidebarInset, SidebarProvider, useSidebar } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -64,6 +65,7 @@ function Chrome({ children }: { children: ReactNode }) {
               <CommandPalette incidents={data ?? null} />
               <div className="ml-auto flex items-center gap-1.5">
                 <LiveToggle />
+                <TourButton />
                 <ThemeToggle />
                 <NotificationsBell incidents={data ?? null} />
               </div>
