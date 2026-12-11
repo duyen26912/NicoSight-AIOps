@@ -1,14 +1,36 @@
 // Logic thuần của hệ thống tour hướng dẫn (G5-39 + mở rộng toàn app và các trang chi tiết):
 // - Tour chính ("main"): lời chào + đủ các mục sidebar (tự bỏ mục ẩn theo vai trò như Phê duyệt với SRE).
-// - Tour theo trang ("incident-detail", "incident-tech", "finops", "chaos"): chỉ tự bật lần đầu khi user mở đúng trang đó.
+// - Tour theo trang (danh sách incident, chi tiết incident, phê duyệt, kho tri thức, audit, chi phí LLM, chaos, đánh giá;
+//   Tổng quan, Trợ lý AI và Cài đặt không có): chỉ tự bật lần đầu khi user mở đúng trang đó.
 //   Trang chi tiết incident có hai tour theo chế độ xem: NicoSight ("incident-detail") và Chi tiết kỹ thuật ("incident-tech").
 // UI nằm ở components/product-tour.tsx; file này không đụng DOM nên test được bằng vitest.
 import { NAV_VI } from "@/lib/i18n";
 
-export type TourId = "main" | "incident-detail" | "incident-tech" | "finops" | "chaos";
+export type TourId =
+  | "main"
+  | "incidents"
+  | "incident-detail"
+  | "incident-tech"
+  | "approvals"
+  | "memory"
+  | "audit"
+  | "finops"
+  | "chaos"
+  | "eval";
 export type PageTourId = Exclude<TourId, "main">;
 
-export const ALL_TOUR_IDS: readonly TourId[] = ["main", "incident-detail", "incident-tech", "finops", "chaos"];
+export const ALL_TOUR_IDS: readonly TourId[] = [
+  "main",
+  "incidents",
+  "incident-detail",
+  "incident-tech",
+  "approvals",
+  "memory",
+  "audit",
+  "finops",
+  "chaos",
+  "eval",
+];
 
 /** Hình minh hoạ trong card: mỗi màn / khu vực một hình vẽ bằng SVG/JSX (components/tour-illustrations.tsx). */
 export type TourArt =
@@ -50,7 +72,23 @@ export type TourArt =
   | "chaosStatus"
   | "chaosFilters"
   | "chaosTable"
-  | "chaosReset";
+  | "chaosReset"
+  | "incidentsWelcome"
+  | "approvalsWelcome"
+  | "memoryWelcome"
+  | "auditWelcome"
+  | "evalWelcome"
+  | "pageKpi"
+  | "pageSearch"
+  | "pageFilters"
+  | "pageTable"
+  | "pageTabs"
+  | "pageExport"
+  | "memoryContent"
+  | "evalHero"
+  | "evalBeyond"
+  | "evalOutside"
+  | "evalTable";
 
 export type TourFeatureIcon =
   | "bell"
@@ -65,7 +103,12 @@ export type TourFeatureIcon =
   | "shield"
   | "flask"
   | "rotate"
-  | "clipboard";
+  | "clipboard"
+  | "search"
+  | "filter"
+  | "download"
+  | "book"
+  | "chart";
 
 export type TourPlacement = "auto" | "right" | "left" | "bottom" | "top";
 
@@ -514,9 +557,268 @@ export const CHAOS_TOUR: TourConfig = {
       href: null,
       title: "Khôi phục môi trường",
       description:
-        "Khi muốn dừng sớm trước mốc tự xoá 10 phút hoặc dọn sự cố tạo ngoài dashboard, Team Lead có thể bấm Khôi phục môi trường để đưa namespace boutique về trạng thái sạch ngay lập tức.",
+        "Khi muốn dừng sớm trước mốc tự xoá 10 phút hoặc dọn sự cố tạo ngoài dashboard, Team Lead có thể bấm Khôi phục để đưa namespace boutique về trạng thái sạch ngay lập tức.",
       art: "chaosReset",
       placement: "bottom",
+    },
+  ],
+  finishLabel: "Đã hiểu",
+};
+
+export const INCIDENTS_TOUR: TourConfig = {
+  id: "incidents",
+  badge: "Danh sách incident, khoảng 1 phút",
+  welcome: {
+    target: null,
+    href: null,
+    title: "Theo dõi mọi incident ở một nơi",
+    description:
+      "Mỗi incident là nhóm alert NicoSight đã gom về cùng một sự cố. Trang này giúp bạn nắm nhanh việc đang mở, lọc đúng sự cố cần xử lý và mở chi tiết để xem chẩn đoán.",
+    art: "incidentsWelcome",
+  },
+  features: [
+    { icon: "bell", label: "Alert đã gom thành sự cố" },
+    { icon: "filter", label: "Lọc theo mức độ, trạng thái" },
+    { icon: "crosshair", label: "Mở chẩn đoán từng incident" },
+  ],
+  steps: [
+    {
+      target: "incidents-kpi",
+      href: null,
+      title: "Số liệu nhanh",
+      description:
+        "Năm thẻ đầu trang cho biết số incident đang mở, service bị ảnh hưởng, incident chờ review, incident cần viết post-mortem và số đã xử lý hôm nay. Di chuột vào nút i để đọc giải thích từng chỉ số.",
+      art: "pageKpi",
+      placement: "bottom",
+    },
+    {
+      target: "incidents-search",
+      href: null,
+      title: "Tìm incident",
+      description: "Gõ mã incident hoặc tên service để tìm ngay. Ô tìm kiếm kết hợp được với các bộ lọc bên dưới.",
+      art: "pageSearch",
+      placement: "bottom",
+    },
+    {
+      target: "incidents-filters",
+      href: null,
+      title: "Lọc theo nhu cầu",
+      description:
+        "Lọc theo mức độ, service, thời gian, trạng thái, Incident Commander hoặc tình trạng post-mortem. Bộ lọc được giữ trên đường dẫn nên có thể gửi lại đúng góc nhìn cho đồng đội.",
+      art: "pageFilters",
+      placement: "bottom",
+    },
+    {
+      target: "incidents-table",
+      href: null,
+      title: "Mở chi tiết incident",
+      description:
+        "Mỗi dòng cho thấy service nghi phạm, mức độ, số alert đã gom, độ tin cậy, trạng thái và IC. Bấm vào một dòng để mở trang chi tiết với chẩn đoán nguyên nhân gốc và đề xuất khắc phục.",
+      art: "pageTable",
+      placement: "top",
+    },
+  ],
+  finishLabel: "Đã hiểu",
+};
+
+export const APPROVALS_TOUR: TourConfig = {
+  id: "approvals",
+  badge: "Phê duyệt, khoảng 1 phút",
+  welcome: {
+    target: null,
+    href: null,
+    title: "Duyệt đề xuất khắc phục",
+    description:
+      "Mọi thay đổi lên hệ thống đều phải qua bước con người duyệt. Trang này gom các đề xuất khắc phục theo trạng thái để Team Lead xem xét kịp thời.",
+    art: "approvalsWelcome",
+  },
+  features: [
+    { icon: "userCheck", label: "Con người duyệt trước" },
+    { icon: "clipboard", label: "Gom theo trạng thái" },
+    { icon: "shield", label: "Ghi lại vào audit" },
+  ],
+  steps: [
+    {
+      target: "approvals-tabs",
+      href: null,
+      title: "Các nhóm trạng thái",
+      description:
+        "Chuyển giữa các tab Chờ phê duyệt, Đã phê duyệt và Đã từ chối. Con số trên mỗi tab đã tính theo bộ lọc đang áp dụng để bạn biết kết quả nằm ở tab nào.",
+      art: "pageTabs",
+      placement: "bottom",
+    },
+    {
+      target: "approvals-filters",
+      href: null,
+      title: "Tìm và lọc đề xuất",
+      description: "Tìm theo mã incident hoặc service, lọc theo mức độ, tác động, service, trạng thái và người gửi để tập trung vào đề xuất cần xử lý trước.",
+      art: "pageFilters",
+      placement: "bottom",
+    },
+    {
+      target: "approvals-table",
+      href: null,
+      title: "Xem và duyệt",
+      description:
+        "Mỗi dòng nêu hành động khắc phục, mức độ, tác động và thời gian gửi. Bấm vào dòng để mở incident, đọc bằng chứng rồi duyệt hoặc từ chối kèm lý do ngay tại đó.",
+      art: "pageTable",
+      placement: "top",
+    },
+  ],
+  finishLabel: "Đã hiểu",
+};
+
+export const MEMORY_TOUR: TourConfig = {
+  id: "memory",
+  badge: "Kho tri thức, khoảng 1 phút",
+  welcome: {
+    target: null,
+    href: null,
+    title: "Kho tri thức của agent",
+    description:
+      "Agent tra cứu kho này khi chẩn đoán: post-mortem đã đóng, đề xuất từng bị từ chối, runbook và sự cố mẫu từ tập Train. Kho càng đầy đủ, chẩn đoán càng sát thực tế.",
+    art: "memoryWelcome",
+  },
+  features: [
+    { icon: "book", label: "Runbook và post-mortem" },
+    { icon: "search", label: "Tra cứu theo ngữ nghĩa" },
+    { icon: "rotate", label: "Học từ lần bị từ chối" },
+  ],
+  steps: [
+    {
+      target: "memory-stats",
+      href: null,
+      title: "Tổng quan kho",
+      description:
+        "Năm thẻ cho biết số bản ghi đã có vector, post-mortem, đề xuất bị từ chối, runbook và sự cố Train. Bấm vào một thẻ để mở thẳng nhóm tương ứng bên dưới.",
+      art: "pageKpi",
+      placement: "bottom",
+    },
+    {
+      target: "memory-tabs",
+      href: null,
+      title: "Chọn nhóm tri thức",
+      description: "Chuyển giữa Post-mortem, Đề xuất bị từ chối, Runbook và Sự cố Train. Tab đang mở được giữ trên đường dẫn.",
+      art: "pageTabs",
+      placement: "bottom",
+    },
+    {
+      target: "memory-content",
+      href: null,
+      title: "Đọc nội dung",
+      description:
+        "Mở post-mortem hoặc runbook để đọc chi tiết. Ở nhóm đề xuất bị từ chối, Team Lead có thể thu hồi lý do sai để agent không còn dựa vào đó khi chẩn đoán.",
+      art: "memoryContent",
+      placement: "top",
+    },
+  ],
+  finishLabel: "Đã hiểu",
+};
+
+export const AUDIT_TOUR: TourConfig = {
+  id: "audit",
+  badge: "Nhật ký audit, khoảng 1 phút",
+  welcome: {
+    target: null,
+    href: null,
+    title: "Truy vết mọi thao tác",
+    description:
+      "Nhật ký audit ghi lại ai làm gì, trên đối tượng nào, lúc nào và kết quả ra sao. Các bản ghi nối với nhau bằng chuỗi hash nên không sửa được, chỉ để đọc.",
+    art: "auditWelcome",
+  },
+  features: [
+    { icon: "shield", label: "Không sửa được" },
+    { icon: "filter", label: "Lọc theo người, hành động" },
+    { icon: "download", label: "Xuất CSV" },
+  ],
+  steps: [
+    {
+      target: "audit-summary",
+      href: null,
+      title: "Tóm tắt nhanh",
+      description:
+        "Bốn thẻ đếm tổng sự kiện, thao tác bị chặn, thao tác lỗi và lượt phê duyệt theo bộ lọc đang áp dụng. Số Bị chặn tăng là dấu hiệu cần xem lại quyền hoặc allowlist.",
+      art: "pageKpi",
+      placement: "bottom",
+    },
+    {
+      target: "audit-filters",
+      href: null,
+      title: "Tìm và lọc bản ghi",
+      description: "Tìm theo mã bản ghi, người thực hiện, đối tượng hoặc mã lỗi, rồi lọc theo thời gian, người thực hiện, hành động, loại đối tượng và kết quả.",
+      art: "pageFilters",
+      placement: "bottom",
+    },
+    {
+      target: "audit-table",
+      href: null,
+      title: "Xem chi tiết bản ghi",
+      description: "Bấm vào một dòng để mở bảng chi tiết với đầy đủ dữ liệu của thao tác, bao gồm lý do bị chặn hoặc lỗi nếu có.",
+      art: "pageTable",
+      placement: "top",
+    },
+    {
+      target: "audit-export",
+      href: null,
+      title: "Xuất CSV",
+      description: "Tải các bản ghi đang lọc thành file CSV, mở được bằng Excel, để lưu trữ hoặc gửi cho bộ phận kiểm soát.",
+      art: "pageExport",
+      placement: "bottom",
+    },
+  ],
+  finishLabel: "Đã hiểu",
+};
+
+export const EVAL_TOUR: TourConfig = {
+  id: "eval",
+  badge: "Đánh giá, khoảng 1 phút",
+  welcome: {
+    target: null,
+    href: null,
+    title: "Agent chẩn đoán tốt đến đâu",
+    description:
+      "Trang này so sánh độ chính xác tìm nguyên nhân gốc của agent với các baseline thống kê trên bộ benchmark RCAEval, cùng kết quả chạy thật trên k3s và kiểm tra an toàn.",
+    art: "evalWelcome",
+  },
+  features: [
+    { icon: "chart", label: "So với baseline" },
+    { icon: "crosshair", label: "Độ chính xác AC@1" },
+    { icon: "shield", label: "Kiểm tra an toàn HITL" },
+  ],
+  steps: [
+    {
+      target: "eval-hero",
+      href: null,
+      title: "Agent so với baseline",
+      description:
+        "Biểu đồ so độ chính xác AC@1 của agent với các baseline trên cùng tập case. Vạch lỗi là khoảng tin cậy 95%, đường ngang là mục tiêu cần đạt.",
+      art: "evalHero",
+      placement: "bottom",
+    },
+    {
+      target: "eval-beyond",
+      href: null,
+      title: "Điều baseline không có",
+      description:
+        "Ngoài xếp hạng, agent trả về bằng chứng có nguồn, đường lan truyền lỗi và biết nói chưa chắc khi thiếu bằng chứng. Các thẻ ở đây đo những khả năng đó.",
+      art: "evalBeyond",
+      placement: "top",
+    },
+    {
+      target: "eval-outside",
+      href: null,
+      title: "Ngoài benchmark",
+      description: "Kết quả chạy live trên k3s, kiểm tra an toàn HITL và Generalization Test trên dữ liệu chưa từng thấy, mỗi chỉ số kèm mục tiêu đạt hay chưa.",
+      art: "evalOutside",
+      placement: "top",
+    },
+    {
+      target: "eval-table",
+      href: null,
+      title: "Bảng đầy đủ",
+      description: "Mở bảng để xem số liệu của mọi lần chạy trên mọi split và phương pháp, dùng khi cần đối chiếu chi tiết.",
+      art: "evalTable",
+      placement: "top",
     },
   ],
   finishLabel: "Đã hiểu",
@@ -537,10 +839,26 @@ export const MAIN_TOUR: TourConfig = {
 
 export const TOURS: Record<TourId, TourConfig> = {
   main: MAIN_TOUR,
+  incidents: INCIDENTS_TOUR,
   "incident-detail": INCIDENT_DETAIL_TOUR,
   "incident-tech": INCIDENT_TECH_TOUR,
+  approvals: APPROVALS_TOUR,
+  memory: MEMORY_TOUR,
+  audit: AUDIT_TOUR,
   finops: FINOPS_TOUR,
   chaos: CHAOS_TOUR,
+  eval: EVAL_TOUR,
+};
+
+/** Trang có đúng một tour riêng: đường dẫn → tour. Tổng quan, Trợ lý AI và Cài đặt không có tour riêng. */
+const SINGLE_PAGE_TOURS: Readonly<Record<string, PageTourId>> = {
+  "/incidents": "incidents",
+  "/approvals": "approvals",
+  "/memory": "memory",
+  "/audit": "audit",
+  "/finops": "finops",
+  "/chaos": "chaos",
+  "/eval": "eval",
 };
 
 /**
@@ -549,9 +867,8 @@ export const TOURS: Record<TourId, TourConfig> = {
  */
 export function pageToursForPath(pathname: string): readonly PageTourId[] {
   if (/^\/incidents\/[^/]+$/.test(pathname)) return ["incident-detail", "incident-tech"];
-  if (pathname === "/finops") return ["finops"];
-  if (pathname === "/chaos") return ["chaos"];
-  return [];
+  const single = SINGLE_PAGE_TOURS[pathname];
+  return single ? [single] : [];
 }
 
 /**

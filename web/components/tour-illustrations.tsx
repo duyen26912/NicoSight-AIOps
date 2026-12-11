@@ -931,6 +931,239 @@ function ChaosWelcome() {
   );
 }
 
+// ---- Hình tour theo trang: danh sách incident, phê duyệt, kho tri thức, audit, đánh giá ----
+
+/** Lời chào trang: dùng lại hình màn tương ứng của tour chính, thu hẹp lại cho cân với modal lớn. */
+function welcomeOf(Screen: () => ReactNode) {
+  function PageWelcome() {
+    return (
+      <div className="mx-auto w-full max-w-xs">
+        <Screen />
+      </div>
+    );
+  }
+  return PageWelcome;
+}
+
+/** Hàng thẻ số liệu, thẻ thứ 2 được tô. */
+function PageKpi() {
+  return (
+    <Window>
+      <div className="grid grid-cols-4 gap-1.5 rounded-md ring-1 ring-primary/30 p-1">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className={cn("space-y-1.5 rounded-md border border-border p-1.5", i === 1 && "border-primary/40 bg-primary/5")}>
+            <span className={cn(line, "w-2/3")} />
+            <span className={cn(i === 1 ? accent : strong, "h-2.5 w-1/2")} />
+          </div>
+        ))}
+      </div>
+      <div className="space-y-1.5 rounded-md border border-border p-2 opacity-60">
+        <span className={cn(line, "w-full")} />
+        <span className={cn(line, "w-3/4")} />
+      </div>
+    </Window>
+  );
+}
+
+/** Ô tìm kiếm có kính lúp + kết quả khớp. */
+function PageSearch() {
+  return (
+    <Window>
+      <div className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5">
+        <span className="size-2.5 rounded-full border-2 border-primary" />
+        <span className={cn(strong, "w-1/4")} />
+        <span className="h-2.5 w-px bg-primary" />
+      </div>
+      <div className="space-y-1.5">
+        {[0, 1].map((i) => (
+          <div key={i} className={cn("flex items-center gap-2 rounded-md border border-border px-2 py-1.5", i === 0 && "border-primary/40")}>
+            <span className={cn(i === 0 ? soft : line, "w-8")} />
+            <span className={cn(line, "w-1/3")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+/** Hàng ô chọn bộ lọc, một ô đang chọn. */
+function PageFilters() {
+  return (
+    <Window>
+      <div className="grid grid-cols-4 gap-1.5">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="space-y-1">
+            <span className={cn(line, "w-1/2")} />
+            <div className={cn("flex h-4 items-center justify-between rounded-md border border-border px-1", i === 1 && "border-primary/50 bg-primary/5")}>
+              <span className={cn(i === 1 ? accent : line, "w-2/3")} />
+              <span className="size-1.5 rotate-45 border-r border-b border-muted-foreground/60" />
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="space-y-1.5 opacity-60">
+        {[0, 1].map((i) => (
+          <div key={i} className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
+            <span className={cn(strong, "w-1/4")} />
+            <span className={cn(line, "w-1/3")} />
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+/** Bảng: hàng tiêu đề xám + dòng đang trỏ chuột. */
+function PageTable() {
+  return (
+    <Window>
+      <div className="overflow-hidden rounded-md border border-border">
+        <div className="flex gap-2 bg-muted px-2 py-1.5">
+          {["w-1/5", "w-1/4", "w-1/6", "w-1/5"].map((w, i) => (
+            <span key={i} className={cn(line, w)} />
+          ))}
+        </div>
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={cn("flex items-center gap-2 border-t border-border px-2 py-1.5", i === 1 && "bg-primary/8")}>
+            <span className={cn(strong, "w-1/5")} />
+            <span className={cn(line, "w-1/4")} />
+            <span className={cn("h-2.5 w-8 rounded-full", i === 0 ? "bg-critical/30" : "bg-warning/30")} />
+            {i === 1 ? <span className="ml-auto size-2 rotate-45 border-t-2 border-r-2 border-primary" /> : null}
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+/** Thanh tab kèm số đếm. */
+function PageTabs() {
+  return (
+    <Window>
+      <div className="flex w-fit gap-1 rounded-md bg-muted p-1 ring-1 ring-primary/30">
+        {[0, 1, 2].map((i) => (
+          <span key={i} className={cn("flex h-4 items-center gap-1 rounded-sm px-1.5", i === 0 ? "bg-card" : "")}>
+            <span className={cn(i === 0 ? strong : line, "w-8")} />
+            <span className={cn("h-2.5 w-3 rounded-full", i === 0 ? "bg-primary" : "bg-muted-foreground/25")} />
+          </span>
+        ))}
+      </div>
+      <div className="space-y-1.5 rounded-md border border-border p-2">
+        <span className={cn(strong, "w-1/3")} />
+        <span className={cn(line, "w-full")} />
+        <span className={cn(line, "w-2/3")} />
+      </div>
+    </Window>
+  );
+}
+
+/** Nút xuất file + tờ CSV dạng lưới. */
+function PageExport() {
+  return (
+    <Window>
+      <div className="flex items-center gap-3">
+        <div className="grid flex-1 grid-cols-3 gap-px overflow-hidden rounded-md border border-border bg-border">
+          {Array.from({ length: 9 }, (_, i) => (
+            <span key={i} className={cn("h-3", i < 3 ? "bg-success/20" : "bg-card")} />
+          ))}
+        </div>
+        <span className="flex h-6 w-16 items-center justify-center gap-1 rounded-md border border-primary/50 bg-primary/10">
+          <span className="h-2 w-0.5 rounded-full bg-primary" />
+          <span className={cn(accent, "w-6")} />
+        </span>
+      </div>
+    </Window>
+  );
+}
+
+function MemoryContent() {
+  return (
+    <Window>
+      <TabRow active={1} count={4} />
+      <div className="space-y-1.5 rounded-md border border-primary/40 bg-primary/5 p-2">
+        <div className="flex items-center gap-2">
+          <span className={cn(strong, "w-1/3")} />
+          <span className="ml-auto h-3.5 w-10 rounded-md border border-border bg-card" />
+        </div>
+        <span className={cn(line, "w-full")} />
+        <span className={cn(line, "w-4/5")} />
+      </div>
+    </Window>
+  );
+}
+
+function EvalHero() {
+  return (
+    <Window>
+      <div className="relative flex h-16 items-end gap-2 rounded-md border border-border px-3 pt-3 pb-1.5">
+        <span className="pointer-events-none absolute inset-x-2 top-5 border-t border-dashed border-success" />
+        {[78, 45, 38, 30].map((h, i) => (
+          <span key={i} className="relative w-full">
+            <span className={cn("block w-full rounded-sm", i === 0 ? "bg-primary" : "bg-primary/30")} style={{ height: `${h * 0.5}px` }} />
+            <span className="absolute -top-1.5 left-1/2 h-3 w-px -translate-x-1/2 bg-foreground/40" />
+          </span>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function EvalBeyond() {
+  return (
+    <Window>
+      <div className="grid grid-cols-3 gap-1.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={cn("space-y-1.5 rounded-md border border-border p-1.5", i === 0 && "border-primary/40 bg-primary/5")}>
+            <span className={cn(line, "w-2/3")} />
+            <span className={cn(i === 0 ? accent : strong, "h-2.5 w-1/2")} />
+          </div>
+        ))}
+      </div>
+      <div className="space-y-1 rounded-md border border-border p-2">
+        {[80, 60, 35].map((w, i) => (
+          <span key={i} className={cn(bar, "h-2", i === 0 ? "bg-primary" : "bg-primary/30")} style={{ width: `${w}%` }} />
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function EvalOutside() {
+  return (
+    <Window>
+      <div className="grid grid-cols-3 gap-1.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className={cn("space-y-1.5 rounded-md border border-border p-1.5", i === 1 && "border-primary/40 bg-primary/5")}>
+            <span className={cn(strong, "w-2/3")} />
+            {[0, 1].map((j) => (
+              <div key={j} className="flex items-center gap-1">
+                <span className={cn(line, "w-1/2")} />
+                <span className={cn("ml-auto size-1.5 rounded-full", i === 2 && j === 1 ? "bg-warning" : "bg-success")} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </Window>
+  );
+}
+
+function EvalTable() {
+  return (
+    <Window>
+      <div className="flex items-center gap-1.5 rounded-md border border-primary/40 bg-primary/5 px-2 py-1.5">
+        <span className="size-1.5 rotate-45 border-r border-b border-primary" />
+        <span className={cn(strong, "w-1/3")} />
+      </div>
+      <div className="grid grid-cols-4 gap-px overflow-hidden rounded-md border border-border bg-border">
+        {Array.from({ length: 12 }, (_, i) => (
+          <span key={i} className={cn("h-2.5", i < 4 ? "bg-muted" : "bg-card")} />
+        ))}
+      </div>
+    </Window>
+  );
+}
+
 const ART: Record<TourArt, () => ReactNode> = {
   welcome: Welcome,
   dashboard: Dashboard,
@@ -971,6 +1204,22 @@ const ART: Record<TourArt, () => ReactNode> = {
   chaosFilters: ChaosFilters,
   chaosTable: ChaosTable,
   chaosReset: ChaosReset,
+  incidentsWelcome: welcomeOf(Incidents),
+  approvalsWelcome: welcomeOf(Approvals),
+  memoryWelcome: welcomeOf(Memory),
+  auditWelcome: welcomeOf(Audit),
+  evalWelcome: welcomeOf(Evaluation),
+  pageKpi: PageKpi,
+  pageSearch: PageSearch,
+  pageFilters: PageFilters,
+  pageTable: PageTable,
+  pageTabs: PageTabs,
+  pageExport: PageExport,
+  memoryContent: MemoryContent,
+  evalHero: EvalHero,
+  evalBeyond: EvalBeyond,
+  evalOutside: EvalOutside,
+  evalTable: EvalTable,
 };
 
 export function TourArtwork({ art, className }: { art: TourArt; className?: string }) {

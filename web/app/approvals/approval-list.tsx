@@ -13,6 +13,8 @@ import { CopyIdButton } from "@/components/copy-id-button";
 import { SeverityBadge } from "@/components/incident-badges";
 import { actionSentence, describeAction, formatDateTime, relativeTime } from "@/components/incident-display";
 import { PageHeader } from "@/components/page-header";
+import { PageTourButton } from "@/components/page-tour-button";
+import { usePageTour } from "@/components/product-tour";
 import { EmptyTableRow } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
 import { TablePagination, usePagination } from "@/components/table-pagination";
@@ -68,6 +70,7 @@ export function ApprovalList() {
 
   // Đổi tab hoặc bộ lọc → về trang 1.
   const { pageRows, ...pager } = usePagination(rows, PAGE_SIZE, JSON.stringify([filters, tab]));
+  usePageTour("approvals", data !== null);
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
@@ -79,10 +82,13 @@ export function ApprovalList() {
           </MetaLine>
         }
         actions={
-          <Button variant="outline" size="lg" className="bg-card" onClick={refresh}>
-            <RefreshCwIcon aria-hidden />
-            Làm mới
-          </Button>
+          <>
+            <Button variant="outline" size="lg" className="bg-card" onClick={refresh}>
+              <RefreshCwIcon aria-hidden />
+              Làm mới
+            </Button>
+            <PageTourButton tour="approvals" />
+          </>
         }
       />
 
@@ -107,7 +113,7 @@ export function ApprovalList() {
       <Card className="gap-0 py-0">
         {/* Cùng lưới cột với hàng bộ lọc: mép trái ô tìm kiếm thẳng với dấu ✕ như ở danh sách incident. */}
         <div className={cn("flex flex-wrap items-center justify-between gap-3 border-b px-4 py-4 md:px-6 xl:grid", FILTER_GRID)}>
-          <Tabs className="min-w-0 xl:col-span-7" value={tab} onValueChange={(v) => setTab(v as ApprovalTab)}>
+          <Tabs data-tour="approvals-tabs" className="min-w-0 xl:col-span-7" value={tab} onValueChange={(v) => setTab(v as ApprovalTab)}>
             <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto">
               {TABS.map((t) => (
                 <TabsTrigger key={t} value={t} className="h-8 flex-none px-3">
@@ -129,12 +135,12 @@ export function ApprovalList() {
           </div>
         </div>
 
-        <CardContent className="border-b py-4 md:px-6">
+        <CardContent data-tour="approvals-filters" className="border-b py-4 md:px-6">
           <ApprovalFilterBar filters={filters} services={services} senders={senders} setFilter={setFilter} clearFilters={clearFilters} />
         </CardContent>
 
         {/* Màn hẹp (tablet): bảng giữ độ rộng tối thiểu và cuộn ngang, không bóp cột; cột Thao tác ghim bên phải. */}
-        <Table className="min-w-[69.5rem] table-fixed">
+        <Table data-tour="approvals-table" className="min-w-[69.5rem] table-fixed">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-44 pl-4 md:pl-6">Incident</TableHead>

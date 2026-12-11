@@ -19,6 +19,8 @@ import { computeKpis as computeIncidentKpis } from "@/app/incidents/kpi";
 import { useIncidents } from "@/app/incidents/use-incidents";
 import { FAULT_TYPE_LABEL, formatDateTime } from "@/components/incident-display";
 import { PageHeader } from "@/components/page-header";
+import { PageTourButton } from "@/components/page-tour-button";
+import { usePageTour } from "@/components/product-tour";
 import { RunbookViewer } from "@/components/runbook-viewer";
 import { StatCard } from "@/components/stat-card";
 import { EmptyState } from "@/components/states/empty-state";
@@ -75,6 +77,7 @@ export function MemoryView() {
   const runbookStat = stat(summary, "runbook");
   const trainStat = stat(summary, "train_incident");
   const busy = loading && !data;
+  usePageTour("memory", data !== null);
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
@@ -90,10 +93,13 @@ export function MemoryView() {
           </>
         }
         actions={
-          <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={fetching}>
-            <RefreshCwIcon aria-hidden className={fetching ? "animate-spin" : undefined} />
-            Làm mới
-          </Button>
+          <>
+            <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={fetching}>
+              <RefreshCwIcon aria-hidden className={fetching ? "animate-spin" : undefined} />
+              Làm mới
+            </Button>
+            <PageTourButton tour="memory" />
+          </>
         }
       />
 
@@ -102,7 +108,7 @@ export function MemoryView() {
       ) : null}
 
       <div className="@container/stats">
-        <section aria-label="Tổng quan kho tri thức" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 min-[1400px]:gap-4">
+        <section aria-label="Tổng quan kho tri thức" data-tour="memory-stats" className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 min-[1400px]:gap-4">
           <StatCard
             label="Có vector"
             icon={DatabaseIcon}
@@ -174,7 +180,7 @@ export function MemoryView() {
       </div>
 
       <Tabs value={tab} onValueChange={(v) => v && setTab(memoryTab(v))} className="gap-4">
-        <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:h-8">
+        <TabsList data-tour="memory-tabs" className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto [&>[data-slot=tabs-trigger]]:h-8">
           <TabsTrigger value="postmortems" className="px-3">
             <FileTextIcon aria-hidden />
             {MEMORY_VI.postmortems}
@@ -193,29 +199,32 @@ export function MemoryView() {
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="postmortems" className="space-y-4">
-          {postmortemsError ? (
-            <ErrorBanner error={postmortemsError} what="post-mortem" staleSince={null} hasData={postmortems !== null} onRetry={refresh} retrying={fetching} />
-          ) : null}
-          <PostmortemDueNote />
-          <PostMortemsTab items={postmortems} loading={loading} />
-        </TabsContent>
-        <TabsContent value="rejections">
-          <RejectionsTab
-            items={data?.rejections ?? []}
-            loading={loading}
-            loaded={data !== null}
-            isLead={isLead}
-            onRetracted={replaceRejection}
-            onReload={refresh}
-          />
-        </TabsContent>
-        <TabsContent value="runbooks">
-          <RunbooksTab runbooks={data?.runbooks ?? []} loading={loading} loaded={data !== null} onOpen={setRunbook} />
-        </TabsContent>
-        <TabsContent value="train">
-          <SourcesCard summary={summary} loading={loading} />
-        </TabsContent>
+        {/* Bọc các tab để tour làm nổi nội dung tab đang mở. */}
+        <div data-tour="memory-content">
+          <TabsContent value="postmortems" className="space-y-4">
+            {postmortemsError ? (
+              <ErrorBanner error={postmortemsError} what="post-mortem" staleSince={null} hasData={postmortems !== null} onRetry={refresh} retrying={fetching} />
+            ) : null}
+            <PostmortemDueNote />
+            <PostMortemsTab items={postmortems} loading={loading} />
+          </TabsContent>
+          <TabsContent value="rejections">
+            <RejectionsTab
+              items={data?.rejections ?? []}
+              loading={loading}
+              loaded={data !== null}
+              isLead={isLead}
+              onRetracted={replaceRejection}
+              onReload={refresh}
+            />
+          </TabsContent>
+          <TabsContent value="runbooks">
+            <RunbooksTab runbooks={data?.runbooks ?? []} loading={loading} loaded={data !== null} onOpen={setRunbook} />
+          </TabsContent>
+          <TabsContent value="train">
+            <SourcesCard summary={summary} loading={loading} />
+          </TabsContent>
+        </div>
       </Tabs>
 
       <RunbookViewer target={runbook} onClose={() => setRunbook(null)} onNavigate={setRunbook} />

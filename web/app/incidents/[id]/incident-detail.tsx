@@ -44,6 +44,7 @@ import {
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { alertCountLabel, dateTimeTitle, formatShortDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { RobotButton } from "@/components/chat-robot/robot-button";
+import { HEADER_ACTION_HOVER } from "@/components/page-header";
 import { usePageTour, useProductTour } from "@/components/product-tour";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -165,7 +166,7 @@ function Header({
       <BackLink />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={cn("flex flex-wrap items-center gap-2", HEADER_ACTION_HOVER)}>
             <h1 className="font-mono text-xl font-semibold tracking-tight md:text-2xl">
               <span className="sr-only">Incident </span>
               {incident.id}

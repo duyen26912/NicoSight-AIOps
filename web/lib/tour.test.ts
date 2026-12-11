@@ -69,14 +69,28 @@ describe("các bước tour chính", () => {
 });
 
 describe("nhận diện tour theo đường dẫn", () => {
-  it("chỉ khớp trang chi tiết incident, chi phí LLM và thử nghiệm chaos", () => {
+  it("trang có tour riêng (trừ Tổng quan, Trợ lý AI, Cài đặt); trang chi tiết incident có hai tour", () => {
     expect(pageToursForPath("/incidents/inc-123")).toEqual(["incident-detail", "incident-tech"]);
-    expect(pageToursForPath("/incidents")).toEqual([]);
+    expect(pageToursForPath("/incidents")).toEqual(["incidents"]);
     expect(pageToursForPath("/incidents/inc-123/extra")).toEqual([]);
+    expect(pageToursForPath("/approvals")).toEqual(["approvals"]);
+    expect(pageToursForPath("/agent")).toEqual([]);
+    expect(pageToursForPath("/memory")).toEqual(["memory"]);
+    expect(pageToursForPath("/audit")).toEqual(["audit"]);
     expect(pageToursForPath("/finops")).toEqual(["finops"]);
     expect(pageToursForPath("/chaos")).toEqual(["chaos"]);
+    expect(pageToursForPath("/eval")).toEqual(["eval"]);
+    expect(pageToursForPath("/settings")).toEqual([]);
     expect(pageToursForPath("/dashboard")).toEqual([]);
-    expect(pageToursForPath("/audit")).toEqual([]);
+    expect(pageToursForPath("/login")).toEqual([]);
+  });
+
+  it("mỗi mục sidebar trừ Tổng quan, Trợ lý AI, Cài đặt đều có tour trang", () => {
+    const without = new Set(["/dashboard", "/agent", "/settings"]);
+    for (const item of NAV) {
+      if (without.has(item.href)) continue;
+      expect(pageToursForPath(item.href).length).toBeGreaterThan(0);
+    }
   });
 
   it("trang incident chọn tour theo chế độ xem đang mở", () => {
