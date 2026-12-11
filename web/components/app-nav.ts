@@ -74,8 +74,8 @@ export const SETTINGS_NAV: NavItem = { href: "/settings", label: NAV_VI.settings
 /** Mọi trang có tên — tìm kiếm ở top bar tra cứu ở đây. */
 export const NAV: NavItem[] = [...NAV_GROUPS.flatMap((g) => g.items), SETTINGS_NAV];
 
-/** Hướng dẫn sử dụng + liên hệ nhóm (README dự án — MVP-14: thông tin nhóm, luồng demo, chạy local). */
-export const HELP_URL = "https://github.com/AI20K-Build-Phase-Cohort-5/P-060#readme";
+/** Trang Tài liệu trong app (G7-06): hướng dẫn sử dụng 10 chương, tóm từ docs/g1, g2, g3 (thay link README cũ). */
+export const DOCS_HREF = "/docs";
 
 /**
  * Mục đang mở. Mục có query chỉ sáng khi đủ mọi tham số của nó; khi đó mục cùng đường dẫn không có

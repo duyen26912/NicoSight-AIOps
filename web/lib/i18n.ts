@@ -160,7 +160,7 @@ export const NAV_VI = {
   agent: "Trợ lý AI",
   memory: "Kho tri thức",
   settings: "Cài đặt",
-  help: "Trợ giúp",
+  docs: "Tài liệu",
   version: "Phiên bản",
 } as const;
 
