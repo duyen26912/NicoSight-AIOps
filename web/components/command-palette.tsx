@@ -4,7 +4,7 @@
 // Actions (thao tác giao diện sẵn có). Mở bằng bấm hoặc Ctrl K / ⌘K; ↑ ↓ chọn, Enter chạy, Esc hoặc bấm ra ngoài đóng.
 import { Dialog } from "@base-ui/react/dialog";
 import {
-  CircleHelpIcon,
+  BookOpenIcon,
   LogOutIcon,
   MoonIcon,
   PanelLeftIcon,
@@ -19,7 +19,7 @@ import {
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 
-import { HELP_URL, NAV } from "@/components/app-nav";
+import { DOCS_HREF, NAV } from "@/components/app-nav";
 import { APPROVALS_HREF, dataEntries, matches, pageEntries } from "@/components/command-search";
 import { STATUS_ICON } from "@/components/incident-badges";
 import { useDarkMode } from "@/components/theme-toggle";
@@ -114,9 +114,7 @@ export function CommandPalette({ incidents }: { incidents: Incident[] | null }) 
     ),
     action("live", live ? "Tạm dừng tự cập nhật" : "Bật tự cập nhật", "live pause cap nhat tam dung", live ? PauseIcon : PlayIcon, () => setLive(!live)),
     action("sidebar", "Thu gọn hoặc mở rộng menu", "sidebar menu", PanelLeftIcon, toggleSidebar),
-    action("help", "Mở trợ giúp", "help huong dan readme", CircleHelpIcon, () => {
-      window.open(HELP_URL, "_blank", "noopener,noreferrer");
-    }),
+    action("docs", "Mở tài liệu hướng dẫn", "help docs tai lieu huong dan tro giup", BookOpenIcon, () => router.push(DOCS_HREF)),
     ...(user ? [action("logout", "Đăng xuất", "logout sign out thoat", LogOutIcon, () => void logout())] : []),
   ].filter((a) => matches(query, a.label, a.keywords));
 
@@ -182,7 +180,7 @@ export function CommandPalette({ incidents }: { incidents: Incident[] | null }) 
     <Dialog.Root open={open} onOpenChange={setPaletteOpen}>
       <Dialog.Trigger
         aria-label={`Tìm kiếm (${shortcut})`}
-        className="flex size-10 shrink-0 items-center justify-center gap-2.5 rounded-lg border bg-background sm:h-9 sm:w-auto sm:min-w-0 sm:flex-1 sm:justify-start sm:px-3 text-sm text-muted-foreground outline-none transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 sm:max-w-90"
+        className="flex size-10 shrink-0 items-center justify-center gap-2.5 rounded-lg border bg-background sm:h-9 sm:w-auto sm:min-w-0 sm:flex-1 sm:justify-start sm:px-3 text-sm text-muted-foreground outline-none transition-colors hover:border-sidebar-accent-foreground/20 hover:bg-sidebar-accent hover:text-muted-foreground! focus-visible:ring-3 focus-visible:ring-ring/50 sm:max-w-90"
       >
         <SearchIcon className="size-4 shrink-0" aria-hidden />
         <span className="hidden min-w-0 flex-1 truncate text-left sm:block">{PLACEHOLDER}</span>
