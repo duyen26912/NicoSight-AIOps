@@ -2,21 +2,26 @@
 
 // Hệ thống tour hướng dẫn (G5-39 + mở rộng toàn app và các trang chi tiết):
 // - Tour chính ("main"): tự mở một lần sau khi đăng nhập, giới thiệu đầy đủ các mục sidebar (ẩn bước theo vai trò).
-// - Tour theo trang ("incident-detail", "incident-tech", "finops", "chaos"): chỉ tự mở lần đầu khi user vào đúng trang đó và
+// - Tour theo trang (xem lib/tour.ts; Tổng quan, Trợ lý AI và Cài đặt không có): chỉ tự mở lần đầu khi user vào đúng trang đó và
 //   dữ liệu đã tải xong. Trang chi tiết incident có một tour cho mỗi chế độ xem; trang báo tour đang dùng qua usePageTour.
 // - Bàn phím: Esc đóng, mũi tên trái / phải chuyển bước, Tab xoay vòng trong card (focus trap), trả focus về chỗ cũ khi đóng.
 // - Vùng sáng tìm phần tử bằng `data-tour="<target>"`; khi phần tử ẩn (mobile hoặc khác chế độ xem) thì card nằm giữa màn hình.
 import {
   ArrowRightIcon,
   BellRingIcon,
+  BookOpenIcon,
+  ChartColumnIcon,
   CircleDollarSignIcon,
   ClipboardListIcon,
   CrosshairIcon,
+  DownloadIcon,
+  FunnelIcon,
   FlaskConicalIcon,
   GaugeIcon,
   LayersIcon,
   MessageSquareIcon,
   RotateCcwIcon,
+  SearchIcon,
   ShieldCheckIcon,
   SparklesIcon,
   UserCheckIcon,
@@ -83,7 +88,7 @@ const TourContext = createContext<TourContextValue>({
 export const useProductTour = () => useContext(TourContext);
 
 /**
- * Trang chuyên sâu (Chi tiết incident, Chi phí LLM, Thử nghiệm Chaos) gọi hook này khi dữ liệu chính đã tải xong.
+ * Trang có tour riêng gọi hook này khi dữ liệu chính đã tải xong.
  * Tour chỉ tự mở lần đầu cho từng user và không bao giờ đè lên tour chính đang chạy.
  */
 export function usePageTour(tourId: PageTourId, ready: boolean): void {
@@ -108,6 +113,11 @@ const FEATURE_ICONS: Record<TourFeatureIcon, LucideIcon> = {
   flask: FlaskConicalIcon,
   rotate: RotateCcwIcon,
   clipboard: ClipboardListIcon,
+  search: SearchIcon,
+  filter: FunnelIcon,
+  download: DownloadIcon,
+  book: BookOpenIcon,
+  chart: ChartColumnIcon,
 };
 
 const AUTO_OPEN_DELAY_MS = 800;

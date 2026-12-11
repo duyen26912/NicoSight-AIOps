@@ -18,6 +18,8 @@ import { useMemo, useState } from "react";
 
 import { formatDateTime } from "@/components/incident-display";
 import { PageHeader } from "@/components/page-header";
+import { PageTourButton } from "@/components/page-tour-button";
+import { usePageTour } from "@/components/product-tour";
 import { StatCard } from "@/components/stat-card";
 import { EmptyTableRow } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
@@ -58,6 +60,7 @@ export function AuditView() {
   const actors = useMemo(() => distinctValues(items, "actor"), [items]);
   const actions = useMemo(() => distinctValues(items, "action"), [items]);
   const { pageRows, ...pager } = usePagination(visible, PAGE_SIZE, JSON.stringify(filters));
+  usePageTour("audit", data !== null);
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
@@ -72,6 +75,7 @@ export function AuditView() {
         actions={
           <>
             <Button
+              data-tour="audit-export"
               variant="outline"
               size="lg"
               className="bg-card"
@@ -86,6 +90,7 @@ export function AuditView() {
               <RefreshCwIcon aria-hidden />
               Làm mới
             </Button>
+            <PageTourButton tour="audit" />
           </>
         }
       />
@@ -102,7 +107,7 @@ export function AuditView() {
       ) : null}
 
       {/* Tóm tắt theo bộ lọc đang áp dụng: chỉ hiển thị, không bấm được. Lọc dùng hàng bộ lọc của bảng Bản ghi. */}
-      <section aria-label="Tóm tắt audit" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+      <section aria-label="Tóm tắt audit" data-tour="audit-summary" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <StatCard
           label="Tổng sự kiện"
           loading={loading && !data}
@@ -168,7 +173,7 @@ export function AuditView() {
           </div>
         </CardHeader>
 
-        <CardContent className="border-b py-4 md:px-6">
+        <CardContent data-tour="audit-filters" className="border-b py-4 md:px-6">
           <AuditFilterBar
             filters={filters}
             actors={actors}
@@ -178,7 +183,7 @@ export function AuditView() {
           />
         </CardContent>
 
-        <Table>
+        <Table data-tour="audit-table">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-16 pl-4 md:pl-6">ID</TableHead>

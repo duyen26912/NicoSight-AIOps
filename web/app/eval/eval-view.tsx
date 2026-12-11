@@ -15,6 +15,8 @@ import {
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
+import { PageTourButton } from "@/components/page-tour-button";
+import { usePageTour } from "@/components/product-tour";
 import { StatCard } from "@/components/stat-card";
 import { EmptyState } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
@@ -58,6 +60,7 @@ import { useEvalSummary } from "./use-eval";
 
 export function EvalView() {
   const { data, error, loading, fetching, updatedAt, pollMs, refresh } = useEvalSummary();
+  usePageTour("eval", data !== null);
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader
@@ -68,10 +71,13 @@ export function EvalView() {
           </MetaLine>
         }
         actions={
-          <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={loading}>
-            <RefreshCwIcon className={cn(loading && "animate-spin")} aria-hidden />
-            Làm mới
-          </Button>
+          <>
+            <Button variant="outline" size="lg" className="bg-card" onClick={refresh} disabled={loading}>
+              <RefreshCwIcon className={cn(loading && "animate-spin")} aria-hidden />
+              Làm mới
+            </Button>
+            <PageTourButton tour="eval" />
+          </>
         }
       />
       {error ? (
@@ -181,7 +187,7 @@ function Hero({ data, head }: { data: EvalSummary; head: Headline }) {
   const a = head.agent.service_fault;
   const b = head.baseline?.service_fault;
   return (
-    <section aria-labelledby="eval-hero" className="space-y-3">
+    <section aria-labelledby="eval-hero" data-tour="eval-hero" className="space-y-3">
       <SectionTitle kind={head.kind}>
         <span id="eval-hero">Agent so với baseline trên {splitLabel(head.split)}</span>
       </SectionTitle>
@@ -270,7 +276,7 @@ function Beyond({ data, head }: { data: EvalSummary; head: Headline }) {
   const baseline = strongestBaseline(data, head.split);
   const rows = faultRows(head.agent, baseline);
   return (
-    <section aria-labelledby="eval-beyond" className="space-y-3">
+    <section aria-labelledby="eval-beyond" data-tour="eval-beyond" className="space-y-3">
       <SectionTitle kind={head.kind}>
         <span id="eval-beyond">Điều baseline không cung cấp</span>
       </SectionTitle>
@@ -377,7 +383,7 @@ function AblationRow({ label, level }: { label: string; level: LevelScore | null
 function Outside({ data }: { data: EvalSummary }) {
   const gen = generalization(data);
   return (
-    <section aria-labelledby="eval-outside" className="space-y-3">
+    <section aria-labelledby="eval-outside" data-tour="eval-outside" className="space-y-3">
       <SectionTitle>
         <span id="eval-outside">Ngoài benchmark</span>
       </SectionTitle>
@@ -467,7 +473,7 @@ const NUM = "text-right font-mono tabular-nums";
 function FullTable({ data }: { data: EvalSummary }) {
   const runs = tableRuns(data);
   return (
-    <details className="group rounded-xl border bg-card">
+    <details data-tour="eval-table" className="group rounded-xl border bg-card">
       <summary className="cursor-pointer px-4 py-3 text-sm font-medium select-none md:px-6">
         Bảng đầy đủ ({runs.length} lần chạy, mọi split)
       </summary>
