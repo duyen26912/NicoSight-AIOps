@@ -75,6 +75,17 @@ describe("computeTotalTrend", () => {
     expect([t.prev, t.pct]).toEqual([1, 100]);
   });
 
+  it("day points follow calendar days (local midnight), like the trend chart (G7-04)", () => {
+    // Giờ địa phương: ref 15:00 ngày 07/12. Khung 24 giờ lùi từ ref sẽ gộp 06/12 23:00 vào cột "07/12".
+    const ref = new Date(2026, 11, 7, 15).getTime();
+    const at = (day: number, hour: number) => iso(new Date(2026, 11, day, hour).getTime());
+    const t = computeTotalTrend([inc({ opened_at: at(6, 23) }), inc({ opened_at: at(7, 0) }), inc({ opened_at: at(7, 14) })], ref, "7d");
+    expect(t.points.at(-1)).toEqual({ label: "07/12", count: 2 });
+    expect(t.points.at(-2)).toEqual({ label: "06/12", count: 1 });
+    expect(t.points[0].label).toBe("01/12");
+    expect(t.value).toBe(3);
+  });
+
   it("1 month: 30 daily points, exactly 4 date labels", () => {
     const t = computeTotalTrend(list, REF, "30d");
     expect(t.points).toHaveLength(30);
@@ -91,7 +102,8 @@ describe("computeTotalTrend", () => {
 
   it("all time: daily points from the first incident, total = every incident, no previous period", () => {
     const t = computeTotalTrend(list, REF, "all");
-    expect(t.points).toHaveLength(20);
+    // Incident đầu tiên cách ref đúng 20 ngày: 21 ngày lịch, tính cả ngày đó và hôm nay.
+    expect(t.points).toHaveLength(21);
     expect([t.value, t.prev, t.pct, t.isNew]).toEqual([4, null, null, false]);
     expect(t.points.reduce((s, p) => s + p.count, 0)).toBe(4);
     expect(computeTotalTrend([], REF, "all").points).toHaveLength(7);

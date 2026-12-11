@@ -265,12 +265,22 @@ export function MarkdownLite({
     ));
   const render = (blocks: Block[], depth = 0): ReactNode =>
     blocks.map((b, i) => {
-        if (b.kind === "heading")
+        if (b.kind === "heading") {
+          // Câu trả lời chat / post-mortem (G7-02): tiêu đề là thẻ heading thật, lớn hơn chữ thường và cách khối trên một
+          // chút để chia nhóm ý rõ ràng. Runbook, changelog giữ kiểu cũ.
+          if (!untrusted)
+            return (
+              <p key={i} className="font-semibold">
+                {inline(b.text)}
+              </p>
+            );
+          const Tag = b.level <= 2 ? "h3" : "h4";
           return (
-            <p key={i} className="font-semibold">
+            <Tag key={i} className={cn("mb-1.5 font-semibold text-foreground [&:not(:first-child)]:pt-1", b.level <= 2 ? "text-base" : "text-sm")}>
               {inline(b.text)}
-            </p>
+            </Tag>
           );
+        }
         if (b.kind === "list")
           return (
             <ul key={i} className={cn("space-y-1 pl-5 marker:text-muted-foreground", depth ? "list-[circle]" : "list-disc")}>

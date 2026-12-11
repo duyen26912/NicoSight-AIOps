@@ -4,6 +4,22 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.16.0] – 11/12/2026
+
+### Thêm
+
+- Nút la bàn ở top bar (màn hình từ `md` trở lên) mở lại tour chính từ màn chào; trước đây chỉ mở lại được trong Cài đặt ([#302](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/302)).
+
+### Thay đổi
+
+- Trợ lý AI trả lời dễ quét hơn: dòng đầu là kết luận in đậm, gạch đầu dòng mỗi ý một dòng, nhóm ý có tiêu đề nhỏ, so sánh dùng bảng nhỏ (`prompts/chat_agent.md`); tiêu đề Markdown trong câu trả lời và post-mortem hiện thành heading thật. Agent chẩn đoán không đổi (G7-02, [#295](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/295), [#300](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/300)).
+- Trang Đánh giá (`/eval`) hiện số báo cáo trên bản freeze `v2.14.0`: live đợt `b2`, false positive đợt quiet `q2`, safety 127/127, thay cho số phát triển `b1`, `q1`, 121/121 (G6-25, [#298](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/298)).
+
+### Sửa lỗi
+
+- Số liệu khớp nhau giữa các trang: lịch sử Trợ lý AI đếm "N lượt hỏi" thay vì "0 tin"; chú thích thẻ KPI trang Incident ghi rõ nhãn; biểu đồ nhỏ của thẻ Tổng ở Tổng quan chia theo ngày lịch như biểu đồ Xu hướng, thẻ Chất lượng AI dùng chung mốc đầu kỳ với thẻ Tổng; tab Post-mortem ở Kho tri thức có link tới số incident đang cần post-mortem, khớp thẻ "Cần post-mortem" (G7-04, [#299](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/299)).
+- Xem demo trên trang chủ giữ lựa chọn của người xem (Đã duyệt, Xem bằng chứng) khi tạm dừng và chuyển bước; chỉ Phát lại mới đặt lại (G7-03, [#301](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/301)).
+
 ## [v2.15.0] – 09/12/2026
 
 ### Thêm

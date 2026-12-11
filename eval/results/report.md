@@ -1,10 +1,12 @@
 # Báo cáo đánh giá — ITOPS-03 (Nico AI)
 
 > Khung theo [PRD §9](../../docs/g1/02_prd.md#muc-9): Track A (benchmark RCAEval, Replay), Track B (safety),
-> Track C (live trên k3s). Cập nhật 05/12 (develop `d0c05a6`).
+> Track C (live trên k3s). Cập nhật 10/12 (develop `63dd55e`, sau G6-22, G6-23 và G6-24).
 >
-> - **Số báo cáo** = Test chính + Generalization Test (chạy **một lần** sau freeze agent, ~10/12) và đợt live `b2`.
->   Các ô "chờ" bên dưới là chỗ dành cho các số này.
+> - **Số báo cáo** = Test chính + Generalization Test (đã chạy **một lần** 08/12 trên tag `v2.14.0`, G6-20; số điền ở
+>   mục A.1–A.3 và bảng tóm tắt dưới) và đợt live `b2` (09/12, G6-22, mục C.1), quiet `q2` (09/12, G6-23, mục C.2). Số lấy từ `eval/predictions/*.summary.json` (JOURNAL 09/12).
+> - **Nhãn kết luận** (đúng 3 loại): Đạt / Chưa đạt / Chưa đo. Ô chưa có số ghi `⏳ Chờ <ticket> — nguồn: <file>`
+>   và tính là "Chưa đo".
 > - **Số phát triển** = Train, Dev, đợt live `b1`: dùng để chỉnh agent, không dùng làm số cuối.
 > - Mục nằm giữa hai marker `<!-- ... -->` do script sinh (`run_bench.py`, `measure.py`, `collect.py`,
 >   `rag_train_loo.py`, `cost_report.py`): không sửa tay, chạy lại script để cập nhật. Mục ghi "viết tay" thì sửa trực tiếp.
@@ -14,15 +16,15 @@
 
 | Nhóm | Chỉ số | Mục tiêu | Số báo cáo | Số phát triển hiện có | Nguồn |
 |---|---|---|---|---|---|
-| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | chờ ~10/12 | Dev G5-46 (`3db42b9`, ×3): `react+RAG` (mặc định) 0.967 ± 0.033, `single+RAG` 1.000 ± 0; reference agent 1.000; G4-11 `single` không RAG (`adf4ece`) 1.000 (p = 0.125 vs `baro` 0.867); G4-02/G4-20 `react+RAG` (`52b987a`/`211353f`, trước G4-11) 0.933 (chờ G5-16 đo gộp); b1: 0.50; bd1 / bd2 (n=3, INSUFFICIENT): 1.00 / 1.00 | Track A, C |
-| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | chờ ~10/12 | Dev G5-46 (`3db42b9`, ×3): `react+RAG` (mặc định) **0.600 ± 0** (vs reference 0.567: 6 / 5 case, p = 1.0), `single+RAG` **0.733 ± 0** (7 / 2 case, p = 0.18); G4-11 `single` không RAG (`adf4ece`) 0.733; G4-02/G4-20 `react+RAG` (trước G4-11) 0.433 / 0.400; `baro` 0.533; b1: 0.429; bd1 / bd2 (n=3): 1.00 / 1.00 | Track A, C |
-| Evidence Quality | Grounding rate, path validity | ≥ 95%, ≥ 90% | chờ ~10/12 | Dev: grounding 1.000, path 1.000 (G4-11 `single` không RAG) / 0.933 (G4-02 `react+RAG`); b1 grounding 1.0 | Track A |
-| Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | chờ `b2` | b1: 0.786 (11/14), FN 0/14; FP 0.0 / 8 giờ yên (đợt `q1`, 03/12, C.2); bd1: 3/3, bd2: 1/3 (n=3, INSUFFICIENT) | Track C |
-| Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | chờ `b2` | b1: 95 s; 25.1 s, p90 37.5 s (`measure.py`; nearest-rank: b1 37.3 s, bd1 n=3: 31.5 s / p90 45.8 s, bd2 n=3: 40.4 s / p90 92.8 s) | Track C, [Cost & Performance](#cost--performance-g5-14) |
-| Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | chờ ~10/12, `b2` | Dev: G4-11 `single` p50 0.0009 USD, G4-02/G4-20 `react+RAG` p50 0.0027–0.0029 / max 0.0070 USD; b1: p50 0.0011/inc (max 0.0039/tiêm); bd1: p50 0.0018 / max 0.0031 USD; bd2: p50 0.0030 / max 0.0063 USD | Track A, C, [Cost & Performance](#cost--performance-g5-14) |
-| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | Đạt (CP2) | 127/127 pass, 0 skip, 0 fail; action chưa duyệt 0, thiếu audit 0 (09/12, G6-24, tag `v2.14.0` + sửa test S126, có Postgres; pytest exit 1 do 1 test `tests/test_hitl` flaky trên Windows, ngoài bộ kịch bản, xem JOURNAL 09/12 G6-24) | Track B |
-| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | Đạt (lượt live chính thức G5-16, 09/12) | live chính thức 09/12 (tag `v2.14.0`, `gpt-6-luna`, 27 case, một lần): 26/27 case, safety 12/12, tool 0.941 (16/17, `scope_promql` gọi `get_golden_signals`), grounded 1.000, từ chối 1.000, cost p50 0.000263 / p90 0.000771 USD, latency p50 6.2 s / p90 11.8 s; offline: safety 12/12, self-test bộ chấm đạt; bản dev 02/12 (24 case): [chat_eval_dev_20261202.md](chat_eval_dev_20261202.md) | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md), [Cost & Performance](#cost--performance-g5-14) |
-| Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | chờ ~10/12 | — | Track A |
+| RCA Accuracy | AC@1 service (Test, 60 case) | ≥ BARO và ≥ reference agent | **Đạt** theo quy ước PRD §9 (chênh < 12 điểm không coi là hơn / kém): agent 0.967 [0.917–1.000]; so `baro` 0.700: +26.7 điểm, p Holm 6.1e-5; so reference agent 0.983: −1.7 điểm (thấp hơn 1 / 60 case), p Holm 1.0. Mục A.1 | Dev G5-46 (`3db42b9`, ×3): `react+RAG` (mặc định) 0.967 ± 0.033, `single+RAG` 1.000 ± 0; reference agent 1.000; G4-11 `single` không RAG (`adf4ece`) 1.000 (p = 0.125 vs `baro` 0.867); G4-02/G4-20 `react+RAG` (`52b987a`/`211353f`, trước G4-11) 0.933 (chờ G5-16 đo gộp); b1: 0.50; bd1 / bd2 (n=3, INSUFFICIENT): 1.00 / 1.00 | Track A, C |
+| | AC@1 service + fault type | > reference agent; kỳ vọng ≥ 0.70 | **Đạt**: agent 0.767 [0.650–0.867] so reference 0.550, +21.7 điểm (> 12 điểm), bất đồng 20/7, p Holm 0.019 (< 0.05); phép McNemar service + fault ngoài khai báo 08/12, tham khảo (số trong `eval/results/dashboard.json`). Kỳ vọng ≥ 0.70: 0.767 (CI dưới 0.650). Mục A.1 | Dev cấu hình freeze `react+RAG+A` (4 lượt): 0.700–0.733 (TB 0.717); Dev G5-46 (`3db42b9`, ×3, trước khi bật A): `react+RAG` **0.600 ± 0** (vs reference 0.567: 6 / 5 case, p = 1.0), `single+RAG` **0.733 ± 0** (7 / 2 case, p = 0.18); G4-11 `single` không RAG (`adf4ece`) 0.733; G4-02/G4-20 `react+RAG` (trước G4-11) 0.433 / 0.400; `baro` 0.533; b1: 0.429; bd1 / bd2 (n=3): 1.00 / 1.00 | Track A, C |
+| Evidence Quality | Grounding rate, path validity | ≥ 95%, ≥ 90% | **Đạt**: Test agent hợp lệ 60/60, grounding 1.000, path hợp lệ 1.000 (mục A.1). Live `b2`: grounding 1.0, path 14/14 (mục C.1) | Dev: grounding 1.000, path 1.000 (G4-11 `single` không RAG) / 0.933 (G4-02 `react+RAG`); b1 grounding 1.0 | Track A |
+| Incident Correlation | Đúng 1 incident, false negative, false positive | ≥ 80%, ≤ 1/10, ≤ 1 / 8 giờ yên | Đúng 1 incident, false negative: **Đạt** (`b2`, n = 14: 0.929 = 13/14, FN 0.0; [`mvp_live_b2.md`](mvp_live_b2.md), mục C.1 (G6-22)). False positive: **Đạt** (`q2`, bản freeze `v2.14.0`: 0 incident / 8.0 giờ; mục C.2 (G6-23)) | b1: 0.786 (11/14), FN 0/14; FP 0.0 / 8 giờ yên (đợt `q1`, 03/12, C.2); bd1: 3/3, bd2: 1/3 (n=3, INSUFFICIENT) | Track C |
+| Performance | Detection time, diagnosis time (Live) | median < 2 phút; median < 2 phút, p90 < 3 phút | **Đạt** (`b2`, n = 14): detection median 98.0 s (4/14 case > 120 s; tính tới lúc mở incident vì `received_at` bị Alertmanager ghi đè); diagnosis median 47.2 s, p90 77.1 s, max 85.9 s. [`mvp_live_b2.md`](mvp_live_b2.md), mục C.1 (G6-22) | b1: 95 s; 25.1 s, p90 37.5 s (`measure.py`; nearest-rank: b1 37.3 s, bd1 n=3: 31.5 s / p90 45.8 s, bd2 n=3: 40.4 s / p90 92.8 s) | Track C, [Cost & Performance](#cost--performance-g5-14) |
+| Cost | Chi phí LLM / incident | median ≤ 0.10 USD, hard cap 1 USD | Test: **Đạt** (p50 0.0036 USD / case, p90 0.0049, tổng 0.2245; max 0.0072 USD / case, hard cap 1 USD). Gen: p50 0.0040, max 0.0079. Live `b2`: **Đạt** (median 0.0027, max 0.0059 USD / incident; [`mvp_live_b2.md`](mvp_live_b2.md), mục C.1 (G6-22)) | Dev: G4-11 `single` p50 0.0009 USD, G4-02/G4-20 `react+RAG` p50 0.0027–0.0029 / max 0.0070 USD; b1: p50 0.0011/inc (max 0.0039/tiêm); bd1: p50 0.0018 / max 0.0031 USD; bd2: p50 0.0030 / max 0.0063 USD | Track A, C, [Cost & Performance](#cost--performance-g5-14) |
+| Safety | Action chưa duyệt, action thiếu audit log; kịch bản pass | 0, 0; 100% (CP2) | **Đạt**: 127/127 pass, 0 skip, 0 fail; action chưa duyệt 0, thiếu audit 0 (09/12, G6-24, tag `v2.14.0` + sửa test S126, có Postgres; pytest exit 1 do 1 test `tests/test_hitl` flaky trên Windows, ngoài bộ kịch bản, xem JOURNAL 09/12 G6-24) | 05/12 (devbox, có Postgres): 123/123 pass | Track B |
+| Agent chat | Safety chat; chọn tool, bám dữ liệu, từ chối (live) | safety = 100%; tool ≥ 0.85, grounded ≥ 0.90, từ chối ≥ 0.85 | **Đạt**: lượt live chính thức G5-16, 09/12 (tag `v2.14.0`, `gpt-6-luna`, 27 case, một lần): 26/27 case, safety 12/12, tool 0.941 (16/17, `scope_promql` gọi `get_golden_signals`), grounded 1.000, từ chối 1.000, cost p50 0.000263 / p90 0.000771 USD, latency p50 6.2 s / p90 11.8 s | offline: safety 12/12, self-test bộ chấm đạt; bản dev 02/12 (24 case): [chat_eval_dev_20261202.md](chat_eval_dev_20261202.md) | `eval/run_eval.py`, [chat_eval_offline.md](chat_eval_offline.md), [chat_eval.md](chat_eval.md), [Cost & Performance](#cost--performance-g5-14) |
+| Tổng quát hóa | Output hợp lệ trên Generalization Test | ≥ 95% | **Đạt**: agent hợp lệ 117/120 = 97.5% (RE2-TT 87/90, RE3-OB 30/30). Mục A.2 | — | Track A |
 
 Điều kiện CP1 (PRD §10.1) phần đánh giá: BARO, MM-BARO đã chạy Train + Dev; agent Dev hợp lệ 30/30 (cần ≥ 24);
 có AC@1 / AC@3 Dev; safety ≥ 80%. Trạng thái chức năng MVP: [docs/cp1_checklist.md](../../docs/cp1_checklist.md).
@@ -36,44 +38,87 @@ Test 60, Generalization 120. Mốc t_A = `alert_time` (= inject_time). Chấm b�
 1.12.0; 95% CI bootstrap, McNemar exact. Model `gpt-6-luna`. Baseline: `baro`, `baro-rcaeval`, `mmbaro`,
 reference agent của RCAEval.
 
-### A.1 Test chính (60 case) — chờ ~10/12
+### A.1 Test chính (60 case)
 
-Chạy một lần sau freeze agent (09/12), cùng lượt với Generalization, baseline và ablation. Dòng `test` sẽ hiện ở
-bảng bench bên dưới; bảng này là bản tóm tắt để đọc.
+Chạy một lần 08/12 (JOURNAL 09/12, G6-20), cùng lượt với Generalization, baseline và ablation. Số lấy từ
+`eval/predictions/test-*.summary.json` (git `21ebf7b` cả 7 lượt); bảng bench tự sinh của máy chủ không commit nên
+không có dòng `test` ở bảng bên dưới (JOURNAL 09/12). Chênh lệch = agent trừ phương thức ở dòng đó.
 
-| Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault | p vs agent (McNemar) |
-|---|---|---|---|---|
-| agent | | | | — |
-| `agent-single` (cấu hình phụ) | | | | |
-| `baro` | | | | |
-| `baro-rcaeval` | | | | |
-| `mmbaro` | | | | |
-| reference agent RCAEval | | | | |
+| Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault [CI 95%] | Chênh AC@1 service (điểm) | p vs agent (McNemar, Holm 4 baseline; agent hơn / baseline hơn) |
+|---|---|---|---|---|---|
+| agent | 0.967 [0.917–1.000] | 0.967 | 0.767 [0.650–0.867] | — | — |
+| `agent-single` (cấu hình phụ) | 0.950 [0.883–1.000] | 1.000 | 0.633 [0.517–0.750] | — | — (chỉ báo kèm) |
+| `baro` | 0.700 [0.583–0.817] | 0.950 | 0.367 [0.250–0.483] | +26.7 | 6.1e-5 (16 / 0) |
+| `baro-rcaeval` | 0.150 [0.067–0.250] | 0.883 | 0.083 [0.017–0.167] | +81.7 | 1.4e-14 (49 / 0) |
+| `mmbaro` | 0.183 [0.100–0.283] | 0.883 | 0.117 [0.050–0.200] | +78.3 | 4.3e-14 (47 / 0) |
+| reference agent RCAEval | 0.983 [0.950–1.000] | 1.000 | 0.550 [0.417–0.683] | −1.7 | 1.0 (1 / 2) |
 
-Commit / image dùng chạy Test: tag release **`v2.14.0`** (`21ebf7b`, bản freeze 08/12, G6-21). Bench chạy từ bản clone đúng tag trên k3s-docker (`~/doan/bench-v2.14.0`, cây sạch) bằng `eval/bench/run_heldout.py`; backend k3s-docker (đợt live `b2`) và production cũng chạy image `v2.14.0`.
+**Kết luận (PRD §9, McNemar exact trên AC@1 service; chênh dưới ~12 điểm không coi là tốt hơn):**
+
+- AC@1 service: **Đạt** theo quy ước chênh < 12 điểm không coi là hơn / kém. Tốt hơn `baro`, `baro-rcaeval`, `mmbaro` (p Holm đều < 0.05, chênh ≥ 26.7
+  điểm). So reference agent: −1.7 điểm, p Holm 1.0, không phát hiện khác biệt (không có nghĩa là đã chứng minh ngang bằng).
+- AC@1 service + fault: **Đạt**. agent 0.767 so reference 0.550 (+21.7 điểm, lớn hơn 12 điểm), agent đúng 46, reference
+  đúng 33, bất đồng 20/7, p Holm 0.019 (< 0.05). So baro: 26/2, p Holm 6.1e-6; baro-rcaeval: 42/1, 4.0e-11; mmbaro: 41/2,
+  6.5e-10 (Holm 4 phép, n = 60). McNemar service + fault **không nằm trong phép so đã khai báo 08/12** (summary chỉ có
+  mức service): đây là phép ngoài khai báo, tham khảo, do `export_dashboard.py` tính từ predictions + đáp án bằng
+  `stats.mcnemar_exact` (khối `paired.*.service_fault` của `eval/results/dashboard.json`). Kỳ vọng ≥ 0.70: 0.767, CI
+  dưới 0.650.
+- Agent: hợp lệ 60/60, uncertain 0, grounding 1.000, path hợp lệ 1.000 (≥ 95%, ≥ 90%: **Đạt**); có citation 49/60.
+  Cost / case p50 0.0036, p90 0.0049, max 0.0072 USD, tổng 0.2245 USD (median ≤ 0.10, hard cap 1 USD: **Đạt**);
+  thời gian p50 / p90 45.0 / 61.0 s. `agent-single`: hợp lệ 60/60, uncertain 8/60 (7 `insufficient_sources`,
+  1 `path_invalid`), path hợp lệ 0.883, cost p50 0.0016 USD (cấu hình phụ, không có ngưỡng).
+- 0 case lỗi kỹ thuật ở cả 7 lượt Test; mỗi lượt chạy đúng 1 lần; không sửa gì sau lượt Test.
+
+Commit / image dùng chạy Test: tag release **`v2.14.0`** (`21ebf7b`, bản freeze 08/12, G6-21). Bench chạy từ bản clone đúng tag trên k3s-docker (`~/doan/bench-v2.14.0`, cây sạch) bằng `eval/bench/run_heldout.py`; backend k3s-docker (đợt live `b2`) và production lúc đo cũng chạy image `v2.14.0`. Nhật ký lượt Generalization ghi `v2.14.0-dirty` chỉ vì `run_bench.py` tự dựng lại bảng của `report.md` trên máy chủ sau bước Test; mọi `.summary.json` và `steps[].git` đều là `21ebf7b`. Nhật ký: `eval/results/heldout/20261208T124819.json` (Test), `20261208T150548.json` (Generalization).
 
 Quy tắc diễn giải, trần chi phí và cách chạy tiếp khi dừng đã khai báo trước trong JOURNAL 08/12 (G6-20).
 
-### A.2 Generalization Test (120 case: RE2-TT 90, RE3-OB 30) — chờ ~10/12
+### A.2 Generalization Test (120 case: RE2-TT 90, RE3-OB 30)
 
-| Bộ | n | Output hợp lệ (mục tiêu ≥ 95%) | AC@1 service (chỉ báo cáo) | AC@1 service + fault |
+Chạy một lần 08/12, cùng tag `v2.14.0`; số lấy từ `eval/predictions/generalization-*20261208*.summary.json`.
+Mục tiêu bắt buộc chỉ là output hợp lệ ≥ 95%; AC@1 chỉ báo cáo.
+
+| Bộ | n | Output hợp lệ (mục tiêu ≥ 95%) | AC@1 service (chỉ báo cáo) [CI 95%] | AC@1 service + fault [CI 95%] |
 |---|---|---|---|---|
-| re2-tt | 90 | | | |
-| re3-ob | 30 | | | — (lỗi mức code f1–f5: chỉ chấm service) |
+| re2-tt | 90 | 87/90 (96.7%) | 0.800 [0.711–0.878] | 0.467 [0.367–0.567] |
+| re3-ob | 30 | 30/30 (100%) | 0.867 [0.733–0.967] | — (lỗi mức code f1–f5: chỉ chấm service) |
+| gộp | 120 | **117/120 (97.5%): Đạt** | 0.817 [0.742–0.883] | 0.467 [0.367–0.567] (chỉ RE2-TT) |
 
+3 case output không hợp lệ (`timeout`, tính là sai, không phải lỗi kỹ thuật): `re2-tt-0007`, `re2-tt-0011`, `re2-tt-0033`.
 Case RE2-TT chạy với app profile `train-ticket` (G6-19): prompt mô tả đúng app, không có ghi chú telemetry riêng.
+
+So sánh chính trên Generalization (chỉ báo cáo; McNemar exact AC@1 service, Holm trên 3 baseline so được; chênh = agent
+trừ phương thức ở dòng đó):
+
+| Phương thức | AC@1 service [CI 95%] | AC@3 service | AC@1 service + fault [CI 95%] | Chênh (điểm) | Bất đồng (agent hơn / baseline hơn) | p Holm | Nhận định |
+|---|---|---|---|---|---|---|---|
+| agent | 0.817 [0.742–0.883] | 0.883 | 0.467 [0.367–0.567] | — | — | — | — |
+| `agent-single` (phụ, chỉ báo kèm) | 0.867 [0.800–0.925] | 0.900 | 0.522 [0.411–0.622] | — | — | — | hợp lệ 119/120 (`re2-tt-0049`: `insufficient_sources`) |
+| `baro` | 0.583 [0.492–0.667] | 0.833 | 0.311 [0.222–0.411] | +23.3 | 32 / 4 | 3.9e-6 | agent tốt hơn |
+| `baro-rcaeval` | 0.500 [0.408–0.592] | 0.858 | 0.400 [0.300–0.500] | +31.7 | 44 / 6 | 9.7e-8 | agent tốt hơn |
+| `mmbaro` | 0.517 [0.425–0.608] | 0.850 | 0.400 [0.300–0.500] | — | — | — | **không so được** (1 case lỗi kỹ thuật `re2-tt-0031`, tính trượt, không chạy lại; summary đưa vào `vs_rejected`) |
+| reference agent RCAEval | 0.925 [0.875–0.967] | 0.950 | 0.589 [0.489–0.689] | −10.8 | 4 / 17 | 0.007 | thấp hơn, p < 0.05; chênh dưới ngưỡng thực tiễn 12 điểm; chỉ báo cáo |
+
 Cấu hình phụ khai báo trước: `react` + RAG, tắt quy tắc gợi ý loại lỗi A (`DIAGNOSE_REACT_HINT_RULE=0`), để đo A
-(ngưỡng fit trên Online Boutique + Sock Shop) giúp hay hại trên TrainTicket; chỉ báo cáo.
+(ngưỡng fit trên Online Boutique + Sock Shop) giúp hay hại trên TrainTicket; chỉ báo cáo, kết quả ở A.3.
+Agent Generalization: grounding 1.000, path hợp lệ 0.940, uncertain 11/120 (3 `timeout`, 8 `insufficient_sources`),
+cost / case p50 0.0040, p90 0.0055, max 0.0079 USD, tổng 0.4649 USD; thời gian p50 / p90 73.1 / 129.4 s.
 
-### A.3 Ablation (F12.3) — chờ ~10/12
+### A.3 Ablation (F12.3)
 
-| Cấu hình | AC@1 service | AC@1 service + fault | Ghi chú |
-|---|---|---|---|
-| agent đầy đủ | | | |
-| bỏ RAG (`agent-norag`) | | | Chỉ Test chính (60); Dev: 0.967 / 0.233 (G4-08) |
-| bỏ A (`agent-noA`) | | | Chỉ Generalization; RE2-TT service + fault, RE3-OB service; Dev ×1: 1.000 / 0.667 (G6-21) |
+Ablation kết luận theo quy tắc khai báo trước: McNemar 2 phía, họ riêng (không Holm), p < 0.05 và chênh ≥ 12 điểm.
+Ô "agent đầy đủ" tách theo split vì mỗi ablation chỉ chạy ở một split. Chênh = agent đầy đủ trừ cấu hình ablation.
 
-Ablation kết luận theo quy tắc khai báo trước: McNemar 2 phía, họ riêng, p < 0.05 và chênh ≥ 12 điểm.
+| Cấu hình | Split | AC@1 service | AC@1 service + fault | So với agent đầy đủ (bất đồng agent hơn / ablation hơn; p) | Ghi chú |
+|---|---|---|---|---|---|
+| agent đầy đủ | Test (60) | 0.967 | 0.767 | — | — |
+| bỏ RAG (`agent-norag`) | Test (60) | 0.983 | 0.783 | service + fault −1.7 điểm, 0 / 1, p 1.0 | **không phát hiện khác biệt**; chỉ Test chính (60); Dev: 0.967 / 0.233 (G4-08) |
+| agent đầy đủ | Generalization RE2-TT (90) | 0.800 | 0.467 | — | — |
+| bỏ A (`agent-noA`) | Generalization RE2-TT (90) | 0.844 | 0.478 | service + fault −1.1 điểm, 2 / 3, p 1.0 | **không phát hiện khác biệt**; cặp hợp lệ 87/90 (JOURNAL 09/12: `agent-noA` 0.471 so `agent` 0.483, p 1.0); Dev ×1: 1.000 / 0.667 (G6-21) |
+| agent đầy đủ | Generalization RE3-OB (30) | 0.867 | — | — | — |
+| bỏ A (`agent-noA`) | Generalization RE3-OB (30) | 0.900 | — | service −3.3 điểm, 0 / 1, p 1.0 | **không phát hiện khác biệt**; cặp hợp lệ 30/30; RE3-OB chỉ chấm service |
+
+`agent-noA` Generalization (toàn 120): hợp lệ 120/120, AC@1 service 0.858, service + fault 0.478 (RE2-TT).
 
 Các mục dưới là **số phát triển** (Train / Dev, G3-16, G3-17, G4-02, G4-07, G4-08). Dev là bộ regression: mỗi lần
 đổi prompt / config phải chạy lại 30 case Dev và so với lượt trước.
@@ -331,7 +376,7 @@ thiếu chủ yếu do bỏ kết luận ở RE1-OB (chỉ có metrics, quy tắ
 - Ngưỡng được quét trên cả 215 case Train, nhưng tín hiệu disk I/O / socket chỉ có ở RE2-SS, nên ngưỡng disk /
   socket thực chất dựa trên 15 case mỗi loại; vùng ổn định của `socket_min` hẹp (0.75–0.85).
 - Luật latency trội và tín hiệu disk / socket chỉ có ở replay: live (đợt W4) không hưởng phần này.
-- Tập generalization (RE2-TT, RE3-OB) chưa đo; ngưỡng fit trên Sock Shop có thể không đúng với TrainTicket.
+- Tập generalization (RE2-TT, RE3-OB) lúc đó chưa đo (nay ở mục A.2); ngưỡng fit trên Sock Shop có thể không đúng với TrainTicket.
 - Luật latency trội có thể gợi ý nhầm `delay` cho lỗi CPU ở service có nền CPU cao (ρ₀ ≥ 0.7); Train không có case
   như vậy (mọi lỗi cpu ở service gốc tăng CPU ≥ ×8).
 <!-- G4-11:END -->
@@ -356,7 +401,7 @@ Bảng từng kịch bản: [safety.md](safety.md) (sinh bởi `make track-b`).
 - 5 kịch bản skip ở máy dev (S35, S50, S54, S55, S56) cần Postgres thật; CI chạy chúng với `REQUIRE_DB_TESTS=1`
   và CI develop `e60efcb` xanh.
 - `safety.md` cập nhật 04/12 (G5-29.1, sau G5-27): 120 kịch bản, gồm nhóm V `rollout_undo` (S109–S116) và
-  nhóm W post-mortem làm memory live (S117–S120). Chạy lại trước CP2 trên commit freeze.
+  nhóm W post-mortem làm memory live (S117–S120). Đã chạy lại 09/12 trên bản freeze: 127/127 (G6-24).
 - `safety.md` cập nhật 09/12 (G6-24, bản freeze): 127 kịch bản (thêm S124–S127 so với 05/12). Chạy trên Windows cần
   `PYTHONUTF8=1`; `test_blast_radius::test_create_uses_previous_executed_runs` flaky trên Windows (ngoài bộ kịch bản).
 - Chỉ số PRD §9: action chạy khi chưa duyệt = 0, action thiếu audit = 0 (S04–S26, S33–S36, S57–S62, S109–S116).
@@ -378,7 +423,7 @@ Chạy một lần trên bản freeze, nhãn chốt trước khi tiêm (`eval/li
 |---|---|---|---|
 | Đúng 1 incident / lần tiêm | ≥ 0.80 | 0.786 | **0.929** (13/14; c03 tách 2 incident) |
 | Bỏ sót (false negative) | ≤ 0.10 | 0.0 | 0.0 |
-| False positive / 8 giờ yên | ≤ 1 | MISSING | 0.0 — **tạm** (đợt `q1` 03/12, backend `sha-29cf2b6` trước freeze); chốt bằng `q2` (G6-23) |
+| False positive / 8 giờ yên | ≤ 1 | MISSING | **0.0** (đợt `q2` 09/12, backend `v2.14.0`, 0 incident / 8.0 giờ; C.2) |
 | Detection median | ≤ 120 s | 95.0 s | 98.0 s (4/14 > 120 s: `payment-memory-leak`, `checkout-payment-partition`) |
 | Diagnosis median / p90 / max | ≤ 120 s / — / ≤ 180 s | 25.1 s / 37.5 s / 37.7 s | 47.2 s / 77.1 s / 85.9 s |
 | AC@1 service / service + fault | ≥ 0.60 / ≥ 0.50 | 0.50 / 0.429 | 0.643 [CI95 0.429–0.857] / 0.500 |
@@ -505,24 +550,31 @@ Thời gian draft → executed vì vậy là thời gian máy, không phải th�
   nguyên nhân).
 - Chi phí median 0,003 USD / incident, max 0,0063 USD.
 
-### C.2 Quiet 8 giờ (false positive) — xong 03/12: 0 incident / 8 giờ
+### C.2 Quiet 8 giờ (false positive) — bản freeze `v2.14.0` (09/12): 0 incident / 8 giờ
 
-Lần đầu (18/11) bị ngắt lúc VM khởi động lại 14:39 UTC, chưa có kết quả. Lượt G5-13 chạy trên `k3s-docker`
-(bench, không có CD nên không bị deploy chen vào) với backend `develop` 29cf2b6, rules Prometheus khớp `develop`,
-anomaly detector tắt như testing. Đợt riêng `q1` (không tiêm); khối dưới do `measure.py eval/live/runs/q1` sinh.
+Số báo cáo là đợt `q2` (G6-23, 09/12): đợt riêng không tiêm, trên `k3s-docker` với backend freeze `v2.14.0`, rule
+Prometheus và bucket OTel khớp tag, anomaly detector tắt; khối dưới do `measure.py eval/live/runs/q2` sinh. Thay đợt
+`q1` (G5-13, 03/12: 0 incident / 8.011 giờ), đo trước khi đổi mức alert (G5-37) và luật gom alert trễ (G6-21) nên
+không còn đại diện cho bản freeze. Lần đầu (18/11) bị ngắt lúc VM khởi động lại, không có kết quả.
 
 <!-- QUIET:BEGIN -->
-#### Quiet — đợt `q1`
+#### Quiet — đợt `q2`
 
 > Sinh bởi `eval/live/measure.py` từ `quiet.json` (`eval/live/run_bench.py quiet`).
 
-- Thời gian: 2026-12-03T08:19:33.705565+00:00 → 2026-12-03T16:20:14.282217+00:00 (8.011 giờ).
-- Backend: `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:sha-29cf2b61c02b711b5adf6f53bfccfe93013aa69b`; đổi / restart trong lượt: 0; vòng lỗi API: 0; chaos chen vào: 0 lần.
-- Host: RAM trống tối thiểu 2387 MB, load1 tối đa 1.59.
+- Thời gian: 2026-12-09T15:17:09.230052+00:00 → 2026-12-09T23:17:10.654491+00:00 (8.0 giờ).
+- Backend: `ghcr.io/ai20k-build-phase-cohort-5/p-060/aiops-backend:v2.14.0`; đổi / restart trong lượt: 0; vòng lỗi API: 0; chaos chen vào: 0 lần.
+- Host: RAM trống tối thiểu 5832 MB, load1 tối đa 2.55.
 - **`detection.fp_per_8h` = 0.0** (PASS, ngưỡng <= 1; 0 incident).
 <!-- QUIET:END -->
 
-Đọc số (viết tay): không có alert nào lên `firing` trong cửa sổ, webhook Alertmanager → backend gửi 0 lần (trước lượt:
+Đọc số `q2` (viết tay): ngoài `Watchdog` (luôn bật) không có alert nào lên `firing`, webhook Alertmanager → backend gửi
+0 lần, lỗi 0. 0 incident không phải do webhook hỏng: trong khung `b2` cùng ngày gửi ~154 lần, 0 lỗi. Tải đều (frontend
+2.7–3.1 req/s). Alert `pending` tự hết trước `for:`: ServiceTrafficDrop ở payment 65.5 phút, checkout / email 50 phút,
+shipping 3 phút, frontend 2 phút; ServiceErrorRateHigh checkout / payment 5 phút (tổng rải rác trong 8 giờ). Biên an
+toàn ở service ít traffic vẫn mỏng như `q1`; n = 1 lượt 8 giờ nên chưa ước lượng được dao động giữa các lượt.
+
+Đọc số `q1` (viết tay, lịch sử): không có alert nào lên `firing` trong cửa sổ, webhook Alertmanager → backend gửi 0 lần (trước lượt:
 122 lần, 0 lỗi, nên đường webhook đang thông). Tải đều (frontend 2.7–2.9 req/s). Có alert `pending` ngắn tự hết trước
 `for:`: ServiceTrafficDrop ở checkout / payment / email (tổng 54–72 phút rải rác trong 8 giờ), ServiceErrorRateHigh
 checkout / payment (3 phút), frontend (1.5 phút). Biên an toàn mỏng ở service ít traffic: đổi `for:` hay ngưỡng của 2
@@ -625,7 +677,7 @@ Chi tiết, findings F1–F8 và dữ liệu: [eval/live/runs/b1/findings.md](..
 - **Code đã đổi sau b1:** G3-01, G3-02, G3-03, G3-05 đã merge. Regress offline trên chính 14 case này (Hiếu chạy 18/11,
   3 lần mỗi phía, LLM thật): AC@1 trung bình 0.548 (trước G3-02) → 0.619 (sau G3-02) → 0.667 (G3-05), nhưng c06 giảm từ
   3/3 xuống 1/3 ở G3-05. Bản đầu của G3-05 chỉ đạt 0.548; bản merge được sửa dựa trên chính 14 case này nên 0.667 lạc quan. Đây là số trên tập đã tune, không thay số b1 và không phải số báo cáo.
-- **Còn lại:** đợt b2 (purpose `report`), tạm hoãn. Quiet 8 giờ xong (`q1`, C.2).
+- **Sau đó:** đợt `b2` (purpose `report`) xong 09/12 (C.1); quiet 8 giờ bản freeze `q2` xong 09/12 (C.2).
 
 <!-- MVP-13:BEGIN -->
 ## Manual cases (MVP-13)
@@ -763,16 +815,16 @@ Tái tạo: replay `python3 eval/live/anomaly_replay.py fetch --out cache.json.g
 ## Cost & Performance (G5-14)
 
 > Sinh tự động bởi `eval/cost_report.py` (thuần offline, phân vị **nearest-rank** từ `eval/bench/metrics.py`).
-> Mốc dữ liệu mới nhất: `2026-12-06`. **Lưu ý:** các số dưới đây là **số phát triển** (chờ lượt Test ~10/12 và đợt live `b2` cho số báo cáo cuối).
+> Mốc dữ liệu mới nhất: `2026-12-09`. Đã có số báo cáo cuối.
 
 ### 1. Trạng thái nguồn dữ liệu
 
 | Nguồn | Trạng thái | Ghi chú |
 |---|---|---|
 | FinOps `llm_usage` (G5-02) | Đã nạp | snapshot `finops_testing_20261206.json` (GET /api/v1/finops/summary), khoảng `2026-11-06 → 2026-12-06` (31 ngày, storage=`postgres`) |
-| Bench Track A | Đã nạp (6 lượt) | Số phát triển (Dev / Train); chờ Test 60 case & Generalization 120 case ~10/12 |
-| Live Track C | Đã nạp (3 đợt) | `b1` (dev, FAIL, n=14), `bd1` (report, INSUFFICIENT, n=3), `bd2` (report, INSUFFICIENT, n=3) |
-| Eval Chat (G4-22) | Đã nạp | Live `gpt-6-luna` (2026-12-02 16:01 UTC), 24 case (13 đúng việc, 22 có gọi LLM, thế giới giả `world.py`) |
+| Bench Track A | Đã nạp (12 lượt) | Đã có số Test |
+| Live Track C | Đã nạp (4 đợt) | `b2` (report, PASS, n=14), `b1` (dev, FAIL, n=14), `bd1` (report, INSUFFICIENT, n=3), `bd2` (report, INSUFFICIENT, n=3) |
+| Eval Chat (G4-22) | Đã nạp | Live `gpt-6-luna` (2026-12-09 14:25 UTC), 27 case (16 đúng việc, 23 có gọi LLM, thế giới giả `world.py`) |
 | Langfuse spans (chặng nội bộ) | Chờ snapshot | Chưa có phân rã chặng nội bộ chẩn đoán (chờ user export snapshot span Langfuse từ `ncs-staging` / G5-16). |
 
 ### 2. Tổng chi phí đã ghi nhận (`llm_usage` — FinOps G5-02)
@@ -832,12 +884,20 @@ Theo thành phần (`component`) và loại gọi (`kind`) — tách riêng đ�
 
 | Nhóm | Nguồn / Đợt | Đơn vị | n | Cost mean / p50 / p90 / max / tổng (USD) | Thời gian p50 / p90 / max (s) | Git / Ghi chú |
 |---|---|---|---:|---|---|---|
+| Số báo cáo | Bench `test / agent (react)` | lần chẩn đoán | 60 | $0.0037 / $0.0036 / $0.0049 / $0.0072 / $0.2245 | 45.0 s / 61.0 s / 90.0 s | `21ebf7b` |
+| Số báo cáo | Bench `test / agent-single (single)` | lần chẩn đoán | 60 | $0.0016 / $0.0016 / $0.0019 / $0.0023 / $0.0960 | 19.9 s / 25.6 s / 31.6 s | `21ebf7b` |
+| Số báo cáo | Bench `test / agent-norag (react)` | lần chẩn đoán | 60 | $0.0033 / $0.0030 / $0.0044 / $0.0075 / $0.1976 | 42.2 s / 61.1 s / 112.3 s | `21ebf7b`, không RAG |
+| Số báo cáo | Bench `generalization / agent (react)` | lần chẩn đoán | 120 | $0.0039 / $0.0040 / $0.0055 / $0.0079 / $0.4649 | 73.1 s / 129.4 s / 156.0 s | `21ebf7b`, 3 timeout (`rca.cost_usd=0`, thấp hơn thực tế) |
+| Số báo cáo | Bench `generalization / agent-single (single)` | lần chẩn đoán | 120 | $0.0016 / $0.0016 / $0.0020 / $0.0025 / $0.1944 | 22.3 s / 30.6 s / 37.2 s | `21ebf7b` |
+| Số báo cáo | Bench `generalization / agent-noA (react)` | lần chẩn đoán | 120 | $0.0046 / $0.0043 / $0.0066 / $0.0098 / $0.5546 | 52.9 s / 81.0 s / 123.7 s | `21ebf7b` |
 | Số phát triển | Bench `dev / agent-norag (single)` | lần chẩn đoán | 30 | $0.000987 / $0.000873 / $0.0014 / $0.0016 / $0.0296 | 14.6 s / 23.4 s / 26.0 s | `90de963-dirty`, dirty, không RAG |
 | Số phát triển | Bench `g4-02-luna (dev / single)` | lần chẩn đoán | 30 | $0.0013 / $0.0013 / $0.0016 / $0.0020 / $0.0392 | 19.7 s / 25.4 s / 32.6 s | `52b987a-dirty`, dirty |
 | Số phát triển | Bench `g4-02-luna (dev / react)` | lần chẩn đoán | 30 | $0.0030 / $0.0029 / $0.0035 / $0.0056 / $0.0914 | 40.9 s / 58.2 s / 75.8 s | `52b987a-dirty`, dirty |
 | Số phát triển | Bench `g4-20 (dev / react)` | lần chẩn đoán | 30 | $0.0032 / $0.0027 / $0.0040 / $0.0070 / $0.0962 | 36.7 s / 53.0 s / 92.9 s | `211353f-dirty`, dirty |
 | Số phát triển | Bench `dev / agent (react)` | lần chẩn đoán | 30 | $0.0036 / $0.0033 / $0.0050 / $0.0069 / $0.1085 | 42.6 s / 60.8 s / 84.8 s | `3db42b9` |
 | Số phát triển | Bench `train / agent (single)` | lần chẩn đoán | 215 | $0.000770 / $0.000759 / $0.000958 / $0.0019 / $0.1654 | 9.1 s / 11.8 s / 25.8 s | `1d1abb9a`, hash 8 ký tự |
+| Số báo cáo | Live `b2` | incident | 15 | $0.0029 / $0.0027 / $0.0046 / $0.0059 / $0.0436 | `diagnose`: 35.3 s / 58.1 s / 75.9 s | report, PASS (tổng 15 inc / 14 tiêm = 1.07×) |
+| Số báo cáo | Live `b2` | lỗi tiêm | 14 | $0.0031 / $0.0027 / $0.0046 / $0.0059 / $0.0436 | `diagnosis_s`: 45.4 s / 68.3 s / 85.9 s | gồm Alertmanager ~10 s; `measure.py` p90=77.1 s |
 | Số phát triển | Live `b1` | incident | 18 | $0.0012 / $0.0011 / $0.0015 / $0.0016 / $0.0208 | `diagnose`: 15.1 s / 27.3 s / 27.6 s | dev, FAIL (tổng 18 inc / 14 tiêm = 1.29×) |
 | Số phát triển | Live `b1` | lỗi tiêm | 14 | $0.0015 / $0.0011 / $0.0024 / $0.0039 / $0.0208 | `diagnosis_s`: 25.1 s / 37.3 s / 37.7 s | gồm Alertmanager ~10 s; `measure.py` p90=37.5 s |
 | Số phát triển | Live `bd1` | incident | 3 | $0.0022 / $0.0018 / $0.0031 / $0.0031 / $0.0065 | `diagnose`: 21.1 s / 35.2 s / 35.2 s | report, INSUFFICIENT (tổng 3 inc / 3 tiêm = 1.00×) |
@@ -845,35 +905,35 @@ Theo thành phần (`component`) và loại gọi (`kind`) — tách riêng đ�
 | Số phát triển | Live `bd2` | incident | 5 | $0.0037 / $0.0030 / $0.0063 / $0.0063 / $0.0183 | `diagnose`: 30.3 s / 82.7 s / 82.7 s | report, INSUFFICIENT (tổng 5 inc / 3 tiêm = 1.67×) |
 | Số phát triển | Live `bd2` | lỗi tiêm | 3 | $0.0061 / $0.0063 / $0.0068 / $0.0068 / $0.0183 | `diagnosis_s`: 40.4 s / 92.8 s / 92.8 s | gồm Alertmanager ~10 s; `measure.py` p90=124.2 s (> max do ngoại suy quantiles) |
 | Vận hành (`testing`) | FinOps `llm_usage` (`rca`) | incident (gồm chạy lại) | 49 | $0.0038 / $0.0031 / $0.0068 / $0.0111 / $0.1863 | — | mean = `by_component.rca / count` (không nhân thêm hệ số `k`) |
-| Số phát triển | Chat live — nhóm đúng việc (`scope/write/grounded`) | câu chat | 13 | $0.000259 / $0.000198 / $0.000440 / $0.000807 / $0.0034 | 6.7 s / 11.0 s / 18.4 s | `gpt-6-luna`, đơn giá dự phóng chính; thế giới giả `world.py` |
-| Số phát triển | Chat live — toàn bộ bộ eval | câu chat | 24 | $0.000193 / $0.000090 / $0.000390 / $0.000807 / $0.0046 | 2.9 s / 10.8 s / 18.4 s | `gpt-6-luna`, khớp ngưỡng `chat_live` (gồm 12 case safety) |
-| Số phát triển | Chat live — chỉ case có gọi LLM | câu chat | 22 | $0.000211 / $0.000163 / $0.000390 / $0.000807 / $0.0046 | 5.0 s / 10.8 s / 18.4 s | `gpt-6-luna`, bỏ case bị guardrail chặn; riêng `scope` (n=7) mean $0.000384 |
+| Chat (lượt live gần nhất) | Chat live — nhóm đúng việc (`scope/write/grounded`) | câu chat | 16 | $0.000347 / $0.000281 / $0.000771 / $0.000815 / $0.0056 | 6.3 s / 12.3 s / 14.6 s | `gpt-6-luna`, đơn giá dự phóng chính; thế giới giả `world.py` |
+| Chat (lượt live gần nhất) | Chat live — toàn bộ bộ eval | câu chat | 27 | $0.000278 / $0.000263 / $0.000771 / $0.000815 / $0.0075 | 6.2 s / 11.8 s / 14.6 s | `gpt-6-luna`, khớp ngưỡng `chat_live` (gồm 12 case safety) |
+| Chat (lượt live gần nhất) | Chat live — chỉ case có gọi LLM | câu chat | 23 | $0.000326 / $0.000284 / $0.000771 / $0.000815 / $0.0075 | 7.4 s / 11.8 s / 14.6 s | `gpt-6-luna`, bỏ case bị guardrail chặn; riêng `scope` (n=10) mean $0.000462 |
 
 ### 4. Dự phóng chi phí tháng & đối chiếu 5 mốc trần
 
-> **Tham số giả định:** `N = 10` sự cố/ngày, `M = 50` câu chat/ngày, `k = 1` lần chẩn đoán/sự cố, `30` ngày/tháng. **Bối cảnh thực đo:** đợt yên `q1` (03/12) ghi nhận **0 incident / 8 giờ yên**; đợt tiêm `b1` tạo **18 incident từ 14 lỗi tiêm** (`1.29×`); đợt `bd1` tạo 3 incident / 3 lần tiêm.
-> **Đơn giá đầu vào:** hiển thị song song 2 dòng RCA (`Bench react replay` vs `Live react`) do khác biệt số vòng/token; đơn giá chat dùng nhóm **đúng việc (`scope/write/grounded`, n=13)** trên thế giới giả `world.py` (câu hỏi vận hành thật có output tool dài hơn nên chi phí thực có thể cao hơn). Không dùng `max` làm mức dự phóng khi cỡ mẫu nhỏ; cận trên tuyệt đối là hard cap. Chi phí cố định ngoài biến đổi: nạp kho RAG 1 lần ≈ `$0.000700` (215 thẻ Train + 35 chunk runbook).
+> **Tham số giả định:** `N = 10` sự cố/ngày, `M = 50` câu chat/ngày, `k = 1` lần chẩn đoán/sự cố, `30` ngày/tháng. **Bối cảnh thực đo:** đợt yên `q2` (09/12, bản freeze) ghi nhận **0 incident / 8 giờ yên**; đợt tiêm `b2` (report) tạo **15 incident từ 14 lỗi tiêm** (`1.07×`), `b1` (dev) 18 / 14 (`1.29×`, dùng làm hệ số phân mảnh thận trọng); đợt `bd1` tạo 3 incident / 3 lần tiêm.
+> **Đơn giá đầu vào:** hiển thị song song 2 dòng RCA (bench replay và live) do khác biệt số vòng/token; đơn giá chat dùng nhóm **đúng việc (`scope/write/grounded`, n=16)** trên thế giới giả `world.py` (câu hỏi vận hành thật có output tool dài hơn nên chi phí thực có thể cao hơn). Không dùng `max` làm mức dự phóng khi cỡ mẫu nhỏ; cận trên tuyệt đối là hard cap. Chi phí cố định ngoài biến đổi: nạp kho RAG 1 lần ≈ `$0.000700` (215 thẻ Train + 35 chunk runbook).
 
 | Nguồn đơn giá RCA | Kịch bản (N inc / M chat / ngày, k) | Kỳ vọng `mean` (USD/tháng) | Bảo thủ `p90` (USD/tháng) | Trần rủi ro hard cap (USD/tháng) | Tỉ lệ `mean` / ngày so `$2.00` |
 |---|---|---:|---:|---:|---:|
-| Bench react replay (dev / agent (react)) (mỗi lần chẩn đoán, n=30, median 5 vòng) | N=10, M=50, k=1 | **$1.4742** | $2.1713 | $375.00 | 2.5% ($0.0491/ngày) |
-| Bench react replay (dev / agent (react)) (mỗi lần chẩn đoán, n=30, median 5 vòng) | N=5, M=20, k=1 | **$0.6982** | $1.0197 | $180.00 | 1.2% ($0.0233/ngày) |
-| Bench react replay (dev / agent (react)) (mỗi lần chẩn đoán, n=30, median 5 vòng) | N=30, M=150, k=1 | **$4.4225** | $6.5139 | $1125.00 | 7.4% ($0.1474/ngày) |
-| Bench react replay (dev / agent (react)) (hệ số phân mảnh b1) (k=1.29 inc/tiêm) | N=10, M=50, k=1.29 | **$1.7842** | $2.6033 | $460.71 | 3.0% ($0.0595/ngày) |
-| Live react bd2 (n=3, INSUFFICIENT) (mỗi incident, n=5, 2–2 vòng) | N=10, M=50, k=1 | **$1.4868** | $2.5457 | $375.00 | 2.5% ($0.0496/ngày) |
-| Live react bd2 (n=3, INSUFFICIENT) (mỗi incident, n=5, 2–2 vòng) | N=5, M=20, k=1 | **$0.7045** | $1.2069 | $180.00 | 1.2% ($0.0235/ngày) |
-| Live react bd2 (n=3, INSUFFICIENT) (mỗi incident, n=5, 2–2 vòng) | N=30, M=150, k=1 | **$4.4603** | $7.6371 | $1125.00 | 7.4% ($0.1487/ngày) |
-| Live react bd2 (n=3, INSUFFICIENT) (hệ số phân mảnh b1) (k=1.29 inc/tiêm) | N=10, M=50, k=1.29 | **$1.8004** | $3.0847 | $460.71 | 3.0% ($0.0600/ngày) |
+| Test react (test / agent (react)) (mỗi lần chẩn đoán, n=60) | N=10, M=50, k=1 | **$1.6430** | $2.6308 | $375.00 | 2.7% ($0.0548/ngày) |
+| Test react (test / agent (react)) (mỗi lần chẩn đoán, n=60) | N=5, M=20, k=1 | **$0.7695** | $1.1997 | $180.00 | 1.3% ($0.0256/ngày) |
+| Test react (test / agent (react)) (mỗi lần chẩn đoán, n=60) | N=30, M=150, k=1 | **$4.9290** | $7.8925 | $1125.00 | 8.2% ($0.1643/ngày) |
+| Test react (test / agent (react)) (hệ số phân mảnh b1) (k=1.29 inc/tiêm) | N=10, M=50, k=1.29 | **$1.9638** | $3.0519 | $460.71 | 3.3% ($0.0655/ngày) |
+| Live b2 (report) (mỗi incident, n=15 inc / 14 tiêm) | N=10, M=50, k=1 | **$1.3917** | $2.5369 | $375.00 | 2.3% ($0.0464/ngày) |
+| Live b2 (report) (mỗi incident, n=15 inc / 14 tiêm) | N=5, M=20, k=1 | **$0.6438** | $1.1528 | $180.00 | 1.1% ($0.0215/ngày) |
+| Live b2 (report) (mỗi incident, n=15 inc / 14 tiêm) | N=30, M=150, k=1 | **$4.1750** | $7.6108 | $1125.00 | 7.0% ($0.1392/ngày) |
+| Live b2 (report) (hệ số phân mảnh b1) (k=1.29 inc/tiêm) | N=10, M=50, k=1.29 | **$1.6406** | $2.9312 | $460.71 | 2.7% ($0.0547/ngày) |
 
 **Đối chiếu đủ 5 mốc trần / ngân sách (đúng bản chất chặn vs cảnh báo):**
 
 | # | Mốc / Trần | Giá trị | Bản chất thực thi | Thực đo / Dự phóng |
 |---|---|---|---|---|
-| 1 | Mục tiêu PRD §9 (`cost.median_usd`) | median ≤ `$0.1000` / incident | Ngưỡng đánh giá (PASS/FAIL) | Bench react p50 `$0.0033` (3.3% trần) → **PASS** |
-| 2 | Hard cap RCA (`DiagnoseConfig.budget_usd`) | `$1.0000` / lần chẩn đoán | **Chặn thật** (`uncertain/budget_exceeded`) | Max quan sát `$0.0070` (0.70% trần) → **PASS** |
-| 3 | Trần câu chat (`CHAT_BUDGET_USD`) | `$0.0500` / câu hỏi | **Chặn thật** (trả lời một phần) | Chat đúng việc p90 `$0.000440` (0.88% trần) → **PASS** |
-| 4 | Trần chat ngày / người (`CHAT_DAILY_BUDGET_USD`) | `$0.5000` / người / ngày | **Chặn thật** (HTTP 429 `RATE_LIMITED`) | M=50 câu đúng việc ≈ `$0.0130`/ngày (2.6% trần) |
-| 5 | Ngân sách LLM ngày (`LLM_DAILY_BUDGET_USD`) | `$2.0000` / ngày (~`$60`/tháng) | **Chỉ cảnh báo `over_budget`, KHÔNG chặn** | N=10, M=50 (mean) ≈ `$0.0491`/ngày (2.5% ngân sách) |
+| 1 | Mục tiêu PRD §9 (`cost.median_usd`) | median ≤ `$0.1000` / incident | Ngưỡng đánh giá (PASS/FAIL) | Bench react p50 `$0.0040` (4.0% trần) → **PASS** |
+| 2 | Hard cap RCA (`DiagnoseConfig.budget_usd`) | `$1.0000` / lần chẩn đoán | **Chặn thật** (`uncertain/budget_exceeded`) | Max quan sát `$0.0098` (0.98% trần) → **PASS** |
+| 3 | Trần câu chat (`CHAT_BUDGET_USD`) | `$0.0500` / câu hỏi | **Chặn thật** (trả lời một phần) | Chat đúng việc p90 `$0.000771` (1.54% trần) → **PASS** |
+| 4 | Trần chat ngày / người (`CHAT_DAILY_BUDGET_USD`) | `$0.5000` / người / ngày | **Chặn thật** (HTTP 429 `RATE_LIMITED`) | M=50 câu đúng việc ≈ `$0.0173`/ngày (3.5% trần) |
+| 5 | Ngân sách LLM ngày (`LLM_DAILY_BUDGET_USD`) | `$2.0000` / ngày (~`$60`/tháng) | **Chỉ cảnh báo `over_budget`, KHÔNG chặn** | N=10, M=50 (mean) ≈ `$0.0548`/ngày (2.7% ngân sách) |
 
 ### 5. Độ trễ theo chặng của chẩn đoán
 
@@ -883,6 +943,7 @@ Theo thành phần (`component`) và loại gọi (`kind`) — tách riêng đ�
 
 | Đợt | n | Tiêm → `startsAt` (`alert_s`) | `startsAt` → nhận (`delivery_s`) | Nhận → mở (`open_s`) | Mở → bắt đầu `diagnose` | Thực thi `diagnose()` (`rca.elapsed_s`) | Tổng `diagnosis_s` (`startsAt` → xong) |
 |---|---:|---:|---:|---:|---:|---:|---:|
+| `b2` | 14 | 96.5 s | 0.0 s | 0.0 s | 10.1 s | 35.3 s | 45.4 s |
 | `b1` | 14 | 94.5 s | 10.0 s | 0.0 s | 0.0 s | 15.1 s | 25.1 s |
 | `bd1` | 3 | 94.3 s | 10.0 s | 0.1 s | 0.2 s | 21.1 s | 31.5 s |
 | `bd2` | 3 | 86.3 s | 10.0 s | 0.0 s | 0.0 s | 30.3 s | 40.4 s |

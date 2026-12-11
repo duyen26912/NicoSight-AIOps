@@ -112,7 +112,7 @@ export function KindBadge({ kind }: { kind: SplitKind }) {
       )}
       title={
         kind === "report"
-          ? "Test / Generalization: chạy một lần sau khi freeze agent, dùng làm số cuối"
+          ? "Test / Generalization / đợt live b2 / Track B: đo trên bản freeze, dùng làm số cuối"
           : "Train / Dev / đợt live b1: dùng để chỉnh agent, chưa phải số cuối"
       }
     >

@@ -32,7 +32,7 @@ import { IncidentTrendChart, TrendLegend } from "./incident-chart";
 import { AiQualityCard } from "./insights";
 import { computeKpis, computeTotalTrend, type TotalRange } from "./kpi";
 import { KpiSection } from "./kpi-row";
-import { reviewQueue } from "./metrics";
+import { computeAiQuality, reviewQueue } from "./metrics";
 // TẠM ẨN: import { ActivityCard, ProposalApprovalsCard, TopServicesCard } from "./panels";
 import { ActivityCard, PostMortemReviewCard, TopServicesCard } from "./panels";
 // TẠM ẨN: import { useIncidentDetails } from "./use-incident-details";
@@ -78,6 +78,8 @@ export function Dashboard() {
   const totalRange: TotalRange = range;
   const total = useMemo(() => (data ? computeTotalTrend(data, stats!.ref, totalRange) : null), [data, stats, totalRange]);
   const kpis = useMemo(() => (data ? computeKpis(data, stats!.ref, RANGE_MS[range]) : null), [data, stats, range]);
+  // G7-04: thẻ Chất lượng AI đếm cùng tập incident với thẻ Tổng (cùng mốc bắt đầu kỳ theo ngày lịch).
+  const ai = useMemo(() => (data && stats && total ? computeAiQuality(data, stats.ref, stats.ref - total.from) : null), [data, stats, total]);
   const rangeLabel = RANGE_LABEL[range];
   const loading = !data && !error;
   const showAllTime = range === "all" ? undefined : () => setRange("all");
@@ -154,7 +156,7 @@ export function Dashboard() {
       {stats ? (
         <>
           <div className="grid gap-4 xl:grid-cols-[minmax(0,35fr)_minmax(0,65fr)]">
-            <AiQualityCard ai={stats.ai} rangePhrase={phrase} />
+            <AiQualityCard ai={ai ?? stats.ai} rangePhrase={phrase} />
 
             <Card className="gap-3">
               <CardHeader>

@@ -50,6 +50,8 @@ describe("computeAiQuality", () => {
     );
     expect(q.mix).toEqual({ high: 1, medium: 1, uncertain: 2 });
     expect(q.uncertainRate).toBe(0.5);
+    // G7-04: thẻ ghi "4 / 5 incident … đã có kết luận" (incident chưa có kết luận vẫn tính vào mẫu số).
+    expect([q.diagnosed, q.opened]).toEqual([4, 5]);
     expect(computeAiQuality([], REF, 24 * H).uncertainRate).toBeNull();
   });
 });

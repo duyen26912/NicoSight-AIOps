@@ -129,6 +129,21 @@
 | Log paymentservice trong recording b1 có số thẻ / CVV | Che 3.224 chỗ trước khi commit | Replay `--mock` vẫn khớp 19/19 |
 
 ### Quyết định
+- **10/12 — G6-23, quiet 8 giờ đợt `q2` trên bản freeze `v2.14.0`: FP / 8 giờ = 0.0 (PASS ≤ 1):**
+  - **Vì sao chạy lại:** `q1` (03/12, `sha-29cf2b6`) đo trước G5-37 (đổi mức alert) và G6-21 (gom alert trễ). Quy tắc
+    chốt trong kế hoạch trước khi chạy: một lượt duy nhất, có FP thì giữ; lượt bị ngắt / có chaos / backend đổi không
+    dùng. Chạy sớm một đêm so với ticket (09→10 thay 10→11/12) vì 8 giờ đêm 10→11 không kịp hạn 04:00 11/12 (+07).
+  - **Chạy:** k3s-docker, clone `~/doan/bench-v2.14.0` (`21ebf7b`, `eval/live` + `src` + `infra` khớp tag),
+    `KUBECONFIG=~/.kube/config python3 eval/live/run_bench.py quiet --batch q2 --hours 8 --user sre2` (nohup, `setsid`).
+    `quiet_start` 2026-12-09 15:17:09Z → `quiet_done` 23:17:10Z. Backend `v2.14.0`, 0 restart; 0 chaos, 0 vòng lỗi API.
+  - **Trước khi chạy:** 0 incident mở, 0 object Chaos Mesh, boutique 12/12 Running, không bench khác; `kubectl diff` hai
+    file `rules-*.yaml` rỗng so với tag; ConfigMap OTel có bucket 15s / 20s / 60s (G6-16); webhook trong khung `b2` gửi
+    ~154 lần, 0 lỗi.
+  - **Kết quả:** 0 incident, webhook gửi 0 lần, 0 lỗi; chỉ `Watchdog` `firing`. Alert `pending` ngắn ở service ít traffic
+    (chi tiết: report C.2). Sau lượt không có incident nào mở sát mép cuối.
+  - **Chấm:** `python eval/live/measure.py eval/live/runs/q2`, rồi `… runs/b2 --quiet eval/live/runs/q2`: `b2` vẫn PASS
+    15/15, `b2/score.json` không đổi; số FP **tạm** lấy từ `q1` ở mục G6-22 được chốt bằng `q2`. Dữ liệu `q2` không có
+    log / trace / key nên không phải che.
 - **09/12 — G6-28, chuyển tài khoản demo từ menu Tài khoản (PRD v2.43, F7):** Demo Day đổi qua lại sre1 / sre2 /
   lead1 nhiều lần; trước đây phải Đăng xuất → trang login → đăng nhập nhanh, trên production còn qua Turnstile. Thêm
   `POST /auth/switch {username}` và submenu Chuyển tài khoản (hai tài khoản còn lại, bấm là chuyển, không hỏi lại).
@@ -1582,4 +1597,82 @@
 
 ---
 
-<!-- Tiếp tục copy block trên cho Week 3, 4, 5, 6 -->
+## Week 3: 27/11/2026 - 03/12/2026
+
+Viết bổ sung 10/12 từ các mục Quyết định và `CHANGELOG.md`; quyết định chi tiết ở mục Quyết định của Week 2.
+
+### Mục tiêu tuần này
+- [x] Post-mortem (F8): soạn, sửa, lưu trên trang incident (G5-03 → G5-05, `v2.0.0` 02/12).
+- [x] Quiet 8 giờ: đợt `q1` 03/12, 0 incident (G5-13).
+- [x] Chỉnh agent: `react` thành mặc định (G4-02, 27/11, so trên Dev); `fault_hint` chỉnh trên Train, đo một lượt Dev
+  (G4-11, 30/11).
+- [ ] Đợt live `b2`: dời sang W4 để đo trên bản freeze.
+- [ ] Self-consistency (F11): chưa làm.
+
+### Đã hoàn thành
+- **Agent:** `react` làm mặc định sau khi so với `single` trên 30 case Dev (chênh trong nhiễu, p = 0.625); `search_knowledge`
+  (G4-12); `rca.no_action` nói rõ khi không có thao tác an toàn (G5-19).
+- **Trợ lý AI chỉ đọc** (G5-06), stream tiến trình (G5-17), guardrail (G5-11), trần chi phí theo người (G5-15), eval riêng (G4-22).
+- **Vận hành:** sổ chi phí LLM `llm_usage` (G5-02), thông báo Slack (G5-01), Incident Commander (G5-21), trang incident
+  "thông tin ngay" (G5-22), sổ thay đổi và agent dùng làm bằng chứng (G5-26), anomaly detection nền (G4-01, mặc định tắt).
+- **Triển khai:** app profile để chạy ngoài Online Boutique (G4-19, G4-20), công cụ giám sát sau đăng nhập (G4-25),
+  Turnstile trên trang login (G5-25). Phát hành `v1.0.0` → `v2.2.0`.
+
+### Khó khăn & Giải pháp
+| Khó khăn | Giải pháp | Kết quả |
+|----------|-----------|---------|
+| So `react` / `single` lúc đầu không cùng đầu vào (`react` thiếu khối RAG ở lượt 0) | Bỏ lượt thử, sửa cho hai bản nhận cùng đầu vào rồi chạy lại | Số G4-02 dùng được |
+| Quiet đòi `plan.yaml` của `b2` và chỉ ghi kết quả lúc kết thúc, bị ngắt là mất hết | Đợt quiet riêng, ghi `quiet.json` sau mỗi vòng, chạy trên `k3s-docker` (G5-13) | `q1` đủ 8 giờ |
+| Chi phí chat không lưu ở đâu, không đặt được trần theo ngày | Bảng `llm_usage`, ghi ở hai chỗ gọi model thật (G5-02) | Có trần chat theo người (G5-15) |
+
+### Bài học
+- n = 30 và agent tự dao động giữa các lượt: báo "không kém trong nhiễu", không nói "hơn".
+- Lượt đo dài phải ghi kết quả dần và tách khỏi máy có CD.
+
+### Kế hoạch tuần sau
+- [x] Freeze agent, chạy Test / Generalization, `b2`, quiet trên bản freeze (xong ở W4).
+
+---
+
+## Week 4: 04/12/2026 - 10/12/2026
+
+Quyết định chi tiết theo ngày vẫn ghi ở mục Quyết định của Week 2 (mới nhất ở trên).
+
+### Mục tiêu tuần này
+- [x] Freeze agent (hạn ~09/12): tag `v2.14.0` (`21ebf7b`), 08/12 (G6-21).
+- [x] Test chính 60 case + Generalization 120 case, chạy một lần, kèm 4 baseline và ablation (G6-20, 08/12).
+- [x] Đợt live báo cáo `b2` (G6-22, 09/12) và quiet 8 giờ `q2` (G6-23, 09/12) trên bản freeze.
+- [x] Track B và chat live chính thức G5-16 trên bản freeze (G6-24, 09/12).
+- [x] Gom số vào báo cáo CP2 (G6-25).
+
+### Đã hoàn thành
+- **RCA, Test (n = 60):** AC@1 service 0.967, hơn 3 baseline thống kê (p Holm < 0.001), không hơn reference agent 0.983;
+  service + fault 0.767 so reference 0.550 (phép so ngoài khai báo, p Holm 0.019).
+- **Generalization (n = 120, chỉ báo cáo):** output hợp lệ 97.5% (≥ 95%); AC@1 service 0.817, thấp hơn reference agent
+  0.925 (p Holm 0.007, chênh 10.8 điểm, dưới ngưỡng 12 điểm). Không phát hiện tác dụng của RAG (Test) hay gợi ý A (Gen).
+- **Live:** `b2` PASS 15/15 (n = 14); FP 0 / 8 giờ. **Safety:** 127/127, 0 action chưa duyệt, 0 thiếu audit.
+  **Chat:** PASS 7/7 ngưỡng, 26/27 case. **Chi phí:** Test median 0.0036 USD / case, live 0.0027 USD / incident.
+- Sản phẩm: `rollout_undo` qua HITL (G5-27), post-mortem thành memory (G5-29), mức SEV0–SEV3 (G5-37), lịch sử chat lưu
+  lâu dài (G6-12), gom alert trễ (G6-21); phát hành tới `v2.15.0` (09/12, không đổi phần agent và luật alert).
+
+### Khó khăn & Giải pháp
+| Khó khăn | Giải pháp | Kết quả |
+|----------|-----------|---------|
+| Tập giữ kín chỉ chạy một lần, dễ bị nghi chọn số sau khi xem | Khai báo trước giả thuyết, quy tắc xử lý lỗi và lệnh (PR #284, merge trước giờ chạy) | 14/14 bước chạy đúng một lần |
+| G6-20, G6-22, G6-23 cùng cần `k3s-docker`, không được chạy chung | Chạy lần lượt; kiểm incident mở, chaos, rule, webhook trước khi đo | Không lượt nào phải chạy lại |
+| `q1` đo trước khi đổi mức alert, không đại diện bản freeze | Chạy lại `q2` trên `v2.14.0` | 0 incident / 8 giờ |
+| Log trong recording `b2` có số thẻ / CVV giả và `trace_url` | Che trước khi commit, so điểm trước / sau | `score.json` không đổi |
+| `cost_report.py` dự phóng chi phí theo lượt Test mới nhất, trúng cấu hình bỏ RAG | Chọn đúng cấu hình chính `agent`, thêm test (G6-25) | Dự phóng theo cấu hình freeze |
+
+### Bài học
+- Khai báo trước giúp kết luận rõ cả khi kết quả không như mong muốn (không hơn reference agent, không phát hiện tác dụng của RAG).
+- Một số "0 lỗi" chỉ đáng tin khi đã kiểm đường đo: `q2` phải kiểm webhook thông trước khi tin 0 incident.
+- Cỡ mẫu nhỏ (`b2` n = 14, quiet 1 lượt): báo kèm n và CI, không suy rộng.
+
+### Kế hoạch tuần sau
+- [ ] CP2 (~11/12): nộp báo cáo.
+- [ ] Slide, video, demo (G6-26); không chỉnh agent.
+
+---
+
+<!-- Tiếp tục copy block trên cho Week 5, 6 -->

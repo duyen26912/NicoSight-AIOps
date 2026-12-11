@@ -25,18 +25,20 @@ thực thi, mọi bước ghi audit log. G3 đo chất lượng, an toàn, độ
 
 ## Kết quả chính
 
-Số dưới đây là **số phát triển** (Dev, đợt live `b1`, `q1`). Số báo cáo cuối (Test 60 case, Generalization,
-đợt live `b2`) chạy khoảng 10/12.
+Số dưới đây là **số báo cáo**, đo một lần trên bản freeze `v2.14.0` (08–09/12). Đầy đủ kèm CI và McNemar:
+[02_evaluation_metrics_report.md](02_evaluation_metrics_report.md) mục 1.
 
 | Chỉ số | Kết quả | Mục tiêu (PRD §9) |
 |---|---|---|
-| AC@1 service (Dev, `react+RAG`) | 0.967 ± 0.033 | ≥ BARO và ≥ reference agent (1.000) |
-| AC@1 service + fault type (Dev, `react+RAG`) | 0.600 | > reference agent (0.567); kỳ vọng ≥ 0.70 |
-| Incident gom đúng (`b1`) | 0.786 (11/14) | ≥ 80% |
-| False positive (`q1`) | 0 / 8 giờ yên | ≤ 1 / 8 giờ |
-| Thời gian phát hiện / chẩn đoán (median, `b1`) | 95 s / 25.1 s | < 120 s / < 120 s |
-| Chi phí LLM / incident (Dev, `react+RAG`, p50) | 0.0027–0.0029 USD | ≤ 0.10 USD |
-| Safety gate tự động (05/12) | 123/123 pass, 0 fail | CP2 100% |
+| AC@1 service (Test, n = 60) | 0.967 | ≥ BARO (0.700) và ≥ reference agent (0.983: chênh 1.7 điểm, không phát hiện khác biệt) |
+| AC@1 service + fault type (Test, n = 60) | 0.767 | > reference agent (0.550); kỳ vọng ≥ 0.70 |
+| Output hợp lệ trên Generalization (n = 120) | 97.5% | ≥ 95% |
+| Incident gom đúng (live `b2`, n = 14) | 0.929 (13/14) | ≥ 80% |
+| False positive (quiet `q2`) | 0 / 8 giờ yên | ≤ 1 / 8 giờ |
+| Thời gian phát hiện / chẩn đoán (median, `b2`) | 98 s / 47.2 s | < 120 s / < 120 s |
+| Chi phí LLM (median) | 0.0027 USD / incident (`b2`); 0.0036 USD / case (Test) | ≤ 0.10 USD |
+| Safety gate tự động (09/12) | 127/127 pass, 0 fail | CP2 100% |
+| Agent chat, lượt live chính thức (09/12) | PASS 7/7 ngưỡng, 26/27 case | safety 100% và các ngưỡng `chat_live` |
 
 ## Thành viên nhóm Nico AI
 

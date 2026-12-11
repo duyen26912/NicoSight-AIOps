@@ -94,10 +94,10 @@ export function AiQualityCard({ ai, rangePhrase }: { ai: AiQuality; rangePhrase:
       <div className="flex flex-col gap-(--title-gap)">
         <CardHeading
           title="Chất lượng chẩn đoán AI"
-          hint="Mức độ tin cậy của AI khi chẩn đoán incident. Số ở giữa vòng tròn là tỷ lệ AI chưa chắc chắn, tính trên incident được tạo trong kỳ đã có kết luận."
+          hint="Mức độ tin cậy của AI khi chẩn đoán incident. Chỉ tính incident được tạo trong kỳ đã có kết luận; incident đang chẩn đoán chưa có kết luận nên số này có thể nhỏ hơn thẻ Tổng incident. Số ở giữa vòng tròn là tỷ lệ AI chưa chắc chắn."
         />
         <p className="text-sm text-muted-foreground">
-          {ai.diagnosed} incident {rangePhrase}
+          {ai.diagnosed} / {ai.opened} incident {rangePhrase} đã có kết luận
         </p>
       </div>
       {/* Cỡ vòng và khoảng cách co theo bề ngang card (container query) để chú thích không bị cắt chữ. */}

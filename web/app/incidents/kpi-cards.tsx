@@ -1,5 +1,5 @@
 // 5 thẻ thống kê đầu màn danh sách incident (MVP-11 v1_2; G6-10 thêm "Chờ post-mortem" + "Chờ review"; v2.39: "Cần post-mortem";
-// G6-18: số chờ duyệt thành dòng chú thích của "Incident đang mở"). Mọi số tính từ GET /incidents đã tải sẵn
+// G6-18: số chờ duyệt thành dòng chú thích của "Incident đang mở"; G7-04: chú thích có nhãn để không đọc nhầm là số của thẻ). Mọi số tính từ GET /incidents đã tải sẵn
 // (kpi.ts), không gọi thêm API và không có số ước lượng (uptime / SLA / AC@1 không có trong backend nên không hiện).
 // Giao diện dùng StatCard chung, cùng form với Nhật ký audit / Kho tri thức.
 import { CircleCheckIcon, EyeIcon, FileTextIcon, ServerIcon, TriangleAlertIcon } from "lucide-react";
@@ -25,7 +25,7 @@ export function KpiCards({ incidents, loading = incidents === null }: { incident
           valueClassName={STAT_VALUE}
           loading={loading && !k}
           value={k?.open ?? "—"}
-          note={k ? (k.awaiting ? `${k.awaiting} đang chờ duyệt` : "Không có gì chờ duyệt") : undefined}
+          note={k ? `Chờ duyệt: ${k.awaiting}` : undefined}
           hint={`Incident còn đang mở: chưa được xử lý, chưa bị từ chối, hết hạn hay thất bại.${k ? ` Hôm nay có ${k.newToday} incident được tạo, tính cả incident đã đóng.` : ""}`}
         />
         <StatCard
@@ -55,7 +55,7 @@ export function KpiCards({ incidents, loading = incidents === null }: { incident
           valueClassName={STAT_VALUE}
           loading={loading && !k}
           value={k?.postmortemDue ?? "—"}
-          note={k ? (k.changesRequested ? `${k.changesRequested} bị trả lại, cần sửa` : `${k.notRequired} incident không cần viết`) : undefined}
+          note={k ? (k.changesRequested ? `Bị trả lại, cần sửa: ${k.changesRequested}` : `Không cần viết: ${k.notRequired}`) : undefined}
           hint="Post-mortem là bản tổng kết sau sự cố. Số này gồm bản bắt buộc mà SRE chưa lưu và bản bị Team Lead trả lại."
         />
         <StatCard
@@ -65,7 +65,7 @@ export function KpiCards({ incidents, loading = incidents === null }: { incident
           valueClassName={STAT_VALUE}
           loading={loading && !k}
           value={k?.resolvedToday ?? "—"}
-          note={k ? (k.failed ? `${k.failed} thất bại cần xem lại` : "Không có incident thất bại") : undefined}
+          note={k ? `Thất bại (mọi ngày): ${k.failed}` : undefined}
           hint="Incident được xử lý xong trong ngày hôm nay. Dòng bên dưới đếm mọi incident thất bại, không riêng hôm nay."
         />
       </section>
