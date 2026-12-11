@@ -10,10 +10,10 @@
 // - NEXT_PUBLIC_USE_MOCKS=1: không gọi backend, giả lập stream có độ trễ (mockChatStream; "/429", "/error" để thử lỗi).
 // - Lịch sử (cột trái / Sheet trên màn hẹp): danh sách và nội dung lấy từ API chat/sessions.
 import { HistoryIcon, PlusIcon } from "lucide-react";
-import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AskBar } from "@/components/ask-bar";
+import { Robot3D } from "@/components/chat-robot/robot-3d";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -22,7 +22,7 @@ import { USE_MOCKS } from "@/lib/auth";
 
 import { SUGGESTIONS } from "./chat";
 import { deleteConversation as deleteSession, loadConversation, loadConversations, removeLegacyChatStorage, type Conversation } from "./chat-history";
-import { AGENT_ICON, Bubble, LiveBubble } from "./chat-ui";
+import { Bubble, LiveBubble } from "./chat-ui";
 import { FlyingPrompt, flyStartFrom, type FlyStart } from "./fly-prompt";
 import { HistoryPanel } from "./history-panel";
 import { fromStored, newSessionId, useChatSession } from "./use-chat-session";
@@ -163,8 +163,9 @@ export function AgentChat() {
           <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-1 py-5 md:px-2" aria-live="polite">
             {messages.length === 0 ? (
               <div className="mx-auto flex h-full max-w-xl flex-col items-center justify-center gap-5 text-center">
-                <span className="relative size-28" aria-hidden>
-                  <Image src={AGENT_ICON} alt="" fill sizes="112px" priority className="object-contain" />
+                {/* Robot 3D (cùng robot trợ lý nổi): nghiêng theo con trỏ, chớp mắt. */}
+                <span className="flex h-32 w-36" aria-hidden>
+                  <Robot3D distance={5.4} />
                 </span>
                 <div>
                   <h2 className="text-lg font-semibold">Bạn cần agent hỗ trợ gì?</h2>

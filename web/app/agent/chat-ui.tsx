@@ -14,8 +14,9 @@ import { AnswerMeta, PartialNotice, ToolCallList } from "./chat-details";
 import { stageLabel, type StreamState } from "./chat-stream";
 import type { ChatMessage } from "./use-chat-session";
 
-/** Icon agent (robot đeo tai nghe, nền trong suốt): avatar bên trái tin của agent; bản lớn ở màn hình chưa chat. */
-export const AGENT_ICON = "/brand/agent-robot-glow.png";
+/** Icon agent (robot vỏ trắng, mặt kính đen, mắt tím; nền trong suốt): avatar bên trái tin của agent, cùng hình với robot
+ *  trợ lý nổi (components/chat-robot). Trang Trợ lý AI dùng robot 3D ở màn hình chưa chat. */
+export const AGENT_ICON = "/brand/agent-robot-3d.webp";
 
 export function AgentAvatar({ className }: { className?: string }) {
   return (
