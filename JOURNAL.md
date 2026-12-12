@@ -1678,7 +1678,10 @@ Quyết định chi tiết theo ngày vẫn ghi ở mục Quyết định của 
 ## Week 5: 11/12/2026 - 17/12/2026
 
 ### Mục tiêu tuần này
-- [ ] CP2 (11/12), slide, video, Demo Day (~17–18/12); không chỉnh agent.
+- [x] CP2 (11/12): báo cáo đánh giá đủ số chính thức (G6-25), phát hành `v2.16.0` lên production.
+- [x] Slide (pitch deck 15 slide) và video (3:10, 2:28, 8:29) trong `presentation/`.
+- [ ] Demo Day online 14–16/12 (lịch Phoenix), top 10 demo offline; diễn tập theo `presentation/demo_script.md`.
+- [x] Không chỉnh agent (G7-06 chỉ đổi số lần thử lại, xem dưới).
 
 ### Đã hoàn thành
 - **G7-06 (11/12), thay đổi sau agent freeze:** tăng số lần thử lại lời gọi OpenAI từ 1 (chat completion) và 2
@@ -1686,6 +1689,18 @@ Quyết định chi tiết theo ngày vẫn ghi ở mục Quyết định của 
   incident rơi về Không chắc / lỗi lúc demo. Không fallback sang model hay provider khác (model khóa `gpt-6-luna`, giữ
   nguyên tắc lỗi thì báo, giao SRE). Prompt, model, công cụ, logic chẩn đoán và timeout tổng (150 s) không đổi, nên số
   Test / Generalization / live đã báo cáo trên `v2.14.0` vẫn giữ nguyên và không chạy lại.
+- **Giao diện (11/12, `v2.16.0` và sau đó):** tour hướng dẫn cho từng trang, nút la bàn mở lại tour, robot Trợ lý AI
+  nổi ở góc màn hình, trang Tài liệu 10 chương thay mục Trợ giúp. Không đụng backend chẩn đoán.
+- **Hồ sơ nộp bài (12/12, G6-26):** pitch deck đưa vào repo (`presentation/pitch_deck.html` + PDF), kịch bản demo và
+  checklist trước giờ demo, tài liệu kiểm thử gom một chỗ (`docs/testing.md`), sơ đồ kiến trúc vẽ lại theo code hiện
+  tại (trước đó còn mô tả bản MVP: 1 lời gọi LLM, chưa có Postgres / RAG / replay), WORKLOG viết bù 27/11 → 12/12.
+  Chạy lại safety suite trên `develop`: 130/130 kịch bản (thêm S128–S130 sau freeze), vitest web 546/546.
+
+### Khó khăn & Giải pháp
+| Khó khăn | Giải pháp | Kết quả |
+|----------|-----------|---------|
+| WORKLOG dừng ở 27/11 trong 2 tuần chạy nhiều PR / ngày | Viết bù từ lịch sử merge trên `develop` (ngày UTC) và CHANGELOG | Đủ ngày 13/11 → 12/12 |
+| Sơ đồ kiến trúc lệch code sau 2 tuần thêm tính năng | Vẽ lại từ `graph.py`, `react_investigator.py`, `rbac.yaml`, migration | Mục 5 ghi rõ cái chưa có (RRF, self-consistency) |
 
 ---
 
