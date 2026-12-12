@@ -12,6 +12,8 @@ import { useMemo } from "react";
 import { ConfidenceBadge, ReviewStatusBadge, SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { formatDateTime, incidentSummary, needsHumanAction } from "@/components/incident-display";
 import { PageHeader } from "@/components/page-header";
+import { PageTourButton } from "@/components/page-tour-button";
+import { usePageTour } from "@/components/product-tour";
 import { EmptyTableRow } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
 import { Badge } from "@/components/ui/badge";
@@ -55,6 +57,7 @@ export function IncidentList() {
 
   // Phân trang ở client, 10 incident / trang. Đổi bộ lọc → về trang 1.
   const { pageRows, ...pager } = usePagination(rows, PAGE_SIZE, JSON.stringify(filters));
+  usePageTour("incidents", data !== null);
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
@@ -66,10 +69,13 @@ export function IncidentList() {
           </MetaLine>
         }
         actions={
-          <Button variant="outline" size="lg" className="bg-card" onClick={refresh}>
-            <RefreshCwIcon aria-hidden />
-            Làm mới
-          </Button>
+          <>
+            <Button variant="outline" size="lg" className="bg-card" onClick={refresh}>
+              <RefreshCwIcon aria-hidden />
+              Làm mới
+            </Button>
+            <PageTourButton tour="incidents" />
+          </>
         }
       />
 
@@ -84,7 +90,9 @@ export function IncidentList() {
         />
       ) : null}
 
-      <KpiCards incidents={data} loading={loading} />
+      <div data-tour="incidents-kpi">
+        <KpiCards incidents={data} loading={loading} />
+      </div>
 
       <Card className="gap-0 py-0">
         {/* Tiêu đề + mô tả bên trái, tìm kiếm bên phải; hàng bộ lọc ở dưới đường kẻ. */}
@@ -100,16 +108,16 @@ export function IncidentList() {
             </CardTitle>
             <CardDescription>Mỗi dòng là một incident đã gom từ nhiều alert · mới nhất trước</CardDescription>
           </div>
-          <div className="w-full sm:w-80 xl:w-full">
+          <div data-tour="incidents-search" className="w-full sm:w-80 xl:w-full">
             <IncidentSearch value={filters.q} onChange={(q) => setFilter("q", q)} />
           </div>
         </CardHeader>
 
-        <CardContent className="border-b py-4 md:px-6">
+        <CardContent data-tour="incidents-filters" className="border-b py-4 md:px-6">
           <FilterBar filters={filters} services={services} setFilter={setFilter} clearFilters={clearFilters} />
         </CardContent>
 
-        <Table>
+        <Table data-tour="incidents-table">
           {/* Nền xám + chữ in hoa để tách hàng tiêu đề cột khỏi các dòng dữ liệu nền trắng. */}
           <TableHeader>
             <TableRow className="hover:bg-transparent">

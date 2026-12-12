@@ -10,7 +10,7 @@
 //   (GET/PUT /api/v1/settings/monitoring, lưu DB của cụm). Mọi người xem; chỉ Team Lead sửa (backend chặn + audit).
 import {
   ActivityIcon,
-  CircleHelpIcon,
+  BookOpenIcon,
   CompassIcon,
   CircleUserIcon,
   LogOutIcon,
@@ -19,9 +19,10 @@ import {
   TriangleAlertIcon,
   type LucideIcon,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
 
-import { HELP_URL } from "@/components/app-nav";
+import { DOCS_HREF } from "@/components/app-nav";
 import { PageHeader } from "@/components/page-header";
 import { useProductTour } from "@/components/product-tour";
 import { useAccent, useThemeMode } from "@/components/theme-toggle";
@@ -343,10 +344,10 @@ export function SettingsView() {
               </span>
             )} />
           </Row>
-          <Row label="Hướng dẫn & hỗ trợ" hint="README dự án: luồng demo, chạy local, liên hệ nhóm">
-            <a href={HELP_URL} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline" })}>
-              <CircleHelpIcon aria-hidden /> Mở hướng dẫn
-            </a>
+          <Row label="Hướng dẫn & hỗ trợ" hint="Tài liệu 10 chương: bắt đầu nhanh theo vai trò, phân quyền, xử lý lỗi, thuật ngữ">
+            <Link href={DOCS_HREF} className={buttonVariants({ variant: "outline" })}>
+              <BookOpenIcon aria-hidden /> Mở tài liệu
+            </Link>
           </Row>
         </Section>
       </div>

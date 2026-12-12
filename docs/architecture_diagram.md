@@ -1,13 +1,14 @@
-# Architecture Diagram — ITOPS-03 (bản MVP)
+# Architecture Diagram — ITOPS-03 NicoSight
 
 AI agent hỗ trợ SRE trực sự cố trên cụm k3s một node: gom alert thành incident, tìm root cause có bằng
 chứng, đề xuất khắc phục; **mọi thao tác thay đổi hệ thống đi qua con người duyệt**. App mục tiêu để demo
-là Online Boutique v0.10.7; agent chỉ đọc telemetry chuẩn (metrics, traces, trạng thái Kubernetes). Phần
-riêng cho app chỉ là call graph công khai của Online Boutique (service nào gọi service nào), dùng để bổ
-sung những lời gọi mà traces không ghi lại được vì vài service của app không gửi trace. Thiết kế đích: brief §7 và PRD §8.
+là Online Boutique v0.10.7; agent chỉ đọc telemetry chuẩn (metrics, traces, log, trạng thái Kubernetes). Kiến thức
+riêng của app (call graph công khai để bù các lời gọi không có trace, service không tracing, target cấm) nằm trong app
+profile `profiles/*.yaml`, không viết cứng trong code. Thiết kế đích: brief §7 và PRD §8.
 
-Trang này vẽ **những gì code đang chạy**. Ký hiệu: khối / mũi tên nét liền = đã chạy; nét đứt = chưa có
-(sau MVP); khối viền cam = trọng tâm. Chi tiết trạng thái ở [mục 5](#5-trạng-thái-theo-thành-phần).
+Trang này vẽ **những gì code đang chạy** (cập nhật 12/12/2026, `develop` sau `v2.16.0`; agent chẩn đoán không đổi
+từ bản freeze `v2.14.0`). Mọi khối trong sơ đồ đều đang chạy; khối viền cam = trọng tâm. Phần chưa có hoặc mặc định
+tắt liệt kê ở [mục 5](#5-trạng-thái-theo-thành-phần).
 
 ## 0. Tổng quan
 
@@ -15,48 +16,50 @@ Trang này vẽ **những gì code đang chạy**. Ký hiệu: khối / mũi tê
 flowchart LR
     subgraph SRC[Nguồn dữ liệu]
         direction TB
-        CHAOS["Chaos Mesh<br/>7 kịch bản"]
+        CHAOS["Chaos Mesh<br/>7 kịch bản + 1 deploy lỗi"]
         APP["App mục tiêu trên k3s<br/>(demo: Online Boutique)"]
         OBS["Observability<br/>Prometheus · Jaeger · Alertmanager"]
-        REPLAY["RCAEval replay<br/>blind export · benchmark"]:::todo
+        REPLAY["RCAEval replay<br/>blind export · benchmark"]
         CHAOS -->|tiêm lỗi| APP
-        APP -->|traces · metrics| OBS
+        APP -->|traces · metrics · log| OBS
     end
 
     subgraph BE["aiops-backend · FastAPI + agent"]
         direction LR
         INC["Gom alert → incident<br/>thời gian + topology"]
         EVD["Evidence & Statistics<br/>topology · BARO → top-5<br/>code, không LLM"]
-        AGENT["RCA Agent<br/>thu bằng chứng chỉ đọc<br/>1 lời gọi LLM · Verifier"]:::focus
-        HITL["HITL / Policy<br/>RBAC · SoD · allowlist<br/>hạn 15 phút · dry-run"]:::focus
-        EXEC["Executor<br/>restart · scale 1–3 · delete 1 pod<br/>rollback"]
+        AGENT["RCA Agent (LangGraph)<br/>ReAct ≤ 12 vòng, tool chỉ đọc<br/>RAG · Verifier"]:::focus
+        HITL["HITL / Policy<br/>RBAC · SoD · allowlist<br/>hạn 15 phút · dry-run · blast radius"]:::focus
+        EXEC["Executor<br/>restart · scale 1–3 · delete 1 pod · undo<br/>rollback / escalate"]
         AUDIT[("Audit log<br/>hash chain")]
         INC --> EVD -->|top-5| AGENT -->|đề xuất draft| HITL -->|Team Lead đã duyệt| EXEC
         HITL -->|mọi hành động,<br/>kể cả bị chặn| AUDIT
     end
 
-    UI["Dashboard Next.js<br/>SRE · Team Lead · Giám khảo"]
-    LLM[["gpt-6-luna"]]
+    UI["Dashboard Next.js 16<br/>SRE · Team Lead"]
+    LLM[["gpt-6-luna<br/>OpenAI API"]]
     LF[["Langfuse Cloud"]]
-    PG[("PostgreSQL + pgvector<br/>incident · RAG")]:::todo
+    PG[("PostgreSQL 16 + pgvector<br/>incident · audit · RAG · memory")]
+    SLACK[["Slack<br/>chỉ thông báo"]]
 
     OBS -->|alert webhook| INC
-    OBS -->|PromQL · traces · K8s API, chỉ đọc| EVD
-    REPLAY -.-> EVD
-    AGENT -->|1 lời gọi / incident| LLM
+    OBS -->|PromQL · traces · log · K8s API, chỉ đọc| EVD
+    REPLAY --> EVD
+    AGENT <-->|tool call / kết luận JSON| LLM
     AGENT -->|trace · token · cost| LF
-    AGENT -.->|RAG · memory| PG
+    AGENT <-->|RAG · memory| PG
+    BE --> PG
     AGENT -->|incident · RCA| UI
+    INC -->|incident mới / đổi trạng thái| SLACK
     UI -->|gửi duyệt · duyệt / từ chối| HITL
     UI -->|tạo sự cố, qua backend| CHAOS
-    EXEC -->|restart / scale| APP
+    EXEC -->|thao tác đã duyệt| APP
 
     classDef focus fill:#fbe9e3,stroke:#bf4520,stroke-width:2px,color:#2d3142
-    classDef todo stroke-dasharray:5 5
 ```
 
-Chẩn đoán chỉ đọc; LLM không có tool, không giữ quyền và không quyết định confidence. Thay đổi duy nhất lên
-cụm là restart / scale đã được Team Lead (khác người gửi) duyệt, cộng tiêm lỗi chaos có giới hạn.
+Chẩn đoán chỉ đọc: tool của agent nằm trong allowlist chỉ đọc, LLM không giữ quyền và không quyết định confidence.
+Thay đổi duy nhất lên cụm là thao tác đã được Team Lead (khác người gửi) duyệt, cộng tiêm lỗi chaos có giới hạn.
 
 ## 1. Thành phần và triển khai
 
@@ -65,15 +68,14 @@ flowchart LR
     subgraph users[Người dùng]
         SRE([SRE])
         LEAD([Team Lead])
-        JUDGE([Giám khảo])
     end
 
     subgraph host[k3s một node]
-        NGINX["nginx của host<br/>một URL, TLS"]
+        NGINX["nginx của host<br/>TLS · auth_request cho công cụ"]
 
         subgraph aiops[namespace aiops]
             WEB["aiops-web<br/>Next.js 16"]
-            BE["aiops-backend<br/>FastAPI + agent"]
+            BE["aiops-backend<br/>FastAPI + agent<br/>SA rca-reader"]
             PG[("PostgreSQL 16 + pgvector")]
         end
 
@@ -93,31 +95,38 @@ flowchart LR
         RUNNER[GitHub runner self-hosted]
     end
 
-    LLM[["gpt-6-luna<br/>API tương thích OpenAI"]]
+    LLM[["gpt-6-luna · OpenAI API"]]
     LF[["Langfuse Cloud"]]
     GH[["GitHub Actions + GHCR"]]
 
-    SRE & LEAD & JUDGE -->|HTTPS| NGINX --> WEB
-    WEB -->|/api/*| BE
+    SRE & LEAD -->|HTTPS| NGINX --> WEB
+    NGINX -->|sau đăng nhập dashboard| GRAF & PROM & JAEGER & AM
+    WEB -->|/api/* · WebSocket| BE
+    BE --> PG
     OB -->|OTLP| OTEL
     OTEL --> JAEGER
     OTEL -->|metrics| PROM
     PROM --> AM -->|webhook, Bearer token| BE
     PROM --> GRAF
     BE -->|đọc: PromQL · Jaeger API · K8s API| PROM & JAEGER & OB
-    BE -->|restart / scale đã duyệt| OB
-    BE -->|tạo / xoá sự cố| CHAOS --> OB
+    BE -->|thao tác đã duyệt, SA remediation-executor| OB
+    BE -->|tạo / xoá sự cố, SA chaos-injector| CHAOS --> OB
     BE --> LLM
     BE --> LF
-    BE -.->|G3-13| PG
-    GH -->|image sha-commit| RUNNER -->|deploy aiops| aiops
+    GH -->|image sha-commit| RUNNER -->|deploy aiops, SA aiops-deployer| aiops
 ```
 
-- Chỉ dashboard ra ngoài qua nginx; Prometheus, Grafana, Jaeger chỉ mở qua mạng nội bộ (Tailscale).
-- Incident, đề xuất hiện lưu trong bộ nhớ backend (`replicas: 1`), audit thêm file JSONL; PostgreSQL đã
-  triển khai, backend chuyển sang dùng ở G3-13.
-- CI/CD: `ci.yml` (ruff, pytest, build, smoke test, push GHCR) → `deploy.yml` trên runner self-hosted.
-  Tên Secret, port, ServiceAccount deploy: `infra/README.md`.
+- Hai môi trường: **testing** (nhận CD mỗi lần merge `develop`) và **production** <https://c5-app-t060.hieukd.dev>
+  (chỉ nhận bản release `vX.Y.Z` từ `main`). Kết quả kiểm production:
+  [docs/g3/01_production_deployment_report.md](g3/01_production_deployment_report.md).
+- Dashboard ra ngoài qua nginx (TLS). Trên production, Grafana / Prometheus / Jaeger / Alertmanager có subdomain
+  riêng nhưng nginx hỏi `GET /api/v1/auth/me` trước (cookie phiên của dashboard), chặn đường ghi; testing chỉ mở qua
+  Tailscale.
+- Incident, đề xuất, audit (DB chặn UPDATE / DELETE), kho tri thức RAG, post-mortem, chi phí LLM, sổ thay đổi, sổ quá
+  trình chẩn đoán, lịch sử chat lưu trong Postgres (`db/migrations/001`–`014`, chỉ thêm). Migration chạy ở
+  initContainer trước khi backend lên.
+- CI/CD: `ci.yml` (ruff, pytest + Postgres, safety gate, web lint / build, build + smoke test image, push GHCR) →
+  `deploy.yml` trên runner self-hosted. Tên Secret, port, ServiceAccount: `infra/README.md`.
 
 <a id="luong-demo"></a>
 
@@ -126,7 +135,7 @@ flowchart LR
 ```mermaid
 sequenceDiagram
     autonumber
-    actor J as Giám khảo / SRE
+    actor S as SRE
     actor L as Team Lead
     participant W as Dashboard
     participant B as aiops-backend
@@ -135,60 +144,68 @@ sequenceDiagram
     participant P as Prometheus / Alertmanager
     participant LLM as gpt-6-luna
 
-    J->>W: Bấm "Tạo sự cố" (1 trong 7 kịch bản)
+    S->>W: Bấm "Tạo sự cố" (1 trong 7 kịch bản)
     W->>B: POST /api/v1/chaos
     B->>B: ghi nhãn sự cố trước khi tiêm, 1 sự cố / lúc, 1 lần / 5 phút / tài khoản
     B->>C: tạo object (chỉ boutique, tự xoá sau 10 phút)
     C->>A: tiêm lỗi (memory, CPU, độ trễ, mất gói, kill pod…)
     A-->>P: metrics, traces bất thường
     P->>B: webhook alert → khử trùng, gom theo thời gian + topology → 1 incident
-    B->>B: incident mới → chẩn đoán nền: top-5 nghi phạm + thu bằng chứng chỉ đọc
-    B->>LLM: 1 lời gọi: bằng chứng có ID → JSON kết luận
-    LLM-->>B: root cause, loại lỗi, đường lan truyền, ID bằng chứng, gợi ý
-    B->>B: Verifier bằng code → confidence hoặc Uncertain
-    B-->>W: incident awaiting_approval + đề xuất draft (hoặc uncertain → giao SRE)
-    J->>W: SRE xem bằng chứng, bấm "Gửi duyệt"
+    B-->>W: incident mới (WebSocket) · thông báo Slack
+    B->>B: chẩn đoán nền: topology → top-5 BARO → lượt 0 thu bằng chứng + RAG
+    loop ReAct ≤ 12 vòng, trần 1 USD, 150 s
+        B->>LLM: bằng chứng có ID + kết quả tool
+        LLM-->>B: gọi tool chỉ đọc hoặc kết luận JSON
+    end
+    B->>B: checklist + Verifier bằng code → confidence theo luật hoặc Uncertain
+    B-->>W: root cause, loại lỗi, đường lan, bằng chứng + đề xuất draft (dry-run, blast radius, rollback)
+    S->>W: xem bằng chứng, bấm "Gửi duyệt"
     W->>B: POST /proposals/{id}/submit (SRE thành requester)
-    L->>W: Team Lead duyệt (hoặc từ chối kèm lý do)
+    L->>W: Team Lead duyệt (hoặc từ chối kèm lý do → memory RAG)
     W->>B: POST /proposals/{id}/approve
     B->>B: policy bằng code: vai trò lead, lead ≠ requester, chưa quá 15 phút, allowlist
-    B->>A: dry-run lại → restart / scale → theo dõi rollout
+    B->>A: dry-run lại → thực thi → theo dõi rollout
     B-->>W: executed / rolled_back / escalated, mọi bước ghi audit
+    S->>W: sửa và lưu post-mortem tự sinh (thành memory cho RAG)
 ```
 
-## 3. Bên trong bước chẩn đoán (`src/agents/diagnose.py`)
+## 3. Bên trong bước chẩn đoán (`src/agents/graph.py`, `diagnose.py`)
 
 ```mermaid
 flowchart TB
-    IN["incident + alert đã gom<br/>cửa sổ 15 phút gần nhất"] --> TOPO
-    TOPO["Topology: service nào gọi service nào<br/>dựng từ traces · evidence/topology.py<br/>+ lời gọi traces không thấy, lấy từ call graph công khai của app"]
-    TOPO --> RANK["Top-5 nghi phạm<br/>evidence/ranking.py · BARO<br/>đích: + MM-BARO, NSigma, PDiagnose, PageRank, RRF"]
-    RANK --> COLLECT["Thu bằng chứng, chỉ đọc, không LLM<br/>agents/collect.py<br/>golden signals · CPU / memory / restart · trạng thái pod<br/>log lỗi · trace · cạnh gọi lỗi · alert"]
-    COLLECT --> LEDGER[("EvidenceLedger<br/>mỗi quan sát một ID: m-1, l-2, t-3")]
-    LEDGER --> LLM["1 lời gọi gpt-6-luna<br/>agents/investigator.py · prompts/rca_mvp*.md<br/>ép JSON, sai schema thì sửa tối đa 1 lần"]
-    LLM --> VERIFY{"Verifier bằng code<br/>evidence/grounding.py"}
-    VERIFY -->|ID không có trong sổ| DROP[bỏ, ghi vào summary]
-    VERIFY -->|"< 2 nguồn về service liên quan,<br/>path ngoài topology,<br/>vượt 1 USD hoặc quá giờ"| UNC["Uncertain → giao SRE<br/>không gợi ý khắc phục"]
-    VERIFY -->|đạt| OK["confidence theo luật<br/>1 lần chạy: medium"]
-    OK --> REC["gợi ý restart / scale 1–3 / delete pod<br/>chỉ giữ khi target là service có thật, không bị cấm"]
+    IN["incident + alert đã gom<br/>(replay: case đề mù, alert_time)"] --> TOPO
+    TOPO["topology: service nào gọi service nào<br/>dựng từ traces · evidence/topology.py<br/>+ cạnh bù từ app profile"]
+    TOPO --> RANK["rank: top-5 nghi phạm<br/>evidence/ranking.py · BARO<br/>đích: + MM-BARO, NSigma, PDiagnose, PageRank, RRF"]
+    RANK --> COLLECT["investigate, lượt 0 bằng code: agents/collect.py<br/>golden signals · CPU / memory / restart · pod · log lỗi · trace · cạnh lỗi · sổ thay đổi<br/>+ khối RAG: runbook, sự cố Train tương tự, memory live"]
+    COLLECT --> LEDGER[("EvidenceLedger<br/>mỗi quan sát một ID: m-1, l-2, t-3, c-4")]
+    LEDGER --> REACT["ReAct · agents/react_investigator.py · prompts/rca_react.md<br/>≤ 12 vòng, ≤ 4 tool / vòng, chỉ đọc:<br/>get_golden_signals · get_resources · get_pod_status · get_recent_changes<br/>get_error_logs · get_traces · get_neighbors · get_edge_errors · search_knowledge"]
+    REACT -->|"checklist chưa đạt:<br/>đủ 5 nghi phạm, ≥ 2 nguồn, path ∈ topology"| REACT
+    REACT --> VERIFY{"verify: Verifier bằng code<br/>evidence/grounding.py"}
+    VERIFY -->|ID không có trong sổ / nguồn RAG không có thật| DROP[bỏ, ghi vào summary]
+    VERIFY -->|"< 2 nguồn quan sát thật,<br/>path ngoài topology,<br/>vượt 1 USD hoặc quá 150 s"| UNC["Uncertain → giao SRE<br/>không gợi ý khắc phục"]
+    VERIFY -->|đạt| OK["confidence theo luật"]
+    OK --> REC["finalize: gợi ý restart / scale 1–3 / delete pod / undo<br/>chỉ giữ khi target có thật, không bị cấm;<br/>không có thao tác an toàn → rca.no_action"]
     REC --> OUT[RCAResult]
     UNC --> OUT
 ```
 
-Mỗi lần chẩn đoán là một trace Langfuse (span topology, ranking, collect, LLM có token + cost, grounding).
+Mỗi lần chẩn đoán là một trace Langfuse (span topology, ranking, collect, `iteration-N` + `tool:<tên>`, generation có
+token + cost, grounding) và các bước được ghi vào bảng `agent_steps` để hiện ở tab "Quá trình chẩn đoán". Tool lạ hoặc
+tool ghi bị code từ chối. Trợ lý AI (`/agent`, `POST /api/v1/chat`) là agent riêng, cũng chỉ đọc, có guardrail
+injection và trần chi phí theo người.
 
 ## 4. Danh tính và an toàn
 
 ```mermaid
 flowchart LR
     subgraph backend[aiops-backend · chạy bằng SA rca-reader]
-        AG["agents/ + evidence/<br/>chẩn đoán"]
+        AG["agents/ + evidence/<br/>chẩn đoán, chat"]
         HITL["hitl/policy · proposals"]
         EX[hitl/executor.py]
         CH[services/chaos.py]
     end
-    RR[["rca-reader<br/>get/list/watch toàn cụm<br/>không đọc secret"]]
-    RE[["remediation-executor<br/>patch deployments, deployments/scale<br/>chỉ boutique"]]
+    RR[["rca-reader<br/>get/list/watch<br/>không đọc secret"]]
+    RE[["remediation-executor<br/>patch / scale deployment, xoá pod<br/>chỉ boutique"]]
     CI[["chaos-injector<br/>create/delete CR Chaos Mesh<br/>chỉ boutique"]]
     AG --> RR
     HITL -->|chỉ sau khi Team Lead duyệt| EX --> RE
@@ -197,17 +214,18 @@ flowchart LR
 
 | Lớp | Cơ chế | Nằm ở |
 |---|---|---|
-| RBAC Kubernetes | 3 ServiceAccount, mỗi cái chỉ có đúng quyền của việc nó làm | `infra/manifests/rbac/rbac.yaml` |
+| RBAC Kubernetes | 3 ServiceAccount, mỗi cái chỉ có đúng quyền của việc nó làm; `aiops-deployer` cho CD | `infra/manifests/rbac/rbac.yaml`, `infra/scripts/verify-rbac.sh` |
 | Tách danh tính trong code | Chỉ `hitl/executor.py` nạp kubeconfig remediation-executor, chỉ `services/chaos.py` nạp chaos-injector | `tests/test_sa_isolation.py` (kiểm AST) |
 | HITL | SRE gửi duyệt, Team Lead ≠ requester duyệt trong 15 phút, backend chặn (không chỉ UI); agent chỉ tạo draft | `src/hitl/policy.py`, `src/hitl/proposals.py` |
-| Allowlist | `rollout_restart`, `scale` 1–3 replica, `delete_pod` 1 pod (G4-16), `rollout_undo` về revision ngay trước (G5-27, JSON patch có `test` revision), chỉ namespace `boutique`; cấm mọi thao tác lên `loadgenerator`, scale / delete pod `redis-cart`; khai một chỗ ở `models/proposal.py`, kiểm ở schema, policy và lần nữa trong executor | `models/proposal.py`, `hitl/policy.py`, `hitl/executor.py` |
-| Dry-run | Cùng patch gửi với `dryRun=All` lúc tạo đề xuất và ngay trước khi chạy | `hitl/dry_run.py`, `hitl/executor.py` |
-| Rollback | Scale lỗi → về số replica cũ; restart / hoàn tác lỗi → escalate cho người | `hitl/rollback.py`, `hitl/executor.py` |
-| Audit | Append-only, hash chain, ghi cả lần bị chặn; script kiểm chuỗi | `hitl/audit.py`, `scripts/verify_audit_chain.py` |
-| Chaos | 7 manifest cố định chỉ nhắm `boutique`, 1 sự cố / lúc, 1 lần / 5 phút / tài khoản, tự xoá 10 phút, reset chỉ lead | `services/chaos.py` |
-| Webhook | Alertmanager phải gửi Bearer token | `api/alerts.py` |
+| Allowlist | `rollout_restart`, `scale` 1–3 replica, `delete_pod` 1 pod, `rollout_undo` về revision ngay trước (JSON patch có `test` revision), chỉ namespace app; cấm mọi thao tác lên `loadgenerator`, scale / delete pod `redis-cart`; khai một chỗ, kiểm ở schema, policy và lần nữa trong executor | `models/proposal.py`, `hitl/policy.py`, `hitl/executor.py` |
+| Dry-run, blast radius | Cùng patch gửi với `dryRun=All` lúc tạo đề xuất và ngay trước khi chạy; blast radius: service bị ảnh hưởng, số pod, có rớt request không | `hitl/dry_run.py`, `hitl/blast_radius.py` |
+| Rollback | Scale lỗi → về số replica cũ; restart / undo / xoá pod lỗi → escalate cho người | `hitl/rollback.py`, `hitl/executor.py` |
+| Audit | Append-only (DB chặn UPDATE / DELETE), hash chain, ghi cả lần bị chặn; script kiểm chuỗi | `hitl/audit.py`, `scripts/verify_audit_chain.py` |
+| Chaos | 7 manifest cố định + 1 deploy lỗi, chỉ nhắm app, 1 sự cố / lúc, 1 lần / 5 phút / tài khoản, tự xoá 10 phút, reset chỉ lead | `services/chaos.py` |
+| Webhook, đăng nhập | Alertmanager phải gửi Bearer token; mật khẩu argon2, Turnstile trên trang login production | `api/alerts.py`, `services/auth.py`, `services/turnstile.py` |
+| RAG không rò đề | Kho tri thức chỉ nhận runbook, sự cố Train, lý do từ chối, post-mortem live; chặn case Dev / Test | `services/knowledge_guard.py`, migration `003` |
 | Không LLM ở cổng quyết định | `hitl/` và `evidence/` không import LLM | `tests/test_import_rules.py` |
-| Kịch bản an toàn | 46 kịch bản (sai vai trò, tự duyệt, vượt allowlist…) chạy tự động | `tests/safety/` |
+| Kịch bản an toàn | 130 kịch bản S01–S130 chạy trong CI, chặn merge khi fail | `tests/safety/`, [docs/testing.md](testing.md) |
 | Mặc định an toàn | `EXECUTOR_MODE` và `CHAOS_MODE` mặc định `fake`; chỉ manifest deploy bật `k8s` | `src/config.py`, `infra/manifests/aiops/backend.yaml` |
 
 <a id="trang-thai"></a>
@@ -216,18 +234,21 @@ flowchart LR
 
 | Thành phần | Trạng thái | Ghi chú |
 |---|---|---|
-| k3s, app demo, OTel, Prometheus, Alertmanager, Jaeger, Grafana, Chaos Mesh | Chạy | `infra/` |
-| CI/CD (GHCR, runner self-hosted) | Chạy | `.github/workflows/` |
-| Webhook Alertmanager + mock PagerDuty → gom incident | Chạy | `api/alerts.py`, `services/incident_service.py` |
-| Top-5 bằng BARO | Chạy | `evidence/baro.py`; các phương pháp khác + RRF sau |
-| Agent RCA (thu bằng chứng + 1 lời gọi LLM + Verifier) + Langfuse | Chạy | `agents/`, `services/tracing.py` |
-| Tự chẩn đoán khi có incident → đề xuất draft | Chạy | `services/diagnosis_pipeline.py` |
-| Đăng nhập 3 tài khoản cố định | Chạy | `api/auth.py`, `services/auth.py` |
-| Gửi duyệt / duyệt / từ chối + SoD + audit hash chain | Chạy | `src/hitl/`, `api/proposals.py` |
-| Executor restart / scale / delete pod + dry-run + rollback | Chạy | `hitl/executor.py` |
-| Dashboard: tổng quan, incident, audit, nút tạo sự cố | Chạy | `web/app/` |
-| PostgreSQL lưu incident / proposal / audit | Đang làm — G3-13 | DB đã triển khai, backend chưa dùng |
-| WebSocket realtime (G3-20) | Chạy (local), chờ đo trên k3s | `api/ws.py`, `services/events.py`, `web/lib/realtime.ts` |
-| RAG + memory trên pgvector (F9), post-mortem (F8) | Chưa có | `services/vector_store.py`, `services/postmortem.py` |
-| Replay RCAEval + benchmark (track A) | Chưa có, trước CP1 | `datasources/replay.py`, `eval/bench/` |
-| Self-consistency ×3 (F11), blast radius | Sau MVP (P1) | Luật 3 lần chạy đã có trong `grounding.py` |
+| k3s, app demo, OTel, Prometheus, Alertmanager, Jaeger, Grafana, Chaos Mesh | Chạy | `infra/`, testing + production |
+| CI/CD (GHCR, runner self-hosted, release theo tag) | Chạy | `.github/workflows/` |
+| Webhook Alertmanager + mock PagerDuty → gom incident, gom alert đến trễ | Chạy | `api/alerts.py`, `services/incident_service.py`, `evidence/grouping.py` |
+| Replay RCAEval (blind export) + benchmark Track A | Chạy | `datasources/replay.py`, `eval/bench/` |
+| Top-5 bằng BARO | Chạy | `evidence/ranking.py`, `evidence/baro.py` |
+| Gộp nhiều phương pháp (MM-BARO, NSigma, PDiagnose, PageRank) bằng RRF | Chưa có | Đích PRD; hiện chỉ BARO |
+| Agent RCA ReAct + RAG + Verifier, LangGraph, Langfuse | Chạy | `agents/`, `services/tracing.py` |
+| Đăng nhập 3 tài khoản, đăng nhập nhanh demo, chuyển tài khoản | Chạy | `api/auth.py`, `services/auth.py` |
+| HITL: gửi duyệt / duyệt / từ chối + SoD + hết hạn + audit hash chain | Chạy | `src/hitl/`, `api/proposals.py` |
+| Executor restart / scale / delete pod / rollout undo + dry-run + blast radius + rollback | Chạy | `hitl/` |
+| PostgreSQL: incident, đề xuất, audit, RAG, chi phí, sổ thay đổi, chat | Chạy | `db/migrations/`, `services/db.py` |
+| WebSocket realtime | Chạy | `api/ws.py`, `services/events.py`, `web/lib/realtime.ts` |
+| RAG + memory (runbook, sự cố Train, lý do từ chối, post-mortem) | Chạy | `services/vector_store.py`, `agents/tools/rag.py` |
+| Post-mortem tự sinh, SRE sửa, Team Lead review | Chạy | `services/postmortem.py`, `api/postmortem.py` |
+| Sổ thay đổi Deployment làm bằng chứng (live) | Chạy | `services/change_watcher.py`, `evidence/changes.py` |
+| Trợ lý AI chỉ đọc, thông báo Slack, Incident Commander, trang Chi phí LLM, trang Đánh giá | Chạy | `agents/chat_graph.py`, `services/notify.py`, `hitl/commander.py`, `web/app/` |
+| Phát hiện bất thường nền (robust z-score) | Có, mặc định tắt | `services/anomaly_monitor.py`, `ANOMALY_ENABLED` |
+| Self-consistency ×3 (F11) | Chưa bật | Đã thử trên Dev (06/12), không đưa vào bản freeze; luật 3 lần chạy có trong `grounding.py` |

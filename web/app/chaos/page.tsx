@@ -8,7 +8,6 @@ import {
   ChevronRightIcon,
   ClockIcon,
   CloudOffIcon,
-  CompassIcon,
   FlaskConicalIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
@@ -24,7 +23,8 @@ import { toApiError } from "@/app/incidents/[id]/detail-api";
 import { useLoginRedirect } from "@/app/incidents/[id]/hooks";
 import { BADGE_BASE } from "@/components/incident-badges";
 import { PageHeader } from "@/components/page-header";
-import { usePageTour, useProductTour } from "@/components/product-tour";
+import { PageTourButton } from "@/components/page-tour-button";
+import { usePageTour } from "@/components/product-tour";
 import { StatCard } from "@/components/stat-card";
 import { EmptyTableRow } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
@@ -132,7 +132,6 @@ function FilterSelect({
 }
 
 export default function ChaosPage() {
-  const { start: startTour } = useProductTour();
   const [scenarios, setScenarios] = useState<ChaosScenario[]>(USE_MOCKS ? mocks.chaosScenarios : []);
   const [scenariosLoaded, setScenariosLoaded] = useState(USE_MOCKS);
   const [status, setStatus] = useState<ChaosStatus | null>(USE_MOCKS ? mocks.chaosStatus : null);
@@ -373,7 +372,10 @@ export default function ChaosPage() {
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
+      {/* Từ xl cụm thao tác rộng bằng một thẻ trạng thái (1/4 hàng trừ 12px khe) để thẳng cột với thẻ "Kịch bản", như Chi phí LLM.
+          Không hẹp hơn nội dung nên chữ trên nút không bị cắt khi mở sidebar. */}
       <PageHeader
+        className="xl:[&>div:last-child]:w-[calc(25%-0.75rem)] xl:[&>div:last-child]:min-w-max xl:[&>div:last-child]:flex-nowrap"
         title="Tạo sự cố"
         description={
           <MetaLine>
@@ -382,26 +384,17 @@ export default function ChaosPage() {
         }
         actions={
           <>
-            <Button variant="outline" size="lg" className="bg-card" onClick={() => void refresh()} disabled={USE_MOCKS || refreshing}>
+            <Button variant="outline" size="lg" className="bg-card xl:flex-1" onClick={() => void refresh()} disabled={USE_MOCKS || refreshing}>
               <RefreshCwIcon className={cn(refreshing && "animate-spin")} aria-hidden />
               Làm mới
             </Button>
             {me?.role === "lead" && (
-              <Button data-tour="chaos-reset" variant="destructive" size="lg" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
+              <Button data-tour="chaos-reset" variant="destructive" size="lg" className="xl:flex-1" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
                 {busy === "reset" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <RotateCcwIcon aria-hidden />}
-                {busy === "reset" ? "Đang khôi phục…" : "Khôi phục môi trường"}
+                {busy === "reset" ? "Đang khôi phục…" : "Khôi phục"}
               </Button>
             )}
-            <Button
-              variant="outline"
-              size="icon-lg"
-              className="bg-card"
-              onClick={() => startTour("chaos")}
-              aria-label="Xem hướng dẫn trang này"
-              title="Xem hướng dẫn trang này"
-            >
-              <CompassIcon aria-hidden />
-            </Button>
+            <PageTourButton tour="chaos" />
           </>
         }
       />

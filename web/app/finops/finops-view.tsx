@@ -4,7 +4,6 @@
 // top incident, chat theo người hỏi, p50 / p90. Chỉ đọc: GET /finops/summary. Khoảng thời gian giữ trên URL.
 import {
   CalendarIcon,
-  CompassIcon,
   ReceiptTextIcon,
   RefreshCwIcon,
   TriangleAlertIcon,
@@ -13,7 +12,8 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { PageHeader } from "@/components/page-header";
-import { usePageTour, useProductTour } from "@/components/product-tour";
+import { PageTourButton } from "@/components/page-tour-button";
+import { usePageTour } from "@/components/product-tour";
 import { EmptyState } from "@/components/states/empty-state";
 import { ErrorBanner } from "@/components/states/error-state";
 import { Button } from "@/components/ui/button";
@@ -47,7 +47,6 @@ import { useFinOps } from "./use-finops";
 export function FinOpsView() {
   const router = useRouter();
   const pathname = usePathname();
-  const { start: startTour } = useProductTour();
   const days = parseDays(useSearchParams().get("days"));
   const setDays = (d: RangeDays) => router.replace(d === DEFAULT_DAYS ? pathname : `${pathname}?days=${d}`, { scroll: false });
   const { data, error, loading, fetching, updatedAt, pollMs, refresh } = useFinOps(days);
@@ -56,7 +55,10 @@ export function FinOpsView() {
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
+      {/* Từ xl cụm thao tác rộng bằng một thẻ KPI (1/4 hàng trừ 12px khe) để thẳng cột với thẻ "Độ trễ LLM p50". Không bao giờ
+          hẹp hơn nội dung: khi mở sidebar mà cột thẻ quá hẹp thì cụm rộng hơn thẻ một chút, chữ vẫn hiện đủ, không bị cắt. */}
       <PageHeader
+        className="xl:[&>div:last-child]:w-[calc(25%-0.75rem)] xl:[&>div:last-child]:min-w-max xl:[&>div:last-child]:flex-nowrap"
         title="Chi phí LLM"
         description={
           <MetaLine>
@@ -65,9 +67,9 @@ export function FinOpsView() {
         }
         actions={
           <>
-            <div data-tour="finops-range">
+            <div data-tour="finops-range" className="xl:flex-1">
               <Select value={`${days}`} onValueChange={(v) => v && setDays(parseDays(v))} items={RANGE_LABEL}>
-                <SelectTrigger className="w-44 bg-card" aria-label="Khoảng thời gian">
+                <SelectTrigger className="w-44 bg-card xl:w-full xl:min-w-max" aria-label="Khoảng thời gian">
                   <CalendarIcon className="text-muted-foreground" />
                   <SelectValue />
                 </SelectTrigger>
@@ -84,16 +86,7 @@ export function FinOpsView() {
               <RefreshCwIcon className={cn(loading && "animate-spin")} aria-hidden />
               Làm mới
             </Button>
-            <Button
-              variant="outline"
-              size="icon-lg"
-              className="bg-card"
-              onClick={() => startTour("finops")}
-              aria-label="Xem hướng dẫn trang này"
-              title="Xem hướng dẫn trang này"
-            >
-              <CompassIcon aria-hidden />
-            </Button>
+            <PageTourButton tour="finops" />
           </>
         }
       />

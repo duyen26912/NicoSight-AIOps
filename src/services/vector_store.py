@@ -74,7 +74,7 @@ class OpenAIEmbedder:
         self.model = s.model_embedding
         self._price = s.llm_price_embedding_per_mtok
         self._client = OpenAI(
-            api_key=s.openai_api_key, base_url=s.llm_base_url or None, timeout=timeout_s, max_retries=2
+            api_key=s.openai_api_key, base_url=s.llm_base_url or None, timeout=timeout_s, max_retries=s.llm_max_retries
         )
 
     def embed(self, texts: Sequence[str]) -> EmbeddingBatch:

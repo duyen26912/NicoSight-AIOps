@@ -3,7 +3,7 @@
 // Card "Thông tin incident" (cột phải, 35%, dưới khu vực Tabs): bảng Key – Value gọn, một card duy nhất.
 // Chỉ hiển thị dữ liệu backend có — không có trường nào thì hiện "—" (không đoán):
 //   - Namespace: label `namespace` của các alert đã gom (IncidentDetail không có trường namespace riêng).
-//   - Người phụ trách: Incident Commander (G5-21, `commander`); chưa có → "Chưa có người nhận".
+//   - Người phụ trách: Incident Commander (G5-21, `commander`); chưa có → "Chưa nhận".
 import { InfoIcon } from "lucide-react";
 import type { ReactNode } from "react";
 

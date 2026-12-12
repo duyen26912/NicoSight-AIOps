@@ -2,19 +2,26 @@
 
 // Hệ thống tour hướng dẫn (G5-39 + mở rộng toàn app và các trang chi tiết):
 // - Tour chính ("main"): tự mở một lần sau khi đăng nhập, giới thiệu đầy đủ các mục sidebar (ẩn bước theo vai trò).
-// - Tour theo trang ("incident-detail", "finops", "chaos"): chỉ tự mở lần đầu khi user vào đúng trang đó và dữ liệu đã tải xong.
+// - Tour theo trang (xem lib/tour.ts; Tổng quan, Trợ lý AI và Cài đặt không có): chỉ tự mở lần đầu khi user vào đúng trang đó và
+//   dữ liệu đã tải xong. Trang chi tiết incident có một tour cho mỗi chế độ xem; trang báo tour đang dùng qua usePageTour.
 // - Bàn phím: Esc đóng, mũi tên trái / phải chuyển bước, Tab xoay vòng trong card (focus trap), trả focus về chỗ cũ khi đóng.
 // - Vùng sáng tìm phần tử bằng `data-tour="<target>"`; khi phần tử ẩn (mobile hoặc khác chế độ xem) thì card nằm giữa màn hình.
 import {
   ArrowRightIcon,
   BellRingIcon,
+  BookOpenIcon,
+  ChartColumnIcon,
   CircleDollarSignIcon,
+  ClipboardListIcon,
   CrosshairIcon,
+  DownloadIcon,
+  FunnelIcon,
   FlaskConicalIcon,
   GaugeIcon,
   LayersIcon,
   MessageSquareIcon,
   RotateCcwIcon,
+  SearchIcon,
   ShieldCheckIcon,
   SparklesIcon,
   UserCheckIcon,
@@ -48,10 +55,11 @@ import {
   isLastStep,
   markTourSeen,
   nextIndex,
-  pageTourForPath,
+  pageToursForPath,
   prevIndex,
   primaryLabel,
   resetAllTours,
+  tourFitsPage,
   TOURS,
   type PageTourId,
   type TourBox,
@@ -80,7 +88,7 @@ const TourContext = createContext<TourContextValue>({
 export const useProductTour = () => useContext(TourContext);
 
 /**
- * Trang chuyên sâu (Chi tiết incident, Chi phí LLM, Thử nghiệm Chaos) gọi hook này khi dữ liệu chính đã tải xong.
+ * Trang có tour riêng gọi hook này khi dữ liệu chính đã tải xong.
  * Tour chỉ tự mở lần đầu cho từng user và không bao giờ đè lên tour chính đang chạy.
  */
 export function usePageTour(tourId: PageTourId, ready: boolean): void {
@@ -104,6 +112,12 @@ const FEATURE_ICONS: Record<TourFeatureIcon, LucideIcon> = {
   shield: ShieldCheckIcon,
   flask: FlaskConicalIcon,
   rotate: RotateCcwIcon,
+  clipboard: ClipboardListIcon,
+  search: SearchIcon,
+  filter: FunnelIcon,
+  download: DownloadIcon,
+  book: BookOpenIcon,
+  chart: ChartColumnIcon,
 };
 
 const AUTO_OPEN_DELAY_MS = 800;
@@ -142,7 +156,8 @@ export function ProductTourProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<{ tourId: TourId; stage: number } | null>(null);
   const [readyPages, setReadyPages] = useState<Partial<Record<PageTourId, number>>>({});
   const returnFocus = useRef<HTMLElement | null>(null);
-  const currentPageTour = pageTourForPath(pathname);
+  // Tour trang đang dùng: thuộc đường dẫn hiện tại VÀ được trang báo qua usePageTour (incident: đúng chế độ xem đang mở).
+  const currentPageTour = pageToursForPath(pathname).find((id) => (readyPages[id] ?? 0) > 0) ?? null;
 
   const open = useCallback((tourId: TourId = "main") => {
     returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -179,12 +194,15 @@ export function ProductTourProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  // Nếu người dùng chuyển sang trang khác trong lúc tour theo trang đang mở thì tự đóng (không đánh dấu đã xem).
+  const fits = active ? tourFitsPage(active.tourId, pathname, currentPageTour) : true;
+
+  // Nếu người dùng chuyển sang trang khác (hoặc đổi chế độ xem incident) trong lúc tour theo trang đang mở thì tự đóng
+  // (không đánh dấu đã xem).
   useEffect(() => {
-    if (!active || active.tourId === "main" || active.tourId === currentPageTour) return;
+    if (fits) return;
     const t = window.setTimeout(() => setActive(null), 0);
     return () => window.clearTimeout(t);
-  }, [active, currentPageTour]);
+  }, [fits]);
 
   // Tự mở tour chính lần đầu sau đăng nhập; nếu đã xem tour chính và đang ở trang chuyên sâu đã tải xong thì mở tour trang đó.
   useEffect(() => {
@@ -194,13 +212,13 @@ export function ProductTourProvider({ children }: { children: ReactNode }) {
       const t = window.setTimeout(() => open("main"), AUTO_OPEN_DELAY_MS);
       return () => window.clearTimeout(t);
     }
-    if (currentPageTour && (readyPages[currentPageTour] ?? 0) > 0 && !hasSeenTour(storage, username, currentPageTour)) {
+    if (currentPageTour && !hasSeenTour(storage, username, currentPageTour)) {
       const t = window.setTimeout(() => open(currentPageTour), AUTO_OPEN_DELAY_MS);
       return () => window.clearTimeout(t);
     }
-  }, [username, active, currentPageTour, readyPages, open]);
+  }, [username, active, currentPageTour, open]);
 
-  const visibleTour = active && (active.tourId === "main" || active.tourId === currentPageTour) ? active : null;
+  const visibleTour = active && fits ? active : null;
 
   const activeConfig = visibleTour ? TOURS[visibleTour.tourId] : null;
   const activeSteps = useMemo(() => {

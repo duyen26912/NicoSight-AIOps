@@ -2,14 +2,14 @@
 
 // Sidebar chính (kiểu Langfuse): logo NicoSight; Tổng quan đứng riêng, ba nhóm Vận hành / Quản trị / Thử nghiệm,
 // mục đang chọn nền xám nhạt chữ đậm, badge số incident đang mở và số chờ duyệt.
-// Cuối sidebar: menu Tài khoản (Chuyển tài khoản, Phiên bản, Trợ giúp, Cài đặt, Đăng xuất).
+// Cuối sidebar: menu Tài khoản (Chuyển tài khoản, Phiên bản, Tài liệu, Cài đặt, Đăng xuất).
 // Thu gọn về icon trên desktop (nút trên đầu sidebar hoặc Ctrl/⌘+B), thành Sheet trên mobile.
-import { AlignJustifyIcon, ArrowLeftRightIcon, ChevronsUpDownIcon, CircleHelpIcon, HistoryIcon, LogOutIcon, SidebarCloseIcon } from "lucide-react";
+import { AlignJustifyIcon, ArrowLeftRightIcon, BookOpenIcon, ChevronsUpDownIcon, HistoryIcon, LogOutIcon, SidebarCloseIcon } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 
-import { HELP_URL, isNavActive, NAV_GROUPS, pathAfterSwitch, SETTINGS_NAV, visibleFor, type NavItem } from "@/components/app-nav";
+import { DOCS_HREF, isNavActive, NAV_GROUPS, pathAfterSwitch, SETTINGS_NAV, visibleFor, type NavItem } from "@/components/app-nav";
 import { BrandMark } from "@/components/brand-logo";
 import { ChangelogDrawer } from "@/components/changelog-drawer";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -75,7 +75,7 @@ function useSwitchableAccounts(current: string): { others: User[]; reload: () =>
   return { others: accounts.filter((a) => a.username !== current), reload };
 }
 
-/** Nút Tài khoản ở đáy sidebar: avatar + tên (dòng trên) + vai trò (dòng dưới); mở menu Phiên bản / Trợ giúp / Cài đặt / Đăng xuất. Thu gọn: chỉ còn avatar. */
+/** Nút Tài khoản ở đáy sidebar: avatar + tên (dòng trên) + vai trò (dòng dưới); mở menu Phiên bản / Tài liệu / Cài đặt / Đăng xuất. Thu gọn: chỉ còn avatar. */
 function AccountMenu({ active, onNavigate, onOpenVersion }: { active: boolean; onNavigate: () => void; onOpenVersion: () => void }) {
   const { user, logout, switchAccount } = useAuth();
   const router = useRouter();
@@ -159,9 +159,9 @@ function AccountMenu({ active, onNavigate, onOpenVersion }: { active: boolean; o
           <HistoryIcon />
           {NAV_VI.version}
         </DropdownMenuItem>
-        <DropdownMenuItem render={<a href={HELP_URL} target="_blank" rel="noopener noreferrer" onClick={onNavigate} />}>
-          <CircleHelpIcon />
-          {NAV_VI.help}
+        <DropdownMenuItem render={<Link href={DOCS_HREF} onClick={onNavigate} />}>
+          <BookOpenIcon />
+          {NAV_VI.docs}
         </DropdownMenuItem>
         <DropdownMenuItem render={<Link href={SETTINGS_NAV.href} onClick={onNavigate} />}>
           <SETTINGS_NAV.icon />
