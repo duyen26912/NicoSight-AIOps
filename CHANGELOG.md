@@ -4,9 +4,23 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.17.0] – 13/12/2026
+
+### Thêm
+
+- Robot Trợ lý AI 3D nổi ở góc dưới phải mọi trang (trừ `/agent` và chi tiết incident); bấm mở chat dạng modal nền mờ, dùng lại phiên chat của trang Trợ lý AI; thu nhỏ thì giữ cuộc trò chuyện. Không đổi API hay backend ([#303](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/303)).
+- Tour hướng dẫn riêng cho Danh sách incident, Phê duyệt, Kho tri thức, Nhật ký audit, Đánh giá và tab Chi tiết kỹ thuật của incident, mở bằng nút la bàn đầu trang, tự mở một lần khi vào trang lần đầu ([#308](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/308), [#309](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/309)).
+- Trang Tài liệu (`/docs`) 10 chương thay mục Trợ giúp: menu Tài khoản, Ctrl K và Cài đặt trỏ về đây thay cho README trên GitHub ([#310](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/310)).
+
 ### Thay đổi
 
 - Lời gọi OpenAI (agent chẩn đoán, Trợ lý AI, embedding RAG) thử lại tối đa 5 lần khi provider lỗi tạm thời (429, 5xx, mất kết nối, timeout), dùng backoff hàm mũ có sẵn của OpenAI SDK; chỉnh qua `LLM_MAX_RETRIES`. Trước đây là 1 lần (chat) và 2 lần (embedding). Timeout tổng của chẩn đoán (150 s) và chat (90 s) không đổi; hết lượt thử thì incident vẫn chuyển sang Không chắc như cũ. Không đổi prompt, model hay logic chẩn đoán (G7-06, [#306](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/306)).
+- Nút viền đầu trang hover nền xanh nhạt; cụm thao tác Chi phí LLM / Chaos rộng bằng một thẻ KPI; nút "Khôi phục môi trường" rút gọn thành "Khôi phục" ([#309](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/309)).
+- Hồ sơ nộp bài: sơ đồ kiến trúc vẽ lại theo code, tài liệu kiểm thử `docs/testing.md`, README; `presentation/` chỉ giữ slide pitching và video của nhóm (G6-26, [#311](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/311) – [#317](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/317)).
+
+### Sửa lỗi
+
+- Trang chi tiết incident: đang ở tab Chi tiết kỹ thuật mà bấm nút hướng dẫn thì tour chạy nhầm các bước của tab NicoSight; giờ mở đúng tour theo tab ([#308](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/308)).
 
 ## [v2.16.0] – 11/12/2026
 
