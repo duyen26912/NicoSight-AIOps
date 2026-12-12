@@ -29,8 +29,29 @@
 
 ## Video
 
-**NicoSight – Giám sát hệ thống và chẩn đoán sự cố bằng AI | Nhóm T060 - NicoAI**
+**NicoSight – Giám sát hệ thống và chẩn đoán sự cố bằng AI | Nhóm T060 - NicoAI | Pitching**
 
-<https://www.youtube.com/watch?v=GS6WvTVUu9U>
+<https://www.youtube.com/watch?v=2LDRMKr2fuM>
 
-Video giới thiệu NicoSight theo cùng mạch với slide: bài toán của người trực ca, cách NicoSight gom alert, tìm nguyên nhân gốc và đề xuất khắc phục có người duyệt. Xem số liệu chi tiết ở bảng slide phía trên.
+**Thông điệp chính:** AI điều tra. Con người quyết định. Trước khi làm, mọi thứ được kiểm lại.
+
+NicoSight gom alert thành incident, chẩn đoán root cause kèm evidence, đề xuất cách khắc phục. Team Lead duyệt, executor kiểm lại rồi mới chạy, mọi bước ghi vào audit log.
+
+### Nội dung theo cảnh
+
+| Thời gian | Cảnh | Nội dung |
+|---|---|---|
+| 0:00 | Alert storm | Một lỗi, hàng loạt alert. Đâu là nguyên nhân? |
+| 0:10 | Logo | NicoSight: AI điều tra và đề xuất, con người quyết định |
+| 0:18 | Giới thiệu | NicoSight là gì, sáu tính năng chính |
+| 0:40 | Chaos | SRE chọn kịch bản payment-memory-leak và tạo sự cố |
+| 0:49 | Phát hiện | 3 alert gom thành 1 incident, mức SEV0 |
+| 0:57 | Tiến trình | Năm bước: phát hiện, chẩn đoán, đề xuất, duyệt, khắc phục |
+| 1:13 | Chẩn đoán | Agent điều tra bằng công cụ chỉ đọc, 5 nghi phạm được xếp hạng, evidence từ metrics, log, trace |
+| 1:29 | Đề xuất | Restart paymentservice, có dry-run, phạm vi ảnh hưởng, cách hoàn tác |
+| 1:40 | Duyệt | Chỉ Team Lead được duyệt, người gửi không tự duyệt |
+| 1:56 | Khắc phục | Executor kiểm quyền, chạy thử lại, rồi mới thực thi (ca cartservice, rollout xong sau 1 phút) |
+| 2:07 | Sau sự cố | Post-mortem và audit log, gồm cả lần bị chặn |
+| 2:20 | Học lại | Post-mortem vào kho tri thức, trợ lý AI chỉ đọc |
+| 2:33 | Đánh giá | 60 ca test: agent đúng 77%, baseline mạnh nhất 55% |
+| 2:42 | Kết | Tagline và logo |
