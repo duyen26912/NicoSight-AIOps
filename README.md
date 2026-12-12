@@ -13,6 +13,20 @@
 | Nguyễn Đức Huân | AI Engineer |
 | Đỗ Minh Hoàng | Fullstack Dev |
 
+### Hồ sơ nộp bài
+
+| Hạng mục | Ở đâu |
+|---|---|
+| Source code | Nhánh [`main`](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/tree/main) (bản release mới nhất, [CHANGELOG](CHANGELOG.md)); phát triển trên `develop` |
+| Live URL | <https://c5-app-t060.hieukd.dev> · cách đăng nhập: [mục 7](#muc-7) |
+| Sơ đồ kiến trúc | [docs/architecture_diagram.md](docs/architecture_diagram.md) (theo code đang chạy) · [mục 2](#muc-2) (thiết kế 6 lớp) |
+| Đặc tả và thiết kế | [Brief](docs/g1/01_brief.md) · [PRD](docs/g1/02_prd.md) · [Wireframe, UI flow](docs/g1/03_wireframe_ui_flow.md) · [API contract](docs/api_contract_mvp.md) · [Kiến trúc G2](docs/g2/02_architecture.md) · [Cấu trúc thư mục](docs/project_structure.md) |
+| Tài liệu kiểm thử | [docs/testing.md](docs/testing.md) (mọi lớp test, lệnh chạy, kết quả) · [kịch bản an toàn](tests/safety/SCENARIOS.md) · [báo cáo đánh giá](eval/results/report.md) · [bộ tài liệu G3](docs/g3/README.md) |
+| Nhật ký tuần | [JOURNAL.md](JOURNAL.md) (theo tuần: mục tiêu, kết quả, khó khăn, bài học, quyết định) · [WORKLOG.md](WORKLOG.md) (theo ngày, theo thành viên) |
+| Video demo | [Giới thiệu 3:10](https://www.youtube.com/watch?v=fauwHYOVH2g) · [Demo ngắn 2:28](https://www.youtube.com/watch?v=DQGho07hCG0) · [Demo đầy đủ 8:29](https://youtu.be/VhdkPv_9JLo) |
+| Pitch deck | [presentation/pitch_deck.pdf](presentation/pitch_deck.pdf) · [bản HTML](presentation/pitch_deck.html) · [kịch bản demo](presentation/demo_script.md) |
+| AI log | Hook trong repo gửi log lên Phoenix khi `git push`, xem [mục 11](#muc-11) |
+
 ## Mục lục
 
 1. [Tổng quan](#muc-1)
@@ -148,10 +162,11 @@ flowchart TB
     POL --> DRY --> EXE
 ```
 
-Sơ đồ trên là **thiết kế đích** trong PRD. Bản MVP hiện chạy: top-5 bằng BARO, 1 lời gọi LLM có Verifier.
-G3-13 bổ sung lưu incident, proposal, audit vào Postgres khi có `DATABASE_URL`; chế độ offline dùng bộ nhớ / JSONL.
-Chạy migration trước rollout backend ([hướng dẫn](docs/postgres-persistence.md)). Thành phần trên k3s, luồng demo và danh tính ServiceAccount:
-[docs/architecture_diagram.md](docs/architecture_diagram.md) (trạng thái từng thành phần ở mục 5).
+Sơ đồ trên là **thiết kế đích** trong PRD. Bản đang chạy khác ở tầng thống kê: top-5 chỉ dùng BARO (chưa gộp nhiều
+phương pháp bằng RRF); agent là vòng ReAct ≤ 12 vòng với tool chỉ đọc, RAG và Verifier; self-consistency (F11) chưa bật.
+Incident, đề xuất, audit, kho RAG lưu trong Postgres khi có `DATABASE_URL`; chế độ offline dùng bộ nhớ / JSONL.
+Migration chạy trước rollout backend ([hướng dẫn](docs/postgres-persistence.md)). Thành phần trên k3s, luồng demo,
+danh tính ServiceAccount và trạng thái từng thành phần: [docs/architecture_diagram.md](docs/architecture_diagram.md).
 
 Thư mục chính (đầy đủ: [docs/project_structure.md](docs/project_structure.md)):
 
@@ -393,6 +408,8 @@ curl -b lead1.txt -X POST $API/proposals/<proposal_id>/reject -H 'Content-Type: 
 | Benchmark RCAEval (AC@k, ablation) | [eval/bench/](eval/bench/), `make bench-dev` |
 | Đo live: gom alert, phát hiện, FP 8 giờ | [eval/live/](eval/live/) |
 | Báo cáo tổng hợp | [eval/results/report.md](eval/results/report.md) |
+| Tài liệu kiểm thử (unit, safety, frontend, CI, live, pilot) | [docs/testing.md](docs/testing.md) |
+| Pitch deck (15 slide) | [presentation/pitch_deck.pdf](presentation/pitch_deck.pdf) |
 | Số chính thức (Test 60, Generalization 120, ablation; chỉ số PRD §9, nhãn Đạt / Chưa đạt / Chưa đo) | [report.md A.1–A.3](eval/results/report.md), [docs/g3/02_evaluation_metrics_report.md §1](docs/g3/02_evaluation_metrics_report.md) |
 | Video giới thiệu NicoSight (3:10) | <https://www.youtube.com/watch?v=fauwHYOVH2g> |
 | Video demo ngắn (2:28) | <https://www.youtube.com/watch?v=DQGho07hCG0> |
@@ -418,11 +435,8 @@ bash scripts/setup_hooks.sh          # Windows: powershell -File scripts/setup_h
 ## 12. Đóng góp và License
 
 Mỗi task một nhánh `<loại>/<mã ticket>` từ `develop` (loại: `feat`, `fix`, `chore`, `docs`; vd. `feat/G4-23`,
-`docs/G5-01`), mở PR vào `develop` theo [template](.github/pull_request_template.md). Không tạo nhánh trùng tên
+`docs/G5-01`), mở PR vào `develop` theo [template](.github/PULL_REQUEST_TEMPLATE.md). Không tạo nhánh trùng tên
 với tiền tố (vd. nhánh `docs` chặn mọi nhánh `docs/...`). Nội dung `docs/guide/` cần review của book-maintainers
 ([CODEOWNERS](.github/CODEOWNERS)). Lỗ hổng bảo mật: xem [SECURITY.md](SECURITY.md).
 
 License: [MIT](LICENSE).
-## PostgreSQL persistence (G3-13)
-
-Migration, audit append-only, kiểm hash chain và hướng dẫn restart k3s: [docs/postgres-persistence.md](docs/postgres-persistence.md).
