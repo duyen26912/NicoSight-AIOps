@@ -37,21 +37,19 @@
 
 NicoSight gom alert thành incident, chẩn đoán root cause kèm evidence, đề xuất cách khắc phục. Team Lead duyệt, executor kiểm lại rồi mới chạy, mọi bước ghi vào audit log.
 
-### Nội dung theo cảnh
+### Nội dung video
 
-| Thời gian | Cảnh | Nội dung |
+| Thời gian | Phần | Nội dung |
 |---|---|---|
-| 0:00 | Alert storm | Một lỗi, hàng loạt alert. Đâu là nguyên nhân? |
-| 0:10 | Logo | NicoSight: AI điều tra và đề xuất, con người quyết định |
-| 0:18 | Giới thiệu | NicoSight là gì, sáu tính năng chính |
-| 0:40 | Chaos | SRE chọn kịch bản payment-memory-leak và tạo sự cố |
-| 0:49 | Phát hiện | 3 alert gom thành 1 incident, mức SEV0 |
-| 0:57 | Tiến trình | Năm bước: phát hiện, chẩn đoán, đề xuất, duyệt, khắc phục |
-| 1:13 | Chẩn đoán | Agent điều tra bằng công cụ chỉ đọc, 5 nghi phạm được xếp hạng, evidence từ metrics, log, trace |
-| 1:29 | Đề xuất | Restart paymentservice, có dry-run, phạm vi ảnh hưởng, cách hoàn tác |
-| 1:40 | Duyệt | Chỉ Team Lead được duyệt, người gửi không tự duyệt |
-| 1:56 | Khắc phục | Executor kiểm quyền, chạy thử lại, rồi mới thực thi (ca cartservice, rollout xong sau 1 phút) |
-| 2:07 | Sau sự cố | Post-mortem và audit log, gồm cả lần bị chặn |
-| 2:20 | Học lại | Post-mortem vào kho tri thức, trợ lý AI chỉ đọc |
-| 2:33 | Đánh giá | 60 ca test: agent đúng 77%, baseline mạnh nhất 55% |
-| 2:42 | Kết | Tagline và logo |
+| 0:00 | Vấn đề | Một service lỗi kéo theo hàng loạt alert, alert to nhất chưa chắc là nguyên nhân |
+| 0:10 | Giới thiệu | AI điều tra và đề xuất, con người quyết định. Sáu tính năng chính |
+| 0:39 | Tạo sự cố | SRE chọn kịch bản payment rò rỉ bộ nhớ |
+| 0:49 | Phát hiện | Gom 3 alert thành 1 incident, mức SEV0 |
+| 0:57 | Chẩn đoán | Xếp hạng 5 nghi phạm, kết luận paymentservice rò rỉ bộ nhớ. Bằng chứng từ metrics, log và trace |
+| 1:29 | Đề xuất | Khởi động lại paymentservice, kèm dry-run, phạm vi ảnh hưởng và cách hoàn tác |
+| 1:39 | Duyệt | SRE gửi, Team Lead duyệt. Người gửi không tự duyệt cho mình |
+| 1:50 | Khắc phục | Executor kiểm lại quyền, chạy thử lại rồi mới thực thi. Kết quả minh hoạ bằng một sự cố khác (cartservice): rollout xong sau 1 phút |
+| 2:07 | Sau sự cố | Post-mortem và audit log, ghi cả lần bị chặn |
+| 2:20 | Kho tri thức, Trợ lý AI | Lưu kinh nghiệm cho lần chẩn đoán sau. Hỏi đáp bằng tiếng Việt, chỉ đọc |
+| 2:33 | Kết quả đo | Trên 60 ca test, đúng cả service lẫn loại lỗi 77%, baseline mạnh nhất 55% |
+| 2:41 | Kết | AI điều tra. Con người quyết định. |
