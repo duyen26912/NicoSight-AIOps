@@ -55,6 +55,7 @@ làm lịch sử, không dùng cho Demo Day.
 | Giới thiệu NicoSight | 3:10 | <https://www.youtube.com/watch?v=fauwHYOVH2g> |
 | Demo ngắn | 2:28 | <https://www.youtube.com/watch?v=DQGho07hCG0> |
 | Demo đầy đủ | 8:29 | <https://youtu.be/VhdkPv_9JLo> |
+| Video bổ sung | | <https://www.youtube.com/watch?v=GS6WvTVUu9U> |
 
 ## Demo trực tiếp
 
