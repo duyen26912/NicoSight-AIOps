@@ -2,6 +2,15 @@
 
 ## Pitch deck
 
+### Slide thuyết trình của nhóm (PowerPoint / Google Slides)
+
+| File | Dùng khi |
+|---|---|
+| [NicoSight_Pitching_Slide.pptx](NicoSight_Pitching_Slide.pptx) | Bản PowerPoint của nhóm (NicoSight Team P060), tải về để trình chiếu hoặc chỉnh sửa |
+| [Xem trên Google Slides](https://docs.google.com/presentation/d/1KYfI8-Oyo9O9q4eft3nO-J-IuUbV3QUa/edit?slide=id.p8#slide=id.p8) | Xem online, không cần tải |
+
+### Bản HTML / PDF
+
 | File | Dùng khi |
 |---|---|
 | [pitch_deck.pdf](pitch_deck.pdf) | Xem nhanh trên GitHub, nộp Phoenix Portal, in (15 trang, 1280 × 720) |
@@ -46,6 +55,7 @@ làm lịch sử, không dùng cho Demo Day.
 | Giới thiệu NicoSight | 3:10 | <https://www.youtube.com/watch?v=fauwHYOVH2g> |
 | Demo ngắn | 2:28 | <https://www.youtube.com/watch?v=DQGho07hCG0> |
 | Demo đầy đủ | 8:29 | <https://youtu.be/VhdkPv_9JLo> |
+| Video bổ sung | | <https://www.youtube.com/watch?v=GS6WvTVUu9U> |
 
 ## Demo trực tiếp
 
