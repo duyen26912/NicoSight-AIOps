@@ -46,5 +46,5 @@ Số dưới đây là **số báo cáo**, đo một lần trên bản freeze `v
 |---|---|---|
 | Nguyễn Thị Duyên | Leader, Project Owner, Frontend | 2A202603698 |
 | Khuất Duy Hiếu | Tech Lead, DevOps | 2A202603383 |
-| Nguyễn Đức Huân | AI Engineer | 2A202603554 |
-| Đỗ Minh Hoàng | Fullstack Dev | 2A202603690 |
+| Nguyễn Đức Huân | AI Engineer | 2A202603690 |
+| Đỗ Minh Hoàng | Fullstack Dev | 2A202603554 |
