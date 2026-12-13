@@ -1,13 +1,15 @@
 "use client";
 
 // Drawer chi tiết một kịch bản chaos (G5-36): bấm một dòng ở /chaos để xem kịch bản, cơ chế, kết quả mong đợi (nhãn đúng,
-// triệu chứng, alert, đề xuất dự kiến), lưu ý khi demo, lệnh theo dõi và manifest Chaos Mesh. Chỉ đọc; nút "Tạo sự cố"
+// triệu chứng, alert, đề xuất dự kiến), những gì thấy trên shop demo (giám khảo tự mở shop xem), lưu ý khi demo, lệnh theo dõi và manifest Chaos Mesh. Chỉ đọc; nút "Tạo sự cố"
 // trong header dùng lại xác nhận và các giới hạn của trang.
 import {
   BellRingIcon,
+  ExternalLinkIcon,
   FileCodeIcon,
   InfoIcon,
   LightbulbIcon,
+  StoreIcon,
   TargetIcon,
   TerminalIcon,
   type LucideIcon,
@@ -16,10 +18,12 @@ import type { ReactNode } from "react";
 
 import { CommandBox } from "@/components/command-box";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { shopPageUrl, useShopUrl } from "@/lib/monitoring-settings";
 import type { ChaosScenario } from "@/lib/types";
 
-import { MANIFEST_DIR, PLAYBOOK, playbookCommands } from "./playbook";
+import { MANIFEST_DIR, PLAYBOOK, playbookCommands, SHOP_DEMO, type ShopDemo } from "./playbook";
 
 function Section({ icon: Icon, title, children }: { icon: LucideIcon; title: string; children: ReactNode }) {
   return (
@@ -126,6 +130,8 @@ function Body({
               </div>
             </Section>
 
+            {SHOP_DEMO[s.id] ? <ShopSection demo={SHOP_DEMO[s.id]} /> : null}
+
             <Section icon={TargetIcon} title="Kết quả mong đợi">
               <dl className="space-y-4">
                 <Field label="Nhãn đúng (dùng để chấm RCA)">
@@ -200,5 +206,58 @@ function Body({
         )}
       </div>
     </>
+  );
+}
+
+/** "Trên shop demo": mở trang nào của Online Boutique, thấy gì, khi nào hết. URL shop lấy từ trang Cài đặt. */
+function ShopSection({ demo }: { demo: ShopDemo }) {
+  const shop = useShopUrl();
+  return (
+    <Section icon={StoreIcon} title="Trên shop demo">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          Mở shop ở tab mới sau khi tạo sự cố để thấy người dùng bị ảnh hưởng ra sao. Loadgenerator luôn tạo traffic, nên alert
+          vẫn bắn dù không ai bấm.
+        </p>
+        {shop ? (
+          <a href={shopPageUrl(shop, "/")} target="_blank" rel="noopener noreferrer" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <StoreIcon aria-hidden /> Mở shop demo
+          </a>
+        ) : null}
+      </div>
+      <div>
+        <p className="mb-1.5 text-xs text-muted-foreground">Làm theo</p>
+        <ol className="space-y-1.5">
+          {demo.steps.map((step, i) => (
+            <li key={`${step.path}-${step.label}`} className="flex items-start justify-between gap-3 text-sm">
+              <span className="flex gap-2">
+                <span className="w-4 shrink-0 text-right text-muted-foreground">{i + 1}.</span>
+                <span>
+                  {step.label} <span className="font-mono text-xs text-muted-foreground">{step.path}</span>
+                </span>
+              </span>
+              {shop ? (
+                <a
+                  href={shopPageUrl(shop, step.path)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex shrink-0 items-center gap-1 text-link hover:underline"
+                >
+                  Mở <ExternalLinkIcon className="size-3.5" aria-hidden />
+                </a>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      </div>
+      <div>
+        <p className="mb-1.5 text-xs text-muted-foreground">Sẽ thấy</p>
+        <Bullets items={demo.expect} />
+      </div>
+      <div>
+        <p className="text-xs text-muted-foreground">Khi nào bình thường lại</p>
+        <p className="mt-1 text-sm leading-relaxed text-foreground">{demo.recovery}</p>
+      </div>
+    </Section>
   );
 }

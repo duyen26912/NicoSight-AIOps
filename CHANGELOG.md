@@ -4,6 +4,10 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+### Thêm
+
+- Shop demo cho giám khảo tự theo dõi: icon cửa hàng ở top bar mở trang chủ Online Boutique ở tab mới; URL cấu hình ở Cài đặt (thẻ "Shop demo", Team Lead sửa, có audit; trống = `http://<hostname>:30080`, production nhập `https://c5-ob-t060.hieukd.dev`). Drawer kịch bản ở `/chaos` có phần "Trên shop demo": trang cần mở (có link), sẽ thấy gì và khi nào hết, đo thật trên cụm testing. API `/settings/monitoring` thêm trường `shop_url`, không cần migration.
+
 ## [v2.17.0] – 13/12/2026
 
 ### Thêm

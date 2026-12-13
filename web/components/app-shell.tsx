@@ -18,6 +18,7 @@ import { isOpenIncident } from "@/components/incident-display";
 import { LiveToggle } from "@/components/live-toggle";
 import { ProductTourProvider } from "@/components/product-tour";
 import { NotificationsBell } from "@/components/notifications-bell";
+import { ShopLink } from "@/components/shop-link";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TourButton } from "@/components/tour-button";
 import { Button } from "@/components/ui/button";
@@ -66,6 +67,7 @@ function Chrome({ children }: { children: ReactNode }) {
               <CommandPalette incidents={data ?? null} />
               <div className="ml-auto flex items-center gap-1.5">
                 <LiveToggle />
+                <ShopLink />
                 <TourButton />
                 <ThemeToggle />
                 <NotificationsBell incidents={data ?? null} />

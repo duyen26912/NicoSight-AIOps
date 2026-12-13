@@ -1,4 +1,4 @@
-// URL công cụ giám sát LÚC CHẠY (G4-23): GET/PUT /api/v1/settings/monitoring (backend lưu DB của từng cụm, Team Lead
+// URL công cụ giám sát + shop demo LÚC CHẠY (G4-23): GET/PUT /api/v1/settings/monitoring (backend lưu DB của từng cụm, Team Lead
 // sửa trên trang Cài đặt). Trường null = mặc định http://<hostname đang mở dashboard>:<NodePort>, đúng khi mở
 // dashboard qua Tailscale; mở qua domain public (nginx) thì Team Lead nhập URL của chính cụm đó.
 // Một image web dùng cho mọi môi trường, nên KHÔNG nướng URL vào lúc build (NEXT_PUBLIC_*).
@@ -7,7 +7,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 
 import { api } from "@/lib/api";
 import type { MonitoringUrls } from "@/lib/monitoring-links";
-import type { MonitoringSettings, MonitoringTool, MonitoringUrlsUpdate } from "@/lib/types";
+import type { LinkTarget, MonitoringSettings, MonitoringTool, MonitoringUrlsUpdate } from "@/lib/types";
 
 const USE_MOCKS = process.env.NEXT_PUBLIC_USE_MOCKS === "1";
 
@@ -18,18 +18,24 @@ export const MONITORING_TOOL_LABEL: Record<MonitoringTool, string> = {
   jaeger: "Jaeger UI",
   alertmanager: "Alertmanager",
 };
-/** NodePort của stack giám sát (infra/Makefile, infra/README.md); backend trả lại trong `default_ports`. */
-export const DEFAULT_NODEPORTS: Record<MonitoringTool, number> = {
+/** Shop demo: trang chủ Online Boutique (Service frontend-external), để giám khảo thấy ảnh hưởng của sự cố. */
+export const SHOP_LABEL = "Shop demo (Online Boutique)";
+/** Production mở shop qua nginx (infra/nginx/hieukd-tools.conf); gợi ý ở trang Cài đặt. */
+export const SHOP_PUBLIC_EXAMPLE = "https://c5-ob-t060.hieukd.dev";
+
+/** NodePort của stack giám sát và shop (infra/Makefile, infra/README.md); backend trả lại trong `default_ports`. */
+export const DEFAULT_NODEPORTS: Record<LinkTarget, number> = {
   prometheus: 30090,
   grafana: 30300,
   jaeger: 30686,
   alertmanager: 30093,
+  shop: 30080,
 };
 
-export const urlField = (tool: MonitoringTool) => `${tool}_url` as const;
+export const urlField = (tool: LinkTarget) => `${tool}_url` as const;
 
 /** Mặc định của một công cụ: http://<hostname>:<NodePort> (NodePort không có TLS). IPv6 cần ngoặc vuông. */
-export function defaultToolUrl(tool: MonitoringTool, hostname: string, ports: Record<MonitoringTool, number> = DEFAULT_NODEPORTS): string {
+export function defaultToolUrl(tool: LinkTarget, hostname: string, ports: Partial<Record<LinkTarget, number>> = DEFAULT_NODEPORTS): string {
   const host = hostname.includes(":") && !hostname.startsWith("[") ? `[${hostname}]` : hostname;
   return `http://${host}:${ports[tool] ?? DEFAULT_NODEPORTS[tool]}`;
 }
@@ -41,6 +47,17 @@ export function resolveMonitoringUrls(settings: MonitoringSettings | null, hostn
     return saved ? saved.replace(/\/+$/, "") : defaultToolUrl(tool, hostname, settings?.default_ports);
   };
   return { prometheus: pick("prometheus"), grafana: pick("grafana"), jaeger: pick("jaeger"), alertmanager: pick("alertmanager") };
+}
+
+/** URL hiệu lực của shop demo: giá trị đã lưu, không có thì http://<hostname>:30080. */
+export function resolveShopUrl(settings: MonitoringSettings | null, hostname: string): string {
+  const saved = settings?.shop_url;
+  return saved ? saved.replace(/\/+$/, "") : defaultToolUrl("shop", hostname, settings?.default_ports);
+}
+
+/** Nối đường dẫn trong shop (vd. "/cart") vào URL gốc của shop. */
+export function shopPageUrl(base: string, path: string): string {
+  return path === "/" || !path ? `${base}/` : `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
 /**
@@ -71,6 +88,7 @@ let mockSettings: MonitoringSettings = {
   grafana_url: null,
   jaeger_url: null,
   alertmanager_url: null,
+  shop_url: null,
   default_ports: { ...DEFAULT_NODEPORTS },
   app_namespace: "boutique",
   updated_by: null,
@@ -101,6 +119,7 @@ export async function saveMonitoringSettings(body: MonitoringUrlsUpdate): Promis
       grafana_url: clean(body.grafana_url),
       jaeger_url: clean(body.jaeger_url),
       alertmanager_url: clean(body.alertmanager_url),
+      shop_url: clean(body.shop_url),
       updated_by: "mock",
       updated_at: new Date().toISOString(),
     };
@@ -145,4 +164,12 @@ export function useMonitoringUrls(): { urls: MonitoringUrls; namespace: string |
   if (hostname === null || s.state === "loading") return null;
   const data = s.state === "ok" ? s.data : null;
   return { urls: resolveMonitoringUrls(data, hostname), namespace: data?.app_namespace ?? null };
+}
+
+/** URL trang chủ shop demo (top bar, drawer chaos). null khi chưa chạy ở trình duyệt / đang tải. */
+export function useShopUrl(): string | null {
+  const s = useMonitoringSettings();
+  const hostname = useSyncExternalStore(noopSubscribe, browserHostname, serverHostname);
+  if (hostname === null || s.state === "loading") return null;
+  return resolveShopUrl(s.state === "ok" ? s.data : null, hostname);
 }
