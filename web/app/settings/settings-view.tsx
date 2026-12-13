@@ -8,6 +8,8 @@
 //   riêng phiên bản giao diện kèm cảnh báo. Trợ lý AI: LangGraph, model LLM, model embedding (GET /api/v1/status).
 // - Công cụ giám sát (G4-23): URL Prometheus / Grafana / Jaeger / Alertmanager cho nút mở công cụ ở bằng chứng
 //   (GET/PUT /api/v1/settings/monitoring, lưu DB của cụm). Mọi người xem; chỉ Team Lead sửa (backend chặn + audit).
+// - Shop demo: URL trang chủ Online Boutique cho nút mở shop trên top bar và drawer chaos (cùng API / khoá với công cụ
+//   giám sát, thẻ riêng để giám khảo dễ thấy).
 import {
   ActivityIcon,
   BookOpenIcon,
@@ -15,6 +17,7 @@ import {
   CircleUserIcon,
   LogOutIcon,
   ServerIcon,
+  StoreIcon,
   SunIcon,
   TriangleAlertIcon,
   type LucideIcon,
@@ -37,15 +40,19 @@ import { api, ApiError } from "@/lib/api";
 import { ROLE_LABEL, useAuth, USE_MOCKS } from "@/lib/auth";
 import {
   checkMonitoringUrl,
+  DEFAULT_NODEPORTS as DEFAULT_PORT,
   MONITORING_TOOL_LABEL,
   MONITORING_TOOLS,
   saveMonitoringSettings,
+  SHOP_LABEL,
+  SHOP_PUBLIC_EXAMPLE,
   urlField,
+  useShopUrl,
   useMonitoringSettings,
   useMonitoringUrls,
 } from "@/lib/monitoring-settings";
 import { ACCENTS, THEME_MODES } from "@/lib/theme";
-import type { MonitoringSettings, MonitoringTool } from "@/lib/types";
+import type { LinkTarget, MonitoringSettings } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { commitMismatch, commitUrl, displayTag, formatDateTime, formatUptime, MOCK_RELEASE_VERSION, shortSha, type VersionInfo } from "@/lib/version";
 
@@ -304,7 +311,21 @@ export function SettingsView() {
           ) : null}
         </Section>
 
-        <MonitoringSection canEdit={user?.role === "lead"} />
+        <UrlSection
+          canEdit={user?.role === "lead"}
+          fields={["shop"]}
+          icon={StoreIcon}
+          title="Shop demo"
+          description="Trang Online Boutique để xem sự cố ảnh hưởng người dùng"
+        />
+
+        <UrlSection
+          canEdit={user?.role === "lead"}
+          fields={MONITORING_TOOLS}
+          icon={ActivityIcon}
+          title="Công cụ giám sát"
+          description="Prometheus, Grafana, Jaeger, Alertmanager mở từ bằng chứng"
+        />
 
         <Section icon={ServerIcon} title="Hệ thống" description="Thông tin bản đang chạy">
           <Row label="Phiên bản" hint="Backend và giao diện (cùng commit, deploy cùng lúc)">
@@ -355,36 +376,55 @@ export function SettingsView() {
   );
 }
 
-type Draft = Record<MonitoringTool, string>;
+type Draft = Partial<Record<LinkTarget, string>>;
 
-const toDraft = (d: MonitoringSettings): Draft =>
-  Object.fromEntries(MONITORING_TOOLS.map((t) => [t, d[urlField(t)] ?? ""])) as Draft;
+const LABEL: Record<LinkTarget, string> = { ...MONITORING_TOOL_LABEL, shop: SHOP_LABEL };
+
+const toDraft = (d: MonitoringSettings, fields: LinkTarget[]): Draft =>
+  Object.fromEntries(fields.map((t) => [t, d[urlField(t)] ?? ""]));
 
 /**
- * "Công cụ giám sát": URL đang dùng cho nút mở Prometheus / Grafana / Jaeger / Alertmanager ở bằng chứng. Trống = mặc
+ * Một thẻ URL trên trang Cài đặt ("Công cụ giám sát" hoặc "Shop demo"), cùng khoá `monitoring` của backend. Trống = mặc
  * định http://<hostname đang mở dashboard>:<NodePort>. Team Lead sửa (backend vẫn chặn SRE và ghi audit); kiểm URL ở
- * form chỉ để báo sớm, backend là chốt chặn.
+ * form chỉ để báo sớm, backend là chốt chặn. PUT thay cả bộ, nên trường của thẻ khác giữ giá trị đang lưu.
  */
-function MonitoringSection({ canEdit }: { canEdit: boolean }) {
+function UrlSection({
+  canEdit,
+  fields,
+  icon,
+  title,
+  description,
+}: {
+  canEdit: boolean;
+  fields: LinkTarget[];
+  icon: LucideIcon;
+  title: string;
+  description: string;
+}) {
   const settings = useMonitoringSettings();
   const effective = useMonitoringUrls();
+  const shopUrl = useShopUrl();
   const [draft, setDraft] = useState<Draft | null>(null); // null = không ở chế độ sửa
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const data = settings.state === "ok" ? settings.data : null;
-  const errors = draft ? (Object.fromEntries(MONITORING_TOOLS.map((t) => [t, checkMonitoringUrl(draft[t])])) as Record<MonitoringTool, string | null>) : null;
+  const errors = draft ? Object.fromEntries(fields.map((t) => [t, checkMonitoringUrl(draft[t] ?? "")])) : null;
   const invalid = errors ? Object.values(errors).some(Boolean) : false;
+  const effectiveUrl = (t: LinkTarget) => (t === "shop" ? shopUrl : (effective?.urls[t] ?? null));
 
   const save = async (next: Draft) => {
+    if (!data) return;
     setSaving(true);
     setError(null);
+    const value = (t: LinkTarget) => (fields.includes(t) ? (next[t] ?? "").trim() || null : data[urlField(t)]);
     try {
       await saveMonitoringSettings({
-        prometheus_url: next.prometheus.trim() || null,
-        grafana_url: next.grafana.trim() || null,
-        jaeger_url: next.jaeger.trim() || null,
-        alertmanager_url: next.alertmanager.trim() || null,
+        prometheus_url: value("prometheus"),
+        grafana_url: value("grafana"),
+        jaeger_url: value("jaeger"),
+        alertmanager_url: value("alertmanager"),
+        shop_url: value("shop"),
       });
       setDraft(null);
       setSaved(true);
@@ -396,34 +436,34 @@ function MonitoringSection({ canEdit }: { canEdit: boolean }) {
   };
 
   return (
-    <Section
-      icon={ActivityIcon}
-      title="Công cụ giám sát"
-      description="Địa chỉ mà nút mở Prometheus / Grafana / Jaeger / Alertmanager ở bằng chứng dẫn tới. Để trống = http://<hostname>:<NodePort>, đúng khi mở dashboard qua Tailscale; mở qua domain public thì nhập URL của chính cụm này."
-    >
-      {MONITORING_TOOLS.map((tool) => {
-        const port = data?.default_ports[tool];
+    <Section icon={icon} title={title} description={description}>
+      {fields.map((tool) => {
+        const port = data?.default_ports[tool] ?? (data ? DEFAULT_PORT[tool] : undefined);
         const custom = data?.[urlField(tool)] ?? null;
-        const url = effective?.urls[tool] ?? null;
+        const url = effectiveUrl(tool);
         return (
           <Row
             key={tool}
-            label={MONITORING_TOOL_LABEL[tool]}
+            label={LABEL[tool]}
             hint={settings.state === "error" ? "Không đọc được cấu hình, đang dùng mặc định" : custom ? "Đã cấu hình" : `Mặc định · NodePort ${port ?? "—"}`}
           >
             {draft ? (
               <div className="flex w-80 max-w-full flex-col gap-1">
                 <Input
-                  value={draft[tool]}
+                  value={draft[tool] ?? ""}
                   onChange={(e) => setDraft({ ...draft, [tool]: e.target.value })}
-                  placeholder={url && !custom ? url : `http://<hostname>:${port ?? ""}`}
-                  aria-label={`URL ${MONITORING_TOOL_LABEL[tool]}`}
+                  placeholder={tool === "shop" ? SHOP_PUBLIC_EXAMPLE : url && !custom ? url : `http://<hostname>:${port ?? ""}`}
+                  aria-label={`URL ${LABEL[tool]}`}
                   aria-invalid={Boolean(errors?.[tool])}
                   inputMode="url"
                   spellCheck={false}
                   className="font-mono"
                 />
-                {errors?.[tool] ? <p className="text-xs text-destructive">{errors[tool]}</p> : null}
+                {errors?.[tool] ? (
+                  <p className="text-xs text-destructive">{errors[tool]}</p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Trống = mặc định (qua Tailscale); domain public thì nhập URL public</p>
+                )}
               </div>
             ) : url ? (
               <a href={url} target="_blank" rel="noopener noreferrer" className="max-w-80 truncate font-mono text-link" title={url}>
@@ -443,7 +483,7 @@ function MonitoringSection({ canEdit }: { canEdit: boolean }) {
         {canEdit ? (
           draft ? (
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" disabled={saving} onClick={() => setDraft(Object.fromEntries(MONITORING_TOOLS.map((t) => [t, ""])) as Draft)}>
+              <Button variant="outline" disabled={saving} onClick={() => setDraft(Object.fromEntries(fields.map((t) => [t, ""])))}>
                 Đặt lại mặc định
               </Button>
               <Button variant="outline" disabled={saving} onClick={() => (setDraft(null), setError(null))}>
@@ -454,7 +494,7 @@ function MonitoringSection({ canEdit }: { canEdit: boolean }) {
               </Button>
             </div>
           ) : (
-            <Button variant="outline" disabled={!data} onClick={() => data && (setDraft(toDraft(data)), setSaved(false))}>
+            <Button variant="outline" disabled={!data} onClick={() => data && (setDraft(toDraft(data, fields)), setSaved(false))}>
               Sửa
             </Button>
           )

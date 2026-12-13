@@ -218,16 +218,19 @@ export const CHAPTERS: DocChapter[] = [
                     <StepCard n={1} title="Tạo sự cố" screen="Thử nghiệm Chaos">
                       Đăng nhập <C>sre1</C>, chọn 1 trong 8 kịch bản rồi bấm <C>Tạo sự cố</C>. Mỗi lúc 1 sự cố, mỗi tài khoản 1 lần / 5 phút, tự xoá sau 10 phút.
                     </StepCard>
-                    <StepCard n={2} title="Chờ incident xuất hiện" screen="Incident">
+                    <StepCard n={2} title="Xem ảnh hưởng trên shop demo" screen="Shop Online Boutique">
+                      Mở drawer của kịch bản, phần <C>Trên shop demo</C> ghi trang nào cần mở và sẽ thấy gì; icon cửa hàng trên top bar mở shop ở tab mới.
+                    </StepCard>
+                    <StepCard n={3} title="Chờ incident xuất hiện" screen="Incident">
                       Thời gian phát hiện median khoảng 98 giây; chẩn đoán median khoảng 47 giây (đợt đo live <C>b2</C>).
                     </StepCard>
-                    <StepCard n={3} title="Đọc chẩn đoán và gửi duyệt" screen="Chi tiết incident">
+                    <StepCard n={4} title="Đọc chẩn đoán và gửi duyệt" screen="Chi tiết incident">
                       So root cause với kịch bản đã chọn, xem evidence và giả thuyết đã loại, rồi <C>Gửi duyệt</C>.
                     </StepCard>
-                    <StepCard n={4} title="Chuyển sang Team Lead để duyệt" screen="Menu Tài khoản">
+                    <StepCard n={5} title="Chuyển sang Team Lead để duyệt" screen="Menu Tài khoản">
                       Menu Tài khoản cuối sidebar → <C>Chuyển tài khoản</C> → <C>lead1</C>. Thử tự duyệt bằng <C>sre1</C> sẽ bị chặn (SoD).
                     </StepCard>
-                    <StepCard n={5} title="Kiểm chứng" screen="Nhật ký audit, Đánh giá">
+                    <StepCard n={6} title="Kiểm chứng" screen="Nhật ký audit, Đánh giá">
                       Mọi bước (kể cả bị chặn) có trong Nhật ký audit; số benchmark, live và safety ở trang Đánh giá.
                     </StepCard>
                   </Steps>
@@ -753,7 +756,7 @@ export const CHAPTERS: DocChapter[] = [
               ["Chi phí LLM", <To key="h" href="/finops">/finops</To>, "SRE, Team Lead", "Token, chi phí theo ngày, theo incident"],
               ["Thử nghiệm Chaos", <To key="i" href="/chaos">/chaos</To>, "SRE, Team Lead", "Tạo sự cố; Team Lead bấm Khôi phục"],
               ["Đánh giá", <To key="j" href="/eval">/eval</To>, "SRE, Team Lead", "Số benchmark, live, safety"],
-              ["Cài đặt", <To key="k" href="/settings">/settings</To>, "SRE, Team Lead", "Giao diện, công cụ giám sát (Team Lead sửa)"],
+              ["Cài đặt", <To key="k" href="/settings">/settings</To>, "SRE, Team Lead", "Giao diện, shop demo, công cụ giám sát (Team Lead sửa)"],
               ["Tài liệu", <To key="l" href="/docs">/docs</To>, "Mọi người", "Trang bạn đang đọc"],
             ]}
           />
@@ -769,6 +772,7 @@ export const CHAPTERS: DocChapter[] = [
                 Mở từ menu Tài khoản cuối sidebar → <To href="/settings">Cài đặt</To>.
               </>,
               "Giao diện sáng / tối và 3 bảng màu: xanh (mặc định), đen, cam.",
+              "URL shop demo (Online Boutique) cho icon cửa hàng ở top bar và drawer chaos; Team Lead sửa.",
               "Link tới công cụ giám sát (Grafana, Prometheus, Jaeger, Alertmanager) và trạng thái agent.",
               "Phím tắt: Ctrl / ⌘ + K mở tìm kiếm; Ctrl / ⌘ + B thu gọn menu.",
             ]}

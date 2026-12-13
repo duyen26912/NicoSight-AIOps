@@ -324,3 +324,104 @@ export function playbookCommands(id: ScenarioId, p: ScenarioPlaybook): { label: 
   if (p.manifest) cmds.push({ label: "Xoá mọi sự cố Chaos Mesh trong boutique", command: "make chaos-clear" });
   return cmds;
 }
+
+// ---------------- Trên shop demo: giám khảo tự xem ảnh hưởng tới người dùng ----------------
+// Đo thật trên cụm testing 13/12/2026 (curl tới NodePort 30080: các trang, Add to cart, Place Order; cartservice,
+// currencyservice, paymentservice đang 2 replica như production). Bình thường mọi trang dưới 0,1 giây.
+
+/** Một trang của shop để mở (đường dẫn nối vào URL shop ở trang Cài đặt). */
+export interface ShopStep {
+  /** Việc cần làm, vd. "Thêm một món vào giỏ rồi bấm Place Order". */
+  label: string;
+  /** Đường dẫn trong shop: "/", "/product/<id>", "/cart". */
+  path: string;
+}
+
+export interface ShopDemo {
+  /** Bấm gì trên shop, theo thứ tự. */
+  steps: ShopStep[];
+  /** Sẽ thấy gì khi sự cố đang chạy. */
+  expect: string[];
+  /** Khi nào shop bình thường lại. */
+  recovery: string;
+}
+
+/** Sản phẩm có sẵn trong catalog Online Boutique v0.10.7 (Sunglasses), để mở trang chi tiết sản phẩm. */
+export const SHOP_PRODUCT_PATH = "/product/OLJCESPC7Z";
+
+const HOME: ShopStep = { label: "Trang chủ (danh sách sản phẩm)", path: "/" };
+const PRODUCT: ShopStep = { label: "Trang chi tiết sản phẩm (cuối trang có phần gợi ý)", path: SHOP_PRODUCT_PATH };
+const CART: ShopStep = { label: "Giỏ hàng: Add to cart ở trang sản phẩm trước, rồi mở giỏ", path: "/cart" };
+const ORDER: ShopStep = { label: "Đặt hàng: trong giỏ bấm Place Order (form điền sẵn)", path: "/cart" };
+
+export const SHOP_DEMO: Record<ScenarioId, ShopDemo> = {
+  "payment-memory-leak": {
+    steps: [ORDER],
+    expect: [
+      "Phần lớn thời gian shop bình thường, đặt hàng vẫn được: payment chỉ được gọi khi đặt hàng, và 2 replica nên còn pod phục vụ",
+      "Khoảng 4 phút sau khi tạo, các pod payment bị OOMKilled: đặt hàng đúng lúc đó treo khoảng 20 giây rồi ra trang lỗi 500 (đo thử: 1 lần lỗi trong 7 phút)",
+      "Khó bắt bằng mắt: xem bộ nhớ răng cưa và số lần restart trên Grafana / bằng chứng của incident",
+    ],
+    recovery: "Xoá sự cố (hoặc tự xoá sau 10 phút) rồi restart paymentservice: bộ nhớ đã tăng không tự giảm.",
+  },
+  "productcatalog-delay": {
+    steps: [PRODUCT, CART, HOME],
+    expect: [
+      "Trang sản phẩm, giỏ hàng và Place Order mất khoảng 3,5 giây (bình thường dưới 0,1 giây): mỗi trang gọi catalog nhiều lần, mỗi lần chậm thêm 0,4 giây",
+      "Trang chủ chậm nhẹ hơn (khoảng 0,5 giây)",
+      "Không có trang lỗi: chỉ chậm",
+    ],
+    recovery: "Hết chậm ngay khi sự cố hết hạn (5 phút) hoặc bị xoá.",
+  },
+  "cart-pod-kill": {
+    steps: [CART, HOME],
+    expect: [
+      "Gần như không thấy gì: cartservice chạy 2 replica, chỉ một pod bị kill nên pod còn lại vẫn phục vụ (đo thử: một lần chậm khoảng 0,8 giây, không lỗi)",
+      "Giỏ cũ vẫn còn (lưu ở redis-cart, không ở pod)",
+      "Ảnh hưởng chỉ thấy trên telemetry: pod mới, restart, CPU throttle lúc khởi động",
+    ],
+    recovery: "Tự hồi phục khi pod mới Ready (dưới 30 giây).",
+  },
+  "currency-cpu-stress": {
+    steps: [HOME, PRODUCT],
+    expect: [
+      "Trang chủ chậm khoảng 20 lần (0,3–0,4 giây thay vì 15 mili giây: mỗi giá đều qua currencyservice bị throttle CPU) nhưng bằng mắt khó nhận ra, vì currencyservice có 2 replica",
+      "Các trang khác chậm nhẹ, không lỗi",
+      "Thấy rõ hơn trên Grafana (CPU throttle, p99 frontend) hơn là trên shop",
+    ],
+    recovery: "Hết chậm khi sự cố hết hạn hoặc bị xoá; scale currencyservice lên 2 (qua HITL) cũng đỡ ngay.",
+  },
+  "redis-network-loss": {
+    steps: [HOME, CART],
+    expect: [
+      "Chậm thất thường: có lần tải trang chủ tới vài giây, lần khác bình thường (mất gói → TCP gửi lại); không có trang lỗi",
+      "Trang nào đọc giỏ đều bị (trang chủ cũng đọc số món trong giỏ); tải lại vài lần để thấy",
+      "Thấy triệu chứng ở giỏ hàng nhưng nguyên nhân nằm ở redis-cart, một tầng phía dưới",
+    ],
+    recovery: "Bình thường lại khi sự cố hết hạn (5 phút) hoặc bị xoá.",
+  },
+  "checkout-payment-partition": {
+    steps: [HOME, ORDER],
+    expect: [
+      "Xem sản phẩm, thêm giỏ bình thường",
+      "Bấm Place Order: trang quay mãi không xong (checkout không gọi được payment, frontend không đặt timeout); không đơn nào thành công",
+    ],
+    recovery: "Khoảng 1–2 phút sau khi sự cố hết hạn (4 phút) hoặc bị xoá: checkout cần nối lại tới payment.",
+  },
+  "recommendation-pod-failure": {
+    steps: [PRODUCT, CART],
+    expect: [
+      "Phần \"You May Also Like\" ở trang sản phẩm và giỏ hàng biến mất: recommendationservice không còn pod Ready",
+      "Trang vẫn tải nhanh, không báo lỗi: frontend bỏ qua lỗi gợi ý, chỉ ghi log (lỗi kiểu này dễ lọt nếu chỉ nhìn status code)",
+    ],
+    recovery: "Tự hết sau 3 phút, hoặc sớm hơn khi rollout_restart recommendationservice (qua HITL).",
+  },
+  "productcatalog-bad-deploy": {
+    steps: [HOME, PRODUCT],
+    expect: [
+      "Giống productcatalog-delay: mọi trang có sản phẩm chậm thêm khoảng 0,4 giây mỗi lần gọi catalog, không lỗi",
+      "Chậm bắt đầu đúng lúc rollout revision mới của productcatalogservice",
+    ],
+    recovery: "Hết chậm khi rollout_undo về revision trước (qua HITL) hoặc khi dashboard tự gỡ sau 10 phút.",
+  },
+};

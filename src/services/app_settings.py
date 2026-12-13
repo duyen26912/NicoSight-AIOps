@@ -1,6 +1,7 @@
 """Cấu hình lúc chạy do Team Lead sửa (G4-23). API ở `src/api/settings.py`.
 
-- Hiện có một khoá `monitoring`: URL Prometheus / Grafana / Jaeger / Alertmanager cho deeplink của dashboard. Trước
+- Hiện có một khoá `monitoring`: URL Prometheus / Grafana / Jaeger / Alertmanager cho deeplink của dashboard (và
+  `shop_url`, trang chủ shop demo Online Boutique cho nút mở shop trên top bar / drawer chaos). Trước
   G4-23 các URL này là `NEXT_PUBLIC_*` nướng vào image web lúc build, mặc định IP Tailscale của cụm testing, nên mọi
   môi trường (kể cả production) mở công cụ của cụm testing. Nay lưu ở bảng `app_settings` (migration 005) của DB
   từng cụm.
