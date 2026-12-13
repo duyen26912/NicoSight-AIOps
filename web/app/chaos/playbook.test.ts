@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { mocks } from "@/lib/mocks";
 
-import { PLAYBOOK, playbookCommands } from "./playbook";
+import { PLAYBOOK, playbookCommands, SHOP_DEMO } from "./playbook";
 
 const INFRA = join(__dirname, "..", "..", "..", "infra", "manifests", "chaos-examples");
 
@@ -48,5 +48,17 @@ describe("PLAYBOOK", () => {
     expect(mesh).toContain("kubectl -n boutique get stresschaos -l aiops.itops03/scenario=currency-cpu-stress");
     const deploy = playbookCommands("productcatalog-bad-deploy", PLAYBOOK["productcatalog-bad-deploy"]).map((c) => c.command);
     expect(deploy.some((c) => c.startsWith("make "))).toBe(false);
+  });
+});
+
+describe("SHOP_DEMO", () => {
+  it("mọi kịch bản có hướng dẫn trên shop, đường dẫn là trang có thật của Online Boutique", () => {
+    for (const s of mocks.chaosScenarios) {
+      const d = SHOP_DEMO[s.id];
+      expect(d, s.id).toBeDefined();
+      expect(d.steps.length, s.id).toBeGreaterThan(0);
+      expect(d.expect.length, s.id).toBeGreaterThan(0);
+      for (const step of d.steps) expect(step.path, s.id).toMatch(/^\/(cart|product\/[A-Z0-9]{10})?$/);
+    }
   });
 });

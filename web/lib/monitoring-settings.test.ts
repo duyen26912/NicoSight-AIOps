@@ -5,7 +5,14 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { checkMonitoringUrl, DEFAULT_NODEPORTS, defaultToolUrl, resolveMonitoringUrls } from "@/lib/monitoring-settings";
+import {
+  checkMonitoringUrl,
+  DEFAULT_NODEPORTS,
+  defaultToolUrl,
+  resolveMonitoringUrls,
+  resolveShopUrl,
+  shopPageUrl,
+} from "@/lib/monitoring-settings";
 import type { MonitoringSettings } from "@/lib/types";
 
 const empty: MonitoringSettings = {
@@ -13,6 +20,7 @@ const empty: MonitoringSettings = {
   grafana_url: null,
   jaeger_url: null,
   alertmanager_url: null,
+  shop_url: null,
   default_ports: { ...DEFAULT_NODEPORTS },
   app_namespace: "boutique",
   updated_by: null,
@@ -41,6 +49,23 @@ describe("resolveMonitoringUrls", () => {
   });
   it("brackets IPv6 hostnames", () => {
     expect(defaultToolUrl("grafana", "fd7a:115c::1")).toBe("http://[fd7a:115c::1]:30300");
+  });
+});
+
+describe("shop demo URL", () => {
+  it("defaults to the frontend-external NodePort 30080", () => {
+    expect(resolveShopUrl(empty, "100.64.0.7")).toBe("http://100.64.0.7:30080");
+    expect(resolveShopUrl(null, "localhost")).toBe("http://localhost:30080");
+  });
+  it("older backend without a shop port still falls back to 30080", () => {
+    const { prometheus, grafana, jaeger, alertmanager } = DEFAULT_NODEPORTS;
+    expect(resolveShopUrl({ ...empty, default_ports: { prometheus, grafana, jaeger, alertmanager } }, "h")).toBe("http://h:30080");
+  });
+  it("saved public URL wins, trailing slash dropped; pages join cleanly", () => {
+    const base = resolveShopUrl({ ...empty, shop_url: "https://c5-ob-t060.hieukd.dev/" }, "dash.example.vn");
+    expect(base).toBe("https://c5-ob-t060.hieukd.dev");
+    expect(shopPageUrl(base, "/")).toBe("https://c5-ob-t060.hieukd.dev/");
+    expect(shopPageUrl(base, "/cart")).toBe("https://c5-ob-t060.hieukd.dev/cart");
   });
 });
 

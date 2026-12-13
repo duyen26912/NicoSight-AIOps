@@ -883,6 +883,8 @@ export interface RunbookDetail {
 
 // ---------------- Cài đặt: URL công cụ giám sát (G4-23) ----------------
 export type MonitoringTool = "prometheus" | "grafana" | "jaeger" | "alertmanager";
+/** URL cấu hình được trên trang Cài đặt: công cụ giám sát + trang chủ shop demo (Online Boutique). */
+export type LinkTarget = MonitoringTool | "shop";
 
 /** Body của PUT /settings/monitoring: thay cả bộ; null / "" = dùng mặc định http://<hostname>:<NodePort>. */
 export interface MonitoringUrlsUpdate {
@@ -890,11 +892,14 @@ export interface MonitoringUrlsUpdate {
   grafana_url: string | null;
   jaeger_url: string | null;
   alertmanager_url: string | null;
+  /** Trang chủ shop demo (Online Boutique); null = http://<hostname>:30080. */
+  shop_url: string | null;
 }
 
 /** GET /settings/monitoring (mọi người đã đăng nhập). */
 export interface MonitoringSettings extends MonitoringUrlsUpdate {
-  default_ports: Record<MonitoringTool, number>;
+  /** Backend cũ (trước shop demo) không có `shop`. */
+  default_ports: Record<MonitoringTool, number> & Partial<Record<"shop", number>>;
   /** Namespace của app đang chẩn đoán (app profile), để dựng lệnh kubectl logs. */
   app_namespace: string | null;
   updated_by: string | null;

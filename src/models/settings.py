@@ -1,4 +1,5 @@
-"""Cấu hình lúc chạy (G4-23): URL công cụ giám sát cho deeplink của dashboard, Team Lead sửa trên trang Cài đặt.
+"""Cấu hình lúc chạy (G4-23): URL công cụ giám sát cho deeplink của dashboard và URL shop demo (Online Boutique),
+Team Lead sửa trên trang Cài đặt.
 
 `null` = dashboard dùng mặc định `http://<hostname đang mở dashboard>:<NodePort>` (đúng khi mở qua Tailscale). Mở
 dashboard qua domain public (nginx) thì Team Lead nhập URL của chính cụm đó.
@@ -16,7 +17,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 MAX_URL_CHARS = 500
 # NodePort của stack giám sát (infra/Makefile, infra/README.md). Dashboard dựng mặc định từ đây.
-DEFAULT_NODEPORTS: dict[str, int] = {"prometheus": 30090, "grafana": 30300, "jaeger": 30686, "alertmanager": 30093}
+# `shop` = trang chủ Online Boutique (Service frontend-external, infra/manifests/boutique/kustomization.yaml): nút mở
+# shop demo trên top bar và drawer chaos, để giám khảo thấy ảnh hưởng của sự cố. Production mở qua nginx
+# (https://c5-ob-t060.hieukd.dev), nên Team Lead nhập URL đó trên trang Cài đặt.
+DEFAULT_NODEPORTS: dict[str, int] = {"prometheus": 30090, "grafana": 30300, "jaeger": 30686, "alertmanager": 30093,
+                                     "shop": 30080}
 URL_FIELDS: tuple[str, ...] = tuple(f"{tool}_url" for tool in DEFAULT_NODEPORTS)
 
 
@@ -56,6 +61,7 @@ class MonitoringUrls(BaseModel):
     grafana_url: str | None = Field(None, description="null = http://<hostname>:30300")
     jaeger_url: str | None = Field(None, description="null = http://<hostname>:30686")
     alertmanager_url: str | None = Field(None, description="null = http://<hostname>:30093")
+    shop_url: str | None = Field(None, description="Trang chủ shop demo (Online Boutique); null = http://<hostname>:30080")
 
     @field_validator(*URL_FIELDS)
     @classmethod
