@@ -34,5 +34,5 @@ Team Lead duyệt (HITL) → thực thi, mọi bước ghi audit log.
 |---|---|---|
 | Nguyễn Thị Duyên | Leader, Project Owner, Frontend | 2A202603698 |
 | Khuất Duy Hiếu | Tech Lead, DevOps | 2A202603383 |
-| Nguyễn Đức Huân | AI Engineer | 2A202603554 |
-| Đỗ Minh Hoàng | Fullstack Dev | 2A202603690 |
+| Nguyễn Đức Huân | AI Engineer | 2A202603690 |
+| Đỗ Minh Hoàng | Fullstack Dev | 2A202603554 |
