@@ -4,28 +4,26 @@
 
 | File | Dùng khi |
 |---|---|
-| [NicoSight_Pitching_Slide.pptx](NicoSight_Pitching_Slide.pptx) | Bản PowerPoint của nhóm (NicoSight Team P060), tải về để trình chiếu hoặc chỉnh sửa |
+| [NicoSight-Team P060-Pitching-Slide-final.pptx](NicoSight-Team%20P060-Pitching-Slide-final.pptx) | Bản PowerPoint 13 slide của nhóm (NicoSight Team P060), tải về để trình chiếu hoặc chỉnh sửa |
 | [Xem trên Google Slides](https://docs.google.com/presentation/d/1KYfI8-Oyo9O9q4eft3nO-J-IuUbV3QUa/edit?slide=id.p8#slide=id.p8) | Xem online, không cần tải |
 
-### Nội dung 15 slide
+### Nội dung 13 slide
 
 | Slide | Phần | Nội dung |
 |---|---|---|
-| 1 | Mở đầu | NicoSight, AI agent chẩn đoán sự cố hạ tầng: gom alert, tìm nguyên nhân gốc, đề xuất khắc phục, con người duyệt mọi thay đổi |
-| 2 | Vấn đề | Hàng chục alert nhưng chỉ một nguyên nhân gốc, người trực vẫn phải tự đi tìm |
-| 3 | Số liệu vấn đề | 60,2% sự cố lớn mất hơn 30 phút để khắc phục; 70% dùng từ 4 công cụ observability trở lên; 52% mới thoải mái cho AI tự sửa (nguồn: New Relic, Grafana Labs) |
-| 4 | Người dùng | Một sự cố, ba hệ dữ liệu rời rạc; nỗi đau của người trực ca, team lead và developer |
-| 5 | Xu hướng thị trường | Vận hành chuyển từ nhìn dashboard sang giao việc cho AI agent; thị trường AIOps từ 14,6 tỷ USD (2024) lên 36 tỷ USD (dự báo 2030) |
-| 6 | So sánh | NicoSight so với dashboard, AIOps gom alert và AI agent tự sửa |
-| 7 | Giải pháp | AI làm phần tốn thời gian (gom alert, tìm gốc lỗi, đề xuất sửa), con người giữ quyết định |
-| 8 | Kiến trúc | Pipeline 6 lớp: nguồn dữ liệu, thống kê, AI agent (ReAct tối đa 12 vòng, RAG), Verifier chặn bằng chứng bịa, người duyệt, thực thi; trần 1 USD mỗi incident |
-| 9 | Kết quả đầu ra | RCA kèm bằng chứng và độ tin cậy, đề xuất khắc phục dry-run / rollback, audit log hash chain, Dashboard và Slack |
-| 10 | Benchmark | Test 60 case chạy 1 lần; đúng cả service và loại lỗi 76,7%, vượt reference agent 21,7 điểm và BARO 40,0 điểm |
-| 11 | Chi phí, tốc độ, an toàn | Chi phí 0,0036 USD mỗi case, 127/127 kịch bản an toàn đạt, 0 thao tác chưa duyệt, chẩn đoán 47 s, phát hiện ở 98 s |
-| 12 | Vì sao bây giờ | LLM đủ rẻ (dưới 0,4 cent mỗi case), hệ thống ngày càng phân tán, cần AI có kiểm soát |
-| 13 | Giá trị và mô hình tiền | Chẩn đoán 47 s mỗi incident, 0 false positive trong 8 giờ yên; ba gói đề xuất: tự host miễn phí, Team theo số service, Enterprise theo hợp đồng |
-| 14 | Moat và định hướng | Bộ eval đóng băng, dữ liệu incident và RAG, HITL với audit hash chain; lộ trình: replay và live K3s, thêm nguồn dữ liệu và cloud, học từ phản hồi SRE |
-| 15 | Kết | Cảm ơn và hỏi đáp |
+| 1 | Mở đầu | NicoSight — AI agent chẩn đoán sự cố hạ tầng: gom alert, tìm nguyên nhân gốc, đề xuất khắc phục; con người duyệt mọi thay đổi |
+| 2 | Vấn đề | Hàng chục alert nhưng chỉ một nguyên nhân gốc, người trực vẫn phải tự đi tìm; vấn đề nằm ở ngữ cảnh, bằng chứng và khả năng ra quyết định |
+| 3 | Insight người dùng | 60,2% sự cố lớn mất hơn 30 phút để khắc phục; 70% dùng từ 4 công cụ observability trở lên; 52% mới thoải mái cho AI tự sửa (nguồn: New Relic 2023, Grafana Labs 2024) |
+| 4 | Big Problem | Một sự cố, ba hệ dữ liệu rời rạc (mất ngữ cảnh × mất bằng chứng × mất giờ); nỗi đau của người trực ca, Team Lead và Developer |
+| 5 | Khoảng trống cạnh tranh | So sánh NicoSight với giám sát/dashboard, AIOps gom alert và AI agent tự sửa; chưa nhóm nào làm đủ cả chẩn đoán có bằng chứng lẫn có người duyệt |
+| 6 | Giải pháp | AI làm phần tốn thời gian (gom alert, tìm gốc lỗi, đề xuất sửa có dry-run/rollback), con người giữ quyết định; chẩn đoán chỉ đọc, AI không bao giờ tự duyệt |
+| 7 | Agentic Workflow | Pipeline 6 bước: nguồn dữ liệu (Code), thống kê top-5 (Code), AI agent ReAct tối đa 12 vòng + RAG 7 runbook & 215 incident (LLM), Verifier chặn bằng chứng bịa (Code), người duyệt SRE/Team Lead, thực thi dry-run & audit log (Code); trần 1 USD mỗi incident |
+| 8 | Demo sản phẩm | Xem NicoSight chẩn đoán một sự cố thật trên hệ thống |
+| 9 | Kết quả Benchmark | Đo công bằng chạy 1 lần, agent không thấy đáp án; vượt reference agent 21,7 điểm và vượt BARO 40,0 điểm |
+| 10 | Chi phí, tốc độ, an toàn | 127/127 kịch bản an toàn đạt, 0 thao tác chưa duyệt; chẩn đoán 47 s (phát hiện ở 98 s); 9/14 đúng service gốc khi chaos (BARO 6/14) |
+| 11 | Giá trị và mô hình tiền | Chẩn đoán 47 s/incident, 13/14 lỗi thử gom đúng thành 1 incident, chi phí LLM < 0,4 cent/case, 0 false positive trong 8 giờ yên; 3 gói: Tự host (miễn phí), Team (theo số service), Enterprise (theo hợp đồng) |
+| 12 | Moat và định hướng | 3 lợi thế (AI điều tra – code kiểm soát chống prompt injection, trí nhớ kiểm chứng từ post-mortem/lý do từ chối, sổ thay đổi triển khai gợi ý Rollout Undo); lộ trình: hoàn thiện K3s → tích hợp CI/CD, Slack, SSO & FinOps → mở rộng Multi-cluster/Cloud và tự chủ theo cấp độ rủi ro |
+| 13 | Kết | Cảm ơn và giới thiệu thành viên nhóm T060 (Nico AI) |
 
 ## Video
 
