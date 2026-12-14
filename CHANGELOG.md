@@ -4,6 +4,16 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 
 ## [Chưa phát hành]
 
+## [v2.18.1] – 14/12/2026
+
+### Thay đổi
+
+- Hộp thoại Duyệt và thực thi: hai cột ngang cao bằng nhau, bộ đếm ký tự ghi chú lên cùng hàng với nhãn để không tràn xuống. Không đổi API hay backend ([#324](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/324)).
+
+### Sửa lỗi
+
+- Đổi lại mã sinh viên bị nhầm giữa Nguyễn Đức Huân và Đỗ Minh Hoàng trong bảng thành viên của brief, PRD, `docs/g2/` và `docs/g3/` ([#323](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/323)).
+
 ## [v2.18.0] – 13/12/2026
 
 ### Thêm
