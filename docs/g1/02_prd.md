@@ -12,8 +12,8 @@
 |---|---|---|
 | Nguyễn Thị Duyên | Leader, Project Owner | 2A202603698 |
 | Khuất Duy Hiếu | Tech Lead, DevOps | 2A202603383 |
-| Nguyễn Đức Huân | AI Engineer | 2A202603554 |
-| Đỗ Minh Hoàng | Fullstack Dev | 2A202603690 |
+| Nguyễn Đức Huân | AI Engineer | 2A202603690 |
+| Đỗ Minh Hoàng | Fullstack Dev | 2A202603554 |
 
 <a id="muc-luc"></a>
 

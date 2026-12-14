@@ -633,7 +633,10 @@ function ApproveDialog({
   const dryOk = p.dry_run?.ok;
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogContent initialFocus={cancelRef} className="data-[size=default]:sm:max-w-lg">
+      <AlertDialogContent
+        initialFocus={cancelRef}
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto data-[size=default]:sm:max-w-lg data-[size=default]:lg:max-w-4xl"
+      >
         <form
           className="grid gap-4"
           onSubmit={(e) => {
@@ -663,71 +666,83 @@ function ApproveDialog({
 
           <ConflictWarning p={p} incident={incident} />
 
-          <dl className="divide-y rounded-lg border text-sm">
-            <ConfirmRow label="Namespace">
-              <span className="font-mono">{p.namespace}</span>
-            </ConfirmRow>
-            <ConfirmRow label="Đối tượng">
-              <span className="font-mono">deployment/{p.target}</span>
-            </ConfirmRow>
-            {p.action === "delete_pod" ? (
-              <ConfirmRow label="Pod bị xoá">
-                <span className="font-mono break-all">{p.pod ?? "?"}</span>
+          {/* Hai cột ngang trên màn rộng, cao bằng nhau (grid stretch + dòng flex-1 giãn đều): trái = thông tin lệnh,
+              phải = ảnh hưởng / hoàn tác / ghi chú. */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <dl className="flex flex-col divide-y rounded-lg border text-sm lg:[&>div]:flex-1 lg:[&>div]:content-center">
+              <ConfirmRow label="Namespace">
+                <span className="font-mono">{p.namespace}</span>
               </ConfirmRow>
-            ) : null}
-            {p.action === "rollout_undo" ? (
-              <>
-                <ConfirmRow label="Revision">
-                  <span className="tabular-nums">
-                    {p.from_revision ?? "?"} → {p.revision ?? "?"}
-                  </span>
+              <ConfirmRow label="Đối tượng">
+                <span className="font-mono">deployment/{p.target}</span>
+              </ConfirmRow>
+              {p.action === "delete_pod" ? (
+                <ConfirmRow label="Pod bị xoá">
+                  <span className="font-mono break-all">{p.pod ?? "?"}</span>
                 </ConfirmRow>
-                <ConfirmRow label="Thay đổi khi quay về">
-                  <span className="font-mono break-all">{p.undo_diff || "—"}</span>
+              ) : null}
+              {p.action === "rollout_undo" ? (
+                <>
+                  <ConfirmRow label="Revision">
+                    <span className="tabular-nums">
+                      {p.from_revision ?? "?"} → {p.revision ?? "?"}
+                    </span>
+                  </ConfirmRow>
+                  <ConfirmRow label="Thay đổi khi quay về">
+                    <span className="font-mono break-all">{p.undo_diff || "—"}</span>
+                  </ConfirmRow>
+                </>
+              ) : null}
+              {p.action === "scale" ? (
+                <ConfirmRow label="Số replica" warn={replicaChange(p).from == null}>
+                  <ReplicaChange p={p} />
                 </ConfirmRow>
-              </>
-            ) : null}
-            {p.action === "scale" ? (
-              <ConfirmRow label="Số replica" warn={replicaChange(p).from == null}>
-                <ReplicaChange p={p} />
+              ) : null}
+              <ConfirmRow label="Dry-run" warn={dryOk === false}>
+                {p.dry_run ? (dryOk ? "server dry-run: OK" : "server dry-run: lỗi") : "Chưa chạy"}
+                {p.dry_run ? <DryRunWhen p={p} /> : null}
               </ConfirmRow>
-            ) : null}
-            <ConfirmRow label="Dry-run" warn={dryOk === false}>
-              {p.dry_run ? (dryOk ? "server dry-run: OK" : "server dry-run: lỗi") : "Chưa chạy"}
-              {p.dry_run ? <DryRunWhen p={p} /> : null}
-            </ConfirmRow>
-            {p.evidence_ids?.length ? (
-              <ConfirmRow label="Căn cứ">
-                <EvidenceRefs ids={p.evidence_ids} />
+              {p.evidence_ids?.length ? (
+                <ConfirmRow label="Căn cứ">
+                  <EvidenceRefs ids={p.evidence_ids} />
+                </ConfirmRow>
+              ) : null}
+              <ConfirmRow label="Người gửi duyệt">{p.requester ?? "—"}</ConfirmRow>
+              <ConfirmRow label="Còn lại" warn={!left}>
+                {left ? <span className="font-mono tabular-nums">{left}</span> : "Đã hết hạn, không thể duyệt"}
               </ConfirmRow>
-            ) : null}
-            <ConfirmRow label="Phạm vi ảnh hưởng" warn={p.blast_radius?.disruption === "brief"}>
-              <BlastRadiusView p={p} />
-            </ConfirmRow>
-            <ConfirmRow label="Hoàn tác" warn={!p.rollback}>
-              {p.rollback || "Không có hướng dẫn rollback"}
-            </ConfirmRow>
-            <ConfirmRow label="Người gửi duyệt">{p.requester ?? "—"}</ConfirmRow>
-            <ConfirmRow label="Còn lại" warn={!left}>
-              {left ? <span className="font-mono tabular-nums">{left}</span> : "Đã hết hạn, không thể duyệt"}
-            </ConfirmRow>
-          </dl>
+            </dl>
 
-          <div className="space-y-1.5">
-            <Label htmlFor={`comment-${p.id}`}>
-              Ghi chú <span className="font-normal text-muted-foreground">(tuỳ chọn)</span>
-            </Label>
-            <Textarea
-              id={`comment-${p.id}`}
-              value={comment}
-              onChange={(e) => setComment(e.target.value)}
-              maxLength={MAX_COMMENT}
-              rows={2}
-              placeholder="Vd. đã báo team payment trước khi restart"
-            />
-            <p className="text-right text-xs text-muted-foreground tabular-nums">
-              {comment.length}/{MAX_COMMENT}
-            </p>
+            <div className="flex flex-col gap-4">
+              <dl className="flex flex-1 flex-col divide-y rounded-lg border text-sm lg:[&>div]:flex-1 lg:[&>div]:content-center">
+                <ConfirmRow label="Phạm vi ảnh hưởng" warn={p.blast_radius?.disruption === "brief"}>
+                  <BlastRadiusView p={p} />
+                </ConfirmRow>
+                <ConfirmRow label="Hoàn tác" warn={!p.rollback}>
+                  {p.rollback || "Không có hướng dẫn rollback"}
+                </ConfirmRow>
+              </dl>
+
+              {/* Bộ đếm ký tự nằm cùng hàng nhãn → đáy ô ghi chú thẳng hàng đáy khung trái. */}
+              <div className="space-y-1.5">
+                <div className="flex items-baseline justify-between gap-2">
+                  <Label htmlFor={`comment-${p.id}`}>
+                    Ghi chú <span className="font-normal text-muted-foreground">(tuỳ chọn)</span>
+                  </Label>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {comment.length}/{MAX_COMMENT}
+                  </span>
+                </div>
+                <Textarea
+                  id={`comment-${p.id}`}
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  maxLength={MAX_COMMENT}
+                  rows={2}
+                  placeholder="Vd. đã báo team payment trước khi restart"
+                />
+              </div>
+            </div>
           </div>
 
           {error ? <ActionError error={error} /> : null}
