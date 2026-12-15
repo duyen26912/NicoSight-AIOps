@@ -3,7 +3,7 @@
 // Icon link nhỏ sang nguồn dữ liệu (G6-17 phần 5): card Ảnh hưởng, dòng trước → sau của NicoSight, "Bằng chứng mạnh
 // nhất". Link dựng bằng lib/monitoring-links (chỉ dữ liệu thật). Ở danh sách gọn chỉ hiện link trỏ ĐÚNG dữ liệu
 // (deep); link chỉ mở trang chủ công cụ thì bỏ, lý do xem ở drawer bằng chứng.
-import { BellIcon, TerminalIcon } from "lucide-react";
+import { BellIcon, ExternalLinkIcon, TerminalIcon } from "lucide-react";
 import Image from "next/image";
 import type { ReactNode } from "react";
 
@@ -116,4 +116,26 @@ export function EvidenceLinks({ ev, windowStart, className }: { ev: Evidence; wi
   }
   if (!items.length) return null;
   return <span className={cn("inline-flex items-center", className)}>{items}</span>;
+}
+
+/** Link mở trace trên Langfuse dùng chung (chỉ https, ẩn khi tracing tắt). */
+export function LangfuseLink({ url, className }: { url: string | null | undefined; className?: string }) {
+  if (!url?.startsWith("https://")) return null;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-md border border-transparent px-2 py-1 text-xs font-medium text-link transition-colors",
+        "hover:border-primary/25 hover:bg-primary/10 hover:underline underline-offset-2",
+        "active:border-primary/40 active:bg-primary/15",
+        "focus-visible:border-primary/40 focus-visible:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none",
+        className,
+      )}
+    >
+      Xem trên Langfuse
+      <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
+    </a>
+  );
 }

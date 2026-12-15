@@ -22,7 +22,6 @@ import {
   CircleCheckIcon,
   CircleHelpIcon,
   ClipboardListIcon,
-  ExternalLinkIcon,
   FileSearchIcon,
   ListOrderedIcon,
   LoaderCircleIcon,
@@ -82,7 +81,7 @@ import {
 import { ActionError, ProposalButtons, ProposalRoleNote, useProposalAction } from "./proposal-panel";
 import { canCreateProposal } from "./role-actions";
 import { tidyNumbers } from "./readable";
-import { ImpactLinks } from "./source-links";
+import { ImpactLinks, LangfuseLink } from "./source-links";
 import { formatDuration } from "./trace";
 import { NoActionBox } from "./rca-panel";
 
@@ -379,17 +378,6 @@ function ConfidenceMeter({ confidence }: { confidence: keyof typeof CONF_LEVEL }
   );
 }
 
-/** Link các bước agent trên Langfuse (chỉ https, ẩn khi tracing tắt). */
-function LangfuseLink({ url }: { url: string | null }) {
-  if (!url?.startsWith("https://")) return null;
-  return (
-    <a href={url} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1 text-sm text-link">
-      Mở trên Langfuse
-      <ExternalLinkIcon className="size-3.5" aria-hidden />
-    </a>
-  );
-}
-
 /** Bằng chứng agent trích cho kết luận (runs[0].evidence_ids), chip bấm được mở tab Bằng chứng. */
 function CitedEvidence({ incident }: { incident: IncidentDetail }) {
   const rca = incident.rca!;
@@ -423,7 +411,7 @@ function RootCause({ incident }: { incident: IncidentDetail }) {
           </p>
         ) : null}
         <p className="mt-1 text-sm text-muted-foreground">SRE điều tra tiếp; có thể tự tạo đề xuất trong danh sách thao tác cho phép.</p>
-        <LangfuseLink url={rca.trace_url} />
+        <LangfuseLink url={rca.trace_url} className="-ml-2 mt-1.5" />
       </div>
     );
   }

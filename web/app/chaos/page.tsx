@@ -372,10 +372,7 @@ export default function ChaosPage() {
 
   return (
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
-      {/* Từ xl cụm thao tác rộng bằng một thẻ trạng thái (1/4 hàng trừ 12px khe) để thẳng cột với thẻ "Kịch bản", như Chi phí LLM.
-          Không hẹp hơn nội dung nên chữ trên nút không bị cắt khi mở sidebar. */}
       <PageHeader
-        className="xl:[&>div:last-child]:w-[calc(25%-0.75rem)] xl:[&>div:last-child]:min-w-max xl:[&>div:last-child]:flex-nowrap"
         title="Tạo sự cố"
         description={
           <MetaLine>
@@ -384,12 +381,12 @@ export default function ChaosPage() {
         }
         actions={
           <>
-            <Button variant="outline" size="lg" className="bg-card xl:flex-1" onClick={() => void refresh()} disabled={USE_MOCKS || refreshing}>
+            <Button variant="outline" size="lg" className="bg-card" onClick={() => void refresh()} disabled={USE_MOCKS || refreshing}>
               <RefreshCwIcon className={cn(refreshing && "animate-spin")} aria-hidden />
               Làm mới
             </Button>
             {me?.role === "lead" && (
-              <Button data-tour="chaos-reset" variant="destructive" size="lg" className="xl:flex-1" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
+              <Button data-tour="chaos-reset" variant="destructive" size="lg" onClick={() => setConfirm({ kind: "reset" })} disabled={busy !== null}>
                 {busy === "reset" ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : <RotateCcwIcon aria-hidden />}
                 {busy === "reset" ? "Đang khôi phục…" : "Khôi phục"}
               </Button>
@@ -519,7 +516,17 @@ export default function ChaosPage() {
             onChange={(v) => setStateFilter(v as StateFilter)}
             items={STATE_LABEL}
           />
-          <Button variant="ghost" className="h-9 text-muted-foreground" onClick={clearFilters} disabled={!hasFilter}>
+          <Button
+            variant="ghost"
+            className={cn(
+              "h-9",
+              hasFilter
+                ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
+                : "text-muted-foreground",
+            )}
+            onClick={clearFilters}
+            disabled={!hasFilter}
+          >
             <XIcon aria-hidden />
             Xoá bộ lọc
           </Button>

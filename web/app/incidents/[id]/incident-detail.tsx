@@ -13,6 +13,7 @@
 //     Nguồn tham khảo · Dòng thời gian · Post-mortem.
 // Trợ lý AI dùng chung cho cả hai chế độ xem, mặc định mở dạng nổi và có thể ghim vào cột bên phải.
 import {
+  ActivityIcon,
   ArrowLeftIcon,
   BellIcon,
   ClipboardListIcon,
@@ -323,7 +324,7 @@ function DetailTabs({
         {/* Card Đề xuất đầy đủ: lệnh, dry-run, phạm vi ảnh hưởng, hoàn tác, đề xuất trước, tự tạo đề xuất. Deep link
             #proposal-{id} mở tab này (detail-view.ts) và card tự cuộn tới đề xuất. */}
         <TabsContent value="proposals" className={cn(panel, "p-4")}>
-          <ProposalSection incident={incident} onProposalChange={onProposalChange} onRefresh={onRefresh} className="shadow-none" />
+          <ProposalSection incident={incident} onProposalChange={onProposalChange} onRefresh={onRefresh} />
         </TabsContent>
         <TabsContent value="suspects" className={panel}>
           <SuspectsPanel incident={incident} />
@@ -352,7 +353,7 @@ function DetailTabs({
         <TabsContent value="timeline" className={panel}>
           <TimelineList incident={incident} />
           <section className="border-t p-4">
-            <SectionTitle hint="Ai đã xem, gửi duyệt, duyệt hoặc từ chối">Hoạt động</SectionTitle>
+            <SectionTitle icon={ActivityIcon} hint="Ai đã xem, gửi duyệt, duyệt hoặc từ chối">Hoạt động</SectionTitle>
             <div className="overflow-hidden rounded-lg border">
               <ActivityPanel incidentId={incident.id} />
             </div>

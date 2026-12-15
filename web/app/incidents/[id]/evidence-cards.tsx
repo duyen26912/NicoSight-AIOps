@@ -75,10 +75,13 @@ import { logSnapshot, podSnapshot, SNAPSHOT_REF_KEYS } from "./snapshot";
 import { ToolIconLink } from "./source-links";
 import { buildTimeline, TIMELINE_CATEGORY_LABEL, type TimelineCategory, type TimelineRow } from "./timeline";
 
-export function SectionTitle({ children, hint }: { children: ReactNode; hint?: ReactNode }) {
+export function SectionTitle({ children, hint, icon: Icon }: { children: ReactNode; hint?: ReactNode; icon?: LucideIcon }) {
   return (
-    <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-      <h3 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{children}</h3>
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+        {Icon ? <Icon className="size-4 shrink-0 text-primary" aria-hidden /> : null}
+        {children}
+      </h3>
       {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
     </div>
   );
@@ -97,6 +100,7 @@ export function PropagationPath({ incident }: { incident: IncidentDetail }) {
   return (
     <section>
       <SectionTitle
+        icon={WaypointsIcon}
         hint={
           rca?.propagation_path.length
             ? "Mũi tên chỉ hướng lỗi lan, từ service nghi lỗi tới service người dùng thấy lỗi."
@@ -186,26 +190,26 @@ function AlertDetailRow({ alert, nowMs, colSpan, urls }: { alert: Alert; nowMs: 
             </AlertFact>
             <AlertFact label="Backend nhận (webhook)">
               <DateTime iso={alert.received_at} className="tabular-nums" />
-              {timing.delay ? <span className="text-muted-foreground"> · trễ {timing.delay}</span> : null}
+              {timing.delay ? <span className="text-xs font-normal text-muted-foreground"> · trễ {timing.delay}</span> : null}
             </AlertFact>
             <AlertFact label="Kết thúc (ends_at)">
-              {alert.ends_at ? <DateTime iso={alert.ends_at} className="tabular-nums" /> : <span className="text-muted-foreground">còn firing</span>}
+              {alert.ends_at ? <DateTime iso={alert.ends_at} className="tabular-nums" /> : <span className="font-normal text-muted-foreground">còn firing</span>}
             </AlertFact>
             <AlertFact label="Thời gian firing">
               {timing.firing ? `${timing.firing}${timing.ongoing ? " (tới giờ)" : ""}` : "—"}
             </AlertFact>
             <AlertFact label="Fingerprint">
-              <span className="font-mono">{alert.dedup_key || "—"}</span>
+              <span className="font-mono text-xs font-normal text-muted-foreground">{alert.dedup_key || "—"}</span>
             </AlertFact>
             {expr ? (
               <AlertFact label="Biểu thức rule">
-                <span className="font-mono text-xs break-all">{expr}</span>
+                <span className="font-mono text-xs font-normal break-all text-foreground">{expr}</span>
                 {urls ? (
                   <a
                     href={alertPrometheusLink(alert, urls, nowMs).url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="ml-1.5 text-xs text-primary underline-offset-2 hover:underline"
+                    className="ml-1.5 text-xs font-medium text-link underline-offset-2 hover:underline"
                   >
                     lịch sử firing (ALERTS)
                   </a>
@@ -213,25 +217,27 @@ function AlertDetailRow({ alert, nowMs, colSpan, urls }: { alert: Alert; nowMs: 
               </AlertFact>
             ) : null}
             {alert.source === "alertmanager" && alert.status !== "firing" ? (
-              <p className="flex items-start gap-1.5 pt-1 text-xs text-muted-foreground">
+              <p className="flex items-start gap-1.5 pt-1.5 text-xs text-muted-foreground">
                 <InfoIcon className="mt-0.5 size-3.5 shrink-0" aria-hidden />
                 Đã resolved, Alertmanager không còn giữ alert này; lịch sử firing xem trên Prometheus (ALERTS).
               </p>
             ) : null}
           </dl>
           <div className="min-w-0">
-            <p className="mb-1 text-xs text-muted-foreground">Nhãn ({labels.length})</p>
+            <p className="mb-1.5 text-xs font-semibold text-foreground">
+              Nhãn <span className="font-normal text-muted-foreground">({labels.length})</span>
+            </p>
             {labels.length ? (
-              <ul className="flex flex-wrap gap-1">
+              <ul className="flex flex-wrap gap-1.5">
                 {labels.map(([k, v]) => (
-                  <li key={k} className="max-w-full rounded-md border bg-card px-1.5 py-0.5 font-mono text-xs break-all">
-                    <span className="text-muted-foreground">{k}=</span>
-                    {v}
+                  <li key={k} className="max-w-full rounded-md border bg-card px-2 py-0.5 font-mono text-xs break-all">
+                    <span className="font-normal text-muted-foreground">{k}=</span>
+                    <span className="font-medium text-foreground">{v}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="text-muted-foreground">Không có nhãn.</p>
+              <p className="text-xs text-muted-foreground">Không có nhãn.</p>
             )}
           </div>
         </div>
@@ -242,9 +248,9 @@ function AlertDetailRow({ alert, nowMs, colSpan, urls }: { alert: Alert; nowMs: 
 
 function AlertFact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[11rem_minmax(0,1fr)] gap-x-3">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 wrap-break-word">{children}</dd>
+    <div className="grid grid-cols-[11rem_minmax(0,1fr)] items-baseline gap-x-3 py-0.5">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm font-medium text-foreground wrap-break-word">{children}</dd>
     </div>
   );
 }
@@ -265,7 +271,7 @@ export function AlertsTable({ alerts }: { alerts: Alert[] }) {
   return (
     <div className="space-y-5 p-4">
       <section>
-        <SectionTitle hint="Alert trùng (cùng fingerprint) không tạo dòng mới, cũ nhất xếp trước · bấm ▸ để xem nhãn và thời gian">
+        <SectionTitle icon={BellIcon} hint="Alert trùng (cùng fingerprint) không tạo dòng mới, cũ nhất xếp trước · bấm ▸ để xem nhãn và thời gian">
           Alert đã gom ({sorted.length})
         </SectionTitle>
         <div className={TABLE_FRAME}>
@@ -305,22 +311,22 @@ export function AlertsTable({ alerts }: { alerts: Alert[] }) {
                         </Button>
                       </TableCell>
                       <TableCell className="max-w-96 min-w-56 whitespace-normal">
-                        <div className="font-medium wrap-break-word">{a.name}</div>
+                        <div className="text-sm font-semibold text-foreground wrap-break-word">{a.name}</div>
                         {a.summary ? (
-                          <div className="text-xs wrap-break-word text-muted-foreground" title={a.summary}>
+                          <div className="mt-0.5 text-xs leading-relaxed wrap-break-word text-muted-foreground" title={a.summary}>
                             {tidyNumbers(a.summary)}
                           </div>
                         ) : null}
                       </TableCell>
-                      <TableCell className="font-mono text-sm">{a.service ?? "—"}</TableCell>
+                      <TableCell className="font-mono text-sm font-medium text-foreground">{a.service ?? "—"}</TableCell>
                       <TableCell>
                         <SeverityBadge severity={a.severity} />
                       </TableCell>
                       <TableCell>
                         <AlertState alert={a} />
                       </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{a.source}</TableCell>
-                      <TableCell className="text-sm whitespace-nowrap tabular-nums">
+                      <TableCell className="text-xs text-muted-foreground">{a.source}</TableCell>
+                      <TableCell className="text-xs whitespace-nowrap text-muted-foreground tabular-nums">
                         <DateTime iso={a.starts_at} />
                       </TableCell>
                       <TableCell className="pr-3 text-center">
@@ -1046,10 +1052,16 @@ export function EvidenceGrid({
   // Theo bề rộng card Tabs (@container), không theo màn hình. overflow-x-hidden: chặn cuộn ngang do nội dung dài.
   return (
     <div className="space-y-5 overflow-x-hidden p-4">
-      <p className="text-sm text-muted-foreground">
-        Mỗi bằng chứng có ID để kiểm tra lại; bằng chứng không có thật trong dữ liệu đã bị loại (grounding check). Bấm vào một
-        bằng chứng để xem chi tiết.
-      </p>
+      <div className="space-y-1">
+        <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+          <FileSearchIcon className="size-4 shrink-0 text-primary" aria-hidden />
+          Bằng chứng thu thập ({evidence.length})
+        </h3>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Mỗi bằng chứng có ID để kiểm tra lại; bằng chứng không có thật trong dữ liệu đã bị loại (grounding check). Bấm vào một
+          bằng chứng để xem chi tiết.
+        </p>
+      </div>
       <div className="grid grid-cols-1 gap-x-4 gap-y-3 @2xl:grid-cols-[repeat(3,minmax(0,1fr))]">
         {MAIN_SOURCES.map((s) => (
           <EvidenceColumn key={s} source={s} items={bySource(s)} rows={rows} onOpen={setSelected} />
@@ -1129,7 +1141,7 @@ function TimelineMeta({ row, incident }: { row: TimelineRow; incident: IncidentD
     );
   }
   if (!items.length) return null;
-  return <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t bg-muted/30 px-3 py-1.5 text-sm">{items}</div>;
+  return <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-t bg-muted/30 px-3 py-1.5 text-xs">{items}</div>;
 }
 
 /**
@@ -1143,21 +1155,21 @@ export function TimelineList({ incident }: { incident: IncidentDetail }) {
   return (
     <div className="space-y-5 overflow-x-hidden p-4">
       <section>
-        <SectionTitle hint="Theo thời gian · cũ nhất trước">Timeline ({rows.length})</SectionTitle>
+        <SectionTitle icon={HistoryIcon} hint="Theo thời gian · cũ nhất trước">Timeline ({rows.length})</SectionTitle>
         {/* Trục dọc liền: cột thời gian 7.5rem (120px) + gap 0.75rem + nửa icon 1rem → tâm 9.25rem. */}
         <ol className="relative space-y-2 before:absolute before:top-4 before:bottom-4 before:left-[9.25rem] before:w-px before:bg-border">
           {rows.map((r, i) => {
             const { icon } = eventMeta(r.kind);
             return (
               <li key={`${r.at}-${i}`} className="relative grid grid-cols-[7.5rem_2rem_minmax(0,1fr)] items-start gap-x-3">
-                <DateTime iso={r.at} className="pt-2 text-right text-sm text-muted-foreground tabular-nums" />
+                <DateTime iso={r.at} className="pt-2.5 text-right text-xs text-muted-foreground tabular-nums" />
                 <IconTile
                   icon={icon}
                   tone={CATEGORY_TONE[r.category]}
                   className="relative z-10 mt-1 size-8 rounded-full ring-4 ring-card [&_svg]:size-4"
                 />
                 <article className="min-w-0 overflow-hidden rounded-lg border bg-card">
-                  <div className="flex items-start justify-between gap-3 px-3 pt-2">
+                  <div className="flex items-start justify-between gap-3 px-3 pt-2.5">
                     <h4 className="min-w-0 text-sm font-semibold wrap-break-word text-foreground" title={r.kind}>
                       {r.label}
                     </h4>
@@ -1165,7 +1177,7 @@ export function TimelineList({ incident }: { incident: IncidentDetail }) {
                       {TIMELINE_CATEGORY_LABEL[r.category]}
                     </Badge>
                   </div>
-                  <p className="px-3 pt-0.5 pb-2 text-sm wrap-break-word text-muted-foreground">
+                  <p className="px-3 pt-1 pb-2.5 text-xs leading-relaxed wrap-break-word text-muted-foreground">
                     {r.description ?? "—"}
                   </p>
                   <TimelineMeta row={r} incident={incident} />

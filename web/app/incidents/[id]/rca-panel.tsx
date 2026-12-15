@@ -3,7 +3,7 @@
 // và giả thuyết đã loại chuyển sang tab "Top-5 & đã loại" (suspects-panel.tsx).
 // G6-17: khối "Kết luận" đầu tab (root cause, loại lỗi, độ tin cậy, chip bằng chứng của runs[0]), id trong summary
 // bấm được, số liệu runs[0] (token / vòng / lời gọi tool), chế độ dịch sang tiếng Việt.
-import { CircleHelpIcon, ExternalLinkIcon, LoaderCircleIcon, ShieldAlertIcon, SparklesIcon, UserRoundCogIcon } from "lucide-react";
+import { CircleHelpIcon, InfoIcon, LoaderCircleIcon, ShieldAlertIcon, SparklesIcon, UserRoundCogIcon } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -18,21 +18,22 @@ import {
 import { EmptyState } from "@/components/states/empty-state";
 import type { IncidentDetail, IncidentStatus, RCAResult } from "@/lib/types";
 
-import { PropagationPath, SectionTitle } from "./evidence-cards";
+import { PropagationPath } from "./evidence-cards";
 import { EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { firstRun, MODE_LABEL, uncertainLean } from "./evidence-refs";
+import { LangfuseLink } from "./source-links";
 import { formatDuration } from "./trace";
 import { verifierFromRca } from "./verifier";
 import { VerifierBox } from "./verifier-box";
 
 // ---------------- Tab Phân tích AI ----------------
 
-/** Một dòng của bảng thông tin chẩn đoán: nhãn trái, giá trị phải, cỡ chữ nhỏ cho cột hẹp 25%. */
+/** Một dòng của bảng thông tin chẩn đoán: nhãn trái phụ, giá trị phải chính. */
 function Meta({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex items-baseline justify-between gap-3 px-3 py-2 text-xs">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 text-right font-medium wrap-break-word">{children}</dd>
+    <div className="flex items-baseline justify-between gap-3 px-3 py-2">
+      <dt className="shrink-0 text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right text-sm font-medium text-foreground wrap-break-word">{children}</dd>
     </div>
   );
 }
@@ -47,9 +48,15 @@ function DiagnosisInfo({ rca }: { rca: RCAResult }) {
     run?.toolCalls != null ? `${run.toolCalls} lời gọi tool` : null,
   ].filter(Boolean);
   return (
-    <section className="min-w-0">
-      <SectionTitle>Thông tin chẩn đoán</SectionTitle>
-      <dl className="divide-y rounded-lg border">
+    <section className="flex min-w-0 flex-col space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+          <InfoIcon className="size-4 shrink-0 text-primary" aria-hidden />
+          Thông tin chẩn đoán
+        </h3>
+        <LangfuseLink url={rca.trace_url} className="-mr-2" />
+      </div>
+      <dl className="flex flex-1 flex-col divide-y rounded-lg border bg-card @4xl:[&>div]:flex-1 @4xl:[&>div]:items-center">
         {/* G6-17: mọi loại bằng chứng đã lưu; nguồn được tính cho độ tin cậy xem hộp Verifier */}
         <Meta label="Bằng chứng đã lưu">
           {sources.length ? (
@@ -93,18 +100,6 @@ function DiagnosisInfo({ rca }: { rca: RCAResult }) {
           <span className="tabular-nums">{rca.runs.length ? `${rca.runs.length} lần` : "—"}</span>
         </Meta>
       </dl>
-      {/* Các bước agent chỉ có trên Langfuse (spec §6): link phụ dưới bảng, ẩn khi tracing tắt. */}
-      {rca.trace_url?.startsWith("https://") ? (
-        <a
-          href={rca.trace_url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2 inline-flex items-center gap-1 text-xs text-link"
-        >
-          Xem các bước agent trên Langfuse
-          <ExternalLinkIcon className="size-3.5" aria-hidden />
-        </a>
-      ) : null}
     </section>
   );
 }
@@ -183,17 +178,22 @@ export function NoActionBox({ rca, incidentId }: { rca: RCAResult; incidentId?: 
 /** Khối "Kết luận" đầu tab: nguyên nhân gốc · loại lỗi · độ tin cậy · bằng chứng agent trích (bấm được). */
 function Conclusion({ rca, cited }: { rca: RCAResult; cited: string[] }) {
   return (
-    <section className="rounded-lg border p-3">
-      <SectionTitle>Kết luận</SectionTitle>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="font-mono text-base font-semibold text-critical">{rca.root_cause ?? "—"}</span>
-        {rca.fault_type ? <span className="text-sm text-muted-foreground">{FAULT_TYPE_LABEL[rca.fault_type]}</span> : null}
-        <ConfidenceBadge confidence={rca.confidence} />
+    <section className="space-y-3">
+      <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+        <SparklesIcon className="size-4 shrink-0 text-primary" aria-hidden />
+        Kết luận
+      </h3>
+      <div className="rounded-lg border bg-card p-3.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className="font-mono text-base font-semibold text-critical">{rca.root_cause ?? "—"}</span>
+          {rca.fault_type ? <span className="text-sm font-medium text-muted-foreground">{FAULT_TYPE_LABEL[rca.fault_type]}</span> : null}
+          <ConfidenceBadge confidence={rca.confidence} />
+        </div>
+        <p className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+          <span className="font-medium text-muted-foreground">Bằng chứng agent trích:</span>
+          <EvidenceRefs ids={cited} empty={<span className="text-muted-foreground">không có</span>} />
+        </p>
       </div>
-      <p className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
-        <span className="text-muted-foreground">Bằng chứng agent trích:</span>
-        <EvidenceRefs ids={cited} empty={<span className="text-muted-foreground">không có</span>} />
-      </p>
     </section>
   );
 }
@@ -220,17 +220,23 @@ export function RcaAnalysis({ incident }: { incident: IncidentDetail }) {
       {uncertain ? <UncertainBox rca={rca} /> : <Conclusion rca={rca} cited={cited} />}
       {!uncertain && rca.no_action ? <NoActionBox rca={rca} incidentId={incident.id} /> : null}
       {rca.summary ? (
-        <p className="rounded-lg bg-accent/60 p-3 text-sm leading-relaxed text-foreground">
+        <p className="rounded-lg border bg-card p-3.5 text-sm leading-relaxed text-foreground">
           <SparklesIcon className="mr-1.5 inline size-4 align-[-3px] text-primary" aria-hidden />
           <EvidenceText text={rca.summary} unverified="separate" />
         </p>
       ) : null}
       <PropagationPath incident={incident} />
-      {/* G6-17 (chủ đề B): RCA cũ / dừng trước Verifier không có verification → ẩn hộp. */}
-      {rca.verification ? <VerifierBox view={verifierFromRca(rca.verification)} /> : null}
-      <div className="max-w-xl">
-        <DiagnosisInfo rca={rca} />
-      </div>
+      {/* G6-17 (chủ đề B): Verifier và Thông tin chẩn đoán đặt 2 cột bằng nhau; RCA cũ không có verification thì chỉ hiện Thông tin chẩn đoán. */}
+      {rca.verification ? (
+        <div className="grid gap-6 @4xl:grid-cols-2">
+          <VerifierBox view={verifierFromRca(rca.verification)} />
+          <DiagnosisInfo rca={rca} />
+        </div>
+      ) : (
+        <div className="@4xl:max-w-[calc(50%-0.75rem)]">
+          <DiagnosisInfo rca={rca} />
+        </div>
+      )}
     </div>
   );
 }

@@ -3,14 +3,13 @@
 // Hộp "Verifier" (G6-17, chủ đề B): Verifier (code, không LLM) đã giữ / bỏ gì và vì sao. Dùng ở tab Phân tích AI
 // (`rca.verification`) và chặng Verifier của tab Quá trình chẩn đoán (output bước `grounding`). Chỉ hiển thị điều
 // backend đã quyết; dữ liệu cũ thiếu trường nào thì ẩn dòng đó.
-import { CircleCheckIcon, CircleMinusIcon, CircleXIcon } from "lucide-react";
+import { CircleCheckIcon, CircleMinusIcon, CircleXIcon, ShieldCheckIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { EVIDENCE_SOURCE_LABEL, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
 import type { EvidenceSource, UncertainReason } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
-import { SectionTitle } from "./evidence-cards";
 import { EvidenceRefs } from "./evidence-ref";
 import { droppedGroups, type DropReasonView, type VerifierView } from "./verifier";
 
@@ -30,12 +29,12 @@ const REASON_LABEL: Record<DropReasonView, { label: string; title: string; missi
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-3">
+    <div className="grid gap-1 px-3 py-2 sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-3">
       <dt>
-        {label}
-        {hint ? <span className="block text-xs text-muted-foreground">{hint}</span> : null}
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+        {hint ? <span className="block text-xs text-muted-foreground/80">{hint}</span> : null}
       </dt>
-      <dd className="min-w-0">{children}</dd>
+      <dd className="min-w-0 text-sm font-medium text-foreground">{children}</dd>
     </div>
   );
 }
@@ -56,11 +55,11 @@ function Check({ ok, children }: { ok: boolean | null; children: ReactNode }) {
 const sourceLabel = (s: string) => EVIDENCE_SOURCE_LABEL[s as EvidenceSource]?.toLowerCase() ?? s;
 
 /** Các dòng của hộp Verifier (thẻ `<dl>` có viền). `extra`: dòng riêng của nơi dùng (vd. trích dẫn ở trace). */
-export function VerifierRows({ view, extra }: { view: VerifierView; extra?: ReactNode }) {
+export function VerifierRows({ view, extra, className }: { view: VerifierView; extra?: ReactNode; className?: string }) {
   const groups = droppedGroups(view.dropped);
   const hidden = view.groundedTotal - view.grounded.length;
   return (
-    <dl className="divide-y rounded-lg border">
+    <dl className={cn("divide-y rounded-lg border bg-card", className)}>
       {view.sources ? (
         <Row label="Nguồn tính cho độ tin cậy" hint={`Cần ≥ ${view.sourcesRequired} nguồn quan sát: metrics, logs, traces`}>
           <Check ok={view.sources.length >= view.sourcesRequired}>
@@ -144,18 +143,18 @@ export function ruleVerdict(view: VerifierView): { ok: boolean; text: string } |
 }
 
 /** Hộp Verifier của tab Phân tích AI. */
-export function VerifierBox({ view }: { view: VerifierView }) {
+export function VerifierBox({ view, className }: { view: VerifierView; className?: string }) {
   const verdict = ruleVerdict(view);
   return (
-    <section className="min-w-0">
-      <SectionTitle
-        hint={
-          verdict ? <span className={cn("font-medium", verdict.ok ? "text-success" : "text-warning")}>{verdict.text}</span> : null
-        }
-      >
-        Verifier (code, không LLM)
-      </SectionTitle>
-      <VerifierRows view={view} />
+    <section className={cn("flex min-w-0 flex-col space-y-3", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+          <ShieldCheckIcon className="size-4 shrink-0 text-primary" aria-hidden />
+          Verifier
+        </h3>
+        {verdict ? <span className={cn("text-xs font-medium", verdict.ok ? "text-success" : "text-warning")}>{verdict.text}</span> : null}
+      </div>
+      <VerifierRows view={view} className="flex flex-1 flex-col @4xl:[&>div]:flex-1 @4xl:[&>div]:content-center" />
     </section>
   );
 }

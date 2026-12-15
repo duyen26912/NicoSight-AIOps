@@ -98,7 +98,12 @@ export function AuditFilterBar({ filters, actors, actions, setFilter, clearFilte
         variant="ghost"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-3 xl:col-span-1 xl:col-start-7 xl:pl-0"
+        className={cn(
+          "col-span-2 h-9 justify-self-start md:col-span-3 xl:col-span-1 xl:col-start-7 xl:-ml-3",
+          hasActiveFilters(filters)
+            ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
+            : "text-muted-foreground",
+        )}
       >
         <XIcon />
         Xoá bộ lọc

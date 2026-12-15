@@ -5,7 +5,19 @@
 // G6-10: review sau sự cố (postmortem-review.tsx) — Team Lead đóng / trả lại / mở lại; đã đóng thì khoá sửa
 // (PUT → 409 POSTMORTEM_CLOSED); 409 REVIEW_CONFLICT (SRE vừa lưu bản mới) → báo + tải lại. Incident đổi (WebSocket /
 // poll của màn chi tiết: có lần lưu / review mới) thì tự tải lại bản post-mortem, trừ khi đang sửa.
-import { ClipboardCheckIcon, FileClockIcon, PencilIcon, RefreshCwIcon, SaveIcon, TriangleAlertIcon } from "lucide-react";
+import {
+  CheckCircle2Icon,
+  ClipboardCheckIcon,
+  CrosshairIcon,
+  FileClockIcon,
+  HistoryIcon,
+  PencilIcon,
+  RefreshCwIcon,
+  SaveIcon,
+  TriangleAlertIcon,
+  WrenchIcon,
+  type LucideIcon,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { DateTime } from "@/components/date-time";
@@ -41,6 +53,13 @@ import { ReviewBox } from "./postmortem-review";
 
 const NOT_ENDED_TEXT = "Chưa có post-mortem: incident chưa kết thúc.";
 
+const SECTION_ICON: Record<(typeof SECTION_KEYS)[number], LucideIcon> = {
+  timeline: HistoryIcon,
+  root_cause: CrosshairIcon,
+  remediation: WrenchIcon,
+  outcome: CheckCircle2Icon,
+};
+
 /** Nhãn Bản nháp / Đã lưu + review (Đã ghi / Cần sửa / Đã duyệt) + người sửa cuối + giờ lưu. */
 function StatusLine({ pm }: { pm: PostMortem }) {
   return (
@@ -72,16 +91,24 @@ function ReadView({ pm }: { pm: PostMortem }) {
   return (
     <div className="space-y-5">
       <MemoryConfirmation memory={pm.memory} draft={pm.status === "draft"} />
-      {SECTION_KEYS.map((k) => (
-        <section key={k} aria-label={SECTION_LABEL[k]} className="space-y-2">
-          <h3 className="text-sm font-semibold">{SECTION_LABEL[k]}</h3>
-          {pm.sections[k].trim() ? (
-            <MarkdownLite untrusted source={pm.sections[k]} />
-          ) : (
-            <p className="text-sm text-muted-foreground">Chưa có nội dung.</p>
-          )}
-        </section>
-      ))}
+      {SECTION_KEYS.map((k) => {
+        const Icon = SECTION_ICON[k];
+        return (
+          <section key={k} aria-label={SECTION_LABEL[k]} className="space-y-2.5">
+            <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+              <Icon className="size-4 shrink-0 text-primary" aria-hidden />
+              {SECTION_LABEL[k]}
+            </h3>
+            {pm.sections[k].trim() ? (
+              <div className="rounded-lg border bg-card p-3.5">
+                <MarkdownLite untrusted source={pm.sections[k]} />
+              </div>
+            ) : (
+              <p className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">Chưa có nội dung.</p>
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }
@@ -99,9 +126,11 @@ function EditView({
     <div className="space-y-4">
       {SECTION_KEYS.map((k) => {
         const over = values[k].length > SECTION_MAX;
+        const Icon = SECTION_ICON[k];
         return (
           <div key={k} className="space-y-1.5">
-            <label htmlFor={`pm-${k}`} className="text-sm font-semibold">
+            <label htmlFor={`pm-${k}`} className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+              <Icon className="size-4 shrink-0 text-primary" aria-hidden />
               {SECTION_LABEL[k]}
             </label>
             <Textarea
@@ -306,9 +335,20 @@ export function PostMortemPanel({ incident, onRefresh }: { incident: IncidentDet
   };
 
   return (
-    <div className="space-y-4 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <StatusLine pm={pm} />
+    <div className="space-y-5 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 space-y-1">
+          <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+            <ClipboardCheckIcon className="size-4 shrink-0 text-primary" aria-hidden />
+            Báo cáo sau sự cố
+          </h3>
+          <StatusLine pm={pm} />
+          {!isSre ? (
+            <p className="text-xs text-muted-foreground">
+              Chỉ SRE được sửa nội dung; Team Lead duyệt, trả lại, mở lại hoặc đóng không cần post-mortem.
+            </p>
+          ) : null}
+        </div>
         <div className="flex items-center gap-2">
           {editing ? (
             <>
@@ -336,13 +376,6 @@ export function PostMortemPanel({ incident, onRefresh }: { incident: IncidentDet
           )}
         </div>
       </div>
-
-      {!isSre ? (
-        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <ClipboardCheckIcon className="size-3.5" aria-hidden />
-          Chỉ SRE được sửa post-mortem; Team Lead review (duyệt & đóng / trả lại / mở lại / đóng không cần post-mortem).
-        </p>
-      ) : null}
 
       {reviewNotice ? (
         <p role="alert" className="rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground">

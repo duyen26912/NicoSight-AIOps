@@ -130,7 +130,12 @@ export function RejectionsTab({
             />
           </Field>
           {hasActiveFilters(filters) ? (
-            <Button variant="ghost" size="sm" className="justify-self-start" onClick={() => setFilters(EMPTY_FILTERS)}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="justify-self-start text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={() => setFilters(EMPTY_FILTERS)}
+            >
               <XIcon aria-hidden />
               Xoá bộ lọc
             </Button>

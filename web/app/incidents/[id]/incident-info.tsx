@@ -11,7 +11,6 @@ import { CopyIdButton } from "@/components/copy-id-button";
 import { DateTime } from "@/components/date-time";
 import { SeverityBadge, StatusBadge } from "@/components/incident-badges";
 import { ALERT_SOURCE_LABEL, alertCountLabel, incidentSummary, needsHumanAction } from "@/components/incident-display";
-import { Card, CardHeader, CardTitle } from "@/components/ui/card";
 import type { IncidentDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -23,9 +22,9 @@ const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid min-h-10 grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3 px-4 py-2 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 wrap-break-word">{children}</dd>
+    <div className="grid min-h-10 grid-cols-[8.5rem_minmax(0,1fr)] items-center gap-3 px-3 py-2">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm font-medium text-foreground wrap-break-word">{children}</dd>
     </div>
   );
 }
@@ -43,14 +42,12 @@ export function IncidentInfoCard({ incident, className }: { incident: IncidentDe
   const sources = uniq(incident.alerts.map((a) => a.source));
 
   return (
-    <Card aria-labelledby="incident-info-heading" className={cn("gap-0 py-0", className)}>
-      <CardHeader className="border-b py-3">
-        <CardTitle id="incident-info-heading" className="flex items-center gap-2 font-semibold">
-          <InfoIcon className="size-4 text-primary" aria-hidden />
-          Thông tin incident
-        </CardTitle>
-      </CardHeader>
-      <dl className="divide-y">
+    <section aria-labelledby="incident-info-heading" className={cn("min-w-0 space-y-3", className)}>
+      <h3 id="incident-info-heading" className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+        <InfoIcon className="size-4 shrink-0 text-primary" aria-hidden />
+        Thông tin incident
+      </h3>
+      <dl className="divide-y rounded-lg border">
         <Row label="Mã incident">
           <span className="flex min-w-0 items-center gap-1">
             <span className="truncate font-mono">{incident.id}</span>
@@ -87,6 +84,6 @@ export function IncidentInfoCard({ incident, className }: { incident: IncidentDe
           <CommanderName incident={incident} />
         </Row>
       </dl>
-    </Card>
+    </section>
   );
 }

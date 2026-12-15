@@ -11,7 +11,6 @@ import {
   CircleHelpIcon,
   CircleXIcon,
   CpuIcon,
-  ExternalLinkIcon,
   LoaderCircleIcon,
   RefreshCwIcon,
   RouteIcon,
@@ -25,7 +24,7 @@ import { DateTime } from "@/components/date-time";
 import { ACTION_LABEL, UNCERTAIN_REASON_LABEL } from "@/components/incident-display";
 import { EmptyState } from "@/components/states/empty-state";
 import { Badge } from "@/components/ui/badge";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { RANK_METHOD_LABEL, STEP_STATUS_VI, TRACE_FORCED_VI, TRACE_STEP_VI } from "@/lib/i18n";
@@ -33,9 +32,9 @@ import type { AgentStep, AgentTrace, Confidence, IncidentDetail, ProposalAction,
 import { cn } from "@/lib/utils";
 
 import type { DetailTab } from "./detail-view";
-import { SectionTitle } from "./evidence-cards";
 import { EvidenceRefs, EvidenceText } from "./evidence-ref";
 import { contextVersion, useIncidentTrace } from "./hooks";
+import { LangfuseLink } from "./source-links";
 import {
   alertGroup,
   argsSummary,
@@ -368,8 +367,8 @@ function RunBlock({ run, many }: { run: Run; many: boolean }) {
       {many ? <p className="text-sm font-semibold">Lần chạy {run.index + 1}</p> : null}
       {run.step?.status_message ? <p className="text-sm text-destructive wrap-break-word">{run.step.status_message}</p> : null}
       <div className="grid gap-3 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
-        <section className="min-w-0">
-          <SectionTitle>Các vòng điều tra</SectionTitle>
+        <section className="min-w-0 space-y-2">
+          <h4 className="text-sm font-semibold text-foreground">Các vòng điều tra</h4>
           {run.rounds.length ? (
             <ol className="space-y-2">
               {run.rounds.map((r) => (
@@ -377,11 +376,11 @@ function RunBlock({ run, many }: { run: Run; many: boolean }) {
               ))}
             </ol>
           ) : (
-            <p className="text-sm text-muted-foreground">Chưa có vòng nào.</p>
+            <p className="text-xs text-muted-foreground">Chưa có vòng nào.</p>
           )}
         </section>
-        <section className="min-w-0">
-          <SectionTitle>Checklist kết luận</SectionTitle>
+        <section className="min-w-0 space-y-2">
+          <h4 className="text-sm font-semibold text-foreground">Checklist kết luận</h4>
           {checklists.length ? (
             <ol className="space-y-2">
               {checklists.map((c, i) => (
@@ -389,7 +388,7 @@ function RunBlock({ run, many }: { run: Run; many: boolean }) {
               ))}
             </ol>
           ) : (
-            <p className="text-sm text-muted-foreground">Checklist được xét khi agent đưa ra kết luận.</p>
+            <p className="text-xs text-muted-foreground">Checklist được xét khi agent đưa ra kết luận.</p>
           )}
         </section>
       </div>
@@ -433,12 +432,12 @@ function RagStage({ steps, onTab }: { steps: AgentStep[]; onTab: (t: DetailTab) 
 
 function VerdictRow({ label, reason, children }: { label: string; reason?: string; children: ReactNode }) {
   return (
-    <div className="grid gap-1 px-3 py-2 text-sm sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-3">
+    <div className="grid gap-1 px-3 py-2 sm:grid-cols-[14rem_minmax(0,1fr)] sm:gap-3">
       <dt>
-        {label}
-        {reason ? <span className="block text-xs text-muted-foreground">{reason}</span> : null}
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+        {reason ? <span className="block text-xs text-muted-foreground/80">{reason}</span> : null}
       </dt>
-      <dd className="min-w-0">{children}</dd>
+      <dd className="min-w-0 text-sm font-medium text-foreground">{children}</dd>
     </div>
   );
 }
@@ -575,7 +574,7 @@ function StageBlock({ stage, index, last, children }: { stage: Stage; index: num
       <details open className={cn("group/stage min-w-0 flex-1", !last && "pb-5")}>
         <summary className="flex min-h-7 cursor-pointer list-none flex-wrap items-center gap-2 rounded-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none [&::-webkit-details-marker]:hidden">
           <ChevronRightIcon className="size-4 text-muted-foreground transition-transform group-open/stage:rotate-90" aria-hidden />
-          <h3 className="text-sm font-semibold">{stage.title}</h3>
+          <h3 className="text-base font-semibold tracking-tight text-foreground">{stage.title}</h3>
           <ActorBadge actor={stage.actor} />
           <StatusIcon status={stage.status} />
           {stage.durationMs !== null ? (
@@ -591,8 +590,8 @@ function StageBlock({ stage, index, last, children }: { stage: Stage; index: num
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="text-sm font-semibold tabular-nums wrap-break-word">{children}</dd>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 text-base font-semibold text-foreground tabular-nums wrap-break-word">{children}</dd>
     </div>
   );
 }
@@ -626,17 +625,23 @@ function TraceHeader({
   const latest = trace.generations.at(-1);
   return (
     <header className="space-y-3 border-b p-4">
-      <div className="flex flex-wrap items-center gap-2">
-        {trace.status === "running" ? (
-          <p className="flex items-center gap-2 text-sm font-medium text-info" role="status">
-            <LoaderCircleIcon className="size-4 animate-spin" aria-hidden />
-            Agent đang chẩn đoán, các bước tự hiện thêm
-          </p>
-        ) : trace.started_at ? (
-          <p className="text-sm text-muted-foreground">
-            Chẩn đoán lúc <DateTime iso={trace.started_at} className="tabular-nums" />
-          </p>
-        ) : null}
+      <div className="flex flex-wrap items-start gap-2">
+        <div className="min-w-0">
+          <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+            <RouteIcon className="size-4 shrink-0 text-primary" aria-hidden />
+            Quá trình chẩn đoán
+          </h3>
+          {trace.status === "running" ? (
+            <p className="mt-0.5 flex items-center gap-1.5 text-xs font-medium text-info" role="status">
+              <LoaderCircleIcon className="size-3.5 animate-spin" aria-hidden />
+              Agent đang chẩn đoán, các bước tự hiện thêm
+            </p>
+          ) : trace.started_at ? (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Chẩn đoán lúc <DateTime iso={trace.started_at} className="font-medium text-foreground tabular-nums" />
+            </p>
+          ) : null}
+        </div>
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {trace.generations.length > 1 ? (
             <div role="group" aria-label="Lần chẩn đoán" className="flex flex-wrap rounded-lg bg-muted p-1">
@@ -656,17 +661,7 @@ function TraceHeader({
               ))}
             </div>
           ) : null}
-          {trace.trace_url?.startsWith("https://") ? (
-            <a
-              href={trace.trace_url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              Mở trên Langfuse
-              <ExternalLinkIcon aria-hidden />
-            </a>
-          ) : null}
+          <LangfuseLink url={trace.trace_url} />
         </div>
       </div>
       <dl className="grid grid-cols-2 gap-3 @xl:grid-cols-3 @4xl:grid-cols-6">

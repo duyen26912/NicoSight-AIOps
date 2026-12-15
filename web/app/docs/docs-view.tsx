@@ -123,7 +123,7 @@ export function DocsView() {
 
         {/* Nội dung chương */}
         <article className="min-w-0 border-t pt-8 lg:pt-10">
-          <header className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <header className="flex flex-col items-start gap-2">
             <span className="rounded-md bg-muted px-2.5 py-1 font-mono text-sm text-foreground">Chương {chapter.id}</span>
             <h1 className="text-2xl font-semibold tracking-tight text-foreground md:text-3xl">{chapter.title}</h1>
           </header>
