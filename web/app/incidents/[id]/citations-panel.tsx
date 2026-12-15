@@ -39,14 +39,14 @@ function CitationCard({ citation, onOpenRunbook }: { citation: Citation; onOpenR
   return (
     <li className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-3">
       <div className="flex items-start gap-2">
-        <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <Icon className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
         <div className="min-w-0">
-          <p className="text-sm font-semibold wrap-break-word">{title}</p>
+          <p className="text-sm font-semibold text-foreground wrap-break-word">{title}</p>
           {section ? <p className="text-xs text-muted-foreground">Mục: {section}</p> : null}
         </div>
       </div>
       {citation.excerpt ? (
-        <MarkdownLite untrusted={citation.source === "postmortem"} source={citation.excerpt} className="space-y-2 rounded-md bg-muted/50 p-2.5 text-xs leading-5" />
+        <MarkdownLite untrusted={citation.source === "postmortem"} source={citation.excerpt} className="space-y-2 rounded-md bg-muted/50 p-3 text-sm leading-6" />
       ) : null}
       <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-1">
         <Badge variant="outline" className="max-w-full font-mono" title={citation.location || undefined}>
@@ -89,12 +89,18 @@ export function CitationsPanel({ incident }: { incident: IncidentDetail }) {
 
   return (
     <div className="space-y-5 p-4">
-      <p className="text-xs text-muted-foreground">
-        Tài liệu agent đã tra được trong lượt chẩn đoán này. Đây là tài liệu tham khảo, không phải bằng chứng của sự cố.
-      </p>
+      <div className="space-y-1">
+        <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+          <LibraryIcon className="size-4 shrink-0 text-primary" aria-hidden />
+          Nguồn tham khảo ({groups.reduce((n, g) => n + g.items.length, 0)})
+        </h3>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          Tài liệu agent đã tra được trong lượt chẩn đoán này. Đây là tài liệu tham khảo, không phải bằng chứng của sự cố.
+        </p>
+      </div>
       {groups.map((g) => (
         <section key={g.source}>
-          <SectionTitle>
+          <SectionTitle icon={SOURCE_ICON[g.source]}>
             {SOURCE_LABEL[g.source]} ({g.items.length})
           </SectionTitle>
           <ul className="grid gap-3 @3xl:grid-cols-2">

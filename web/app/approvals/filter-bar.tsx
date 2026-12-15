@@ -3,7 +3,8 @@
 // Hàng bộ lọc trang Phê duyệt (G5-41): cùng ô chọn với danh sách incident (Field / FilterSelect).
 import { XIcon } from "lucide-react";
 
-import { Field, FILTER_GRID, FilterSelect } from "@/app/incidents/filter-bar";
+import { AUDIT_FILTER_GRID } from "@/app/audit/audit-filter-bar";
+import { Field, FilterSelect } from "@/app/incidents/filter-bar";
 import { SEVERITY_ORDER } from "@/app/incidents/filters";
 import { PROPOSAL_STATUS_LABEL, SEVERITY_FULL } from "@/components/incident-display";
 import { Button } from "@/components/ui/button";
@@ -56,7 +57,7 @@ export function ApprovalFilterBar({
   );
 
   return (
-    <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-4 xl:items-end", FILTER_GRID)}>
+    <div className={cn("grid grid-cols-2 gap-3 md:grid-cols-3 xl:items-end", AUDIT_FILTER_GRID)}>
       {select("severity", "Mức độ", SEVERITY_ORDER.map((s) => ({ value: s, label: SEVERITY_FULL[s] })))}
       {select("impact", "Tác động", IMPACTS.map((i) => ({ value: i, label: IMPACT_LABEL[i] })))}
       {select("service", "Service", plain(services, filters.service))}
@@ -66,7 +67,12 @@ export function ApprovalFilterBar({
         variant="ghost"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 h-9 self-end justify-self-start text-muted-foreground md:col-span-3 xl:col-span-1 xl:col-start-7 xl:pl-0"
+        className={cn(
+          "col-span-2 h-9 self-end justify-self-start md:col-span-3 xl:col-span-1 xl:col-start-7 xl:-ml-3",
+          hasActiveFilters(filters)
+            ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
+            : "text-muted-foreground",
+        )}
       >
         <XIcon />
         Xoá bộ lọc

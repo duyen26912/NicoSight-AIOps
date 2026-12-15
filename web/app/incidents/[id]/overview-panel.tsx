@@ -47,23 +47,26 @@ export type { DetailTab };
 
 function Section({
   title,
+  subtitle,
   icon: Icon,
   action,
   children,
   className,
 }: {
   title: string;
+  subtitle?: string;
   icon: typeof ActivityIcon;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
   return (
-    <section className={cn("min-w-0 space-y-2.5", className)}>
+    <section className={cn("min-w-0 space-y-3", className)}>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <Icon className="size-4 text-primary" aria-hidden />
-          {title}
+        <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+          <Icon className="size-4 shrink-0 text-primary" aria-hidden />
+          <span>{title}</span>
+          {subtitle ? <span className="font-mono text-xs font-normal text-muted-foreground">· {subtitle}</span> : null}
         </h3>
         {action}
       </div>
@@ -106,40 +109,33 @@ function ImpactCard({ s, ctx, resolved }: { s: ImpactSeries; ctx: IncidentContex
   const fmt = (x: number | null) => formatSignal(s.signal, x);
   const peakWord = v.direction === "down" ? "đáy" : "đỉnh";
   return (
-    <div className={cn("rounded-lg border p-3", critical && "border-critical/40 bg-critical/5")}>
-      <div className="flex items-start justify-between gap-2 text-xs text-muted-foreground">
-        <span className="pt-0.5">
-          <span title={SIGNAL_HINT[s.signal]} className="cursor-help underline decoration-dotted underline-offset-2">
+    <div className={cn("flex flex-col rounded-lg border p-3.5", critical && "border-critical/40 bg-critical/5")}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="flex flex-wrap items-baseline gap-1.5 pt-0.5">
+          <span title={SIGNAL_HINT[s.signal]} className="cursor-help text-sm font-medium text-foreground underline decoration-dotted decoration-muted-foreground/60 underline-offset-2">
             {SIGNAL_LABEL[s.signal]}
-          </span>{" "}
-          ·{" "}
-          <span className="cursor-help font-mono" title={ENTRY_HINT}>
-            {s.service}
+          </span>
+          <span className="cursor-help font-mono text-xs text-muted-foreground" title={ENTRY_HINT}>
+            · {s.service}
           </span>
         </span>
         <ImpactLinks series={s} range={{ start: ctx.window_start, end: ctx.window_end }} className="-mt-1 -mr-1.5" />
       </div>
-      {/* Bỏ nhãn mức lệch ("lệch", "lệch rất mạnh") 07/12: viền đỏ + số đã đủ; chỉ giữ trạng thái về nền sau khi xử lý. */}
-      {bad && (v.tone === "recovered" || resolved) ? (
-        <p className={cn("mt-0.5 text-xs font-medium", v.tone === "recovered" ? "text-success" : "text-critical")}>
-          {v.tone === "recovered" ? "đã về nền" : "chưa về nền"}
-        </p>
-      ) : null}
       {v.showPeakNow ? (
-        <p className="mt-1 text-xl font-semibold tabular-nums">
-          <span className="text-sm font-normal text-muted-foreground">{peakWord} </span>
+        <p className="mt-1.5 text-2xl font-bold tracking-tight tabular-nums">
+          <span className="text-xs font-normal text-muted-foreground">{peakWord} </span>
           <span className="text-critical" title={v.peakAt ? `lúc ${formatDateTime(v.peakAt)}` : undefined}>
             {fmt(v.peak)}
           </span>
-          <span className="text-sm font-normal text-muted-foreground"> → giờ </span>
+          <span className="text-xs font-normal text-muted-foreground"> → giờ </span>
           <span className={v.back ? "text-success" : "text-critical"}>{fmt(v.last)}</span>
         </p>
       ) : (
-        <p className={cn("mt-1 text-xl font-semibold tabular-nums", critical && "text-critical")}>{fmt(s.current)}</p>
+        <p className={cn("mt-1.5 text-2xl font-bold tracking-tight tabular-nums", critical && "text-critical")}>{fmt(s.current)}</p>
       )}
       {/* Gọn (07/12): chỉ "nền X"; tỉ lệ so với nền, lúc đỉnh, lúc đo giá trị cuối nằm trong tooltip; chi tiết xem ở
           Prometheus / Grafana (icon góc phải). */}
-      <p className="text-xs text-muted-foreground tabular-nums">
+      <p className="mt-0.5 text-xs text-muted-foreground tabular-nums">
         {s.baseline === null ? (
           "chưa đủ nền trước alert"
         ) : (
@@ -166,7 +162,7 @@ function ImpactCard({ s, ctx, resolved }: { s: ImpactSeries; ctx: IncidentContex
         calm={s.signal === "request_rate"}
         format={(x) => formatSignal(s.signal, x)}
         label={`${SIGNAL_LABEL[s.signal]} ${s.service}: cuối cửa sổ ${fmt(s.current)}`}
-        className="mt-2"
+        className="mt-auto pt-2"
       />
     </div>
   );
@@ -206,16 +202,16 @@ function TopEvidence({ incident, windowStart }: { incident: IncidentDetail; wind
   return (
     <ul className="space-y-2">
       {items.map((e) => (
-        <li key={e.id} id={evidenceAnchor(e.id)} className="scroll-mt-24 rounded-lg border p-2.5 text-sm transition-shadow">
+        <li key={e.id} id={evidenceAnchor(e.id)} className="scroll-mt-24 rounded-lg border p-3 transition-shadow">
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <code className="rounded bg-muted px-1.5 py-0.5 font-semibold text-foreground">{e.id}</code>
-            {evidenceKindLabel(e)}
+            <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-foreground">{e.id}</code>
+            <span>{evidenceKindLabel(e)}</span>
             {e.service ? <span className="font-mono">{e.service}</span> : null}
             {e.observed_at ? <DateTime iso={e.observed_at} className="tabular-nums" /> : null}
             {/* G6-17: link nguồn ngay trên dòng, không phải sang tab Bằng chứng */}
             <EvidenceLinks ev={e} windowStart={windowStart} className="ml-auto -my-1" />
           </div>
-          <p className="mt-1 leading-relaxed">{evidenceDisplayText(e.text)}</p>
+          <p className="mt-1.5 text-sm font-medium leading-relaxed text-foreground">{evidenceDisplayText(e.text)}</p>
         </li>
       ))}
     </ul>
@@ -241,20 +237,20 @@ function Changes({ ctx, nowMs }: { ctx: IncidentContext | null; nowMs: number })
   return (
     <ul className="divide-y rounded-lg border text-sm">
       {ctx.changes.slice(0, MAX_CHANGES).map((c, i) => (
-        <li key={`${c.object}-${c.kind}-${i}`} className="flex gap-3 px-3 py-2">
+        <li key={`${c.object}-${c.kind}-${i}`} className="flex gap-3 px-3 py-2.5">
           {/* G6-17 (G): giờ tuyệt đối (xem lại incident cũ "15 giờ trước" vô ích); tương đối trong tooltip */}
-          <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={`${relativeTime(c.at, nowMs)} · ${dateTimeTitle(c.at)}`}>
+          <span className="w-24 shrink-0 pt-0.5 text-xs text-muted-foreground tabular-nums" title={`${relativeTime(c.at, nowMs)} · ${dateTimeTitle(c.at)}`}>
             {formatShortDateTime(c.at)}
           </span>
           <div className="min-w-0">
             <p className="flex flex-wrap items-center gap-2">
               <Badge variant={c.kind === "oom_killed" || c.kind === "crash_loop" ? "destructive" : "secondary"}>{CHANGE_LABEL[c.kind]}</Badge>
-              <span className="truncate font-mono text-xs" title={c.object}>
+              <span className="truncate font-mono text-sm font-medium text-foreground" title={c.object}>
                 {c.object}
               </span>
               {c.count > 1 ? <span className="text-xs text-muted-foreground">×{c.count}</span> : null}
             </p>
-            <p className="mt-0.5 text-muted-foreground wrap-break-word">{c.message}</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground wrap-break-word">{c.message}</p>
           </div>
         </li>
       ))}
@@ -268,18 +264,18 @@ function Changes({ ctx, nowMs }: { ctx: IncidentContext | null; nowMs: number })
 // ---------------- 6. Diễn biến ----------------
 function RecentTimeline({ incident, nowMs }: { incident: IncidentDetail; nowMs: number }) {
   const rows = buildTimeline(incident).slice(-5);
-  if (!rows.length) return <Muted>Chưa có sự kiện.</Muted>;
+  if (!rows.length) return <p className="rounded-lg border p-3 text-sm text-muted-foreground">Chưa có sự kiện.</p>;
   return (
-    <ol className="space-y-1.5 text-sm">
+    <ol className="divide-y rounded-lg border text-sm">
       {rows.map((r, i) => (
-        <li key={`${r.at}-${i}`} className="flex gap-3">
+        <li key={`${r.at}-${i}`} className="flex items-baseline gap-3 px-3 py-2.5">
           <span className="w-24 shrink-0 text-xs text-muted-foreground tabular-nums" title={`${relativeTime(r.at, nowMs)} · ${dateTimeTitle(r.at)}`}>
             {formatShortDateTime(r.at)}
           </span>
-          <span className="min-w-0">
-            <span className="font-medium">{r.label}</span>
-            {r.description ? <span className="text-muted-foreground"> · {r.description}</span> : null}
-          </span>
+          <div className="min-w-0">
+            <span className="text-sm font-medium text-foreground">{r.label}</span>
+            {r.description ? <span className="text-xs text-muted-foreground"> · {r.description}</span> : null}
+          </div>
         </li>
       ))}
     </ol>
@@ -288,12 +284,18 @@ function RecentTimeline({ incident, nowMs }: { incident: IncidentDetail; nowMs: 
 
 // ---------------- 7. Độ phủ ----------------
 function Coverage({ ctx, error }: { ctx: IncidentContext | null; error: ApiError | null }) {
-  if (!ctx) return <Muted>{error ? `Không đọc được bối cảnh: ${error.message}` : "Đang đọc…"}</Muted>;
+  if (!ctx) {
+    return (
+      <p className="rounded-lg border p-3 text-sm text-muted-foreground">
+        {error ? `Không đọc được bối cảnh: ${error.message}` : "Đang đọc…"}
+      </p>
+    );
+  }
   return (
-    <div className="space-y-2 text-sm">
-      <p className="text-muted-foreground">
-        Cửa sổ <DateTime iso={ctx.window_start} className="tabular-nums" /> –{" "}
-        <DateTime iso={ctx.window_end} className="tabular-nums" /> · nền = 30 phút trước alert đầu tiên
+    <div className="space-y-2.5 rounded-lg border p-3">
+      <p className="text-xs text-muted-foreground">
+        Cửa sổ <DateTime iso={ctx.window_start} className="font-medium text-foreground tabular-nums" /> –{" "}
+        <DateTime iso={ctx.window_end} className="font-medium text-foreground tabular-nums" /> · nền = 30 phút trước alert đầu tiên
       </p>
       <ul className="flex flex-wrap gap-1.5">
         {ctx.coverage.map((c) => (
@@ -338,7 +340,11 @@ export function OverviewPanel({
   const nowMs = useNow(30_000);
   return (
     <div className="space-y-6 p-4">
-      <Section title={`Ảnh hưởng người dùng${ctx?.impact_services.length ? ` · ${ctx.impact_services.join(", ")}` : ""}`} icon={ActivityIcon}>
+      <Section
+        title="Ảnh hưởng người dùng"
+        subtitle={ctx?.impact_services.length ? ctx.impact_services.join(", ") : undefined}
+        icon={ActivityIcon}
+      >
         <Impact ctx={ctx} error={ctxError} loading={ctxLoading} resolved={incident.status === "resolved"} />
       </Section>
 
@@ -360,7 +366,7 @@ export function OverviewPanel({
         </Section>
       </div>
 
-      <IncidentInfoCard incident={incident} className="shadow-none @4xl:max-w-[calc(50%-0.75rem)]" />
+      <IncidentInfoCard incident={incident} className="@4xl:max-w-[calc(50%-0.75rem)]" />
     </div>
   );
 }

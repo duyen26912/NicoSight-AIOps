@@ -25,13 +25,13 @@ function Row({ row }: { row: ActivityRow }) {
       </time>
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm font-medium">{row.actor}</span>
+          <span className="text-sm font-semibold text-foreground">{row.actor}</span>
           {row.role ? <span className="text-xs text-muted-foreground">{row.role}</span> : null}
           <ActionBadge action={row.action} />
           <OutcomeBadge outcome={row.outcome} />
         </div>
         {row.target ? <p className="font-mono text-xs text-muted-foreground">{row.target}</p> : null}
-        {row.note ? <p className="text-sm wrap-break-word">{row.note}</p> : null}
+        {row.note ? <p className="text-xs leading-relaxed text-muted-foreground wrap-break-word">{row.note}</p> : null}
       </div>
     </li>
   );

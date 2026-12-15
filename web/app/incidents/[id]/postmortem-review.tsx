@@ -177,14 +177,27 @@ function ReviewDialog({
 /** Thứ tự nút: thao tác chính trước. */
 const BUTTON_ORDER: ReviewAction[] = ["close", "return", "reopen", "waive", "require"];
 
-function Note({ tone, children }: { tone: "info" | "warning" | "success" | "neutral"; children: ReactNode }) {
+function Note({
+  tone,
+  actions,
+  children,
+}: {
+  tone: "info" | "warning" | "success" | "neutral";
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
   const cls = {
     info: "border-info/30 bg-info/5",
     warning: "border-warning/40 bg-warning/10",
     success: "border-success/30 bg-success/5",
     neutral: "border-border bg-muted/40",
   }[tone];
-  return <div className={cn("space-y-1 rounded-lg border px-3 py-2 text-sm", cls)}>{children}</div>;
+  return (
+    <div className={cn("flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 text-sm", cls)}>
+      <div className="min-w-0 flex-1 space-y-1">{children}</div>
+      {actions ? <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div> : null}
+    </div>
+  );
 }
 
 /** Lý do kèm theo một lần review (chữ người dùng nhập: hiện nguyên văn, giữ xuống dòng). */
@@ -213,13 +226,35 @@ export function ReviewBox({
   const last = lastReview(pm);
   const lead = role === "lead";
 
+  const shown = BUTTON_ORDER.filter((a) => buttons[a]);
+  const actionButtons = shown.length ? (
+    <>
+      {shown.map((action, i) => {
+        const Icon = DIALOG[action].icon;
+        return (
+          <Button
+            key={action}
+            variant={i === 0 && action !== "waive" ? "default" : "outline"}
+            size="sm"
+            className={i === 0 && action !== "waive" ? undefined : "bg-card"}
+            onClick={() => setDialog({ action, revision: pm.revision })}
+            disabled={disabled}
+          >
+            <Icon aria-hidden />
+            {REVIEW_ACTION_LABEL[action]}
+          </Button>
+        );
+      })}
+    </>
+  ) : null;
+
   let body: ReactNode;
   if (status === "pending") {
     const required = last?.action === "require" ? last : null;
     body = (
-      <Note tone="warning">
+      <Note tone="warning" actions={actionButtons}>
         <p>
-          <span className="font-medium">Cần post-mortem:</span>{" "}
+          <span className="font-semibold text-foreground">Cần post-mortem:</span>{" "}
           {required ? `${required.actor} yêu cầu lúc ${formatDateTime(required.at)}.` : pm.required_reason ? `${pm.required_reason}.` : null}
         </p>
         {required ? <Reason text={required.reason} /> : null}
@@ -231,8 +266,8 @@ export function ReviewBox({
   } else if (status === "not_required") {
     const waived = last?.action === "waive" ? last : null;
     body = (
-      <Note tone="neutral">
-        <p className="flex items-center gap-1.5 font-medium">
+      <Note tone="neutral" actions={actionButtons}>
+        <p className="flex items-center gap-1.5 font-semibold text-foreground">
           <FileMinusIcon className="size-3.5" aria-hidden />
           {waived ? `${waived.actor} đóng, không cần post-mortem lúc ${formatDateTime(waived.at)}` : "Không cần post-mortem"}
         </p>
@@ -249,8 +284,8 @@ export function ReviewBox({
   } else if (status === "changes_requested") {
     const returned = lastReview(pm, "return");
     body = (
-      <Note tone="warning">
-        <p className="font-medium text-warning">
+      <Note tone="warning" actions={actionButtons}>
+        <p className="font-semibold text-warning">
           {returned ? `${returned.actor} trả lại lúc ${formatDateTime(returned.at)} (phiên bản ${returned.revision})` : "Team Lead đã trả lại"}
         </p>
         <Reason text={returned?.reason ?? null} />
@@ -260,8 +295,8 @@ export function ReviewBox({
   } else if (status === "closed") {
     const closed = lastReview(pm, "close");
     body = (
-      <Note tone="success">
-        <p className="flex items-center gap-1.5 font-medium text-success">
+      <Note tone="success" actions={actionButtons}>
+        <p className="flex items-center gap-1.5 font-semibold text-success">
           <LockIcon className="size-3.5" aria-hidden />
           {closed ? `Đã duyệt & đóng bởi ${closed.actor} lúc ${formatDateTime(closed.at)} (phiên bản ${closed.revision})` : "Post-mortem đã duyệt"}
         </p>
@@ -272,9 +307,9 @@ export function ReviewBox({
   } else {
     // in_review: lần đầu, sau khi SRE sửa bản bị trả lại, hoặc sau khi Team Lead mở lại.
     body = (
-      <Note tone="info">
+      <Note tone="info" actions={actionButtons}>
         <p>
-          <span className="font-medium">Chờ Team Lead review</span> phiên bản {pm.revision}
+          <span className="font-semibold text-foreground">Chờ Team Lead review</span> phiên bản {pm.revision}
           {pm.saved_by ? ` (${pm.saved_by} lưu${pm.saved_at ? ` lúc ${formatDateTime(pm.saved_at)}` : ""})` : ""}.
         </p>
         {last?.action === "reopen" ? (
@@ -293,29 +328,9 @@ export function ReviewBox({
     );
   }
 
-  const shown = BUTTON_ORDER.filter((a) => buttons[a]);
   return (
-    <section aria-label="Review sau sự cố" className="space-y-2">
+    <section aria-label="Review sau sự cố">
       {body}
-      {shown.length ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {shown.map((action, i) => {
-            const Icon = DIALOG[action].icon;
-            return (
-              <Button
-                key={action}
-                variant={i === 0 && action !== "waive" ? "default" : "outline"}
-                size="sm"
-                onClick={() => setDialog({ action, revision: pm.revision })}
-                disabled={disabled}
-              >
-                <Icon aria-hidden />
-                {REVIEW_ACTION_LABEL[action]}
-              </Button>
-            );
-          })}
-        </div>
-      ) : null}
       {dialog ? (
         <ReviewDialog key={dialog.action} action={dialog.action} revision={dialog.revision} onClose={() => setDialog(null)} onSubmit={onSubmit} />
       ) : null}

@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { CopyIdButton } from "@/components/copy-id-button";
 import { ProposalStatusBadge, StateBadge } from "@/components/incident-badges";
 import { CommandBox } from "@/components/command-box";
 import { ACTION_LABEL, countdown, describeAction, emptyProposalMessage, formatDateTime, isActiveProposal, kubectlCommand } from "@/components/incident-display";
@@ -50,7 +51,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardAction, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -64,7 +64,6 @@ import { cn } from "@/lib/utils";
 
 import { BlastRadiusView } from "./blast-radius";
 import { approveProposal, createProposal, rejectProposal, submitProposal, toApiError } from "./detail-api";
-import { SectionTitle } from "./evidence-cards";
 import { useLoginRedirect, useNow } from "./hooks";
 import { preChecks, type CheckState } from "./prechecks";
 import { EvidenceRefs } from "./evidence-ref";
@@ -172,32 +171,32 @@ export function useProposalAction(onChange: (p: Proposal) => void) {
 
 function CheckRow({ title, children, tone }: { title: string; children: ReactNode; tone?: "ok" | "fail" }) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-3 px-3 py-2 text-sm">
+    <div className="grid grid-cols-[7.5rem_1fr] gap-3 px-3 py-2.5">
       <dt
         className={cn(
-          "text-xs font-semibold tracking-wide text-muted-foreground uppercase",
+          "pt-0.5 text-xs font-medium text-muted-foreground",
           tone === "ok" && "text-success",
           tone === "fail" && "text-critical",
         )}
       >
         {title}
       </dt>
-      <dd className="min-w-0 wrap-break-word">{children}</dd>
+      <dd className="min-w-0 text-sm font-medium text-foreground wrap-break-word">{children}</dd>
     </div>
   );
 }
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[6.5rem_1fr] gap-3 py-1">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 wrap-break-word">{children}</dd>
+    <div className="grid grid-cols-[7.5rem_1fr] items-baseline gap-3 py-1.5">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-sm font-medium text-foreground wrap-break-word">{children}</dd>
     </div>
   );
 }
 
 function RoleHint({ children }: { children: ReactNode }) {
-  return <p className="text-sm text-muted-foreground">{children}</p>;
+  return <p className="text-xs text-muted-foreground">{children}</p>;
 }
 
 // ---------------- tiến trình sau khi duyệt ----------------
@@ -252,10 +251,10 @@ function ExecutionSteps({ p }: { p: Proposal }) {
   ];
 
   return (
-    <div className="space-y-2.5">
-      <ol className="divide-y rounded-lg border bg-card">
+    <div className="flex h-full flex-col gap-2.5">
+      <ol className="flex flex-1 flex-col divide-y rounded-lg border bg-card @2xl:[&>li]:flex-1">
         {steps.map((s, i) => (
-          <li key={s.label} className="flex items-center gap-2.5 px-3 py-1.5 text-sm">
+          <li key={s.label} className="flex items-center gap-2.5 px-3 py-2 text-sm">
             <span className="w-4 text-xs text-muted-foreground tabular-nums">{i + 1}.</span>
             <span
               className={cn(
@@ -290,7 +289,7 @@ function ExecutionSteps({ p }: { p: Proposal }) {
           {p.error}
         </pre>
       ) : null}
-      <p className="text-sm text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {p.finished_at ? <>Xong lúc {formatDateTime(p.finished_at)}. </> : null}Bước 1 hoặc 2 không đạt thì dừng, không thực
         thi.
       </p>
@@ -317,10 +316,10 @@ function PreCheckList({ p, user }: { p: Proposal; user: User | null }) {
       </p>
       <ul className="divide-y rounded-lg border bg-card text-sm">
         {checks.map((c) => (
-          <li key={c.id} className="flex items-start gap-2 px-3 py-1.5">
+          <li key={c.id} className="flex items-start gap-2 px-3 py-2">
             <CheckStateIcon state={c.state} />
             <span className="min-w-0">
-              <span className={cn(c.state === "fail" && "text-critical")}>{c.label}</span>
+              <span className={cn("font-medium text-foreground", c.state === "fail" && "text-critical")}>{c.label}</span>
               <span className="text-xs text-muted-foreground"> · {c.note}</span>
             </span>
           </li>
@@ -600,9 +599,9 @@ const MAX_COMMENT = 500; // ApproveRequest.comment: max_length=500
 /** Một dòng tóm tắt trong hộp thoại Accept. */
 function ConfirmRow({ label, children, warn }: { label: string; children: ReactNode; warn?: boolean }) {
   return (
-    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 px-3 py-1.5">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className={cn("min-w-0 wrap-break-word", warn && "text-warning")}>{children}</dd>
+    <div className="grid grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-3 px-3 py-2">
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className={cn("min-w-0 text-sm font-medium text-foreground wrap-break-word", warn && "text-warning")}>{children}</dd>
     </div>
   );
 }
@@ -780,8 +779,8 @@ export function ProposalRoleNote({ p, incident, className }: { p: Proposal; inci
     >
       <Icon className={cn("mt-0.5 size-4 shrink-0", note.tone === "success" ? "text-success" : "text-muted-foreground")} aria-hidden />
       <div className="min-w-0 space-y-0.5">
-        <p className={cn("font-semibold", note.tone === "success" && "text-success")}>{note.title}</p>
-        <p className="text-muted-foreground">{note.detail}</p>
+        <p className={cn("text-sm font-semibold text-foreground", note.tone === "success" && "text-success")}>{note.title}</p>
+        <p className="text-xs text-muted-foreground">{note.detail}</p>
       </div>
     </div>
   );
@@ -860,7 +859,10 @@ export function ProposalButtons({ p, incident, action }: { p: Proposal; incident
 function Zone({ title, hint, children, ...rest }: { title: string; hint?: ReactNode; children: ReactNode; id?: string }) {
   return (
     <section aria-label={title} className="min-w-0 p-4" {...rest}>
-      <SectionTitle hint={hint}>{title}</SectionTitle>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold tracking-tight text-foreground">{title}</h3>
+        {hint ? <div className="text-xs text-muted-foreground">{hint}</div> : null}
+      </div>
       {children}
     </section>
   );
@@ -915,80 +917,88 @@ function ReplicaChange({ p }: { p: Proposal }) {
 function DryRunWhen({ p }: { p: Proposal }) {
   const now = useNow();
   const when = dryRunWhen(p.dry_run, now);
-  return when ? <span className="block text-xs text-muted-foreground">{when}</span> : null;
+  return when ? <span className="block text-xs font-normal text-muted-foreground">{when}</span> : null;
 }
 
-/** 2. THÔNG TIN — namespace, người tạo, thời gian, lý do; kèm kiểm tra an toàn (dry-run, blast radius, rollback). */
-function InfoZone({ p, rca }: { p: Proposal; rca: RCAResult | null }) {
-  const dryOk = p.dry_run?.ok;
+/** 2a. THÔNG TIN — các trường cơ bản (namespace, người tạo, thời gian, lý do). */
+function InfoFields({ p, rca }: { p: Proposal; rca: RCAResult | null }) {
   const stale = staleDiagnosis(p, rca);
   const undoNote = undoCommandNote(p);
   return (
-    <Zone title="Thông tin">
-      <dl className="text-sm">
-        <Field label="Namespace">
-          <span className="font-mono">{p.namespace}</span>
+    <dl className="text-sm">
+      <Field label="Mã đề xuất">
+        <span className="inline-flex min-w-0 items-center gap-1">
+          <span className="truncate font-mono">{p.id}</span>
+          <CopyIdButton value={p.id} />
+        </span>
+      </Field>
+      <Field label="Namespace">
+        <span className="font-mono">{p.namespace}</span>
+      </Field>
+      <Field label="Tạo bởi">{p.created_by === "agent" ? "Agent (từ kết luận RCA)" : p.created_by}</Field>
+      <Field label="Tạo lúc">{formatDateTime(p.created_at)}</Field>
+      {p.evidence_ids?.length ? (
+        <Field label="Căn cứ">
+          <EvidenceRefs ids={p.evidence_ids} />
         </Field>
-        <Field label="Tạo bởi">{p.created_by === "agent" ? "Agent (từ kết luận RCA)" : p.created_by}</Field>
-        <Field label="Tạo lúc">{formatDateTime(p.created_at)}</Field>
-        <Field label="Lý do">{p.rationale || <span className="text-muted-foreground">—</span>}</Field>
-        {p.evidence_ids?.length ? (
-          <Field label="Căn cứ">
-            <EvidenceRefs ids={p.evidence_ids} />
-          </Field>
-        ) : null}
-        {stale ? (
-          <Field label="Chẩn đoán">
-            <span className="text-warning">
-              Đề xuất từ lần chẩn đoán lúc {formatDateTime(stale.proposalAt)}; kết luận đang hiện là của lần {formatDateTime(stale.rcaAt)}
+      ) : null}
+      {stale ? (
+        <Field label="Chẩn đoán">
+          <span className="text-warning">
+            Đề xuất từ lần chẩn đoán lúc {formatDateTime(stale.proposalAt)}; kết luận đang hiện là của lần {formatDateTime(stale.rcaAt)}
+          </span>
+        </Field>
+      ) : null}
+      {p.action === "scale" ? (
+        <Field label="Số replica">
+          <ReplicaChange p={p} />
+        </Field>
+      ) : null}
+      {p.action === "rollout_undo" ? (
+        <>
+          <Field label="Revision">
+            <span className="tabular-nums">
+              {p.from_revision ?? "?"} → {p.revision ?? "?"}
             </span>
           </Field>
-        ) : null}
-        {p.action === "scale" ? (
-          <Field label="Số replica">
-            <ReplicaChange p={p} />
+          <Field label="Thay đổi khi quay về">
+            <span className="font-mono text-xs break-all">{p.undo_diff || "—"}</span>
+            {undoNote ? <span className="mt-0.5 block text-xs text-muted-foreground">{undoNote}</span> : null}
           </Field>
-        ) : null}
-        {p.action === "rollout_undo" ? (
-          <>
-            <Field label="Revision">
-              <span className="tabular-nums">
-                {p.from_revision ?? "?"} → {p.revision ?? "?"}
-              </span>
-            </Field>
-            <Field label="Thay đổi khi quay về">
-              <span className="font-mono text-xs break-all">{p.undo_diff || "—"}</span>
-              {undoNote ? <span className="mt-0.5 block text-xs text-muted-foreground">{undoNote}</span> : null}
-            </Field>
-          </>
-        ) : null}
-      </dl>
+        </>
+      ) : null}
+    </dl>
+  );
+}
 
-      <dl className="mt-3 divide-y rounded-lg border">
-        <CheckRow title="Dry-run" tone={dryOk === undefined ? undefined : dryOk ? "ok" : "fail"}>
-          {p.dry_run ? (
-            <>
-              <p className="flex items-center gap-1.5 font-medium">
-                {dryOk ? (
-                  <CircleCheckIcon className="size-4 text-success" aria-hidden />
-                ) : (
-                  <CircleAlertIcon className="size-4 text-critical" aria-hidden />
-                )}
-                {dryOk ? "server dry-run: OK" : "server dry-run: lỗi"}
-              </p>
-              {p.dry_run.output ? <p className="mt-1 font-mono text-xs break-all text-muted-foreground">{p.dry_run.output}</p> : null}
-              <DryRunWhen p={p} />
-            </>
-          ) : (
-            <span className="text-muted-foreground">Chưa chạy</span>
-          )}
-        </CheckRow>
-        <CheckRow title="Phạm vi ảnh hưởng">
-          <BlastRadiusView p={p} detailed />
-        </CheckRow>
-        <CheckRow title="Hoàn tác">{p.rollback || <span className="text-muted-foreground">—</span>}</CheckRow>
-      </dl>
-    </Zone>
+/** 2b. Bảng kiểm tra an toàn (dry-run, phạm vi ảnh hưởng, hoàn tác) — cùng hàng lưới với bảng Tiến trình để bằng nhau. */
+function SafetyChecks({ p }: { p: Proposal }) {
+  const dryOk = p.dry_run?.ok;
+  return (
+    <dl className="flex h-full flex-col divide-y rounded-lg border @2xl:[&>div]:flex-1 @2xl:[&>div]:content-center">
+      <CheckRow title="Dry-run" tone={dryOk === undefined ? undefined : dryOk ? "ok" : "fail"}>
+        {p.dry_run ? (
+          <>
+            <p className="flex items-center gap-1.5 font-medium">
+              {dryOk ? (
+                <CircleCheckIcon className="size-4 text-success" aria-hidden />
+              ) : (
+                <CircleAlertIcon className="size-4 text-critical" aria-hidden />
+              )}
+              {dryOk ? "server dry-run: OK" : "server dry-run: lỗi"}
+            </p>
+            {p.dry_run.output ? <p className="mt-1 text-xs font-normal break-all text-muted-foreground">{p.dry_run.output}</p> : null}
+            <DryRunWhen p={p} />
+          </>
+        ) : (
+          <span className="text-muted-foreground">Chưa chạy</span>
+        )}
+      </CheckRow>
+      <CheckRow title="Phạm vi ảnh hưởng">
+        <BlastRadiusView p={p} detailed />
+      </CheckRow>
+      <CheckRow title="Hoàn tác">{p.rollback || <span className="text-muted-foreground">—</span>}</CheckRow>
+    </dl>
   );
 }
 
@@ -996,25 +1006,25 @@ function InfoZone({ p, rca }: { p: Proposal; rca: RCAResult | null }) {
 function ApprovalSummary({ p, stale = false }: { p: Proposal; stale?: boolean }) {
   const none = <span className="text-muted-foreground">—</span>;
   return (
-    <dl className="mb-3 text-sm">
+    <dl className="text-sm">
       <Field label="Gửi duyệt">
         {p.requester ? (
           <>
-            <span className="font-medium">{p.requester}</span>
-            <span className="text-muted-foreground"> · {formatDateTime(p.submitted_at)}</span>
+            <span className="font-semibold text-foreground">{p.requester}</span>
+            <span className="text-xs font-normal text-muted-foreground"> · {formatDateTime(p.submitted_at)}</span>
           </>
         ) : (
-          <span className="text-muted-foreground">Chưa gửi duyệt</span>
+          <span className="font-normal text-muted-foreground">Chưa gửi duyệt</span>
         )}
       </Field>
       <Field label="Người duyệt">
         {p.approver ? (
           <>
-            <span className="font-medium">{p.approver}</span>
-            {p.decided_at ? <span className="text-muted-foreground"> · {formatDateTime(p.decided_at)}</span> : null}
+            <span className="font-semibold text-foreground">{p.approver}</span>
+            {p.decided_at ? <span className="text-xs font-normal text-muted-foreground"> · {formatDateTime(p.decided_at)}</span> : null}
           </>
         ) : p.status === "pending" ? (
-          <span className="text-muted-foreground">Đang chờ Team Lead</span>
+          <span className="font-normal text-muted-foreground">Đang chờ Team Lead</span>
         ) : (
           none
         )}
@@ -1028,6 +1038,7 @@ function ApprovalSummary({ p, stale = false }: { p: Proposal; stale?: boolean })
           <ProposalStatusBadge status={p.status} />
         )}
       </Field>
+      <Field label="Lý do">{p.rationale || <span className="font-normal text-muted-foreground">—</span>}</Field>
     </dl>
   );
 }
@@ -1210,13 +1221,31 @@ function ProposalBlock({
           <ActionError error={action.error} onDismiss={action.clearError} className="mt-3" />
         ) : null}
       </ActionZone>
-      {/* THÔNG TIN | TIẾN TRÌNH cạnh nhau khi card đủ rộng (container ≥ 42rem); card hẹp (cột phải desktop) thì xếp dọc. */}
-      <div className="grid divide-y @2xl:grid-cols-2 @2xl:divide-x @2xl:divide-y-0">
-        <InfoZone p={p} rca={incident.rca} />
-        <Zone title="Tiến trình" hint={p.status === "pending" && !stale ? "Đang chờ quyết định" : undefined}>
+      {/* THÔNG TIN | TIẾN TRÌNH: 2 hàng × 2 cột từ @2xl để 2 bảng (Dry-run/Phạm vi/Hoàn tác và Các bước thực thi)
+          luôn bắt đầu thẳng hàng nhau ở trên và cao bằng nhau tới đáy; màn hẹp vẫn xếp dọc theo thứ tự tự nhiên. */}
+      <div className="grid @2xl:grid-cols-2">
+        <section aria-label="Thông tin" className="min-w-0 px-4 pt-4 pb-3 @2xl:col-start-1 @2xl:row-start-1 @2xl:border-r">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold tracking-tight text-foreground">Thông tin</h3>
+          </div>
+          <InfoFields p={p} rca={incident.rca} />
+        </section>
+        <div className="min-w-0 px-4 pb-4 @2xl:col-start-1 @2xl:row-start-2 @2xl:border-r">
+          <SafetyChecks p={p} />
+        </div>
+        <section
+          aria-label="Tiến trình"
+          className="min-w-0 border-t px-4 pt-4 pb-3 @2xl:col-start-2 @2xl:row-start-1 @2xl:border-t-0"
+        >
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold tracking-tight text-foreground">Tiến trình</h3>
+            {p.status === "pending" && !stale ? <div className="text-xs text-muted-foreground">Đang chờ quyết định</div> : null}
+          </div>
           <ApprovalSummary p={p} stale={stale} />
+        </section>
+        <div className="min-w-0 px-4 pb-4 @2xl:col-start-2 @2xl:row-start-2">
           <DecisionArea p={p} incident={incident} user={user} />
-        </Zone>
+        </div>
       </div>
     </article>
   );
@@ -1273,31 +1302,30 @@ export function ProposalSection({
   }, [proposals.length]);
 
   return (
-    <Card id="proposals" aria-labelledby="proposals-heading" className={cn("@container gap-0 py-0", ANCHOR_OFFSET, className)}>
+    <section id="proposals" aria-labelledby="proposals-heading" className={cn("@container space-y-3", ANCHOR_OFFSET, className)}>
       {primary
         .filter((p) => p.status === "pending")
         .map((p) => (
           <RefetchAtExpiry key={p.id} expiresAt={p.expires_at} onExpire={onRefresh} />
         ))}
-      <CardHeader className="shrink-0 border-b py-3">
-        <CardTitle id="proposals-heading" className="flex items-center gap-2 font-semibold">
-          <WrenchIcon className="size-4 text-primary" aria-hidden />
-          Đề xuất khắc phục
-        </CardTitle>
-        <CardDescription className="truncate">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <h3 id="proposals-heading" className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+            <WrenchIcon className="size-4 shrink-0 text-primary" aria-hidden />
+            Đề xuất khắc phục
+          </h3>
           {multi ? (
-            `${primary.length} đề xuất đang chờ duyệt · gần hết hạn trước`
-          ) : main ? (
-            <>
-              <span className="font-mono">{main.id}</span>
-              {rest.length ? ` · ${rest.length} đề xuất trước` : null}
-            </>
-          ) : (
-            "Chưa có đề xuất"
-          )}
-        </CardDescription>
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">
+              {primary.length} đề xuất đang chờ duyệt · gần hết hạn trước
+            </p>
+          ) : !main ? (
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">Chưa có đề xuất</p>
+          ) : rest.length ? (
+            <p className="mt-0.5 truncate text-xs text-muted-foreground">{rest.length} đề xuất trước</p>
+          ) : null}
+        </div>
         {main && !multi ? (
-          <CardAction className="flex flex-wrap items-center justify-end gap-1.5">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             <ConflictBadges p={main} incident={incident} />
             {stale ? (
               <StateBadge icon={CircleSlashIcon} className="border-border bg-muted text-muted-foreground">
@@ -1306,11 +1334,11 @@ export function ProposalSection({
             ) : (
               <ProposalStatusBadge status={main.status} />
             )}
-          </CardAction>
+          </div>
         ) : null}
-      </CardHeader>
+      </div>
 
-      <div className="min-w-0 divide-y">
+      <div className="min-w-0 divide-y rounded-lg border bg-card">
         {primary.length ? (
           primary.map((p, i) => (
             <ProposalBlock
@@ -1348,9 +1376,9 @@ export function ProposalSection({
                   id={`proposal-${p.id}`}
                   className={cn("flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2", ANCHOR_OFFSET)}
                 >
-                  <span className="font-mono text-xs">{p.id}</span>
-                  <span className="font-mono text-xs break-all">{describeAction(p)}</span>
+                  <span className="font-mono text-sm font-medium text-foreground break-all">{describeAction(p)}</span>
                   <ProposalStatusBadge status={p.status} />
+                  <span className="font-mono text-xs text-muted-foreground">{p.id}</span>
                   <span className="text-xs text-muted-foreground">{formatDateTime(p.decided_at ?? p.created_at)}</span>
                   {p.reject_reason ? <span className="text-xs text-muted-foreground">lý do: {p.reject_reason}</span> : null}
                   {(p.status === "draft" || p.status === "expired") && !isStaleDraft(p, incident) ? (
@@ -1362,6 +1390,6 @@ export function ProposalSection({
           </Zone>
         ) : null}
       </div>
-    </Card>
+    </section>
   );
 }
