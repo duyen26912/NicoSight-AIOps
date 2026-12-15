@@ -13,7 +13,7 @@ Các thay đổi mới ghi ở mục **Chưa phát hành**. Trong PR release, ch
 ### Sửa lỗi
 
 - Dropdown bộ lọc không còn cắt chữ, robot Trợ lý AI không che nút phân trang, nút Xoá bộ lọc chuyển đỏ khi đang lọc ([#329](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/329)).
-- Server khởi động lại lúc GHCR không vào được thì backend và dashboard vẫn lên bằng image đã có sẵn: `deploy.yml` đặt `imagePullPolicy: IfNotPresent` cho tag bất biến (`vX.Y.Z`, `sha-<commit>`), tag nhánh vẫn `Always`. Trước đây production phải sửa tay sau lần reboot 14/12 ([#PRNUM](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/PRNUM)).
+- Server khởi động lại lúc GHCR không vào được thì backend và dashboard vẫn lên bằng image đã có sẵn: `deploy.yml` đặt `imagePullPolicy: IfNotPresent` cho tag bất biến (`vX.Y.Z`, `sha-<commit>`), tag nhánh vẫn `Always`. Trước đây production phải sửa tay sau lần reboot 14/12 ([#332](https://github.com/AI20K-Build-Phase-Cohort-5/P-060/pull/332)).
 
 ## [v2.18.1] – 14/12/2026
 
