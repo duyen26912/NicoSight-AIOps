@@ -71,9 +71,14 @@ jobs:
         run: |
           set -euo pipefail
           registry="ghcr.io/${GITHUB_REPOSITORY,,}"
-          echo "Deploying ${registry}/{aiops-backend,aiops-web}:${TAG} -> ${{ inputs.environment }}"
+          # Tag bất biến (vX.Y.Z, sha-<commit>): image đã có trên node thì dùng luôn, để server reboot lúc GHCR không
+          # vào được (production 14/12) pod vẫn lên. Tag nhánh (develop, main) bị ghi đè nên phải kéo lại mỗi lần.
+          pull=Always
+          [[ "$TAG" =~ ^(v[0-9]+\.[0-9]+\.[0-9]+|sha-[0-9a-f]{40})$ ]] && pull=IfNotPresent
+          echo "Deploying ${registry}/{aiops-backend,aiops-web}:${TAG} -> ${{ inputs.environment }} (imagePullPolicy ${pull})"
           for app in backend web; do
             sed -e "s|image: ghcr.io/.*/aiops-${app}:.*|image: ${registry}/aiops-${app}:${TAG}|" \
+                -e "s|imagePullPolicy: .*|imagePullPolicy: ${pull}|" \
                 -e "s|{ name: APP_VERSION, value: .* }|{ name: APP_VERSION, value: \"${TAG}\" }|" \
                 -e "s|{ name: APP_ENV, value: .* }|{ name: APP_ENV, value: ${ENVIRONMENT} }|" \
               "infra/manifests/aiops/${app}.yaml" | kubectl apply -f -
