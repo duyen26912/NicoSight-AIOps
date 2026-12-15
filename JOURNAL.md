@@ -1701,6 +1701,7 @@ Quyết định chi tiết theo ngày vẫn ghi ở mục Quyết định của 
 |----------|-----------|---------|
 | WORKLOG dừng ở 27/11 trong 2 tuần chạy nhiều PR / ngày | Viết bù từ lịch sử merge trên `develop` (ngày UTC) và CHANGELOG | Đủ ngày 13/11 → 12/12 |
 | Sơ đồ kiến trúc lệch code sau 2 tuần thêm tính năng | Vẽ lại từ `graph.py`, `react_investigator.py`, `rbac.yaml`, migration | Mục 5 ghi rõ cái chưa có (RRF, self-consistency) |
+| Production 14/12: VM reboot 18:36, GHCR timeout 18:37 → 18:45, `imagePullPolicy: Always` làm backend và web không lên dù image đã có trên node | Sửa tay trên production sang `IfNotPresent`; đưa vào `deploy.yml` cho tag bất biến để release sau không ghi đè về `Always` | `v2.18.2` |
 
 ---
 

@@ -1,8 +1,11 @@
 """G3-09: manifest Postgres (infra/manifests/aiops-db/) khớp với backend, CD và môi trường local / CI."""
 
+import os
 import re
+import subprocess
 from pathlib import Path
 
+import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -83,6 +86,42 @@ def test_backend_runs_migration_in_init_container():
     regex = pattern.replace("${app}", "backend")
     lines = (ROOT / "infra/manifests/aiops/backend.yaml").read_text(encoding="utf-8").splitlines()
     assert sum(bool(re.search(regex, line)) for line in lines) == 3  # migrate, ingest-knowledge, backend
+
+
+@pytest.mark.parametrize(
+    ("tag", "policy"),
+    [
+        ("v2.18.2", "IfNotPresent"),
+        ("sha-" + "a" * 40, "IfNotPresent"),
+        ("develop", "Always"),
+        ("main", "Always"),
+    ],
+)
+def test_deploy_pull_policy_follows_tag(tag, policy):
+    """Sự cố production 14/12: reboot lúc GHCR timeout, imagePullPolicy Always làm pod không lên dù image đã có sẵn.
+
+    Chạy đúng đoạn shell của bước Deploy (kubectl giả in lại manifest)."""
+    deploy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text(encoding="utf-8"))
+    step = next(s for s in deploy["jobs"]["deploy"]["steps"] if s.get("name") == "Deploy")
+    script = step["run"].replace("${{ inputs.environment }}", "testing")
+    out = subprocess.run(
+        ["bash", "-c", 'kubectl() { if [ "$1" = apply ]; then cat; echo; echo ---; fi; }\n' + script],
+        cwd=ROOT,
+        env={"PATH": os.environ["PATH"], "TAG": tag, "ENVIRONMENT": "testing", "GITHUB_REPOSITORY": "Org/Repo"},
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    containers = [
+        c
+        for doc in yaml.safe_load_all(out.split("\n", 1)[1])
+        if doc and doc["kind"] == "Deployment"
+        for key in ("initContainers", "containers")
+        for c in doc["spec"]["template"]["spec"].get(key, [])
+    ]
+    assert len(containers) == 4  # migrate, ingest-knowledge, backend, web
+    assert {c["imagePullPolicy"] for c in containers} == {policy}
+    assert all(c["image"].endswith(f":{tag}") for c in containers)
 
 
 def test_backend_ingests_knowledge_after_migration():
