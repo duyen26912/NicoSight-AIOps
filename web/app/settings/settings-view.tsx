@@ -147,9 +147,21 @@ function Row({ label, hint, children }: { label: string; hint?: ReactNode; child
   );
 }
 
-function Section({ icon: Icon, title, description, children }: { icon: LucideIcon; title: string; description: string; children: ReactNode }) {
+function Section({
+  icon: Icon,
+  title,
+  description,
+  className,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  description: string;
+  className?: string;
+  children: ReactNode;
+}) {
   return (
-    <Card>
+    <Card className={className}>
       <CardHeader className="flex items-center gap-3">
         <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary" aria-hidden>
           <Icon className="size-5" />
@@ -260,38 +272,50 @@ export function SettingsView() {
     <main className="flex-1 space-y-6 p-4 md:p-6 lg:p-8">
       <PageHeader title="Cài đặt" description="Tài khoản, giao diện và thông tin hệ thống" />
 
-      <div className="grid max-w-4xl gap-4">
-        <Section icon={CircleUserIcon} title="Tài khoản" description="Thông tin đăng nhập hiện tại">
-          {loading ? (
-            <Skeleton className="h-12 w-64" />
-          ) : user ? (
-            <>
-              <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
-                <div className="flex items-center gap-3">
-                  <Avatar className="size-12">
-                    <AvatarFallback className="bg-primary/10 text-base font-semibold text-primary">
-                      {user.username.replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <p className="font-semibold">{user.display_name || user.username}</p>
-                    <p className="font-mono text-xs text-muted-foreground">{user.username}</p>
+      <div className="grid gap-6 lg:grid-cols-2">
+        {/* Hàng 1: Tài khoản + Shop demo (trái) song song Giao diện (phải), cao bằng nhau. */}
+        <div className="flex min-w-0 flex-col gap-6">
+          <Section icon={CircleUserIcon} title="Tài khoản" description="Thông tin đăng nhập hiện tại">
+            {loading ? (
+              <Skeleton className="h-12 w-64" />
+            ) : user ? (
+              <>
+                <div className="flex flex-wrap items-center justify-between gap-4 pb-4">
+                  <div className="flex items-center gap-3">
+                    <Avatar className="size-12">
+                      <AvatarFallback className="bg-primary/10 text-base font-semibold text-primary">
+                        {user.username.replace(/[^a-z0-9]/gi, "").slice(0, 2).toUpperCase()}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div>
+                      <p className="font-semibold">{user.display_name || user.username}</p>
+                      <p className="font-mono text-xs text-muted-foreground">{user.username}</p>
+                    </div>
                   </div>
+                  <Button variant="destructive" onClick={() => void logout()}>
+                    <LogOutIcon aria-hidden /> Đăng xuất
+                  </Button>
                 </div>
-                <Button variant="destructive" onClick={() => void logout()}>
-                  <LogOutIcon aria-hidden /> Đăng xuất
-                </Button>
-              </div>
-              <Row label="Vai trò" hint={user.role === "lead" ? "Được duyệt / từ chối đề xuất khắc phục" : "Xem incident, gửi đề xuất để Team Lead duyệt"}>
-                <Badge variant={user.role === "lead" ? "default" : "secondary"}>{ROLE_LABEL[user.role]}</Badge>
-              </Row>
-            </>
-          ) : (
-            <p className="text-sm text-muted-foreground">Chưa đăng nhập.</p>
-          )}
-        </Section>
+                <Row label="Vai trò" hint={user.role === "lead" ? "Được duyệt / từ chối đề xuất khắc phục" : "Xem incident, gửi đề xuất để Team Lead duyệt"}>
+                  <Badge variant={user.role === "lead" ? "default" : "secondary"}>{ROLE_LABEL[user.role]}</Badge>
+                </Row>
+              </>
+            ) : (
+              <p className="text-sm text-muted-foreground">Chưa đăng nhập.</p>
+            )}
+          </Section>
 
-        <Section icon={SunIcon} title="Giao diện" description="Lưu trên trình duyệt này">
+          <UrlSection
+            canEdit={user?.role === "lead"}
+            fields={["shop"]}
+            icon={StoreIcon}
+            title="Shop demo"
+            description="Trang Online Boutique để xem sự cố ảnh hưởng người dùng"
+            className="flex-1"
+          />
+        </div>
+
+        <Section icon={SunIcon} title="Giao diện" description="Lưu trên trình duyệt này" className="h-full">
           <Row label="Chế độ màu" hint="Sáng, tối hoặc theo hệ điều hành">
             <ModePicker />
           </Row>
@@ -311,23 +335,8 @@ export function SettingsView() {
           ) : null}
         </Section>
 
-        <UrlSection
-          canEdit={user?.role === "lead"}
-          fields={["shop"]}
-          icon={StoreIcon}
-          title="Shop demo"
-          description="Trang Online Boutique để xem sự cố ảnh hưởng người dùng"
-        />
-
-        <UrlSection
-          canEdit={user?.role === "lead"}
-          fields={MONITORING_TOOLS}
-          icon={ActivityIcon}
-          title="Công cụ giám sát"
-          description="Prometheus, Grafana, Jaeger, Alertmanager mở từ bằng chứng"
-        />
-
-        <Section icon={ServerIcon} title="Hệ thống" description="Thông tin bản đang chạy">
+        {/* Hàng 2: Hệ thống (trái) và Công cụ giám sát (phải) ngang hàng, cao bằng nhau tuyệt đối. */}
+        <Section icon={ServerIcon} title="Hệ thống" description="Thông tin bản đang chạy" className="h-full">
           <Row label="Phiên bản" hint="Backend và giao diện (cùng commit, deploy cùng lúc)">
             <Value v={version} render={(d) => <VersionLine d={d} />} />
           </Row>
@@ -371,6 +380,15 @@ export function SettingsView() {
             </Link>
           </Row>
         </Section>
+
+        <UrlSection
+          canEdit={user?.role === "lead"}
+          fields={MONITORING_TOOLS}
+          icon={ActivityIcon}
+          title="Công cụ giám sát"
+          description="Prometheus, Grafana, Jaeger, Alertmanager mở từ bằng chứng"
+          className="h-full"
+        />
       </div>
     </main>
   );
@@ -394,12 +412,14 @@ function UrlSection({
   icon,
   title,
   description,
+  className,
 }: {
   canEdit: boolean;
   fields: LinkTarget[];
   icon: LucideIcon;
   title: string;
   description: string;
+  className?: string;
 }) {
   const settings = useMonitoringSettings();
   const effective = useMonitoringUrls();
@@ -436,7 +456,7 @@ function UrlSection({
   };
 
   return (
-    <Section icon={icon} title={title} description={description}>
+    <Section icon={icon} title={title} description={description} className={className}>
       {fields.map((tool) => {
         const port = data?.default_ports[tool] ?? (data ? DEFAULT_PORT[tool] : undefined);
         const custom = data?.[urlField(tool)] ?? null;

@@ -497,7 +497,7 @@ export const CHAPTERS: DocChapter[] = [
   },
   {
     id: "06",
-    title: "Team Lead duyệt (HITL), SoD & Incident Commander",
+    title: "Team Lead duyệt, SoD & Incident Commander",
     intro: <P>Không thao tác nào thay đổi hệ thống chạy khi chưa có Team Lead duyệt. Policy viết bằng code, không dùng LLM.</P>,
     sections: [
       {
