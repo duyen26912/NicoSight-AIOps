@@ -76,8 +76,8 @@ function RunbookBody({ target, onNavigate }: { target: string; onNavigate: (targ
   return (
     <>
       <SheetHeader className="border-b px-5 py-4">
-        <SheetTitle className="flex items-center gap-2 pr-8 text-base">
-          <BookOpenIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+        <SheetTitle className="flex items-center gap-2 pr-8 text-lg font-semibold tracking-tight text-foreground">
+          <BookOpenIcon className="size-5 shrink-0 text-primary" aria-hidden />
           {detail?.title ?? "Runbook"}
         </SheetTitle>
         <SheetDescription className="font-mono text-xs">{detail?.source ?? runbookId}</SheetDescription>
@@ -126,22 +126,22 @@ function RunbookBody({ target, onNavigate }: { target: string; onNavigate: (targ
               </nav>
             ) : null}
 
-            {detail.intro ? <MarkdownLite source={detail.intro} onRunbookLink={onNavigate} /> : null}
+            {detail.intro ? <MarkdownLite source={detail.intro} onRunbookLink={onNavigate} className="text-[15px] leading-7" /> : null}
 
             {detail.sections.map((s) => (
               <section
                 key={s.id}
                 id={sectionDomId(s.id)}
-                className={cn("scroll-mt-4 space-y-2 rounded-lg border p-4", section === s.id && "border-primary/40 bg-primary/5")}
+                className={cn("scroll-mt-4 space-y-2.5 rounded-lg border bg-card p-4", section === s.id && "border-primary/40 bg-primary/5")}
               >
-                <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-                  <FileTextIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                <h3 className="flex flex-wrap items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+                  <FileTextIcon className="size-4 shrink-0 text-primary" aria-hidden />
                   {s.heading}
                   <Badge variant="outline" className="font-mono text-xs font-normal text-muted-foreground">
                     #{s.section}
                   </Badge>
                 </h3>
-                <MarkdownLite source={s.body} onRunbookLink={onNavigate} />
+                <MarkdownLite source={s.body} onRunbookLink={onNavigate} className="text-[15px] leading-7" />
               </section>
             ))}
           </div>
@@ -154,8 +154,8 @@ function RunbookBody({ target, onNavigate }: { target: string; onNavigate: (targ
 function Meta({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="min-w-0">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="mt-1 break-words">{children}</dd>
+      <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+      <dd className="mt-1 text-sm font-medium text-foreground break-words">{children}</dd>
     </div>
   );
 }

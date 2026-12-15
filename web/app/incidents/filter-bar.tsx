@@ -124,7 +124,12 @@ export function FilterBar({ filters, services, setFilter, clearFilters }: Filter
         variant="ghost"
         onClick={clearFilters}
         disabled={!hasActiveFilters(filters)}
-        className="col-span-2 h-9 justify-self-start text-muted-foreground md:col-span-4 xl:col-span-1 xl:col-start-8 xl:pl-0"
+        className={cn(
+          "col-span-2 h-9 justify-self-start md:col-span-4 xl:col-span-1 xl:col-start-8 xl:-ml-3",
+          hasActiveFilters(filters)
+            ? "text-destructive hover:bg-destructive/10 hover:text-destructive"
+            : "text-muted-foreground",
+        )}
       >
         <XIcon />
         Xoá bộ lọc

@@ -12,27 +12,29 @@ const TITLE = "Dùng làm kinh nghiệm cho agent";
 const SELECT_CLASS = "h-8 w-full rounded-lg border border-input bg-card px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50";
 
 export function MemoryConfirmation({ memory, draft }: { memory: PostMortemMemory | null; draft: boolean }) {
-  const fields = [
-    [MEMORY_VI.service, memory?.service],
-    [MEMORY_VI.faultType, memory?.fault_type ? FAULT_TYPE_LABEL[memory.fault_type] : null],
-    [MEMORY_VI.remediation, memory ? REMEDIATION_EFFECT_VI[memory.remediation] : null],
+  const fields: { label: string; value: string | null | undefined; mono?: boolean }[] = [
+    { label: MEMORY_VI.service, value: memory?.service, mono: true },
+    { label: MEMORY_VI.faultType, value: memory?.fault_type ? FAULT_TYPE_LABEL[memory.fault_type] : null },
+    { label: MEMORY_VI.remediation, value: memory ? REMEDIATION_EFFECT_VI[memory.remediation] : null },
   ];
   return (
-    <section className="space-y-3 rounded-lg border bg-muted/20 p-4">
+    <section className="space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-semibold">
-          <BrainIcon className="size-4 text-muted-foreground" aria-hidden />
+        <h3 className="flex items-center gap-2 text-base font-semibold tracking-tight text-foreground">
+          <BrainIcon className="size-4 shrink-0 text-primary" aria-hidden />
           {TITLE}
         </h3>
         <Badge variant="outline" className={!draft && memory?.use ? "border-success/30 bg-success/10 text-success" : "text-muted-foreground"}>
           {draft ? "Chờ SRE xác nhận" : memory?.use ? MEMORY_VI.used : MEMORY_VI.unused}
         </Badge>
       </div>
-      <dl className="grid gap-3 text-sm sm:grid-cols-3">
-        {fields.map(([label, value]) => (
-          <div key={label} className="min-w-0">
-            <dt className="text-xs text-muted-foreground">{label}</dt>
-            <dd className="mt-1 wrap-break-word">{value ?? "—"}</dd>
+      <dl className="grid divide-y rounded-lg border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        {fields.map(({ label, value, mono }) => (
+          <div key={label} className="min-w-0 px-3.5 py-2.5">
+            <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+            <dd className={mono ? "mt-1 font-mono text-sm font-semibold text-foreground wrap-break-word" : "mt-1 text-sm font-semibold text-foreground wrap-break-word"}>
+              {value ?? "—"}
+            </dd>
           </div>
         ))}
       </dl>

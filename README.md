@@ -6,12 +6,12 @@
 | Tài liệu | [PRD](docs/g1/02_prd.md) · [Brief](docs/g1/01_brief.md) | Thiết kế | [Wireframe](docs/g1/03_wireframe_ui_flow.md) · [API contract](docs/api_contract_mvp.md) |
 | Production | https://c5-app-t060.hieukd.dev ([báo cáo deploy](docs/g3/01_production_deployment_report.md)) | Version | `GET /api/v1/version` hoặc trang Cài đặt |
 
-| Thành viên | Vai trò |
-|---|---|
-| Nguyễn Thị Duyên | Leader, Project Owner, Frontend |
-| Khuất Duy Hiếu | Tech Lead, DevOps |
-| Nguyễn Đức Huân | AI Engineer |
-| Đỗ Minh Hoàng | Fullstack Dev |
+| Thành viên | Vai trò | MSSV |
+|---|---|---|
+| Nguyễn Thị Duyên | Leader, Project Owner, Frontend | 2A202603698 |
+| Khuất Duy Hiếu | Tech Lead, DevOps | 2A202603383 |
+| Nguyễn Đức Huân | AI Engineer | 2A202603690 |
+| Đỗ Minh Hoàng | Fullstack Dev | 2A202603554 |
 
 ### Hồ sơ nộp bài
 

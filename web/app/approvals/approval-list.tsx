@@ -7,7 +7,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo } from "react";
 
-import { FILTER_GRID, IncidentSearch } from "@/app/incidents/filter-bar";
+import { AUDIT_FILTER_GRID } from "@/app/audit/audit-filter-bar";
+import { IncidentSearch } from "@/app/incidents/filter-bar";
 import { useNow } from "@/app/incidents/[id]/hooks";
 import { CopyIdButton } from "@/components/copy-id-button";
 import { SeverityBadge } from "@/components/incident-badges";
@@ -111,9 +112,9 @@ export function ApprovalList() {
       ) : null}
 
       <Card className="gap-0 py-0">
-        {/* Cùng lưới cột với hàng bộ lọc: mép trái ô tìm kiếm thẳng với dấu ✕ như ở danh sách incident. */}
-        <div className={cn("flex flex-wrap items-center justify-between gap-3 border-b px-4 py-4 md:px-6 xl:grid", FILTER_GRID)}>
-          <Tabs data-tour="approvals-tabs" className="min-w-0 xl:col-span-7" value={tab} onValueChange={(v) => setTab(v as ApprovalTab)}>
+        {/* Cùng lưới cột với hàng bộ lọc (5 ô lọc như Audit): mép trái ô tìm kiếm thẳng với dấu ✕. */}
+        <div className={cn("flex flex-wrap items-center justify-between gap-3 border-b px-4 py-4 md:px-6 xl:grid", AUDIT_FILTER_GRID)}>
+          <Tabs data-tour="approvals-tabs" className="min-w-0 xl:col-span-6" value={tab} onValueChange={(v) => setTab(v as ApprovalTab)}>
             <TabsList className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto">
               {TABS.map((t) => (
                 <TabsTrigger key={t} value={t} className="h-8 flex-none px-3">
